@@ -2792,16 +2792,6 @@ document.addEventListener('click',function(e){
 });
 document.addEventListener('keydown',function(e){if(e.key==='Escape')closeModal();
   var t=e.target;if((e.key==='Enter'||e.key===' ')&&t&&t.matches&&t.matches('[data-gp]')){e.preventDefault();gmPlayer(t.getAttribute('data-gp'));}});
-TABS.forEach(function(t){$('#nav-'+t).addEventListener('click',function(){showTab(t);});});
-$('#rosterQ').addEventListener('input',function(){R.q=this.value.toLowerCase();rosterRender();});
-$('#faQ').addEventListener('input',function(){FA.q=this.value.toLowerCase();faRender();});
-$('#faHide').addEventListener('change',function(){FA.hide=this.checked;faRender();});
-$('#faGames').addEventListener('change',function(){FA.games=this.checked;faRender();});
-$('#faN').addEventListener('change',function(){FA.n=+this.value;faRender();});
-$('#title').textContent=D.me;
-$('#sub').textContent=D.league+' \u00b7 record '+D.rec+' \u00b7 updated '+D.updated+LK.age();
-overview();rosterRender();faRender();tradeInit();leagueRender();plannerRender();
-gameplanRender();
 /* =====================================================================================================
    MATCHUPS: every game in the league this week, and a head-to-head sheet for each one
    ===================================================================================================== */
@@ -4044,7 +4034,20 @@ function psInit(){
   psCount();
 }
 
-streamsRender();
+/* Boot: first draw of every tab. It runs here, after every top-level variable above has its value (2026-11-28: it used
+   to run in the middle of the file, before LIVE existed, so opening the app while a game was on crashed with "LIVE.pts").
+   Each draw is guarded on its own: one section that throws must never stop the rest of the app from starting. */
+function bootSafe(fn,name){try{fn();}catch(e){(window.FH_ERRS=window.FH_ERRS||[]).push(name+': '+(e&&e.message||e));try{console.error(name,e);}catch(_){}}}
+TABS.forEach(function(t){$('#nav-'+t).addEventListener('click',function(){showTab(t);});});
+$('#rosterQ').addEventListener('input',function(){R.q=this.value.toLowerCase();rosterRender();});
+$('#faQ').addEventListener('input',function(){FA.q=this.value.toLowerCase();faRender();});
+$('#faHide').addEventListener('change',function(){FA.hide=this.checked;faRender();});
+$('#faGames').addEventListener('change',function(){FA.games=this.checked;faRender();});
+$('#faN').addEventListener('change',function(){FA.n=+this.value;faRender();});
+$('#title').textContent=D.me;
+$('#sub').textContent=D.league+' \u00b7 record '+D.rec+' \u00b7 updated '+D.updated+LK.age();
+[['overview',overview],['rosterRender',rosterRender],['faRender',faRender],['tradeInit',tradeInit],['leagueRender',leagueRender],
+ ['plannerRender',plannerRender],['gameplanRender',gameplanRender],['streamsRender',streamsRender]].forEach(function(x){bootSafe(x[1],x[0]);});
 LK.start();
 /* ---------- no pinch zoom, double-tap zoom, text selection or image drag (iOS ignores the viewport tag) ---------- */
 (function(){
@@ -4055,8 +4058,8 @@ LK.start();
   document.addEventListener('dragstart',stop);
   document.addEventListener('contextmenu',function(e){if(!(e.target.closest&&e.target.closest('input,textarea')))e.preventDefault();});
 })();
-appStart();
-uiStart();try{psInit();}catch(e){}showTab((location.hash||'').slice(1));
-updStart();lvStart();
+bootSafe(appStart,'appStart');
+bootSafe(uiStart,'uiStart');bootSafe(psInit,'psInit');bootSafe(function(){showTab((location.hash||'').slice(1));},'showTab');
+bootSafe(updStart,'updStart');bootSafe(lvStart,'lvStart');
 window.FH_UP=1;try{sessionStorage.removeItem('fh_boot');}catch(e){}   /* the loader's watchdog: the app has drawn */
 })();
