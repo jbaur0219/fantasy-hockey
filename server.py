@@ -355,7 +355,38 @@ def publish(site):
         _publish(site)
 
 
+APP_KEEP = 8   # how many earlier app code versions stay downloadable
+
+
+def carry_app_files(old, site, keep=APP_KEEP):
+    """Copy the earlier versions' app.<code>.js/.css from the live folder into the new one (newest `keep` versions).
+    A phone can come back from the background with an older copy of the page (iOS, or the offline copy in the service
+    worker) that asks for app.<old>.js. If that file is gone, the page is an empty shell with only the footer
+    (user, 2026-11-28 2:25 AM, after switching to Snapchat and back). The old code then loads, sees new code is live
+    and updates itself at the next quiet moment."""
+    if not old or not old.is_dir():
+        return
+    have = {p.name for p in site.glob("app.*")}
+    vers = {}
+    for p in list(old.glob("app.*.js")) + list(old.glob("app.*.css")):
+        parts = p.name.split(".")
+        if len(parts) == 3:
+            vers.setdefault(parts[1], []).append(p)
+    newest = sorted(vers.items(), key=lambda kv: max(f.stat().st_mtime for f in kv[1]), reverse=True)[:keep]
+    for _, files in newest:
+        for f in files:
+            if f.name not in have:
+                try:
+                    shutil.copy2(f, site / f.name)
+                except OSError:
+                    pass
+
+
 def _publish(site):
+    try:
+        carry_app_files(live_dir(), Path(site))
+    except Exception as e:                    # never block going live over this
+        log(f"could not keep the earlier app files: {e}")
     sites = DATA / "sites"
     sites.mkdir(exist_ok=True)
     dest = sites / str(int(time.time() * 1000))

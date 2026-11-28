@@ -3299,13 +3299,15 @@ document.addEventListener('click',function(e){
 /* The published app has window.FH_CODE (see site_builder.LOADER). It asks version.json every 15 s while open and whenever it
    comes back to the screen.
    - New data never reloads the page you are reading. It is put in right after you open the app (within 2 minutes, once you
-     have not touched the screen for 4 s) or while the app is in the background. Otherwise it waits for that.
-   - New app code goes in at the next quiet moment (no sheet open, not typing, no touch for 5 s), or in the background.
+     have not touched the screen for 4 s). Otherwise it waits for that.
+   - New app code goes in at the next quiet moment (no sheet open, not typing, no touch for 5 s).
+   - Never while the app is in the background (2026-11-28): iOS freezes a hidden page soon after you leave, and a reload
+     cut off halfway left an empty shell with only the footer. The loader's watchdog (site_builder.LOADER) is the backstop.
    Before reloading it fetches what the new page needs (data.json, or the new app files), so the reload itself is instant,
    and it keeps your tab, scroll and open sections. */
 var UPD={t:0,busy:false,want:null,tm:null,vis:Date.now(),going:false};
 function updQuiet(){
-  if(document.hidden)return true;
+  if(document.hidden)return false;   /* never reload in the background: iOS can freeze it halfway and leave an empty page (2026-11-28) */
   var m=document.getElementById('modal');if(m&&m.classList.contains('open'))return false;
   var a=document.activeElement;if(a&&/^(INPUT|TEXTAREA|SELECT)$/.test(a.tagName))return false;
   var idle=Date.now()-UPD.t;
@@ -3349,7 +3351,7 @@ function updCheck(){
 window.FHUpdateNow=function(){UPD.vis=Date.now();UPD.t=0;try{sessionStorage.removeItem('fh_tried');}catch(e){}UPD.want=null;UPD.busy=false;updCheck();};
 function updStart(){
   ['pointerdown','touchstart','keydown','scroll'].forEach(function(ev){document.addEventListener(ev,function(){UPD.t=Date.now();},{passive:true,capture:true});});
-  document.addEventListener('visibilitychange',function(){if(!document.hidden){UPD.vis=Date.now();updCheck();}else if(UPD.want)updApply();});
+  document.addEventListener('visibilitychange',function(){if(!document.hidden){UPD.vis=Date.now();updCheck();if(UPD.want&&!UPD.going){clearTimeout(UPD.tm);UPD.tm=setTimeout(updApply,3000);}}});
   setInterval(function(){if(!document.hidden)updCheck();},15000);
   setTimeout(updCheck,3000);
   var s=null;try{s=JSON.parse(sessionStorage.getItem('fh_upd')||'null');sessionStorage.removeItem('fh_upd');if(s)sessionStorage.setItem('fh_tried',s.v);}catch(e){}
@@ -4008,4 +4010,5 @@ LK.start();
 appStart();
 uiStart();try{psInit();}catch(e){}showTab((location.hash||'').slice(1));
 updStart();lvStart();
+window.FH_UP=1;try{sessionStorage.removeItem('fh_boot');}catch(e){}   /* the loader's watchdog: the app has drawn */
 })();

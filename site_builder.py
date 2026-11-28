@@ -100,12 +100,35 @@ def render_site(site_data):
 #     the screen, and reloads itself (keeping your tab and scroll) when either changed. Just before that reload it puts the
 #     data the new page needs in sessionStorage ('fh_pre'); the loader below uses it, so the reload needs no network.
 LOADER = r"""<script>window.FH_CODE='__CODE__';(function(){
-var el=document.getElementById('data');
-function boot(txt){el.textContent=txt;var s=document.createElement('script');s.src='app.__CODE__.js';document.body.appendChild(s);}
-function fail(){var w=document.querySelector('.wrap');if(w)w.insertAdjacentHTML('afterbegin','<div class="card" style="margin:12px 0">Could not load the latest data. Check your signal, then <a href="" onclick="location.reload();return false">try again</a>.</div>');}
+var el=document.getElementById('data'),K='fh_boot',st='data',err='',shown=0,vis=0,t0=Date.now();
+/* Boot watchdog (2026-11-28: after Snapchat and back, the app sat on an empty shell with only the footer). The app sets
+   window.FH_UP once it has drawn. If it hasn't, while you're looking at it: the app file failed, the app crashed while
+   starting, or the data never came. Reload from the network (at most twice in 2 minutes, never while hidden, since iOS
+   can freeze a page that reloads in the background); after that, say so plainly with a Try again button. */
+window.addEventListener('error',function(e){if(window.FH_UP)return;var t=e&&e.target;
+  if(t&&t.tagName==='SCRIPT'){if(/app\./.test(t.src||'')){st='file';err='app file';}return;}
+  if(t&&t.tagName)return;                                   /* a picture that didn't load is not a broken app */
+  if(!err&&e&&e.message)err=String(e.message).slice(0,120);},true);
+function tries(){try{var o=JSON.parse(sessionStorage.getItem(K)||'null');if(o&&Date.now()-o.t<120000)return o.n;}catch(e){}return 0;}
+function fail(){if(shown)return;shown=1;var w=document.querySelector('.wrap');if(!w)return;
+  var net=st==='data'||st==='dfail'||st==='file';
+  w.insertAdjacentHTML('afterbegin','<div class="card" id="fhfail" style="margin:calc(env(safe-area-inset-top) + 24px) 0 12px"><div class="cin"><b>'+(net?'Couldn’t load the app':'The app couldn’t start')+'</b><div class="muted" style="margin-top:6px">'+(net?'Check your signal, then try again.':'Try again. If it keeps happening, send a screenshot of this.')+(err&&!net?'<br><span style="font-size:12px">'+err.replace(/[<&]/g,'')+'</span>':'')+'</div><button type="button" onclick="try{sessionStorage.removeItem(\''+K+'\')}catch(e){}location.reload()" style="margin-top:12px;padding:10px 18px;border-radius:12px;border:0;background:var(--accent,#0a84ff);color:#fff;font:inherit;font-weight:600">Try again</button></div></div>');
+  window.scrollTo(0,0);}
+function recover(){if(window.FH_UP||shown)return;var n=tries();
+  if(n<2){try{sessionStorage.setItem(K,JSON.stringify({n:n+1,t:Date.now()}));sessionStorage.removeItem('fh_pre');}catch(e){}shown=1;location.reload();}
+  else fail();}
+var wd=setInterval(function(){
+  if(window.FH_UP){clearInterval(wd);var f=document.getElementById('fhfail');if(f)f.remove();return;}
+  if(document.hidden){vis=0;return;}
+  var now=Date.now();if(!vis)vis=now;
+  var on=now-Math.max(vis,t0);
+  if(((st==='file'||st==='dfail')&&on>300)||(st==='run'&&on>5000)||(st==='data'&&on>15000)||(err&&st==='run'&&on>800))recover();
+},250);
+function boot(txt){el.textContent=txt;st='run';t0=Date.now();var s=document.createElement('script');s.src='app.__CODE__.js';
+  s.onerror=function(){st='file';err='app file';};document.body.appendChild(s);}
 var pre=null;try{pre=sessionStorage.getItem('fh_pre');sessionStorage.removeItem('fh_pre');}catch(e){}
 if(pre){boot(pre);return;}
-var tries=0;(function go(){fetch('data.json?t='+Date.now(),{cache:'no-store'}).then(function(r){if(r.status===401){location.replace('login');throw new Error('sign in');}if(!r.ok)throw new Error(r.status);return r.text();}).then(boot).catch(function(){if(++tries<3)setTimeout(go,800*tries);else fail();});})();
+var tries3=0;(function go(){fetch('data.json?t='+Date.now(),{cache:'no-store'}).then(function(r){if(r.status===401){location.replace('login');throw new Error('sign in');}if(!r.ok)throw new Error(r.status);return r.text();}).then(boot).catch(function(e){if(e&&e.message==='sign in')return;if(++tries3<3)setTimeout(go,800*tries3);else st='dfail';});})();
 })();</script>"""
 
 
