@@ -36,10 +36,10 @@ function retOutOn(p,iso){if(!p||!p.inj||p.inj==='ACTIVE')return false;if(p.ret==
 /* the status box on player cards: "Out · Lower body" over "Expected back Friday, Dec 12 (in 14 days)" */
 function injBox(p,cls,st){
   if(!p.inj||p.inj==='ACTIVE')return '';
-  var ty=p.ity&&p.ity!=='Undisclosed'?p.ity.charAt(0)+p.ity.slice(1).toLowerCase():'';
-  var r=retTxt(p,true);
-  if(!r&&p.ret&&p.ret!=='season'){var d=new Date(isoMs(p.ret));r='ESPN\'s return date ('+RET_MO[d.getUTCMonth()]+' '+d.getUTCDate()+') has passed. No new date yet.';}
-  return '<div class="'+cls+'"'+(st?' style="'+st+'"':'')+'>'+esc(injLabel(p.inj))+(ty?' &middot; '+esc(ty):'')+(r?'<span class="inj-ret">'+esc(r)+'</span>':'')+'</div>';
+  var r='';
+  if(p.ret==='season')r='Out for the season';
+  else{var n=retDays(p);if(n!=null&&n>=0){var d=new Date(isoMs(p.ret));r='Est. return: '+(n===0?'Today':n===1?'Tomorrow':RET_MO[d.getUTCMonth()]+' '+d.getUTCDate());}}
+  return '<div class="'+cls+'"'+(st?' style="'+st+'"':'')+'>'+esc(injLabel(p.inj))+(r?'<span class="inj-ret"> &middot; '+esc(r)+'</span>':'')+'</div>';
 }
 /* weekly value over the next 4 weeks (per-game outlook x team games / 4), so one week's schedule never decides a trade */
 function val(p){var g=(D.g28&&D.g28[p.tm]!=null)?D.g28[p.tm]/4:p.g7;return p.grp==='G'?(p.out||0)*g*(p.sp||0.5):(p.out||0)*g;}
@@ -212,7 +212,7 @@ function rdGameTxt(p,s,i,S){
     var n=null;if(S&&S.ws&&S.ws[p.tm])for(var k=i+1;k<S.dates.length;k++)if(S.ws[p.tm][k]){n=k;break;}
     var rt0=i>=t&&retOutOn(p,S.dates[i])?retTxt(p):'';
     if(rt0)return rdRet(p,rt0);
-    return n!=null?'No game &middot; next '+esc(dayShort(S.labels[n]).split(' ')[0]):'No more games this week';
+    return n!=null?'No game &middot; next '+esc(dayShort(S.labels[n]).split(' ')[0]):'No games left';
   }
   var opp=(g[2]?'vs ':'@')+esc(g[1]);
   /* injured and still expected out that day: say when he is due back instead of the puck drop (the red pill already says OUT) */
