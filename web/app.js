@@ -3067,6 +3067,8 @@ function muBody(){
    "Other scoring", so the lines always add up to the number that was tapped. */
 var BD_SK=[[4,'13','Goals'],[5,'14','Assists'],[6,'29','Shots on goal'],[7,'31','Hits'],[8,'32','Blocked shots'],[10,'38','Power-play points']];
 var BD_GK=[[4,'1','Win'],[6,'6','Saves'],[5,'4','Goals against'],[8,'7','Shutout']];
+/* scoring stats with no game-log column; the server adds them as a trailing {stat id: count} on the row (gamelog.EXTRA) */
+var BD_EX={'2':'Loss','9':'Overtime loss','22':'Game-winning goals','39':'Short-handed points'},BD_ONE={'Win':1,'Shutout':1,'Loss':1,'Overtime loss':1};
 function muNum(id,v,sc,cls){
   return '<button type="button" class="mu-nb" data-bd="'+id+'" data-bs="'+sc+'" data-bv="'+v+'" aria-expanded="false" aria-label="How these '+f(v,1)+' points were scored"><b'+(cls?' class="'+cls+'"':'')+'>'+f(v,1)+'</b></button>';
 }
@@ -3085,7 +3087,12 @@ function bdBuild(id,v,sc){
   spec.forEach(function(s){
     var n=0;rows.forEach(function(r){n+=(+r[s[0]]||0);});
     var w=hasW?lvW(s[1]):0;
-    if(n&&(w||!hasW)){var pts=hasW?n*w:null;if(pts!=null)sum+=pts;lines.push({l:s[2],n:(s[2]==='Win'||s[2]==='Shutout')?1:n,pts:pts});}
+    if(n&&(w||!hasW)){var pts=hasW?n*w:null;if(pts!=null)sum+=pts;lines.push({l:s[2],n:BD_ONE[s[2]]?1:n,pts:pts});}
+  });
+  var ex={};rows.forEach(function(r){var o=r[r.length-1];if(o&&typeof o==='object')for(var k in o)ex[k]=(ex[k]||0)+(+o[k]||0);});
+  Object.keys(BD_EX).forEach(function(k){
+    var n=ex[k],w=hasW?lvW(k):0;
+    if(n&&(w||!hasW)){var pts=hasW?n*w:null;if(pts!=null)sum+=pts;lines.push({l:BD_EX[k],n:BD_ONE[BD_EX[k]]&&n===1?1:n,pts:pts});}
   });
   if(rows.length&&hasW&&Math.abs(v-sum)>=0.05)lines.push({l:'Other scoring',n:1,pts:v-sum});
   return {p:p,rows:rows,lines:lines,hasW:hasW};
@@ -3489,6 +3496,9 @@ function lvBox(e,sm){
       gks.sort(function(a,b){return b.f-a.f;});var w=gks[0],L=LIVE.pts[w.id];
       if(L){L.p+=lvW('1')+(w.ga===0?lvW('7'):0);L.s+=w.ga===0?', win, shutout':', win';
         if(lvW('1'))L.ln.push({l:'Win',n:1,pts:lvW('1')});if(w.ga===0&&lvW('7'))L.ln.push({l:'Shutout',n:1,pts:lvW('7')});}
+    }else if(e.st==='post'&&gks.length&&lvOT(e)&&lvW('9')){   /* lost in overtime or a shootout: the overtime-loss point */
+      gks.sort(function(a,b){return b.f-a.f;});var L2=LIVE.pts[gks[0].id];
+      if(L2){L2.p+=lvW('9');L2.s+=', OT loss';L2.ln.push({l:'Overtime loss',n:1,pts:lvW('9')});}
     }
   });
   /* power-play points (2026-11-28: Robertson's 2 PPP were missing on the game page while ESPN counted them). The box score has
@@ -3505,6 +3515,8 @@ function lvBox(e,sm){
   });
   if(e.st==='post'&&!LIVE.fin[e.id])LIVE.fin[e.id]=Date.now();
 }
+/* did the game go past regulation? (more than 3 period scores, or ESPN's status says OT / SO) */
+function lvOT(e){return (e.h.ls||[]).length>3||(e.a.ls||[]).length>3||/\b(OT|SO)\b/i.test(e.det||'');}
 /* was this scoring play on the power play? ESPN marks the strength on the play; read it whichever way it is written */
 function lvPP(pl){
   var st=pl.strength||{},t=[st.text,st.abbreviation,st.name,pl.type&&pl.type.text,pl.type&&pl.type.abbreviation].join(' ');
@@ -3531,7 +3543,11 @@ function lvGet(id){
     if(k>0&&Math.abs(d-k*wp)<0.01){
       var o=null;ln=ln.map(function(l){if(l.l==='Power-play points'){o={l:l.l,n:l.n+k,pts:l.pts+d};return o;}return l;});
       if(!o)ln.push({l:'Power-play points',n:k,pts:d});
-    }else ln.push({l:'Other scoring',n:1,pts:d});
+    }else{
+      var nm=null;if(L.gk&&lvW('9')&&Math.abs(d-lvW('9'))<0.01)nm='Overtime loss';
+      else if(!L.gk){[['22','Game-winning goals'],['39','Short-handed points']].forEach(function(x){if(!nm&&lvW(x[0])&&Math.abs(d-lvW(x[0]))<0.01)nm=x[1];});}
+      ln.push({l:nm||'Other scoring',n:1,pts:d});
+    }
   }
   return {p:sp,s:L.s,g:L.g,ln:ln,espn:true,gk:L.gk};
 }

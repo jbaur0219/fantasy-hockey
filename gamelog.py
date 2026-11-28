@@ -11,6 +11,8 @@ Writes site/gamelog.json (loaded by the page only when a card or Compare needs i
    "p": {player id: [[date_ms, opp, home, pts, ...], ...]}}  newest game first
   skater row: [date, opp, home, pts, G, A, SOG, HIT, BLK, TOI seconds, PPP]
   goalie row: [date, opp, home, pts, W(1/0), GA, SV, SA, SO(1/0), TOI seconds]
+  Either row may end with {stat id: count} for the scoring stats the columns don't carry (EXTRA), so a score breakdown
+  can name every line ("Overtime loss", "Game-winning goals") instead of lumping them into "Other scoring".
 If ESPN does not answer, the build carries on and the page says the game log is unavailable.
 """
 import json
@@ -23,6 +25,10 @@ BATCH = 50
 # ESPN stat ids (per-game split, statSplitTypeId 5)
 SK = {"g": "13", "a": "14", "sog": "29", "hit": "31", "blk": "32", "ppp": "38", "toi": "26", "gp": "30"}
 GK = {"w": "1", "ga": "4", "sv": "6", "sa": "3", "so": "7", "toi": "8", "gp": "30"}
+# Scoring stats with no column of their own. Meanings checked on the Nov 20 snapshot (2026-11-28): 9 only on goalies who
+# lost with no W/L "2" (overtime/shootout loss); 22 at most 1, always with a goal (game-winner); 39 with or without a goal
+# (short-handed points); 2 = regulation loss. The labels live in web/app.js (BD_EX).
+EXTRA = {"G": ("2", "9"), "S": ("22", "39")}
 
 
 def _n(stats, k):
@@ -132,6 +138,9 @@ def parse_player(pl, gi, abbr, by_tp, season=None, now_ms=None):
         else:
             row = [date, opp, is_home, pts] + [int(_n(st, SK[k])) for k in ("g", "a", "sog", "hit", "blk")] \
                   + [int(_n(st, SK["toi"])), int(_n(st, SK["ppp"]))]
+        ex = {k: int(_n(st, k)) for k in EXTRA["G" if goalie else "S"] if _n(st, k)}
+        if ex:
+            row.append(ex)
         rows[gid or f"{date}"] = row
     return sorted(rows.values(), key=lambda r: -r[0])[:KEEP]
 
