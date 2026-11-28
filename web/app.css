@@ -1278,7 +1278,7 @@ a.pl:after{content:'';position:absolute;inset:-7px -3px}
    to the screen edges and snaps tile by tile. Press feedback is transform only. */
 .tn .tn-r b{color:var(--label);font-weight:600;font-variant-numeric:tabular-nums}
 .tn .tn-r .sb-live{margin-right:2px}
-.tn-car{display:flex;align-items:flex-start;gap:10px;overflow-x:auto;overflow-y:hidden;margin:0 -16px;padding:0 16px;scroll-padding:0 16px;scroll-snap-type:x mandatory;
+.tn-car{display:flex;gap:10px;overflow-x:auto;overflow-y:hidden;margin:0 -16px;padding:0 16px;scroll-padding:0 16px;scroll-snap-type:x mandatory;
   scrollbar-width:none;-webkit-overflow-scrolling:touch;overscroll-behavior-x:contain;touch-action:pan-x pan-y}
 .tn-car::-webkit-scrollbar{display:none}
 .tn-g{flex:0 0 174px;min-width:0;scroll-snap-align:start;display:flex;flex-direction:column;padding:13px 14px 13px;border:0;border-radius:24px;

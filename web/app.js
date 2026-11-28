@@ -3576,7 +3576,7 @@ function lvTile(e,mi){
     var win=fin&&t.sc>o.sc;
     return '<span class="tn-tm'+(mt[t.ab]?' my':'')+(fin&&!win?' lo':'')+'">'+lvLogo(t)+'<span class="tn-ab">'+esc(t.ab)+'</span>'+(pre?'':'<span class="tn-sc">'+t.sc+'</span>')+'</span>';
   }
-  var show=mine.slice(0,3),more=mine.length-show.length;
+  var show=mine.slice(0,2),more=mine.length-show.length;
   var ps=show.map(function(p){
     var bn=p.slot==='BN'||p.slot==='IR',off=bn||lvOut(p);
     return '<span class="tn-p'+(off?' off':'')+'"><span class="tn-av">'+avHtml(p.id,p.tm)+'</span><span class="tn-pn">'+esc(lvLast(p.n))+(bn?'<i>BN</i>':(p.grp==='G'&&p.ns?'<i>Not starting</i>':''))+'</span>'+(bn?'':lvPts(p,e))+'</span>';
@@ -3586,7 +3586,7 @@ function lvTile(e,mi){
   var op='';
   if(theirs.length){
     var os=0;theirs.forEach(function(p){var L=lvGet(p.id);if(L)os+=L.p;});
-    op='<span class="tn-op"><b>'+(pre?'Them':'Them '+(os>0?'+':'')+os.toFixed(1))+'</b>'+esc(theirs.map(function(p){return lvLast(p.n);}).join(', '))+'</span>';
+    op='<span class="tn-op"><b>'+(pre?'Them':'Them '+(os>0?'+':'')+os.toFixed(1))+'</b>'+esc(theirs.slice(0,2).map(function(p){return lvLast(p.n);}).join(', ')+(theirs.length>2?' +'+(theirs.length-2):''))+'</span>';
   }
   var cls='tn-g'+(e.st==='in'?' live':'')+(fin?' fin':'');
   var lbl=e.a.ab+' at '+e.h.ab+', '+(pre?etTime(e.start):(e.a.sc+' to '+e.h.sc))+'. Yours: '+mine.map(function(p){return lvLast(p.n);}).join(', ');
