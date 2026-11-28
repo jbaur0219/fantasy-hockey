@@ -150,6 +150,9 @@ def next_games(schedules, now_ms):
     return nx
 
 
+LAST_RAW = []
+
+
 def build(cfg, data, site_data, now_ms, players=None):
     """The gamelog.json content. players = raw ESPN records (fetched here when None)."""
     ids = [p["id"] for p in site_data.get("mine", []) + site_data.get("fas", [])]
@@ -157,6 +160,7 @@ def build(cfg, data, site_data, now_ms, players=None):
         ids += [p["id"] for p in t.get("players", [])]
     if players is None:
         players = fetch(cfg, ids)
+    LAST_RAW[:] = players or []           # build.py reads ESPN's expected return dates from these (analyze.attach_returns)
     gi, abbr, by_tp = game_index(data["schedules"])
     logs = {}
     for pl in players:

@@ -187,6 +187,28 @@ def notify_texts(site_data, now_ms):
 INJURY_WORD = {"OUT": "is out", "INJURY_RESERVE": "is on injured reserve", "SUSPENSION": "is suspended"}
 
 
+def return_phrase(ret, now_ms):
+    """ESPN's expected return in a few words for a push: "out for the season", "expected back tomorrow / Saturday /
+    Dec 12", or "" when there is no date or ESPN's date has already passed (a stale date is worse than none)."""
+    if ret == "season":
+        return "out for the season"
+    try:
+        from datetime import date, datetime
+        from zoneinfo import ZoneInfo
+        d = date.fromisoformat(ret)
+        today = datetime.fromtimestamp(now_ms / 1000, ZoneInfo("America/New_York")).date()
+    except (TypeError, ValueError):
+        return ""
+    n = (d - today).days
+    if n <= 0:
+        return ""
+    if n == 1:
+        return "expected back tomorrow"
+    if n <= 6:
+        return "expected back " + d.strftime("%A")
+    return f"expected back {d.strftime('%b')} {d.day}"
+
+
 def injury_alerts(site_data, now_ms):
     """{player id: push} for every player on your roster who is OUT / on IR / suspended and not already sitting in an IR
     spot. The server sends a push the first time a player shows up here (a new injury), with the plan's answer: the pickup
@@ -198,7 +220,8 @@ def injury_alerts(site_data, now_ms):
         if p.get("inj") not in INJURY_WORD or p.get("slot") == "IR" or p.get("irn"):   # irn: in IR from tomorrow
             continue
         mv = next((m for m in moves if (m.get("drop") or {}).get("id") == p["id"]), None) or (moves[0] if moves else None)
-        head = f"{p['n']} {INJURY_WORD[p['inj']]}."
+        rp = return_phrase(p.get("ret"), now_ms)
+        head = f"{p['n']} {INJURY_WORD[p['inj']]}" + (f" ({rp})." if rp else ".")
         if mv:
             dl = _deadline(clock, mv["t"]) if clock and mv.get("t") is not None else None
             when = mv["day"].split()[0] + (f" before {dl}" if dl else "")
@@ -478,6 +501,7 @@ def _main():
     try:
         gamelog = GL.build(cfg, data, site_data, now_ms)  # recent games, for the Game log tab and Compare
         site_data["gl"] = {"n": len(gamelog["p"]), "v": now_ms}
+        print(f"  return dates: {A.attach_returns(site_data, GL.LAST_RAW)} injured players")
     except Exception as e:                                  # the game log is an extra: never fail the build over it
         print(f"  game logs skipped ({type(e).__name__}: {e})")
     pool = None

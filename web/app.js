@@ -16,6 +16,31 @@ function isInj(p){return BAD.indexOf(p.inj)>=0;}
 var INJ_TXT={DAY_TO_DAY:['Day-to-day','DTD'],OUT:['Out','OUT'],INJURY_RESERVE:['Injured reserve','IR'],SUSPENSION:['Suspended','SUSP']};
 function injLabel(s){if(INJ_TXT[s])return INJ_TXT[s][0];var t=String(s||'').replace(/_/g,' ').toLowerCase();return t.charAt(0).toUpperCase()+t.slice(1);}
 function injShort(s){return INJ_TXT[s]?INJ_TXT[s][1]:injLabel(s);}
+/* ESPN's expected return (p.ret "YYYY-MM-DD" or "season", injured players only). retDays: days from TODAY (New York)
+   to the date; null when there is none. A date that has passed is stale, so it is shown nowhere but the player card. */
+function nyIso(ms){try{return new Intl.DateTimeFormat('en-CA',{timeZone:'America/New_York',year:'numeric',month:'2-digit',day:'2-digit'}).format(new Date(ms==null?Date.now():ms));}catch(e){return new Date().toISOString().slice(0,10);}}
+function isoMs(s){var a=String(s).split('-');return Date.UTC(+a[0],+a[1]-1,+a[2]);}
+function retDays(p){if(!p||!p.ret||p.ret==='season'||p.inj==='ACTIVE')return null;return Math.round((isoMs(p.ret)-isoMs(nyIso()))/864e5);}
+var RET_MO=['Jan','Feb','Mar','Apr','May','Jun','Jul','Aug','Sep','Oct','Nov','Dec'],RET_WD=['Sun','Mon','Tue','Wed','Thu','Fri','Sat'],RET_WDL=['Sunday','Monday','Tuesday','Wednesday','Thursday','Friday','Saturday'];
+/* "Back Sat" / "Back Dec 12" / "Out for the season"; '' when unknown or stale. long=true for the player card */
+function retTxt(p,long){
+  if(!p||!p.inj||p.inj==='ACTIVE')return '';
+  if(p.ret==='season')return 'Out for the season';
+  var n=retDays(p);if(n==null||n<=0)return '';
+  var d=new Date(isoMs(p.ret)),wd=d.getUTCDay(),md=RET_MO[d.getUTCMonth()]+' '+d.getUTCDate();
+  if(long)return 'Expected back '+(n===1?'tomorrow, ':RET_WDL[wd]+', ')+md+(n>1?' (in '+n+' days)':'');
+  return 'Back '+(n===1?'tomorrow':(n<=6?RET_WD[wd]:md));
+}
+/* is he still expected to be out on day iso? (no date = treat as out only if OUT / IR / suspended) */
+function retOutOn(p,iso){if(!p||!p.inj||p.inj==='ACTIVE')return false;if(p.ret==='season')return true;if(!p.ret||retDays(p)<=0)return BAD.indexOf(p.inj)>=0;return iso<p.ret;}
+/* the status box on player cards: "Out · Lower body" over "Expected back Friday, Dec 12 (in 14 days)" */
+function injBox(p,cls,st){
+  if(!p.inj||p.inj==='ACTIVE')return '';
+  var ty=p.ity&&p.ity!=='Undisclosed'?p.ity.charAt(0)+p.ity.slice(1).toLowerCase():'';
+  var r=retTxt(p,true);
+  if(!r&&p.ret&&p.ret!=='season'){var d=new Date(isoMs(p.ret));r='ESPN\'s return date ('+RET_MO[d.getUTCMonth()]+' '+d.getUTCDate()+') has passed. No new date yet.';}
+  return '<div class="'+cls+'"'+(st?' style="'+st+'"':'')+'>'+esc(injLabel(p.inj))+(ty?' &middot; '+esc(ty):'')+(r?'<span class="inj-ret">'+esc(r)+'</span>':'')+'</div>';
+}
 /* weekly value over the next 4 weeks (per-game outlook x team games / 4), so one week's schedule never decides a trade */
 function val(p){var g=(D.g28&&D.g28[p.tm]!=null)?D.g28[p.tm]/4:p.g7;return p.grp==='G'?(p.out||0)*g*(p.sp||0.5):(p.out||0)*g;}
 function lineup(players){
@@ -185,9 +210,14 @@ function rdGameTxt(p,s,i,S){
   if(!g){
     if(i<t)return 'No game';
     var n=null;if(S&&S.ws&&S.ws[p.tm])for(var k=i+1;k<S.dates.length;k++)if(S.ws[p.tm][k]){n=k;break;}
+    var rt0=i>=t&&retOutOn(p,S.dates[i])?retTxt(p):'';
+    if(rt0)return rdRet(p,rt0);
     return n!=null?'No game &middot; next '+esc(dayShort(S.labels[n]).split(' ')[0]):'No more games this week';
   }
   var opp=(g[2]?'vs ':'@')+esc(g[1]);
+  /* injured and still expected out that day: say when he is due back instead of the puck drop (the red pill already says OUT) */
+  var rt=i>=t&&retOutOn(p,S.dates[i])?retTxt(p):'';
+  if(rt&&(BAD.indexOf(p.inj)>=0||s.st==='up'))return opp+' &middot; '+rdRet(p,rt);
   if(i>=t&&BAD.indexOf(p.inj)>=0)return opp+' &middot; <b class="rd-no">'+esc(injLabel(p.inj))+'</b>';
   if(i===t&&p.grp==='G'&&p.ns&&s.st==='up')return opp+' &middot; <b class="rd-no">Not starting</b>';
   var e=s.e;
@@ -207,6 +237,8 @@ function rdForm(p){
   if(p.rec==null||p.ppg==null||p.gp<6)return '';
   var d=p.rec-p.ppg;return d>=0.4?'<i class="rd-fm hot">Hot</i>':(d<=-0.4?'<i class="rd-fm cold">Cold</i>':'');
 }
+/* "Back Dec 5": red for OUT / IR / suspended, orange for day-to-day (he may still play) */
+function rdRet(p,rt){return '<b class="'+(BAD.indexOf(p.inj)>=0?'rd-no':'rd-ret')+'">'+esc(rt)+'</b>';}
 function rdInj(p){return (p.inj&&p.inj!=='ACTIVE')?'<i class="rd-inj">'+esc(injShort(p.inj))+'</i>':'';}
 function rdRow(p,s,i,S,pts,bench){
   var off=!s.g||s.np||bench;
@@ -740,7 +772,7 @@ function modal(p){
   h+='</div>';
   if(p.slot==='FA')h+='<div style="margin-top:10px">Versus your weakest '+p.grp+': <b class="'+(up(p)>=0.2?'good':(up(p)<0?'bad':''))+'">'+sgn(up(p))+'</b> pts/game</div>';
   if(p.fl&&p.fl.length)h+='<ul style="margin-top:10px">'+p.fl.map(function(x){return '<li>'+esc(x)+'</li>';}).join('')+'</ul>';
-  if(p.inj&&p.inj!=='ACTIVE')h+='<div class="warn" style="margin-top:8px">Status: '+esc(injLabel(p.inj))+'</div>';
+  h+=injBox(p,'warn','margin-top:8px');
   var m=$('#modal');m.innerHTML='<div class="box">'+h+'</div>';m.classList.add('open');
   $('#mx').addEventListener('click',closeModal);
 }
@@ -2422,7 +2454,7 @@ function modal(p){
   var h='<div class="mhead">'+(typeof avHtml==='function'?avHtml(p.id,p.tm):'')
     +'<div class="pc-id"><b>'+esc(p.n)+'</b><div class="muted">'+sub.join(' &middot; ')+'</div></div>'
     +'<button class="x" id="mx">&times;</button></div>';
-  if(p.inj&&p.inj!=='ACTIVE')h+='<div class="pc-inj">Status: '+esc(injLabel(p.inj))+'</div>';
+  h+=injBox(p,'pc-inj');
   var pct=UI.pct==='gl'?'gl':'ov';CMP.on=false;
   h+='<div class="pcseg'+(pct==='gl'?' two':'')+'" role="tablist"><i class="th"></i><button type="button" role="tab" data-pct="ov"'+(pct==='ov'?' class="on"':'')+'>Overview</button><button type="button" role="tab" data-pct="gl"'+(pct==='gl'?' class="on"':'')+'>Game log</button></div><div id="pcOv"'+(pct==='gl'?' hidden':'')+'>';
 
@@ -2659,7 +2691,7 @@ function cmpSide(p,k){
   return '<div class="cm-p">'+avHtml(p.id,p.tm)+'<a class="pl cm-n" data-noav="1" data-id="'+p.id+'">'+esc(shortName(p.n))+'</a>'
     +'<div class="cm-s">'+esc(p.pos)+' &middot; '+esc(p.tm)+(p.rl&&p.rl!=='Not listed'?' &middot; '+esc(rlTxt(p.rl)):'')+'</div>'
     +'<div class="cm-tag'+(cmpMine(p)?' mine':'')+'">'+esc(cmpWho(p))+'</div>'
-    +(p.inj&&p.inj!=='ACTIVE'?'<div class="cm-inj">'+esc(injLabel(p.inj))+'</div>':'')
+    +(p.inj&&p.inj!=='ACTIVE'?'<div class="cm-inj">'+esc(retTxt(p)||injLabel(p.inj))+'</div>':'')
     +'<button type="button" class="cm-chg" data-cmchg="'+k+'">Change</button></div>';
 }
 function cmpForm(a,b){

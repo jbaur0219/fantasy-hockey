@@ -114,6 +114,49 @@ def num(d, key):
         return 0.0
 
 
+def injury_return(pl):
+    """ESPN's estimate for an injured player: "YYYY-MM-DD", "season" (out for the season) or None. Lives in
+    injuryDetails ({"expectedReturnDate": [2026, 12, 12], "outForSeason": false, "type": "Lower Body"}); checked on the
+    Nov 20 snapshot, where every DTD / OUT / IR player had one. Healthy players get None even if a stale date is left."""
+    if pl.get("injuryStatus") in (None, "ACTIVE"):
+        return None
+    det = pl.get("injuryDetails") or {}
+    if det.get("outForSeason"):
+        return "season"
+    d = det.get("expectedReturnDate")
+    try:
+        y, m, dd = (int(x) for x in d)
+        return f"{y:04d}-{m:02d}-{dd:02d}"
+    except (TypeError, ValueError):
+        return None
+
+
+def attach_returns(site_data, raw_players):
+    """Add ESPN's expected return ("ret") and injury type ("ity") to every injured player in the page data. The roster
+    and free-agent views ESPN gives us leave injuryDetails out; the kona_playercard view the game log already downloads
+    has it (checked on the Nov 20 snapshot: mRoster 0 of 65 injured players, kona_playercard all of them). Returns how
+    many players got a date."""
+    det = {}
+    for pl in raw_players or []:
+        if pl.get("id") is not None and pl.get("injuryStatus") not in (None, "ACTIVE"):
+            det[pl["id"]] = (injury_return(pl), (pl.get("injuryDetails") or {}).get("type"))
+    seen, n = set(), 0
+    groups = [site_data.get("mine") or [], site_data.get("fas") or []]
+    groups += [t.get("players") or [] for t in site_data.get("teams") or []]
+    for ps in groups:
+        for p in ps:
+            if id(p) in seen or p.get("inj") in (None, "ACTIVE") or p.get("id") not in det:
+                continue
+            seen.add(id(p))
+            ret, ty = det[p["id"]]
+            if ret:
+                p["ret"] = ret
+                n += 1
+            if ty:
+                p["ity"] = ty
+    return n
+
+
 def parse_player(pl, season, slot=None, status=None):
     pos = POS.get(pl.get("defaultPositionId"), "?")
     group = "G" if pos == "G" else ("D" if pos == "D" else "F")
@@ -137,7 +180,8 @@ def parse_player(pl, season, slot=None, status=None):
         "own": (pl.get("ownership") or {}).get("percentOwned"),
         "own_chg": (pl.get("ownership") or {}).get("percentChange"),
         "start": (pl.get("ownership") or {}).get("percentStarted"),
-        "injury": pl.get("injuryStatus", "ACTIVE"),
+        "injury": pl.get("injuryStatus", "ACTIVE"), "ret": injury_return(pl),
+        "inj_type": (pl.get("injuryDetails") or {}).get("type") if pl.get("injuryStatus") not in (None, "ACTIVE") else None,
         "gp": gp, "applied": applied, "ppg": ppg, "proj_ppg": proj_ppg,
         "recent_ppg": recent_ppg, "recent_gp": r_gp, "flags": [],
     }
