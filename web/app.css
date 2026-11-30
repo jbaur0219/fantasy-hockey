@@ -1418,3 +1418,53 @@ a.pl:after{content:'';position:absolute;inset:-7px -3px}
 /* expected return (2026-11-28): one quiet second line in the status box; orange "Est. back" in roster rows for DTD */
 .inj-ret{font-weight:500;color:var(--label2,var(--muted))}
 .rd-ret{color:var(--orange,#f59e0b);font-weight:600}
+
+/* ---------- Do it in ESPN (2026-11-30): row button + iOS action sheet. transform/opacity only ---------- */
+.ew-row{margin-top:9px;display:flex}
+.ewb{display:inline-flex;align-items:center;min-height:32px;padding:0 14px;border:0;border-radius:100px;font:inherit;font-size:14px;font-weight:600;
+  letter-spacing:-.01em;color:var(--tint);background:color-mix(in srgb,var(--tint) 13%,transparent);cursor:pointer;position:relative;
+  transition:transform .3s cubic-bezier(.32,.72,0,1),opacity .2s}
+.ewb:after{content:"";position:absolute;inset:-6px -4px}          /* 44 pt tap target */
+.ewb:active{transform:scale(.94);opacity:.7;transition-duration:.08s}
+.ew-ok{display:inline-flex;align-items:center;gap:4px;font-size:14px;font-weight:600;color:var(--green);animation:ewIn .35s cubic-bezier(.32,.72,0,1)}
+.ew-ok svg{width:20px;height:20px}
+.row.done .ewb{opacity:.45}
+.ew{position:fixed;inset:0;z-index:60;pointer-events:none}
+.ew.open{pointer-events:auto}
+.ew-dim{position:absolute;inset:0;background:rgba(0,0,0,.32);opacity:0;transition:opacity .3s ease}
+.ew.open .ew-dim{opacity:1}
+.ew-card{position:absolute;left:8px;right:8px;bottom:calc(8px + env(safe-area-inset-bottom));max-width:520px;margin:0 auto;
+  padding:20px 18px 10px;border-radius:26px;background:color-mix(in srgb,var(--card) 88%,transparent);
+  -webkit-backdrop-filter:blur(30px) saturate(180%);backdrop-filter:blur(30px) saturate(180%);
+  box-shadow:0 10px 40px rgba(0,0,0,.18);transform:translate3d(0,calc(100% + 40px),0);
+  transition:transform .42s cubic-bezier(.32,.72,0,1);will-change:transform;contain:layout}
+.ew.open .ew-card{transform:none}
+.ew-h{font-size:20px;line-height:25px;font-weight:700;letter-spacing:-.02em;text-align:center;margin:0 6px 14px}
+.ew-list{border-radius:14px;background:var(--fill4);padding:4px 12px}
+.ew-it{display:flex;align-items:center;gap:12px;min-height:52px;font-size:17px;font-weight:600;letter-spacing:-.02em}
+.ew-it+.ew-it{box-shadow:inset 0 .5px 0 var(--sep)}
+.ew-it .rav{width:36px;height:36px}
+.ew-it .rav .tl{display:none}
+.ew-n{font-size:14px;line-height:19px;color:var(--label2);text-align:center;margin:12px 8px 0}
+.ew-w{color:var(--red);font-weight:600;margin-top:4px}
+.ew-msg{display:none;flex-direction:column;align-items:center;text-align:center;gap:3px;margin:14px 6px 0}
+.ew.ok .ew-msg,.ew.err .ew-msg{display:flex;animation:ewIn .4s cubic-bezier(.32,.72,0,1)}
+.ew-msg b{font-size:17px;letter-spacing:-.02em}
+.ew-msg span{font-size:14px;line-height:19px;color:var(--label2)}
+.ew-ic{color:var(--orange)!important}.ew.ok .ew-ic{color:var(--green)!important}
+.ew-ic svg{width:44px;height:44px}
+.ew.ok .ew-ic{animation:ewPop .5s cubic-bezier(.34,1.56,.64,1)}
+.ew.ok .ew-list,.ew.ok .ew-n,.ew.err .ew-n{display:none}
+.ew-go,.ew-cx{display:flex;align-items:center;justify-content:center;gap:8px;width:100%;min-height:52px;border:0;border-radius:14px;font:inherit;
+  font-size:17px;font-weight:600;letter-spacing:-.02em;cursor:pointer;transition:transform .3s cubic-bezier(.32,.72,0,1),opacity .2s}
+.ew-go{margin-top:16px;color:#fff;background:var(--tint)}
+.ew-go.red{background:var(--red)}
+.ew-cx{margin-top:4px;color:var(--tint);background:none}
+.ew-go:active,.ew-cx:active{transform:scale(.97);opacity:.75;transition-duration:.08s}
+.ew.busy .ew-go{opacity:.75;pointer-events:none}.ew.busy .ew-cx{opacity:.35;pointer-events:none}
+.ew-sp{display:none;width:18px;height:18px;border-radius:50%;border:2.5px solid rgba(255,255,255,.35);border-top-color:#fff;animation:ewSpin .8s linear infinite}
+.ew.busy .ew-sp{display:block}
+@keyframes ewSpin{to{transform:rotate(360deg)}}
+@keyframes ewIn{from{opacity:0;transform:translate3d(0,6px,0)}to{opacity:1;transform:none}}
+@keyframes ewPop{from{opacity:0;transform:scale(.5)}to{opacity:1;transform:none}}
+@media (prefers-reduced-motion:reduce){.ew-card,.ew-dim{transition:none}}

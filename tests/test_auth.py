@@ -197,6 +197,30 @@ class ServerAccess(unittest.TestCase):
                         headers={"Origin": f"http://127.0.0.1:{port}", "Content-Type": "application/json"})
         self.assertEqual(r.status, 200)
 
+    def test_espn_changes_are_owner_only_even_with_auth_off(self):
+        self.S.AUTH_ON = False
+        sent = []
+        self.S.espn_change = lambda req, who: sent.append((req, who)) or {"ok": True, "msg": "done"}
+        r, b = self.req("POST", "/api/espn", {"kind": "lineup"})
+        self.assertEqual((r.status, json.loads(b).get("signin")), (401, True))
+        code = self.S.AU.invite("jake")
+        r, _ = self.req("POST", "/api/signup", {"code": code, "name": "pal2", "password": "pal password"})
+        member = r.getheader("Set-Cookie").split(";")[0]
+        self.assertEqual(self.req("POST", "/api/espn", {"kind": "lineup"}, cookie=member)[0].status, 401)
+        owner = self.sign_in()
+        r, _ = self.req("POST", "/api/espn", {"kind": "lineup"}, cookie=owner,
+                        headers={"Origin": "https://evil.example", "Content-Type": "application/json"})
+        self.assertEqual(r.status, 403)
+        self.assertEqual(sent, [])
+        r, b = self.req("POST", "/api/espn", {"kind": "lineup"}, cookie=owner)
+        self.assertEqual((r.status, json.loads(b)["ok"]), (200, True))
+        self.assertEqual(sent, [({"kind": "lineup"}, "jake")])
+        self.S.ESPN_WRITES = False
+        try:
+            self.assertEqual(self.req("POST", "/api/espn", {"kind": "lineup"}, cookie=owner)[0].status, 403)
+        finally:
+            self.S.ESPN_WRITES = True
+
     def test_owner_pages_are_owner_only_even_with_auth_off(self):
         self.S.AUTH_ON = False
         self.assertEqual(self.req("GET", "/admin/backtest")[0].status, 404)

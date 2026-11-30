@@ -378,7 +378,7 @@ function tdRow(x,si,S,chk){
     +'<div class="row-m"><div class="gpr-h"><div class="row-t">Start <a class="pl" data-noav="1" data-id="'+b.id+'">'+esc(wb)+'</a></div>'
     +(x.gain>=0.05?'<span class="gpr-p">+'+f(x.gain,1)+'<small>pts</small></span>':'')+'</div>'
     +'<div class="gpr-d">'+(a?'Bench <a class="pl" data-noav="1" data-id="'+a.id+'">'+esc(wa)+'</a>':'In your open '+(x.empty==='UTIL'?'utility':x.empty)+' spot')+'</div>'
-    +'<div class="gpr-w">'+r+'</div></div></div>';
+    +'<div class="gpr-w">'+r+'</div>'+ewLineup(x,si,S,k)+'</div></div>';
 }
 /* Today's checklist: tap the circle when it's done. Saved on this phone only; ESPN has the final word: if an update newer
    than the tap (90 s grace) still shows the item, the check clears so a change that didn't save in ESPN shows up again. */
@@ -398,6 +398,105 @@ function tdToggle(btn){
   TD.set(k,on);
   $$('[data-chk="'+k+'"]').forEach(function(b){b.classList.toggle('on',on);b.setAttribute('aria-checked',on?'true':'false');var r=b.closest('.row');if(r)r.classList.toggle('done',on);});
   if(on&&navigator.vibrate)try{navigator.vibrate(8);}catch(e){}
+}
+/* ---------- Do it in ESPN (2026-11-30; user: "could we get this app to actually make the changes it is suggesting on
+   espn?" ... "yep. build this all"). A lineup change, a move due today or a waiver claim gets a "Do it in ESPN" button.
+   Tap -> an action sheet says exactly what will change (and that a drop can't be undone) -> Confirm -> the server makes
+   the change in ESPN (espn_write.py), reads it back from ESPN, and only then says Done. The To do item is checked off and
+   a fresh build starts, so the row goes away once ESPN shows the change. Owner only: the server asks for sign-in. */
+var EW={q:{},done:{},me:null,busy:false,t:0};
+function ewKey(r){return r.kind+'-'+(r.start||r.add)+'-'+(r.bench||r.spot||r.drop||r.ir||'')+'@'+(r.sp||'');}
+function ewDone(k){var t=EW.done[k],b=(D.clock&&D.clock.built)||0;return !!t&&!(b>t+90000);}
+function ewBtn(o){
+  var k=ewKey(o.req);EW.q[k]=o;
+  if(ewDone(k))return '<div class="ew-row"><span class="ew-ok">'+SF.check+'Done in ESPN</span></div>';
+  return '<div class="ew-row"><button type="button" class="ewb" data-espn="'+k+'">'+esc(o.btn||'Do it in ESPN')+'</button></div>';
+}
+/* lineup change x for day si of the matchup: only while both players can still move that day */
+function ewLineup(x,si,S,tdk){
+  if(!S||S.sp0==null||si<rdT(S)||S.done)return '';
+  var sb=rdState(x.b,si,S);if(!sb.g||sb.st!=='up')return '';
+  if(x.a){var sa=rdState(x.a,si,S);if(sa.g&&sa.st!=='up')return '';}
+  var t=rdT(S),wb=lastName(x.b.n),wa=x.a?lastName(x.a.n):'',spot=x.empty==='UTIL'?'utility':x.empty;
+  return ewBtn({req:{kind:'lineup',sp:S.sp0+si,start:x.b.id,bench:x.a?x.a.id:null,spot:x.a?null:x.empty},tdk:tdk,
+    title:si===t?'Change today’s lineup?':'Change your '+(S.labels[si]||'')+' lineup?',
+    rows:[[x.b,'add','up','Start '+wb],x.a?[x.a,'drop','dn','Bench '+wa]:null].filter(Boolean),
+    note:(x.a?'':wb+' goes into your open '+spot+' spot. ')+'You can change it back in ESPN until his game starts.',
+    go:'Start '+wb});
+}
+/* a move due today (before the add lock) or a waiver claim to put in today */
+function ewMove(m,fi,tdk,claim){
+  var C=D.clock;if(!C||C.dates[fi]!==etToday()||(C.lock[fi]&&Date.now()>=C.lock[fi]))return '';
+  var wa=lastName(m.add.n),wd=lastName(m.drop.n);
+  var req={kind:claim?'claim':'add',add:m.add.id,drop:m.ir?null:m.drop.id,ir:m.ir?m.drop.id:null};
+  return ewBtn({req:req,tdk:tdk,btn:claim?'Put in the claim':'Do it in ESPN',
+    title:claim?'Put in a waiver claim?':(m.ir?'Move to IR and add?':'Add and drop?'),
+    rows:[[m.add,'add','plus',(claim?'Claim ':'Add ')+m.add.n],[m.drop,'drop','minus',(m.ir?'Move '+m.drop.n+' to IR':'Drop '+m.drop.n)]],
+    note:claim?(m.ir?wd+' goes to IR now. ':'')+'ESPN processes claims overnight. You can cancel it in ESPN until then.'
+      :(m.ir?wd+' goes to IR now, so nobody is dropped. This uses today’s add.':'Uses today’s add.'),
+    warn:(!m.ir&&!claim)?wd+' goes to waivers. A drop can’t be undone.':(claim&&!m.ir?'If the claim goes through, '+wd+' is dropped.':''),
+    danger:!m.ir&&!claim,go:claim?'Claim '+wa:(m.ir?'Add '+wa:'Add '+wa+', drop '+wd)});
+}
+function ewEl(){
+  var el=document.getElementById('ew');
+  if(!el){el=document.createElement('div');el.id='ew';el.className='ew';el.setAttribute('aria-hidden','true');
+    el.innerHTML='<div class="ew-dim"></div><div class="ew-card" role="dialog" aria-modal="true" aria-labelledby="ewT"></div>';
+    document.body.appendChild(el);
+    el.addEventListener('click',function(e){
+      var t=e.target;if(!t||!t.closest)return;
+      if(t.closest('.ew-dim')||t.closest('[data-ewx]')){if(!EW.busy)ewClose();return;}
+      if(t.closest('[data-ewgo]')){ewGo();return;}
+      if(t.closest('[data-ewin]')){location.href='/login';}
+    });}
+  return el;
+}
+function ewOpen(k){
+  var o=EW.q[k];if(!o||EW.busy)return;EW.k=k;
+  var el=ewEl(),c=el.querySelector('.ew-card');
+  c.innerHTML='<div class="ew-h" id="ewT">'+esc(o.title)+'</div>'
+    +'<div class="ew-list">'+o.rows.map(function(r){return '<div class="ew-it">'+glAv(r[0],r[1],r[2])+'<span>'+esc(r[3])+'</span></div>';}).join('')+'</div>'
+    +'<div class="ew-n">'+esc(o.note)+'</div>'+(o.warn?'<div class="ew-n ew-w">'+esc(o.warn)+'</div>':'')
+    +'<div class="ew-msg" aria-live="polite"></div>'
+    +'<button type="button" class="ew-go'+(o.danger?' red':'')+'" data-ewgo="1"><span class="ew-sp"></span><span class="ew-gl">'+esc(o.go)+'</span></button>'
+    +'<button type="button" class="ew-cx" data-ewx="1">Cancel</button>';
+  el.classList.remove('ok','err','busy');
+  el.setAttribute('aria-hidden','false');void c.offsetWidth;el.classList.add('open');
+  if(navigator.vibrate)try{navigator.vibrate(6);}catch(e){}
+}
+function ewClose(){
+  var el=document.getElementById('ew');if(!el)return;clearTimeout(EW.t);
+  el.classList.remove('open');el.setAttribute('aria-hidden','true');
+}
+function ewState(cls,icon,head,msg,btn){
+  var el=document.getElementById('ew'),c=el&&el.querySelector('.ew-card');if(!c)return;
+  el.classList.remove('busy','ok','err');el.classList.add(cls);
+  c.querySelector('.ew-msg').innerHTML='<span class="ew-ic">'+icon+'</span><b>'+esc(head)+'</b>'+(msg?'<span>'+esc(msg)+'</span>':'');
+  var go=c.querySelector('.ew-go'),cx=c.querySelector('.ew-cx');
+  if(btn){go.outerHTML=btn;}else go.style.display='none';
+  cx.textContent=cls==='ok'?'Close':'OK';
+}
+function ewGo(){
+  var o=EW.q[EW.k],el=document.getElementById('ew');if(!o||EW.busy)return;
+  EW.busy=true;el.classList.add('busy');el.querySelector('.ew-gl').textContent='Saving in ESPN…';
+  fetch('/api/espn',{method:'POST',credentials:'same-origin',headers:{'Content-Type':'application/json'},body:JSON.stringify(o.req)})
+    .then(function(r){return r.json().catch(function(){return {ok:false,error:'The server didn’t answer properly (error '+r.status+').'};});})
+    .catch(function(){return {ok:false,error:'No connection. Nothing was sent to ESPN.'};})
+    .then(function(j){
+      EW.busy=false;
+      if(j&&j.ok){
+        EW.done[EW.k]=Date.now();
+        if(o.tdk){TD.set(o.tdk,true);$$('[data-chk="'+o.tdk+'"]').forEach(function(b){b.classList.add('on');b.setAttribute('aria-checked','true');var r=b.closest('.row');if(r)r.classList.add('done');});}
+        $$('[data-espn="'+EW.k+'"]').forEach(function(b){b.parentNode.innerHTML='<span class="ew-ok">'+SF.check+'Done in ESPN</span>';});
+        ewState(j.verified?'ok':'err',j.verified?SF.check:SF.warn,j.verified?'Done in ESPN':'Check ESPN',j.msg);
+        if(navigator.vibrate)try{navigator.vibrate(j.verified?[8,40,8]:12);}catch(e){}
+        if(j.verified)EW.t=setTimeout(ewClose,2200);
+      }else if(j&&j.signin&&j.owner===false){
+        ewState('err',SF.warn,'Set up your sign-in first','Only you can change your team, so the app needs your owner account. Add OWNER_USER and OWNER_PASSWORD in Railway (Variables), then sign in here once.');
+      }else if(j&&j.signin){
+        ewState('err',SF.warn,'Sign in first','Only you can change your team. Sign in once on this phone and it stays signed in.',
+          '<button type="button" class="ew-go" data-ewin="1"><span class="ew-gl">Sign in</span></button>');
+      }else ewState('err',SF.warn,'ESPN didn’t take it',(j&&j.error)||'Nothing was changed.');
+    });
 }
 function rdStrip(S){
   var n=S.dates.length,t=rdT(S),tn=rdNow(S),L=rdLineup(),tot=L.F+L.D+L.UTIL+L.G;
@@ -1563,7 +1662,8 @@ function gpRow(m,o){
     +'<span class="gpr-p">'+sgn(m.gain,1)+'<small>pts</small></span></div>'
     +'<div class="gpr-d">'+(m.ir?'Move ':'Drop ')+'<a class="pl" data-noav="1" data-id="'+m.drop.id+'">'+esc(m.drop.n)+'</a>'+(m.ir?' to IR':'')+'</div>'
     +(gpWhy(m)?'<div class="gpr-w">'+esc(gpWhy(m))+'</div>':'')
-    +(ownLine(ALL[m.add.id]||m.add)?'<div class="gpr-o">'+ownLine(ALL[m.add.id]||m.add)+'</div>':'')+'</div>'
+    +(ownLine(ALL[m.add.id]||m.add)?'<div class="gpr-o">'+ownLine(ALL[m.add.id]||m.add)+'</div>':'')
+    +(ck&&!m.waiver?ewMove(m,m.t,ck,false):'')+'</div>'
     +'<span class="rchev">'+SF.chev+'</span></div>'
     +'<div class="rx'+(open?' open':'')+'" id="x-'+key+'"><div class="rxi">'
     +(m.swapped?'<div class="rx-n">Instead of dropping '+esc(m.swapped)+', who you chose to keep.</div>':'')
@@ -1577,7 +1677,7 @@ function gpRow(m,o){
 function gpClaimRow(m,day){
   var ck=day?'cl'+m.add.id+'@'+day:'',on=ck&&TD.on(ck);
   return '<div class="row'+(ck?' chk'+(on?' done':''):'')+'">'+(ck?tdBox(ck,on):'<span class="ric">'+SF.clock+'</span>')+'<div class="row-m"><div class="row-t">Claim <a class="pl" data-noav="1" data-id="'+m.add.id+'">'+esc(m.add.n)+'</a></div>'
-    +'<div class="row-s">He is on waivers. Put the claim in today so he is yours '+esc(dayShort(m.day))+' (then '+(m.ir?'move '+esc(m.drop.n)+' to IR':'drop '+esc(m.drop.n))+').</div>'+(ownLine(ALL[m.add.id]||m.add)?'<div class="gpr-o">'+ownLine(ALL[m.add.id]||m.add)+'</div>':'')+'</div></div>';
+    +'<div class="row-s">He is on waivers. Put the claim in today so he is yours '+esc(dayShort(m.day))+' (then '+(m.ir?'move '+esc(m.drop.n)+' to IR':'drop '+esc(m.drop.n))+').</div>'+(ownLine(ALL[m.add.id]||m.add)?'<div class="gpr-o">'+ownLine(ALL[m.add.id]||m.add)+'</div>':'')+(ck?ewMove(m,m.t-1,ck,true):'')+'</div></div>';
 }
 /* claims already in with ESPN that haven't processed yet: the plan counts them as made, this row shows the app knows */
 function gpPendingRows(P){
@@ -2392,6 +2492,8 @@ function uiStart(){uiModalWatch();
     var t=e.target;if(!t||!t.closest)return;
     var ck=t.closest('[data-chk]');
     if(ck){tdToggle(ck);return;}
+    var ew=t.closest('[data-espn]');
+    if(ew){ewOpen(ew.getAttribute('data-espn'));return;}
     var ex=t.closest('[data-exp]');
     if(ex&&!t.closest('a,button:not([data-exp])')){var k=ex.getAttribute('data-exp'),nx=ex.nextElementSibling,x=(nx&&nx.id==='x-'+k)?nx:document.getElementById('x-'+k);/* the same move can be on Today and the Game plan: open the one tapped */UI.exp=UI.exp||{};UI.exp[k]=!UI.exp[k];ex.classList.toggle('open',UI.exp[k]);if(x)rxToggle(x,UI.exp[k]);return;}
     var kb=t.closest('[data-keep]');
