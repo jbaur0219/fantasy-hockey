@@ -275,6 +275,66 @@ class WrongPlayerTest(unittest.TestCase):
         self.assertFalse(r["verified"])
 
 
+class WeekLineupTest(unittest.TestCase):
+    """User, 2026-11-30 5:29 PM: new players sat on the bench all week; "there needs to be a 'set lineup for the week'
+    button". One request per day: all that day's changes in one transaction, checked against ESPN's roster that day."""
+
+    def test_day_sends_all_changes_at_once(self):
+        r0 = roster(); r0[23] = (7, "Kulich", FWD)
+        E = FakeESPN({64: r0})
+        r = W.run(CFG, {"kind": "day", "sp": 64, "moves": [{"start": 20, "bench": 11}, {"start": 23, "bench": 1}],
+                        "names": {"20": "Borgen", "11": "D11", "23": "Kulich", "1": "F1"}}, E.get, E.post, nosleep)
+        self.assertEqual(len(E.sent), 1)
+        self.assertEqual(E.sent[0]["type"], "FUTURE_ROSTER")
+        self.assertEqual(len(E.sent[0]["items"]), 4)
+        self.assertTrue(r["verified"])
+        self.assertEqual(E.days[64][23][0], 3)
+        self.assertEqual(E.days[64][1][0], 7)
+
+    def test_open_spot_then_swap(self):
+        r0 = roster(); del r0[16]; r0[23] = (7, "Kulich", FWD)
+        E = FakeESPN({64: r0})
+        r = W.run(CFG, {"kind": "day", "sp": 64, "moves": [{"start": 23, "spot": "UTIL"}, {"start": 22, "bench": 2}]},
+                  E.get, E.post, nosleep)
+        self.assertTrue(r["verified"])
+        self.assertEqual(E.days[64][23][0], 6)
+
+    def test_wrong_name_sends_nothing(self):
+        E = FakeESPN({64: roster()})
+        with self.assertRaises(W.WriteError):
+            W.run(CFG, {"kind": "day", "sp": 64, "moves": [{"start": 20, "bench": 11}], "names": {"20": "Will Smith"}},
+                  E.get, E.post, nosleep)
+        self.assertEqual(E.sent, [])
+
+    def test_same_player_twice_is_refused_then_tried_one_by_one(self):
+        E = FakeESPN({64: roster()})
+        r = W.run(CFG, {"kind": "day", "sp": 64, "moves": [{"start": 20, "bench": 11}, {"start": 22, "bench": 11}]},
+                  E.get, E.post, nosleep)
+        self.assertEqual(len(E.sent), 1)                 # the first swap only; the second can't happen
+        self.assertFalse(r["verified"])
+        self.assertIn("1 ESPN wouldn't take", r["msg"])
+
+    def test_espn_refuses_combined_falls_back(self):
+        r0 = roster(); r0[23] = (7, "Kulich", FWD)
+        E = FakeESPN({64: r0})
+        real = E.post
+
+        def post(cfg, body):
+            if len(body["items"]) > 2:
+                E.sent.append(body)
+                return (400, {"messages": ["Invalid Input"]})
+            return real(cfg, body)
+        r = W.run(CFG, {"kind": "day", "sp": 64, "moves": [{"start": 20, "bench": 11}, {"start": 23, "bench": 1}]},
+                  E.get, post, nosleep)
+        self.assertEqual(len(E.sent), 3)
+        self.assertTrue(r["verified"])
+
+    def test_past_day_refused(self):
+        E = FakeESPN({62: roster()})
+        with self.assertRaises(W.WriteError):
+            W.run(CFG, {"kind": "day", "sp": 62, "moves": [{"start": 20, "bench": 11}]}, E.get, E.post, nosleep)
+
+
 class RequestTest(unittest.TestCase):
     def test_bad_requests(self):
         for req in [None, {}, {"kind": "trade"}, {"kind": "lineup", "sp": 63, "start": 1},

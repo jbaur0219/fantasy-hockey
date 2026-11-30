@@ -289,6 +289,69 @@ def do_lineup(cfg, req, get=None, post=None, sleep=time.sleep):
             f"ESPN took the change, but it didn't show up when the app read it back. Check ESPN before puck drop."}
 
 
+def day_items(day, counts, moves):
+    """All of one day's lineup changes as one list of LINEUP items, each change checked against ESPN's roster for that
+    day as it stands after the changes before it. moves: [{"start", "bench"} or {"start", "spot"}]."""
+    sim = {"players": {pid: dict(p) for pid, p in day["players"].items()}}
+    items, seen = [], set()
+    for m in moves:
+        for it in lineup_items(sim, counts, m["start"], m.get("bench"), m.get("spot")):
+            if it["playerId"] in seen:
+                raise WriteError("Bad request.")
+            seen.add(it["playerId"])
+            sim["players"][it["playerId"]]["slot"] = it["toLineupSlotId"]
+            items.append(it)
+    return items
+
+
+def do_day(cfg, req, get=None, post=None, sleep=time.sleep):
+    """Set one day's lineup ("Set lineup for the week" sends one of these per day): every change the app shows for that
+    day, checked against ESPN's roster that day, sent as one transaction and read back. If ESPN turns the combined
+    change down, each swap is tried on its own so one bad swap doesn't block the rest."""
+    sp, moves = req["sp"], req["moves"]
+    now = current_sp(cfg, get)
+    if sp < now:
+        raise WriteError("That day is over in ESPN. Nothing was changed.")
+    if sp > now + 14:
+        raise WriteError("That day is too far ahead. Nothing was changed.")
+    day = roster_day(cfg, sp, get)
+    names = req.get("names") or {}
+    for m in moves:
+        for k in ("start", "bench"):
+            pid = m.get(k)
+            espn = (day["players"].get(pid) or {}).get("name") if pid else None
+            shown = names.get(str(pid)) if pid else None
+            if espn and shown and not same_player(shown, espn):
+                raise WriteError(f"The app showed {shown}, but ESPN has {espn} for that player. Nothing was changed. "
+                                 "Refresh and try again.")
+    counts = slot_counts(cfg, get)
+    post = post or _post
+    try:
+        items = day_items(day, counts, moves)
+        _send(cfg, body(cfg, lineup_kind(sp, now), sp, items), post)
+        made = moves
+    except WriteError:
+        made = []
+        for m in moves:                              # one swap at a time, each on ESPN's fresh roster
+            try:
+                its = lineup_items(roster_day(cfg, sp, get), counts, m["start"], m.get("bench"), m.get("spot"))
+                _send(cfg, body(cfg, lineup_kind(sp, now), sp, its), post)
+                made.append(m)
+            except WriteError:
+                continue
+        if not made:
+            raise
+    def landed():
+        P = roster_day(cfg, sp, get)["players"]
+        return all(P.get(m["start"], {}).get("slot") not in (None, BENCH) and
+                   (m.get("bench") is None or P.get(m["bench"], {}).get("slot") == BENCH) for m in made)
+    ok = _verify(landed, sleep=sleep)
+    skipped = len(moves) - len(made)
+    msg = f"{len(made)} change{'s' if len(made) != 1 else ''} made" + (f", {skipped} ESPN wouldn't take" if skipped else "")
+    return {"ok": True, "verified": ok and not skipped, "msg": msg + "." if ok else
+            msg + ", but it didn't all show up when the app read it back. Check ESPN."}
+
+
 def do_add(cfg, req, get=None, post=None, sleep=time.sleep):
     """Add req["add"]; drop req["drop"], or first move req["ir"] to IR. req["claim"] = put in a waiver claim instead."""
     add, drop, irp, claim = req["add"], req.get("drop"), req.get("ir"), bool(req.get("claim"))
@@ -390,6 +453,20 @@ def check_request(req):
         if out["bench"] == out["start"]:
             raise WriteError("Bad request.")
         return out
+    if kind == "day":
+        mv = req.get("moves")
+        if not isinstance(mv, list) or not 1 <= len(mv) <= 20:
+            raise WriteError("Bad request.")
+        out_m = []
+        for m in mv:
+            if not isinstance(m, dict):
+                raise WriteError("Bad request.")
+            one = check_request({"kind": "lineup", "sp": req.get("sp"), "start": m.get("start"),
+                                 "bench": m.get("bench"), "spot": m.get("spot")})
+            out_m.append({"start": one["start"], "bench": one["bench"], "spot": one["spot"]})
+        n = req.get("names") if isinstance(req.get("names"), dict) else {}
+        return {"kind": kind, "sp": pid("sp"), "moves": out_m,
+                "names": {str(k)[:12]: str(v)[:80] for k, v in list(n.items())[:40] if v}}
     if kind in ("add", "claim"):
         out = {"kind": kind, "add": pid("add"), "drop": pid("drop", False), "ir": pid("ir", False),
                "claim": kind == "claim", "names": names()}
@@ -405,4 +482,6 @@ def run(cfg, req, get=None, post=None, sleep=time.sleep):
     r = check_request(req)
     if r["kind"] == "lineup":
         return do_lineup(cfg, r, get, post, sleep)
+    if r["kind"] == "day":
+        return do_day(cfg, r, get, post, sleep)
     return do_add(cfg, r, get, post, sleep)
