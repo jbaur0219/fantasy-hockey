@@ -419,7 +419,8 @@ function ewLineup(x,si,S,tdk){
   var sb=rdState(x.b,si,S);if(!sb.g||sb.st!=='up')return '';
   if(x.a){var sa=rdState(x.a,si,S);if(sa.g&&sa.st!=='up')return '';}
   var t=rdT(S),wb=lastName(x.b.n),wa=x.a?lastName(x.a.n):'',spot=x.empty==='UTIL'?'utility':x.empty;
-  return ewBtn({req:{kind:'lineup',sp:S.sp0+si,start:x.b.id,bench:x.a?x.a.id:null,spot:x.a?null:x.empty},tdk:tdk,
+  return ewBtn({req:{kind:'lineup',sp:S.sp0+si,start:x.b.id,bench:x.a?x.a.id:null,spot:x.a?null:x.empty,
+      names:{start:x.b.n,bench:x.a?x.a.n:''}},tdk:tdk,
     title:si===t?'Change today’s lineup?':'Change your '+(S.labels[si]||'')+' lineup?',
     rows:[[x.b,'add','up','Start '+wb],x.a?[x.a,'drop','dn','Bench '+wa]:null].filter(Boolean),
     note:(x.a?'':wb+' goes into your open '+spot+' spot. ')+'You can change it back in ESPN until his game starts.',
@@ -443,7 +444,11 @@ function ewMove(m,fi,tdk,claim){
   var C=D.clock;if(!C||(C.dates[fi]!==etToday()&&!ewTomorrow(fi))||(C.lock[fi]&&Date.now()>=C.lock[fi]))return '';
   var tm=C.dates[fi]!==etToday();
   var wa=lastName(m.add.n),wd=lastName(m.drop.n);
-  var req={kind:claim?'claim':'add',add:m.add.id,drop:m.ir?null:m.drop.id,ir:m.ir?m.drop.id:null};
+  /* names go with the ids: the server checks each one against ESPN's own name for that id before sending anything */
+  var req={kind:claim?'claim':'add',add:m.add.id,drop:m.ir?null:m.drop.id,ir:m.ir?m.drop.id:null,
+    names:{add:m.add.n,drop:m.ir?'':m.drop.n,ir:m.ir?m.drop.n:''}};
+  var G=(typeof lkPlan==='function'&&D.gameplan?lkPlan(D.gameplan):D.gameplan)||{};
+  if(!claim&&!G.unlimited&&G.moves_left===0)return '';          /* no moves left this week: ESPN would refuse */
   return ewBtn({req:req,tdk:tdk,tm:tm,dn:(!m.ir&&!claim)?wd:'',btn:claim?'Put in the claim':'Do it in ESPN',
     title:claim?'Put in a waiver claim?':(m.ir?'Move to IR and add?':'Add and drop?'),
     rows:[[m.add,'add','plus',(claim?'Claim ':'Add ')+m.add.n],[m.drop,'drop','minus',(m.ir?'Move '+m.drop.n+' to IR':'Drop '+m.drop.n)]],
@@ -487,7 +492,8 @@ function ewOpen(k){
   var o=EW.q[k];if(!o||EW.busy)return;EW.k=k;
   var el=ewEl(),c=el.querySelector('.ew-card');
   c.innerHTML='<div class="ew-h" id="ewT">'+esc(o.title)+'</div>'
-    +'<div class="ew-list">'+o.rows.map(function(r){return '<div class="ew-it">'+glAv(r[0],r[1],r[2])+'<span>'+esc(r[3])+'</span></div>';}).join('')+'</div>'
+    +'<div class="ew-list">'+o.rows.map(function(r){return r.d?'<div class="ew-it ew-tx"><b>'+esc(r.d)+'</b><span>'+esc(r.t)+'</span></div>'
+      :'<div class="ew-it">'+glAv(r[0],r[1],r[2])+'<span>'+esc(r[3])+'</span></div>';}).join('')+'</div>'
     +'<div class="ew-n">'+esc(o.note)+'</div>'+(o.warn?'<div class="ew-n ew-w">'+esc(o.warn)+'</div>':'')
     +'<div class="ew-msg" aria-live="polite"></div>'
     +'<button type="button" class="ew-go'+(o.danger?' red':'')+'" data-ewgo="1"><span class="ew-sp"></span><span class="ew-gl">'+esc(o.go)+'</span></button>'
@@ -510,7 +516,7 @@ function ewState(cls,icon,head,msg,btn){
 }
 function ewMark(k,o){
   EW.done[k]=Date.now();
-  if(o.tdk){TD.set(o.tdk,true);$$('[data-chk="'+o.tdk+'"]').forEach(function(b){b.classList.add('on');b.setAttribute('aria-checked','true');var r=b.closest('.row');if(r)r.classList.add('done');});}
+  (o.tdks||(o.tdk?[o.tdk]:[])).forEach(function(tk){TD.set(tk,true);$$('[data-chk="'+tk+'"]').forEach(function(b){b.classList.add('on');b.setAttribute('aria-checked','true');var r=b.closest('.row');if(r)r.classList.add('done');});});
   $$('[data-espn="'+k+'"]').forEach(function(b){b.parentNode.innerHTML='<span class="ew-ok">'+SF.check+'Done in ESPN</span>';});
 }
 /* ---------- Do all in ESPN (user, 2026-11-30 5:16 PM: "is there a way we could add a do it all in espn for days where
@@ -523,10 +529,13 @@ function ewAllBtn(keys){
   if(keys.length<2)return '';
   var ord={lineup:0,claim:1,add:2};
   keys.sort(function(a,b){return (ord[EW.q[a].req.kind]||0)-(ord[EW.q[b].req.kind]||0);});
+  var G=(typeof lkPlan==='function'&&D.gameplan?lkPlan(D.gameplan):D.gameplan)||{};
+  var adds=keys.filter(function(k){return EW.q[k].req.kind==='add';}).length;
+  if(!G.unlimited&&G.moves_left!=null&&adds>G.moves_left)return '';   /* more adds than moves left: do them one by one */
   return '<div class="ew-all"><button type="button" class="ew-allb" data-espnall="'+esc(keys.join('|'))+'">Do all '+keys.length+' in ESPN</button></div>';
 }
 function ewList(a){return a.length<2?(a[0]||''):a.slice(0,-1).join(', ')+' and '+a[a.length-1];}
-function ewOpenAll(keys){
+function ewOpenAll(keys,op){
   keys=keys.filter(function(k){return EW.q[k]&&!ewDone(k);});if(!keys.length||EW.busy)return;
   var os=keys.map(function(k){return EW.q[k];}),adds=os.filter(function(o){return o.req.kind==='add';}).length;
   var drops=os.map(function(o){return o.dn;}).filter(Boolean),tm=os.some(function(o){return o.tm;});
@@ -535,10 +544,11 @@ function ewOpenAll(keys){
     +(adds&&!G.unlimited&&G.moves_left!=null?'Uses '+adds+' of your '+G.moves_left+' moves left this week. ':'')
     +'ESPN makes them one at a time, in this order. If one doesn’t go through, the rest aren’t sent.';
   EW.k='*all';EW.all=keys;
-  EW.q['*all']={title:'Make all '+keys.length+' changes in ESPN?',note:note,
+  if(op&&op.note)note=op.note;
+  EW.q['*all']={title:(op&&op.title)||'Make all '+keys.length+' changes in ESPN?',note:note,
     rows:[].concat.apply([],os.map(function(o){return o.rows;})),
     warn:drops.length?ewList(drops)+(drops.length>1?' go':' goes')+' to waivers. A drop can’t be undone.':'',
-    danger:drops.length>0,go:'Do all '+keys.length};
+    danger:drops.length>0,go:(op&&op.go)||'Do all '+keys.length};
   ewOpen('*all');EW.k='*all';
 }
 function ewGoAll(){
@@ -562,7 +572,7 @@ function ewGoAll(){
     var k=keys[i],o=EW.q[k];
     gl.textContent='Saving '+(i+1)+' of '+keys.length+' in ESPN…';
     post(o).then(function(j){
-      if(j&&j.ok){ewMark(k,o);done.push(o.go);if(!j.verified)unv++;i++;next();return;}
+      if(j&&j.ok){ewMark(k,o);if(o.req.kind==='add')ewWeekLater();done.push(o.go);if(!j.verified)unv++;i++;next();return;}
       EW.busy=false;
       if(j&&j.signin&&j.owner===false){ewState('err',SF.warn,'Set up your sign-in first','Only you can change your team, so the app needs your owner account. Add OWNER_USER and OWNER_PASSWORD in Railway (Variables), then sign in here once.');return;}
       if(j&&j.signin&&!done.length){ewState('err',SF.warn,'Sign in first','Only you can change your team. Sign in once on this phone and it stays signed in.',
@@ -575,6 +585,67 @@ function ewGoAll(){
   }
   next();
 }
+/* ---------- Set lineup for the week (user, 2026-11-30 5:29 PM: "now the new players are on the bench for a bunch of
+   days now. It needs to automatically optimize the weeks lineup and set it once the drops have been made... Same thing
+   in the roster page. there needs to be a 'set lineup for the week' button"). Every remaining day's lineup changes,
+   exactly the ones Roster > Lineup shows (tdFixes), one request per day (espn_write.do_day: all of that day's changes in
+   one transaction, read back). After an add goes through, the app opens this sheet by itself as soon as ESPN's new
+   roster is in (the next update, about a minute), so the new player doesn't sit on the bench; it still needs a tap. */
+function ewLuOK(x,si,S){
+  if(!S||S.sp0==null||si<rdT(S)||S.done)return false;
+  var sb=rdState(x.b,si,S);if(!sb.g||sb.st!=='up')return false;
+  if(x.a){var sa=rdState(x.a,si,S);if(sa.g&&sa.st!=='up')return false;}
+  return true;
+}
+function ewWeekDays(){
+  var S=D.sb,C=D.clock;if(!S||!S.dates||S.sp0==null||S.done)return [];
+  var P=(typeof lkPlan==='function'&&D.gameplan)?lkPlan(D.gameplan):null,out=[];
+  for(var si=rdT(S);si<S.dates.length;si++){
+    if(!rdKnown(si,S))continue;
+    var fi=C?C.dates.indexOf(S.dates[si]):-1,dropT={};
+    ((P&&P.moves)||[]).forEach(function(m){if(m.t===fi&&m.drop)dropT[m.drop.id]=1;});
+    var fx=tdFixes(si,S).filter(function(x){return !dropT[x.b.id]&&ewLuOK(x,si,S);});
+    if(fx.length)out.push({si:si,fx:fx});
+  }
+  return out;
+}
+function ewDayWord(si,S){var t=rdT(S);if(si===t&&S.dates[si]===etToday())return 'Today';return String(S.labels[si]||'').split(' ')[0];}
+function ewWeekKeys(){
+  var S=D.sb;
+  return ewWeekDays().map(function(d){
+    var si=d.si,nm={},st=[],bn=[];
+    var mv=d.fx.map(function(x){nm[x.b.id]=x.b.n;st.push(lastName(x.b.n));if(x.a){nm[x.a.id]=x.a.n;bn.push(lastName(x.a.n));}
+      return {start:x.b.id,bench:x.a?x.a.id:null,spot:x.a?null:x.empty};});
+    var req={kind:'day',sp:S.sp0+si,moves:mv,names:nm},k='wk@'+req.sp+':'+mv.map(function(m){return m.start+'-'+(m.bench||m.spot);}).join(','),w=ewDayWord(si,S);
+    EW.q[k]={req:req,tdks:d.fx.map(function(x){return tdKey(x,si,S);}),go:w+': '+d.fx.length+' change'+(d.fx.length>1?'s':''),
+      rows:[{d:w,t:'Start '+ewList(st)+(bn.length?' · Bench '+ewList(bn):'')}]};
+    return k;
+  }).filter(function(k){return !ewDone(k);});
+}
+/* the button: Roster > Lineup (every day page from today on) and Today (when a later day needs changes too) */
+function ewWeekBtn(onlyIfLater){
+  var days=ewWeekDays();if(!days.length)return '';
+  if(onlyIfLater&&!days.some(function(d){return d.si!==onlyIfLater.si;}))return '';
+  var n=days.reduce(function(a,d){return a+d.fx.length;},0),S=D.sb;
+  return '<div class="ew-all ew-wk"><button type="button" class="ew-allb" data-espnweek="1">Set lineup for the week</button>'
+    +'<div class="ew-sub">'+n+' change'+(n>1?'s':'')+' · '+esc(ewList(days.map(function(d){return ewDayWord(d.si,S);})))+'</div></div>';
+}
+function ewOpenWeek(){
+  var keys=ewWeekKeys();if(!keys.length)return;
+  ewOpenAll(keys,{title:'Set your lineup for the week?',go:'Set '+keys.length+' day'+(keys.length>1?'s':''),
+    note:'Your best lineup for each day, the same changes the Roster tab shows. Only players whose games haven’t started are moved, and you can change any of it in ESPN until each game starts.'});
+}
+function ewWeekLater(){try{localStorage.setItem('fh_ewwk',String(Date.now()));}catch(e){}}
+/* called after every draw: once data newer than the add is in, offer the week's lineup (once) */
+function ewWeekAuto(){
+  var t=0;try{t=+localStorage.getItem('fh_ewwk')||0;}catch(e){}
+  if(!t)return;
+  if(Date.now()-t>20*60e3){try{localStorage.removeItem('fh_ewwk');}catch(e){}return;}
+  var b=(D.clock&&D.clock.built)||0;if(b<=t)return;
+  try{localStorage.removeItem('fh_ewwk');}catch(e){}
+  var el=document.getElementById('ew');if(EW.busy||(el&&el.classList.contains('open')))return;
+  if(ewWeekKeys().length)setTimeout(ewOpenWeek,500);
+}
 function ewGo(){
   var o=EW.q[EW.k],el=document.getElementById('ew');if(!o||EW.busy)return;
   EW.busy=true;el.classList.add('busy');el.querySelector('.ew-gl').textContent='Saving in ESPN…';
@@ -585,6 +656,7 @@ function ewGo(){
       EW.busy=false;
       if(j&&j.ok){
         ewMark(EW.k,o);
+        if(o.req.kind==='add')ewWeekLater();
         ewState(j.verified?'ok':'err',j.verified?SF.check:SF.warn,j.verified?'Done in ESPN':'Check ESPN',j.msg);
         if(navigator.vibrate)try{navigator.vibrate(j.verified?[8,40,8]:12);}catch(e){}
         if(j.verified)EW.t=setTimeout(ewClose,2200);
@@ -631,6 +703,7 @@ function rdSum(i,S){
 function rdBody(i,S){
   var t=rdT(S),h=rdSum(i,S),L=rdLineup();
   var fx=tdFixes(i,S);
+  if(i>=t)h+=ewWeekBtn();
   if(fx.length)h+='<div class="grp rd-fix">'+fx.map(function(x){return tdRow(x,i,S,false);}).join('')+'</div>';
   var past=i<t,dp=past&&S.dp&&S.dp[String(i)],me=(D.teams.filter(function(x){return x.me;})[0]||{}).id,rows=dp&&dp[String(me)];
   if(past&&rows){
@@ -2306,6 +2379,7 @@ function uiToday(){
     h+='<button type="button" class="row" data-go="moves/plan"><span class="ric ok">'+SF.check+'</span><div class="row-m"><div class="row-t">Nothing to do '+(isToday?'today':'yet')+'</div><div class="row-s">'
       +(nx?'Next move: '+esc(dayShort(nx.day))+', add '+esc(nx.add.n)+' for '+esc(nx.drop.n):'No move planned for the rest of this week')+'</div></div><span class="rchev">'+SF.chev+'</span></button>';
   }
+  h+=ewWeekBtn({si:si});
   h+='</div>';
   var ft='';
   if(P&&P.moves_left!=null&&!P.unlimited){
@@ -2338,6 +2412,7 @@ function uiToday(){
   if(isToday&&!gl.length)h+='<div class="row"><span class="ric gy">'+SF.clock+'</span><div class="row-m"><div class="row-s">None of your goalies play</div></div></div>';
   h+='</div><div class="sec-f">Lineup changes are made in ESPN &middot; updated '+esc(String(D.updated||'').replace(/^.*?,\s*/,''))+'</div></div>';
   uiPut('Today',h,{v:'today',s:'main',c:0});
+  ewWeekAuto();
   glCount(document.getElementById('s-today-main'));
 }
 
@@ -2594,6 +2669,7 @@ function uiStart(){uiModalWatch();
     if(ck){tdToggle(ck);return;}
     var ew=t.closest('[data-espn]');
     if(ew){ewOpen(ew.getAttribute('data-espn'));return;}
+    if(t.closest('[data-espnweek]')){ewOpenWeek();return;}
     var ea=t.closest('[data-espnall]');
     if(ea){ewOpenAll(ea.getAttribute('data-espnall').split('|'));return;}
     var ex=t.closest('[data-exp]');

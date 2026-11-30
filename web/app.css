@@ -1473,4 +1473,10 @@ a.pl:after{content:'';position:absolute;inset:-7px -3px}
   font-weight:600;letter-spacing:-.02em;color:#fff;background:var(--tint);cursor:pointer;transition:transform .3s cubic-bezier(.32,.72,0,1),opacity .2s}
 .ew-allb:active{transform:scale(.97);opacity:.75;transition-duration:.08s}
 .ew-card .ew-list{max-height:42vh;overflow-y:auto;-webkit-overflow-scrolling:touch}
+/* Set lineup for the week: the same capsule, with a quiet line under it saying how many changes and which days */
+.ew-sub{margin-top:7px;font-size:13px;line-height:17px;color:var(--label2);text-align:center}
+.rd-body>.ew-wk{padding:2px 0 12px}
+.ew-tx{gap:14px;align-items:baseline;padding:13px 0;min-height:0;font-size:16px;font-weight:500}
+.ew-tx b{flex:0 0 52px;font-weight:700}
+.ew-tx span{flex:1;min-width:0;line-height:21px}
 @media (prefers-reduced-motion:reduce){.ew-card,.ew-dim{transition:none}}
