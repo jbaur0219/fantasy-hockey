@@ -409,6 +409,7 @@ function ewKey(r){return r.kind+'-'+(r.start||r.add)+'-'+(r.bench||r.spot||r.dro
 function ewDone(k){var t=EW.done[k],b=(D.clock&&D.clock.built)||0;return !!t&&!(b>t+90000);}
 function ewBtn(o){
   var k=ewKey(o.req);EW.q[k]=o;
+  if(EW.cur&&!ewDone(k))EW.cur.push(k);
   if(ewDone(k))return '<div class="ew-row"><span class="ew-ok">'+SF.check+'Done in ESPN</span></div>';
   return '<div class="ew-row"><button type="button" class="ewb" data-espn="'+k+'">'+esc(o.btn||'Do it in ESPN')+'</button></div>';
 }
@@ -443,7 +444,7 @@ function ewMove(m,fi,tdk,claim){
   var tm=C.dates[fi]!==etToday();
   var wa=lastName(m.add.n),wd=lastName(m.drop.n);
   var req={kind:claim?'claim':'add',add:m.add.id,drop:m.ir?null:m.drop.id,ir:m.ir?m.drop.id:null};
-  return ewBtn({req:req,tdk:tdk,btn:claim?'Put in the claim':'Do it in ESPN',
+  return ewBtn({req:req,tdk:tdk,tm:tm,dn:(!m.ir&&!claim)?wd:'',btn:claim?'Put in the claim':'Do it in ESPN',
     title:claim?'Put in a waiver claim?':(m.ir?'Move to IR and add?':'Add and drop?'),
     rows:[[m.add,'add','plus',(claim?'Claim ':'Add ')+m.add.n],[m.drop,'drop','minus',(m.ir?'Move '+m.drop.n+' to IR':'Drop '+m.drop.n)]],
     note:claim?(m.ir?wd+' goes to IR now. ':'')+'ESPN processes claims overnight. You can cancel it in ESPN until then.'
@@ -460,7 +461,7 @@ function ewEl(){
     el.addEventListener('click',function(e){
       var t=e.target;if(!t||!t.closest)return;
       if(t.closest('.ew-dim')||t.closest('[data-ewx]')){if(!EW.busy)ewClose();return;}
-      if(t.closest('[data-ewgo]')){ewGo();return;}
+      if(t.closest('[data-ewgo]')){if(EW.k==='*all')ewGoAll();else ewGo();return;}
       if(t.closest('[data-ewin]')){ewSignin();}
     });}
   return el;
@@ -469,7 +470,7 @@ function ewEl(){
    want it to bring me back to whatever page I was on"): remember the tab, the roster day, the scroll and the change you
    were making; the sign-in page returns to the same address; ewResume puts it all back and reopens the sheet. */
 function ewSignin(){
-  try{localStorage.setItem('fh_ewret',JSON.stringify({h:location.hash,y:window.pageYOffset||0,rd:(typeof R!=='undefined'&&R)?R.day:null,k:EW.k,t:Date.now()}));}catch(e){}
+  try{localStorage.setItem('fh_ewret',JSON.stringify({h:location.hash,y:window.pageYOffset||0,rd:(typeof R!=='undefined'&&R)?R.day:null,k:EW.k,a:EW.all||null,t:Date.now()}));}catch(e){}
   location.href='/login?next='+encodeURIComponent(location.pathname+location.hash);
 }
 function ewResume(){
@@ -478,7 +479,8 @@ function ewResume(){
   if(o.rd!=null&&typeof rdDay==='function'&&/^#?roster/.test(o.h||''))rdDay(o.rd);
   setTimeout(function(){
     try{window.scrollTo(0,o.y||0);}catch(e){}
-    if(o.k&&EW.q[o.k]&&!ewDone(o.k))ewOpen(o.k);
+    if(o.k==='*all'&&o.a){var ks=o.a.filter(function(k){return EW.q[k]&&!ewDone(k);});if(ks.length)ewOpenAll(ks);}
+    else if(o.k&&EW.q[o.k]&&!ewDone(o.k))ewOpen(o.k);
   },350);
 }
 function ewOpen(k){
@@ -506,6 +508,73 @@ function ewState(cls,icon,head,msg,btn){
   if(btn){go.outerHTML=btn;}else go.style.display='none';
   cx.textContent=cls==='ok'?'Close':'OK';
 }
+function ewMark(k,o){
+  EW.done[k]=Date.now();
+  if(o.tdk){TD.set(o.tdk,true);$$('[data-chk="'+o.tdk+'"]').forEach(function(b){b.classList.add('on');b.setAttribute('aria-checked','true');var r=b.closest('.row');if(r)r.classList.add('done');});}
+  $$('[data-espn="'+k+'"]').forEach(function(b){b.parentNode.innerHTML='<span class="ew-ok">'+SF.check+'Done in ESPN</span>';});
+}
+/* ---------- Do all in ESPN (user, 2026-11-30 5:16 PM: "is there a way we could add a do it all in espn for days where
+   there are multiple moves suggested? where it does all 3 at once?"). Shown under the To do list when 2+ items there
+   have their own button. One sheet lists every change; Confirm sends them one at a time through the same /api/espn
+   (each one checked against ESPN's live roster and read back), lineup changes first, then claims, then adds/drops.
+   If one fails it stops: what went through is marked done, the rest are not sent. */
+function ewAllBtn(keys){
+  keys=keys.filter(function(k){return EW.q[k]&&!ewDone(k);});
+  if(keys.length<2)return '';
+  var ord={lineup:0,claim:1,add:2};
+  keys.sort(function(a,b){return (ord[EW.q[a].req.kind]||0)-(ord[EW.q[b].req.kind]||0);});
+  return '<div class="ew-all"><button type="button" class="ew-allb" data-espnall="'+esc(keys.join('|'))+'">Do all '+keys.length+' in ESPN</button></div>';
+}
+function ewList(a){return a.length<2?(a[0]||''):a.slice(0,-1).join(', ')+' and '+a[a.length-1];}
+function ewOpenAll(keys){
+  keys=keys.filter(function(k){return EW.q[k]&&!ewDone(k);});if(!keys.length||EW.busy)return;
+  var os=keys.map(function(k){return EW.q[k];}),adds=os.filter(function(o){return o.req.kind==='add';}).length;
+  var drops=os.map(function(o){return o.dn;}).filter(Boolean),tm=os.some(function(o){return o.tm;});
+  var G=(typeof lkPlan==='function'&&D.gameplan?lkPlan(D.gameplan):D.gameplan)||{};
+  var note=(tm&&adds?'Today’s games have started, so ESPN makes the adds for tomorrow. ':'')
+    +(adds&&!G.unlimited&&G.moves_left!=null?'Uses '+adds+' of your '+G.moves_left+' moves left this week. ':'')
+    +'ESPN makes them one at a time, in this order. If one doesn’t go through, the rest aren’t sent.';
+  EW.k='*all';EW.all=keys;
+  EW.q['*all']={title:'Make all '+keys.length+' changes in ESPN?',note:note,
+    rows:[].concat.apply([],os.map(function(o){return o.rows;})),
+    warn:drops.length?ewList(drops)+(drops.length>1?' go':' goes')+' to waivers. A drop can’t be undone.':'',
+    danger:drops.length>0,go:'Do all '+keys.length};
+  ewOpen('*all');EW.k='*all';
+}
+function ewGoAll(){
+  var keys=(EW.all||[]).slice(),el=document.getElementById('ew');if(!keys.length||EW.busy)return;
+  EW.busy=true;el.classList.add('busy');
+  var gl=el.querySelector('.ew-gl'),done=[],unv=0,i=0;
+  function post(o){
+    return fetch('/api/espn',{method:'POST',credentials:'same-origin',headers:{'Content-Type':'application/json'},body:JSON.stringify(o.req)})
+      .then(function(r){return r.json().catch(function(){return {ok:false,error:'The server didn’t answer properly (error '+r.status+').'};});})
+      .catch(function(){return {ok:false,error:'No connection. Nothing more was sent to ESPN.'};});
+  }
+  function next(){
+    if(i>=keys.length){
+      EW.busy=false;
+      ewState(unv?'err':'ok',unv?SF.warn:SF.check,unv?'Check ESPN':'All '+keys.length+' done in ESPN',
+        unv?'ESPN took all '+keys.length+', but '+unv+' didn’t show up when the app read it back.':done.join(' · '));
+      if(navigator.vibrate)try{navigator.vibrate(unv?12:[8,40,8]);}catch(e){}
+      if(!unv)EW.t=setTimeout(ewClose,2600);
+      return;
+    }
+    var k=keys[i],o=EW.q[k];
+    gl.textContent='Saving '+(i+1)+' of '+keys.length+' in ESPN…';
+    post(o).then(function(j){
+      if(j&&j.ok){ewMark(k,o);done.push(o.go);if(!j.verified)unv++;i++;next();return;}
+      EW.busy=false;
+      if(j&&j.signin&&j.owner===false){ewState('err',SF.warn,'Set up your sign-in first','Only you can change your team, so the app needs your owner account. Add OWNER_USER and OWNER_PASSWORD in Railway (Variables), then sign in here once.');return;}
+      if(j&&j.signin&&!done.length){ewState('err',SF.warn,'Sign in first','Only you can change your team. Sign in once on this phone and it stays signed in.',
+        '<button type="button" class="ew-go" data-ewin="1"><span class="ew-gl">Sign in</span></button>');return;}
+      var left=keys.length-i-1;
+      ewState('err',SF.warn,done.length?done.length+' of '+keys.length+' done':'ESPN didn’t take it',
+        (done.length?'Done: '+done.join(', ')+'. ':'')+'Not done: '+o.go+'. '+((j&&j.error)||'')+(left?' The other '+left+' weren’t sent.':''));
+      if(navigator.vibrate)try{navigator.vibrate(12);}catch(e){}
+    });
+  }
+  next();
+}
 function ewGo(){
   var o=EW.q[EW.k],el=document.getElementById('ew');if(!o||EW.busy)return;
   EW.busy=true;el.classList.add('busy');el.querySelector('.ew-gl').textContent='Saving in ESPN…';
@@ -515,9 +584,7 @@ function ewGo(){
     .then(function(j){
       EW.busy=false;
       if(j&&j.ok){
-        EW.done[EW.k]=Date.now();
-        if(o.tdk){TD.set(o.tdk,true);$$('[data-chk="'+o.tdk+'"]').forEach(function(b){b.classList.add('on');b.setAttribute('aria-checked','true');var r=b.closest('.row');if(r)r.classList.add('done');});}
-        $$('[data-espn="'+EW.k+'"]').forEach(function(b){b.parentNode.innerHTML='<span class="ew-ok">'+SF.check+'Done in ESPN</span>';});
+        ewMark(EW.k,o);
         ewState(j.verified?'ok':'err',j.verified?SF.check:SF.warn,j.verified?'Done in ESPN':'Check ESPN',j.msg);
         if(navigator.vibrate)try{navigator.vibrate(j.verified?[8,40,8]:12);}catch(e){}
         if(j.verified)EW.t=setTimeout(ewClose,2200);
@@ -2230,8 +2297,10 @@ function uiToday(){
   if(warn)h+='<div class="row"><span class="ric wn">'+SF.warn+'</span><div class="row-m"><div class="row-t">Check the data</div><div class="row-s">'+esc(warn)+'</div></div></div>';
   h+=gpPendingRows(P);
   if(all.length||cl.length||fx.length){
-    h+=cl.map(function(m){return gpClaimRow(m,dk);}).join('')+all.map(function(m){return glMoveRow(m,dk);}).join('')
-      +fx.map(function(x){return tdRow(x,si,S,true);}).join('');
+    EW.cur=[];
+    try{h+=cl.map(function(m){return gpClaimRow(m,dk);}).join('')+all.map(function(m){return glMoveRow(m,dk);}).join('')
+      +fx.map(function(x){return tdRow(x,si,S,true);}).join('');}finally{var ewk=EW.cur;EW.cur=null;}
+    h+=ewAllBtn(ewk);
   }else{
     var nx=P?P.moves.filter(function(m){return m.t>fi;})[0]:null;
     h+='<button type="button" class="row" data-go="moves/plan"><span class="ric ok">'+SF.check+'</span><div class="row-m"><div class="row-t">Nothing to do '+(isToday?'today':'yet')+'</div><div class="row-s">'
@@ -2525,6 +2594,8 @@ function uiStart(){uiModalWatch();
     if(ck){tdToggle(ck);return;}
     var ew=t.closest('[data-espn]');
     if(ew){ewOpen(ew.getAttribute('data-espn'));return;}
+    var ea=t.closest('[data-espnall]');
+    if(ea){ewOpenAll(ea.getAttribute('data-espnall').split('|'));return;}
     var ex=t.closest('[data-exp]');
     if(ex&&!t.closest('a,button:not([data-exp])')){var k=ex.getAttribute('data-exp'),nx=ex.nextElementSibling,x=(nx&&nx.id==='x-'+k)?nx:document.getElementById('x-'+k);/* the same move can be on Today and the Game plan: open the one tapped */UI.exp=UI.exp||{};UI.exp[k]=!UI.exp[k];ex.classList.toggle('open',UI.exp[k]);if(x)rxToggle(x,UI.exp[k]);return;}
     var kb=t.closest('[data-keep]');
