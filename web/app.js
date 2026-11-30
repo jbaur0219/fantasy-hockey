@@ -425,15 +425,30 @@ function ewLineup(x,si,S,tdk){
     go:'Start '+wb});
 }
 /* a move due today (before the add lock) or a waiver claim to put in today */
+/* the day a To do list is for, in words: "Tomorrow" once today's games have started (2026-11-30: the user read
+   "Before 7:00 PM" as today's deadline while it was tomorrow's), else the short day label */
+function tdDayWord(i){var C=D.clock,d=C&&C.dates[i];if(!d)return '';
+  var t=new Date(etToday()+'T12:00:00Z');t.setUTCDate(t.getUTCDate()+1);
+  return d===t.toISOString().slice(0,10)?'Tomorrow':dayShort(C.labels[i]);}
+/* true when today's games have started and day i is tomorrow: ESPN files an add made now for tomorrow, exactly as if it
+   were made tomorrow morning (verified live 2026-11-27: Sissons added 7:40 PM landed on the next day's roster) */
+function ewTomorrow(i){var C=D.clock;return !!C&&i>0&&C.dates[i-1]===etToday()&&!!C.lock[i-1]&&Date.now()>=C.lock[i-1]&&tdDayWord(i)==='Tomorrow';}
+/* the week's moves are pooled (this league: one per NHL game day, usable on any day; read from ESPN by
+   dashboard.move_budget), so the sheet counts against the week, never "today's add" (user, 2026-11-30 5:03 PM) */
+function ewLeft(){var G=(typeof lkPlan==='function'&&D.gameplan?lkPlan(D.gameplan):D.gameplan)||{},l=G.moves_left,n=G.limit;
+  if(G.unlimited||l==null)return '';
+  return 'Uses 1 of your '+l+' moves left this week'+(n?' (of '+n+')':'')+'.';}
 function ewMove(m,fi,tdk,claim){
-  var C=D.clock;if(!C||C.dates[fi]!==etToday()||(C.lock[fi]&&Date.now()>=C.lock[fi]))return '';
+  var C=D.clock;if(!C||(C.dates[fi]!==etToday()&&!ewTomorrow(fi))||(C.lock[fi]&&Date.now()>=C.lock[fi]))return '';
+  var tm=C.dates[fi]!==etToday();
   var wa=lastName(m.add.n),wd=lastName(m.drop.n);
   var req={kind:claim?'claim':'add',add:m.add.id,drop:m.ir?null:m.drop.id,ir:m.ir?m.drop.id:null};
   return ewBtn({req:req,tdk:tdk,btn:claim?'Put in the claim':'Do it in ESPN',
     title:claim?'Put in a waiver claim?':(m.ir?'Move to IR and add?':'Add and drop?'),
     rows:[[m.add,'add','plus',(claim?'Claim ':'Add ')+m.add.n],[m.drop,'drop','minus',(m.ir?'Move '+m.drop.n+' to IR':'Drop '+m.drop.n)]],
     note:claim?(m.ir?wd+' goes to IR now. ':'')+'ESPN processes claims overnight. You can cancel it in ESPN until then.'
-      :(m.ir?wd+' goes to IR now, so nobody is dropped. This uses today’s add.':'Uses today’s add.'),
+      :(tm?(m.ir?wd+' goes to IR and '+wa+' joins your team tomorrow. ':'Today’s games have started, so ESPN makes the change for tomorrow. ')
+        :(m.ir?wd+' goes to IR now, so nobody is dropped. ':''))+ewLeft(),
     warn:(!m.ir&&!claim)?wd+' goes to waivers. A drop can’t be undone.':(claim&&!m.ir?'If the claim goes through, '+wd+' is dropped.':''),
     danger:!m.ir&&!claim,go:claim?'Claim '+wa:(m.ir?'Add '+wa:'Add '+wa+', drop '+wd)});
 }
@@ -2211,7 +2226,7 @@ function uiToday(){
   var fx=si>=0?tdFixes(si,S).filter(function(x){return !dropT[x.b.id];}):[];
   UI.exp=UI.exp||{};
   /* To do (2026-11-27): everything to do before the first puck drop, one checklist: waiver claims, moves, lineup changes */
-  h+='<div class="sec"><div class="sec-h"><span>To do</span>'+(lk?'<span class="sec-r">'+SF.clock+'Before '+etTime(lk)+'</span>':'')+'</div><div class="grp">';
+  h+='<div class="sec"><div class="sec-h"><span>To do</span>'+(lk?'<span class="sec-r">'+SF.clock+(isToday?'':esc(tdDayWord(fi))+', ')+(isToday?'Before ':'before ')+etTime(lk)+'</span>':'')+'</div><div class="grp">';
   if(warn)h+='<div class="row"><span class="ric wn">'+SF.warn+'</span><div class="row-m"><div class="row-t">Check the data</div><div class="row-s">'+esc(warn)+'</div></div></div>';
   h+=gpPendingRows(P);
   if(all.length||cl.length||fx.length){
