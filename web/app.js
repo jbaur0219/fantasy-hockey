@@ -1573,7 +1573,7 @@ var ICON={
 };
 /* each sub-view lists its cards by title: [title, startsCollapsed] */
 var VIEWS=[
- {id:'today',label:'Today',subs:[{id:'main',label:'Today',cards:[['Today'],['Track record']]}]},
+ {id:'today',label:'Today',subs:[{id:'main',label:'Today',cards:[['Today'],['Week recap'],['Track record']]}]},
  {id:'moves',label:'Moves',subs:[
    {id:'plan',label:'Game plan',cards:[['This week\'s moves'],['Next week preview'],['See the details',1]]},
    {id:'swap',label:'Swap lab',cards:[['Try a swap'],['Your roster: who to look at this week']]},
@@ -1675,6 +1675,7 @@ function uiLayout(){
     if(old)old.parentNode.replaceChild(c,old);else box.appendChild(c);
   });
   try{uiToday();}catch(e){}
+  try{uiRecap();}catch(e){}
   try{uiRecord();}catch(e){}
   try{uiStreams();}catch(e){}
   try{uiPlaybook();}catch(e){}
@@ -2591,6 +2592,138 @@ function uiRecord(){
   }
   uiPut('Track record',h,{v:'today',s:'main',c:0});
 }
+
+/* ---------- Week recap: Sunday night through Wednesday, with a picture to share in the group chat ----------
+   D.recap comes from recap.py: final score, MVP (points that counted for you), the move that won it (track record,
+   moves you made only). The share picture is drawn on the phone from small copies of the logos and headshot that ride
+   in the data (pictures from another site would block saving the canvas). Drawn ahead of the tap, so the share sheet
+   opens straight from the tap (iOS only allows a share right after one). */
+var RC={blob:null,key:'',busy:null};
+function rcTeam(id){var t=null;D.teams.forEach(function(x){if(x.id===id)t=x;});return t||{id:id,name:'Opponent'};}
+function rcDates(R){
+  if(!R.dates||!R.dates[0])return '';
+  var M=['Jan','Feb','Mar','Apr','May','Jun','Jul','Aug','Sep','Oct','Nov','Dec'];
+  function p(d){var x=String(d).split('-');return [M[+x[1]-1],+x[2]];}
+  var a=p(R.dates[0]),b=p(R.dates[1]||R.dates[0]);
+  return a[0]+' '+a[1]+' – '+(b[0]===a[0]?'':b[0]+' ')+b[1];
+}
+function rcLast(n){var w=String(n||'').trim().split(/\s+/);return w.length>1?w.slice(1).join(' '):n;}
+function rcResTxt(R){var m=Math.abs(R.me.pts-R.op.pts);return R.res==='W'?'You won by '+f(m,1):R.res==='L'?'You lost by '+f(m,1):'A tie';}
+function rcMoveK(R){return R.mv.won?'The move that won it':'Best move';}
+function uiRecap(){
+  var R=D.recap;
+  if(!R||!R.me||!R.op){$$('.card').forEach(function(c){if(c.getAttribute('data-ut')==='Week recap')c.remove();});return;}
+  var ta=rcTeam(R.me.id),tb=rcTeam(R.op.id),ph=pairHues(ta,tb),won=R.res==='W',lost=R.res==='L';
+  var h='<section class="sb rc" style="--h1:'+ph[0]+';--h2:'+ph[1]+'">'
+    +'<div class="sb-top">Week '+R.mp+' final'+(rcDates(R)?' &middot; '+esc(rcDates(R)):'')+'</div>'
+    +'<div class="sb-row">'
+    +'<div class="sb-tm"><div class="mono" style="--h:'+ph[0]+'">'+esc(initials(ta.name))+muImg(ta)+'</div><div class="sb-n">'+esc(ta.name||D.me)+'</div></div>'
+    +'<div class="sb-sc"><span class="num'+(lost?' dim':'')+'">'+f(R.me.pts,1)+'</span><span class="sb-d"></span><span class="num'+(won?' dim':'')+'">'+f(R.op.pts,1)+'</span></div>'
+    +'<div class="sb-tm"><div class="mono" style="--h:'+ph[1]+'">'+esc(initials(tb.name))+muImg(tb)+'</div><div class="sb-n">'+esc(tb.name)+'</div></div>'
+    +'</div><div class="rc-res'+(won?' w':lost?' l':'')+'">'+rcResTxt(R)+'</div></section>';
+  h+='<div class="rc-l">';
+  if(R.mvp)h+='<div class="rc-i">'+avHtml(R.mvp.id,R.mvp.tm)+'<div class="rc-m"><div class="rc-k">MVP</div><a class="pl" data-noav="1" data-id="'+R.mvp.id+'">'+esc(R.mvp.n)+'</a></div><b class="rc-v">'+f(R.mvp.pts,1)+'<span> pts</span></b></div>';
+  if(R.mv)h+='<div class="rc-i"><span class="rc-ic" aria-hidden="true">'+SF.moves+'</span><div class="rc-m"><div class="rc-k">'+rcMoveK(R)+'</div><div class="rc-t">Added '+esc(rcLast(R.mv.add.n))+', dropped '+esc(rcLast(R.mv.drop.n))+'</div>'
+    +(R.mvn>1?'<div class="muted rc-s">'+R.mvn+' moves you made: '+sgn(R.mvt,1)+' pts in all</div>':'')+'</div><b class="rc-v good">'+sgn(R.mv.pts,1)+'</b></div>';
+  h+='</div><button type="button" class="rc-share" data-rcshare="1"><span aria-hidden="true">'+RC_SHARE+'</span>Share recap</button>';
+  uiPut('Week recap',h,{v:'today',s:'main',c:0});
+  rcPrep();
+}
+var RC_SHARE='<svg viewBox="0 0 24 24"><path d="M12 3v12M7.5 7.5L12 3l4.5 4.5M8 11H6.5A1.5 1.5 0 0 0 5 12.5v7A1.5 1.5 0 0 0 6.5 21h11a1.5 1.5 0 0 0 1.5-1.5v-7a1.5 1.5 0 0 0-1.5-1.5H16"/></svg>';
+function rcPrep(){
+  var R=D.recap,k=JSON.stringify([R.mp,R.me.pts,R.op.pts,R.mvp&&R.mvp.id,R.mv&&R.mv.pts]);
+  if(RC.key===k&&(RC.blob||RC.busy))return RC.busy||Promise.resolve(RC.blob);
+  RC.key=k;RC.blob=null;
+  var go=function(){return rcDraw(R).then(function(b){if(RC.key===k)RC.blob=b;RC.busy=null;return b;},function(e){RC.busy=null;throw e;});};
+  RC.busy=new Promise(function(res){(window.requestIdleCallback||function(cb){setTimeout(cb,400);})(function(){res();});}).then(go);
+  RC.busy.catch(function(){});
+  return RC.busy;
+}
+function rcImg(src){
+  return new Promise(function(res){
+    if(!src){res(null);return;}
+    var i=new Image();i.onload=function(){res(i.naturalWidth||i.width?i:null);};i.onerror=function(){res(null);};i.src=src;
+  });
+}
+var RC_FONT='-apple-system,BlinkMacSystemFont,"SF Pro Display","Helvetica Neue",system-ui,sans-serif';
+function rcFit(x,t,w,size,wt){var s=size;x.font=wt+' '+s+'px '+RC_FONT;while(s>18&&x.measureText(t).width>w){s-=2;x.font=wt+' '+s+'px '+RC_FONT;}return s;}
+function rcCover(x,img,cx,cy,r,top){
+  var iw=img.naturalWidth||img.width,ih=img.naturalHeight||img.height,sc=Math.max(2*r/iw,2*r/ih),w=iw*sc,hh=ih*sc;
+  x.drawImage(img,cx-w/2,top?cy-r:cy-hh/2,w,hh);
+}
+function rcCircle(x,cx,cy,r,hue,img,txt,photo){
+  x.save();x.beginPath();x.arc(cx,cy,r,0,Math.PI*2);x.closePath();
+  var g=x.createLinearGradient(cx,cy-r,cx,cy+r);g.addColorStop(0,'hsl('+hue+' 70% 52%)');g.addColorStop(1,'hsl('+hue+' 72% 36%)');
+  x.fillStyle=g;x.fill();x.clip();
+  if(img){if(!photo){x.fillStyle='#fff';x.fillRect(cx-r,cy-r,2*r,2*r);}try{rcCover(x,img,cx,cy,r,photo);}catch(e){}}
+  else{x.fillStyle='#fff';x.font='700 '+Math.round(r*.72)+'px '+RC_FONT;x.textAlign='center';x.textBaseline='middle';x.fillText(txt,cx,cy+2);}
+  x.restore();
+  x.save();x.beginPath();x.arc(cx,cy,r,0,Math.PI*2);x.strokeStyle='rgba(255,255,255,.18)';x.lineWidth=3;x.stroke();x.restore();
+}
+function rcDraw(R){
+  var I=R.img||{};
+  return Promise.all([rcImg(I.me),rcImg(I.op),rcImg(I.mvp)]).then(function(im){
+    var W=1080,H=1350,c=document.createElement('canvas');c.width=W;c.height=H;
+    var x=c.getContext('2d'),ta=rcTeam(R.me.id),tb=rcTeam(R.op.id),ph=pairHues(ta,tb),won=R.res==='W',lost=R.res==='L';
+    x.fillStyle='#141416';x.fillRect(0,0,W,H);
+    [[0,ph[0],.62],[W,ph[1],.55]].forEach(function(q){
+      var g=x.createRadialGradient(q[0],0,0,q[0],0,W*.95);g.addColorStop(0,'hsla('+q[1]+',85%,46%,'+q[2]+')');g.addColorStop(.62,'hsla('+q[1]+',85%,46%,0)');
+      x.fillStyle=g;x.fillRect(0,0,W,H);
+    });
+    x.textAlign='center';x.textBaseline='alphabetic';
+    x.fillStyle='rgba(255,255,255,.62)';x.font='600 34px '+RC_FONT;
+    var top=('Week '+R.mp+' final'+(rcDates(R)?'  ·  '+rcDates(R):'')).toUpperCase();
+    if(x.letterSpacing!==undefined)x.letterSpacing='3px';
+    x.fillText(top,W/2,120);
+    if(x.letterSpacing!==undefined)x.letterSpacing='0px';
+    rcCircle(x,270,320,120,ph[0],im[0],initials(ta.name));
+    rcCircle(x,810,320,120,ph[1],im[1],initials(tb.name));
+    x.fillStyle='#fff';
+    rcFit(x,ta.name||'',380,40,'600');x.fillText(ta.name||'',270,500);
+    rcFit(x,tb.name||'',380,40,'600');x.fillText(tb.name||'',810,500);
+    x.font='700 132px '+RC_FONT;
+    x.fillStyle=lost?'rgba(255,255,255,.5)':'#fff';x.fillText(f(R.me.pts,1),270,660);
+    x.fillStyle=won?'rgba(255,255,255,.5)':'#fff';x.fillText(f(R.op.pts,1),810,660);
+    x.fillStyle='rgba(255,255,255,.35)';x.fillRect(W/2-14,612,28,6);
+    var rt=rcResTxt(R);x.font='700 46px '+RC_FONT;var rw=x.measureText(rt).width+64;
+    x.fillStyle=won?'rgba(48,209,88,.22)':lost?'rgba(255,69,58,.22)':'rgba(255,255,255,.14)';
+    x.beginPath();if(x.roundRect)x.roundRect(W/2-rw/2,712,rw,80,40);else x.rect(W/2-rw/2,712,rw,80);x.fill();
+    x.fillStyle=won?'#30d158':lost?'#ff6961':'#fff';x.fillText(rt,W/2,768);
+    var y=860;
+    function row(k,t,v,good,img,ic){
+      x.fillStyle='rgba(255,255,255,.07)';x.beginPath();if(x.roundRect)x.roundRect(60,y,W-120,170,36);else x.rect(60,y,W-120,170);x.fill();
+      if(img!==undefined)rcCircle(x,150,y+85,58,ph[0],img,ic||'',true);
+      x.textAlign='left';
+      x.fillStyle='rgba(255,255,255,.55)';x.font='600 28px '+RC_FONT;
+      if(x.letterSpacing!==undefined)x.letterSpacing='2px';
+      x.fillText(k.toUpperCase(),240,y+68);if(x.letterSpacing!==undefined)x.letterSpacing='0px';
+      x.fillStyle='#fff';rcFit(x,t,540,46,'600');x.fillText(t,240,y+124);
+      x.textAlign='right';x.font='700 56px '+RC_FONT;x.fillStyle=good?'#30d158':'#fff';x.fillText(v,W-100,y+106);
+      x.textAlign='center';y+=196;
+    }
+    if(R.mvp)row('MVP',R.mvp.n,f(R.mvp.pts,1),false,im[2],initials(R.mvp.n));
+    if(R.mv)row(rcMoveK(R),'Added '+rcLast(R.mv.add.n)+', dropped '+rcLast(R.mv.drop.n),sgn(R.mv.pts,1),true,null,'⇄');
+    x.fillStyle='rgba(255,255,255,.4)';x.font='500 28px '+RC_FONT;x.fillText('Fantasy Hockey',W/2,H-60);
+    return new Promise(function(res,rej){c.toBlob(function(b){b?res(b):rej(new Error('no picture'));},'image/png');});
+  });
+}
+function rcShareNow(b){
+  var name='week-'+D.recap.mp+'-recap.png',file;
+  try{file=new File([b],name,{type:'image/png'});}catch(e){file=null;}
+  if(file&&navigator.canShare&&navigator.canShare({files:[file]})){
+    navigator.share({files:[file]}).catch(function(e){if(e&&e.name!=='AbortError')kpToast('Couldn\'t open sharing: '+(e.message||e));});
+    return;
+  }
+  var u=URL.createObjectURL(b),a=document.createElement('a');a.href=u;a.download=name;document.body.appendChild(a);a.click();
+  setTimeout(function(){a.remove();URL.revokeObjectURL(u);},4000);
+}
+document.addEventListener('click',function(e){
+  var t=e.target&&e.target.closest&&e.target.closest('[data-rcshare]');
+  if(!t||!D.recap)return;
+  if(RC.blob){rcShareNow(RC.blob);return;}
+  t.classList.add('busy');
+  rcPrep().then(function(b){t.classList.remove('busy');rcShareNow(b);},function(err){t.classList.remove('busy');kpToast('Couldn\'t make the picture: '+(err&&err.message||err));});
+});
 
 /* ---------- Help: plain-English terms + what data this update had ---------- */
 function uiHelp(){

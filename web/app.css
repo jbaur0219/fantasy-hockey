@@ -1480,3 +1480,27 @@ a.pl:after{content:'';position:absolute;inset:-7px -3px}
 .ew-tx b{flex:0 0 52px;font-weight:700}
 .ew-tx span{flex:1;min-width:0;line-height:21px}
 @media (prefers-reduced-motion:reduce){.ew-card,.ew-dim{transition:none}}
+
+/* ---------- Today: week recap ---------- */
+.sb.rc{animation:none}
+.sb.rc .sb-sc{font-size:30px;gap:7px}
+.rc-res{text-align:center;margin:12px auto 2px;font-size:15px;font-weight:600;color:#fff;padding:6px 14px;border-radius:999px;background:rgba(255,255,255,.12);width:max-content;max-width:100%}
+.rc-res.w{color:#30d158;background:rgba(48,209,88,.18)}.rc-res.l{color:#ff6961;background:rgba(255,69,58,.18)}
+.rc-l{margin-top:12px}
+.rc-i{display:flex;align-items:center;gap:12px;padding:11px 0;border-top:.5px solid var(--sep,rgba(128,128,128,.25))}
+.rc-i:first-child{border-top:0}
+.rc-i .av{flex:none;width:44px;height:44px;margin:0}
+.rc-ic{flex:none;width:44px;height:44px;border-radius:50%;display:flex;align-items:center;justify-content:center;background:var(--fill,rgba(120,120,128,.14));color:var(--tint)}
+.rc-ic svg{width:22px;height:22px}.rc-ic svg .s{stroke:currentColor;stroke-width:2.2;fill:none;stroke-linecap:round;stroke-linejoin:round}
+.rc-m{flex:1;min-width:0}
+.rc-k{font-size:12px;font-weight:600;letter-spacing:.04em;text-transform:uppercase;color:var(--muted,#8e8e93)}
+.rc-m .pl{display:block;font-size:16px;font-weight:600;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.rc-t{font-size:16px;font-weight:600;line-height:1.25}
+.rc-s{font-size:13px;margin-top:1px}
+.rc-v{flex:none;font-size:20px;font-weight:700;font-variant-numeric:tabular-nums}.rc-v span{font-size:13px;font-weight:500;color:var(--muted,#8e8e93)}
+.rc-share{display:flex;align-items:center;justify-content:center;gap:7px;width:100%;margin-top:12px;min-height:44px;border:0;border-radius:14px;
+  background:color-mix(in srgb,var(--tint) 14%,transparent);color:var(--tint);font:inherit;font-size:16px;font-weight:600;cursor:pointer;
+  -webkit-tap-highlight-color:transparent;transition:opacity .25s,transform .45s var(--spring)}
+.rc-share:active{opacity:.6;transform:scale(.98);transition-duration:0s}
+.rc-share.busy{opacity:.5;pointer-events:none}
+.rc-share svg{width:19px;height:19px;display:block;stroke:currentColor;stroke-width:2;fill:none;stroke-linecap:round;stroke-linejoin:round}

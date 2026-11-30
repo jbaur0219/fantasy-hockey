@@ -37,6 +37,7 @@ import playercard as PC
 import pool as POOL
 import pwa
 import record as RC
+import recap as RCP
 import roles as R
 import scoreboard as SBD
 import nextroster as NR
@@ -496,6 +497,16 @@ def _main():
                 if t != str(cfg["team"]))[:400])
     except Exception as e:                                  # an extra: never fail the build over it
         print(f"  scouting skipped ({type(e).__name__}: {e})")
+    try:                                                    # the week's recap card (Sunday night through Wednesday)
+        site_data["recap"] = RCP.build(cfg, league, site_data.get("sb"), data, now_ms, RC.STATE.get("rows"),
+                                       league.get("teams"), write=NC.STATE["mode"] != "replay")
+        if site_data["recap"]:
+            _r = site_data["recap"]
+            print(f"  recap: week {_r['mp']} {_r['res']} {_r['me']['pts']}-{_r['op']['pts']}, "
+                  f"MVP {(_r.get('mvp') or {}).get('n')}, {_r['mvn']} moves made ({_r['mvt']:+.1f}), "
+                  f"pictures: {', '.join(_r.get('img') or {}) or 'none'}")
+    except Exception as e:                                  # an extra: never fail the build over it
+        print(f"  recap skipped ({type(e).__name__}: {e})")
     site_data["df"] = dict(S.STATE.get("by_team") or {})   # today's starting goalies (Daily Faceoff), for the game page
     gamelog = None
     try:
