@@ -514,8 +514,36 @@ function ewState(cls,icon,head,msg,btn){
   if(btn){go.outerHTML=btn;}else go.style.display='none';
   cx.textContent=cls==='ok'?'Close':'OK';
 }
+/* Instant (user, 2026-11-30 5:43 PM, after setting the week: "the set lineup for the week button didn't instantly go
+   away I want this all very fluid and instant and intuitive. little things like that sticking around after the lineup
+   has been set shouldn't happen"). Once ESPN has said yes AND the server has read the change back, the page applies the
+   same lineup change to its own copy of that day's lineup and redraws at once: the changes, the To do rows and the Set
+   lineup button go away and the players show in their new spots, without waiting for the next update. The next update
+   (let in right away for 5 minutes after any ESPN change, see updQuiet) then replaces it with ESPN's own data. */
+function ewApplyLocal(req){
+  var S=D.sb;if(!S||S.sp0==null||!req)return false;
+  var mv=req.kind==='day'?req.moves:(req.kind==='lineup'?[{start:req.start,bench:req.bench,spot:req.spot}]:null);if(!mv)return false;
+  var si=req.sp-S.sp0;if(si<0||si>=S.dates.length)return false;
+  S.fl=S.fl||{};var k=String(si),d=S.fl[k];
+  if(!d){d={};(D.mine||[]).forEach(function(p){d[String(p.id)]=rdSl(p,si,S);});S.fl[k]=d;}
+  mv.forEach(function(m){
+    var to=m.bench!=null?(d[String(m.bench)]||rdSl((D.mine||[]).filter(function(p){return p.id===m.bench;})[0]||{},si,S)):m.spot;
+    if(!to)return;
+    if(m.bench!=null)d[String(m.bench)]='BN';
+    d[String(m.start)]=to;
+  });
+  return true;
+}
+function ewRepaint(){
+  clearTimeout(EW.rp);
+  EW.rp=setTimeout(function(){
+    try{if(typeof uiToday==='function')uiToday();}catch(e){}
+    try{if($('#rosterTbl')&&typeof rosterRender==='function')rosterRender();}catch(e){}
+  },60);
+}
 function ewMark(k,o){
-  EW.done[k]=Date.now();
+  EW.done[k]=Date.now();EW.after=Date.now();
+  if(o.req&&ewApplyLocal(o.req))ewRepaint();
   (o.tdks||(o.tdk?[o.tdk]:[])).forEach(function(tk){TD.set(tk,true);$$('[data-chk="'+tk+'"]').forEach(function(b){b.classList.add('on');b.setAttribute('aria-checked','true');var r=b.closest('.row');if(r)r.classList.add('done');});});
   $$('[data-espn="'+k+'"]').forEach(function(b){b.parentNode.innerHTML='<span class="ew-ok">'+SF.check+'Done in ESPN</span>';});
 }
@@ -3620,7 +3648,8 @@ function updQuiet(){
   var m=document.getElementById('modal');if(m&&m.classList.contains('open'))return false;
   var a=document.activeElement;if(a&&/^(INPUT|TEXTAREA|SELECT)$/.test(a.tagName))return false;
   var idle=Date.now()-UPD.t;
-  if(UPD.want&&UPD.want.k==='data')return Date.now()-UPD.vis<120000&&idle>4000;
+  var ew=document.getElementById('ew');if(ew&&ew.classList.contains('open'))return false;
+  if(UPD.want&&UPD.want.k==='data')return (Date.now()-UPD.vis<120000||Date.now()-((typeof EW!=='undefined'&&EW.after)||0)<300000)&&idle>4000;
   return idle>5000;
 }
 function updPrep(){                                           /* fetch what the new page needs, so the reload shows it at once */
