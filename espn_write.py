@@ -15,12 +15,16 @@ Three kinds of change, each only after a tap and a confirm in the app:
 How ESPN takes a change: ESPN's own site POSTs a "transaction" to
   https://lm-api-writes.fantasy.espn.com/apis/v3/games/fhl/seasons/<season>/segments/0/leagues/<league>/transactions/
 with the same espn_s2 / SWID cookies the reads use:
-  {"isLeagueManager": false, "teamId": 1, "type": "ROSTER" | "FREEAGENT" | "WAIVER", "memberId": SWID,
-   "scoringPeriodId": day, "executionType": "EXECUTE", "items": [...]}
+  {"isLeagueManager": false, "teamId": 1, "type": "ROSTER" | "FUTURE_ROSTER" | "FREEAGENT" | "WAIVER",
+   "memberId": SWID, "scoringPeriodId": day, "executionType": "EXECUTE", "items": [...]}
   ROSTER items:     {"playerId", "type": "LINEUP", "fromLineupSlotId", "toLineupSlotId"}
+  A lineup for TODAY is type ROSTER; a lineup for a LATER day is type FUTURE_ROSTER with that day's scoringPeriodId.
+  (Captured from ESPN's own site on 2026-11-30 with the request blocked before it left the page: today's swap sent
+  ROSTER / 63, Tuesday's swap FUTURE_ROSTER / 64, an add FREEAGENT / 63 with headers X-Fantasy-Source: kona and
+  X-Fantasy-Platform: espn-fantasy-web. Sending ROSTER for a later day gets "400 Invalid Input", which the first real
+  try from the app hit.)
   FREEAGENT/WAIVER: {"playerId", "type": "ADD", "toTeamId": team} and {"playerId", "type": "DROP", "fromTeamId": team}
-This shape comes from community projects that drive ESPN's API, not from ESPN documentation (there is none); the first
-real change is the check. ESPN answers with the transaction (status EXECUTED, or PENDING for a claim) or an error list.
+The add/drop DROP item and the WAIVER type come from community projects (ESPN's site was only captured up to the ADD). ESPN answers with the transaction (status EXECUTED, or PENDING for a claim) or an error list.
 
 Never trusted on its own word: after ESPN says yes, the change is read back from ESPN (the day's roster, or the pending
 claim) and the app is told "Done" only when ESPN shows it. Every request is checked against ESPN's own current roster
@@ -57,7 +61,7 @@ def _get(cfg, params, get=None):
 def _post(cfg, body):
     import requests
     h = {"Content-Type": "application/json", "Accept": "application/json", "X-Fantasy-Source": "kona",
-         "X-Fantasy-Platform": "kona-PROD", "Origin": "https://fantasy.espn.com",
+         "X-Fantasy-Platform": "espn-fantasy-web", "Origin": "https://fantasy.espn.com",
          "Referer": f"https://fantasy.espn.com/hockey/team?leagueId={cfg['league']}&teamId={cfg['team']}"}
     r = requests.post(WRITE.format(**cfg), cookies=cfg["cookies"], data=json.dumps(body), headers=h, timeout=30)
     try:
@@ -190,9 +194,14 @@ def ir_item(day, counts, pid):
     raise WriteError("ESPN has no open IR spot. Nothing was changed.")
 
 
+def lineup_kind(sp, now):
+    """ESPN's transaction type for a lineup change: ROSTER for today, FUTURE_ROSTER for a later day."""
+    return "FUTURE_ROSTER" if sp > now else "ROSTER"
+
+
 def body(cfg, kind, sp, items, bid=None):
     b = {"isLeagueManager": False, "teamId": cfg["team"], "type": kind, "memberId": cfg["cookies"]["SWID"],
-         "scoringPeriodId": sp, "executionType": "EXECUTE", "skipTransactionCounting": False, "items": items}
+         "scoringPeriodId": sp, "executionType": "EXECUTE", "items": items}
     if kind == "WAIVER":
         b["bidAmount"] = int(bid or 0)
     return b
@@ -230,7 +239,7 @@ def do_lineup(cfg, req, get=None, post=None, sleep=time.sleep):
         raise WriteError("That day is too far ahead. Nothing was changed.")
     day = roster_day(cfg, sp, get)
     items = lineup_items(day, slot_counts(cfg, get), start, bench, spot)
-    _send(cfg, body(cfg, "ROSTER", sp, items), post or _post)
+    _send(cfg, body(cfg, lineup_kind(sp, now), sp, items), post or _post)
     want = {it["playerId"]: it["toLineupSlotId"] for it in items}
     ok = _verify(lambda: all(roster_day(cfg, sp, get)["players"].get(p, {}).get("slot") == s for p, s in want.items()),
                  sleep=sleep)
@@ -264,7 +273,7 @@ def do_add(cfg, req, get=None, post=None, sleep=time.sleep):
         base, sp_ir = (today, now) if irp in today["players"] else (tom, now + 1)
         it = ir_item(base, slot_counts(cfg, get), irp)
         if it:
-            _send(cfg, body(cfg, "ROSTER", sp_ir, [it]), post)
+            _send(cfg, body(cfg, lineup_kind(sp_ir, now), sp_ir, [it]), post)
             steps.append(f"{name(irp)} is in IR")
     items = [{"playerId": add, "type": "ADD", "toTeamId": cfg["team"]}]
     if drop is not None:
