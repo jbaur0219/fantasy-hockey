@@ -33,6 +33,7 @@ stale page can't send a wrong change. One change at a time, and the same change 
 again. Every attempt is written to a log (server: espn_writes.json, owner page /admin/espn).
 """
 import json
+import unicodedata
 import time
 
 import analyze as A
@@ -48,9 +49,11 @@ class WriteError(Exception):
 
 
 # ------------------------------------------------------------------ talking to ESPN
-def _get(cfg, params, get=None):
+def _get(cfg, params, get=None, headers=None):
     get = get or A.espn_get
     try:
+        if headers:
+            return get(READ.format(**cfg), cfg["cookies"], params=params, headers=headers)
         return get(READ.format(**cfg), cfg["cookies"], params=params)
     except SystemExit:
         raise WriteError("ESPN turned down the sign-in. The ESPN cookies on the server need replacing.")
@@ -115,6 +118,42 @@ def roster_day(cfg, sp, get=None):
         out[pid] = {"slot": e.get("lineupSlotId"), "elig": [s for s in pl.get("eligibleSlots") or [] if isinstance(s, int)],
                     "name": pl.get("fullName") or str(pid), "inj": pl.get("injuryStatus") or e.get("injuryStatus")}
     return {"sp": (js or {}).get("scoringPeriodId"), "players": out}
+
+
+def player_info(cfg, pid, get=None):
+    """ESPN's own record of one player: {"name", "team" (0 = nobody's), "status" (FREEAGENT / WAIVERS / ONTEAM)}.
+    Read right before an add so the app never adds someone other than the player it showed you."""
+    js = _get(cfg, [("view", "kona_player_info")], get,
+              headers={"x-fantasy-filter": json.dumps({"players": {"filterIds": {"value": [pid]}, "limit": 5}})})
+    for p in (js or {}).get("players") or []:
+        pl = p.get("player") or {}
+        if p.get("id") == pid or pl.get("id") == pid:
+            return {"name": pl.get("fullName") or "", "team": p.get("onTeamId") or 0, "status": p.get("status") or ""}
+    raise WriteError("Couldn't find that player in ESPN. Nothing was changed.")
+
+
+def norm_name(n):
+    """'Charle-Édouard D'Astous' -> 'charleedouarddastous': letters only, no accents, lower case."""
+    t = unicodedata.normalize("NFKD", str(n or ""))
+    return "".join(c for c in t if c.isalpha()).lower()
+
+
+def same_player(shown, espn_name):
+    """The name the app showed you matches ESPN's name for that id (no name sent = nothing to compare)."""
+    return not shown or norm_name(shown) == norm_name(espn_name)
+
+
+def _check_names(req, players):
+    """Refuse before sending if any player id in the request isn't the player the app showed (by name)."""
+    names = req.get("names") or {}
+    for k in ("start", "bench", "drop", "ir"):
+        pid = req.get(k)
+        if pid is None or not names.get(k):
+            continue
+        espn = (players.get(pid) or {}).get("name")
+        if espn and not same_player(names[k], espn):
+            raise WriteError(f"The app showed {names[k]}, but ESPN has {espn} for that player. Nothing was changed. "
+                             "Refresh and try again.")
 
 
 def slot_counts(cfg, get=None):
@@ -238,6 +277,7 @@ def do_lineup(cfg, req, get=None, post=None, sleep=time.sleep):
     if sp > now + 14:
         raise WriteError("That day is too far ahead. Nothing was changed.")
     day = roster_day(cfg, sp, get)
+    _check_names(req, day["players"])
     items = lineup_items(day, slot_counts(cfg, get), start, bench, spot)
     _send(cfg, body(cfg, lineup_kind(sp, now), sp, items), post or _post)
     want = {it["playerId"]: it["toLineupSlotId"] for it in items}
@@ -267,6 +307,24 @@ def do_add(cfg, req, get=None, post=None, sleep=time.sleep):
         if pid is not None and not have(pid):
             raise WriteError("The player to drop isn't on your roster in ESPN any more. Refresh and try again.")
     name = lambda pid: (today["players"].get(pid) or tom["players"].get(pid) or {}).get("name") or "He"
+    _check_names(req, {**tom["players"], **today["players"]})
+    # the player to add: ESPN's own record, right now (the right man, still free, and free vs waivers as the app thinks)
+    shown = (req.get("names") or {}).get("add")
+    if not shown:
+        raise WriteError("This version of the app is out of date. Refresh and try again. Nothing was changed.")
+    info = player_info(cfg, add, get)
+    if not same_player(shown, info["name"]):
+        raise WriteError(f"The app showed {shown}, but ESPN has {info['name'] or 'someone else'} for that player. "
+                         "Nothing was changed. Refresh and try again.")
+    if info["team"] == cfg["team"]:
+        raise WriteError("He's already on your roster in ESPN.")
+    if info["team"]:
+        raise WriteError(f"{info['name']} is on another team in ESPN now. Nothing was changed.")
+    if not claim and info["status"] == "WAIVERS":
+        raise WriteError(f"{info['name']} is on waivers now, so he needs a claim, not an add. Nothing was changed.")
+    if claim and info["status"] == "FREEAGENT":
+        raise WriteError(f"{info['name']} is a free agent now, so no claim is needed. Refresh and add him instead. "
+                         "Nothing was changed.")
     post = post or _post
     steps = []
     if irp is not None:
@@ -290,8 +348,10 @@ def do_add(cfg, req, get=None, post=None, sleep=time.sleep):
                      sleep=sleep)
         msg = "Your claim is in. ESPN processes it overnight" + (f"; {name(drop)} is dropped then." if drop else ".")
     else:
-        ok = _verify(lambda: add in roster_day(cfg, now, get)["players"] or add in roster_day(cfg, now + 1, get)["players"],
-                     sleep=sleep)
+        def landed():                                # the add is on your team and the drop is gone
+            a, b = roster_day(cfg, now, get)["players"], roster_day(cfg, now + 1, get)["players"]
+            return (add in a or add in b) and (drop is None or drop not in b)
+        ok = _verify(landed, sleep=sleep)
         msg = "He's on your team" + (f" and {name(drop)} is dropped." if drop else ".")
     if steps:
         msg = steps[0] + ". " + msg
@@ -316,9 +376,15 @@ def check_request(req):
         if v <= 0:
             raise WriteError("Bad request.")
         return v
+
+    def names():                                     # the names the app showed, to check against ESPN's
+        n = req.get("names")
+        if not isinstance(n, dict):
+            return {}
+        return {k: str(v)[:80] for k, v in n.items() if k in ("add", "drop", "ir", "start", "bench") and v}
     if kind == "lineup":
         out = {"kind": kind, "sp": pid("sp"), "start": pid("start"), "bench": pid("bench", False),
-               "spot": req.get("spot") if req.get("spot") in LINEUP_NAMES else None}
+               "spot": req.get("spot") if req.get("spot") in LINEUP_NAMES else None, "names": names()}
         if out["bench"] is None and out["spot"] is None:
             raise WriteError("Bad request.")
         if out["bench"] == out["start"]:
@@ -326,7 +392,7 @@ def check_request(req):
         return out
     if kind in ("add", "claim"):
         out = {"kind": kind, "add": pid("add"), "drop": pid("drop", False), "ir": pid("ir", False),
-               "claim": kind == "claim"}
+               "claim": kind == "claim", "names": names()}
         if out["drop"] is None and out["ir"] is None:
             raise WriteError("Bad request.")
         if out["add"] in (out["drop"], out["ir"]):

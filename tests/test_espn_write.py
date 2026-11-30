@@ -16,11 +16,19 @@ class FakeESPN:
 
     def __init__(self, days, now=63, apply=True, answer=(200, {"status": "EXECUTED"})):
         self.days, self.now, self.apply, self.answer, self.sent = days, now, apply, answer, []
+        self.pool = {}                               # pid -> (name, onTeamId, status); anyone else is "New Guy", free
 
     def get(self, url, cookies, params=None, headers=None):
         p = dict(params)
         if p.get("view") == "mStatus":
             return {"scoringPeriodId": self.now}
+        if p.get("view") == "kona_player_info":
+            import json as _j
+            ids = _j.loads((headers or {})["x-fantasy-filter"])["players"]["filterIds"]["value"]
+            return {"players": [{"id": i, "onTeamId": self.pool.get(i, ("New Guy", 0, "FREEAGENT"))[1],
+                                 "status": self.pool.get(i, ("New Guy", 0, "FREEAGENT"))[2],
+                                 "player": {"id": i, "fullName": self.pool.get(i, ("New Guy", 0, "FREEAGENT"))[0]}}
+                                for i in ids]}
         if p.get("view") == "mSettings":
             return {"settings": {"rosterSettings": {"lineupSlotCounts": COUNTS}}}
         sp = p.get("scoringPeriodId")
@@ -37,10 +45,12 @@ class FakeESPN:
                 if it["type"] == "LINEUP":
                     s, n, el = day[it["playerId"]]
                     day[it["playerId"]] = (it["toLineupSlotId"], n, el)
-                elif it["type"] == "ADD" and body["type"] == "FREEAGENT":
-                    day[it["playerId"]] = (7, "New Guy", FWD)
-                elif it["type"] == "DROP" and body["type"] == "FREEAGENT":
-                    day.pop(it["playerId"], None)
+                elif it["type"] in ("ADD", "DROP") and body["type"] == "FREEAGENT":
+                    for d in [d for d in self.days if d >= body["scoringPeriodId"]]:   # an add/drop holds from that day on
+                        if it["type"] == "ADD":
+                            self.days[d][it["playerId"]] = (7, "New Guy", FWD)
+                        else:
+                            self.days[d].pop(it["playerId"], None)
         return self.answer
 
 
@@ -141,7 +151,7 @@ class LineupTest(unittest.TestCase):
 class AddTest(unittest.TestCase):
     def test_add_and_drop(self):
         E = FakeESPN({63: roster(), 64: roster()})
-        r = W.run(CFG, {"kind": "add", "add": 99, "drop": 22}, E.get, E.post, nosleep)
+        r = W.run(CFG, {"kind": "add", "add": 99, "drop": 22, "names": {"add": "New Guy", "drop": "Bench F"}}, E.get, E.post, nosleep)
         b = E.sent[0]
         self.assertEqual((b["type"], b["scoringPeriodId"]), ("FREEAGENT", 63))
         self.assertEqual(b["items"], [{"playerId": 99, "type": "ADD", "toTeamId": 1},
@@ -151,7 +161,7 @@ class AddTest(unittest.TestCase):
 
     def test_ir_then_add(self):
         E = FakeESPN({63: roster(), 64: roster()})
-        r = W.run(CFG, {"kind": "add", "add": 99, "ir": 5}, E.get, E.post, nosleep)
+        r = W.run(CFG, {"kind": "add", "add": 99, "ir": 5, "names": {"add": "New Guy"}}, E.get, E.post, nosleep)
         self.assertEqual([b["type"] for b in E.sent], ["ROSTER", "FREEAGENT"])          # IR move today: ROSTER
         self.assertEqual(E.sent[0]["items"], [{"playerId": 5, "type": "LINEUP", "fromLineupSlotId": 3, "toLineupSlotId": 8}])
         self.assertEqual(len(E.sent[1]["items"]), 1)
@@ -165,7 +175,7 @@ class AddTest(unittest.TestCase):
             calls.append(body)
             return (200, {"status": "EXECUTED"}) if body["type"] == "ROSTER" else (409, {"details": [{"type": "TRAN_ACQUISITION_LIMIT"}]})
         with self.assertRaises(W.WriteError) as c:
-            W.run(CFG, {"kind": "add", "add": 99, "ir": 5}, E.get, post, nosleep)
+            W.run(CFG, {"kind": "add", "add": 99, "ir": 5, "names": {"add": "New Guy"}}, E.get, post, nosleep)
         self.assertIn("F5 is in IR, but the add didn't go through", str(c.exception))
 
     def test_drop_not_on_roster_is_refused(self):
@@ -182,16 +192,87 @@ class AddTest(unittest.TestCase):
     def test_claim_is_a_waiver_transaction(self):
         import pending
         E = FakeESPN({63: roster(), 64: roster()}, answer=(200, {"status": "PENDING"}))
+        E.pool[99] = ("New Guy", 0, "WAIVERS")
         old = pending.fetch
         pending.fetch = lambda cfg: {"transactions": [{"id": "t", "status": "PENDING", "type": "WAIVER", "teamId": 1,
                                                        "items": [{"type": "ADD", "playerId": 99, "toTeamId": 1}]}]}
         try:
-            r = W.run(CFG, {"kind": "claim", "add": 99, "drop": 22}, E.get, E.post, nosleep)
+            r = W.run(CFG, {"kind": "claim", "add": 99, "drop": 22, "names": {"add": "New Guy"}}, E.get, E.post, nosleep)
         finally:
             pending.fetch = old
         self.assertEqual((E.sent[0]["type"], E.sent[0]["bidAmount"]), ("WAIVER", 0))
         self.assertTrue(r["verified"])
         self.assertIn("claim is in", r["msg"])
+
+
+class WrongPlayerTest(unittest.TestCase):
+    """User, 2026-11-30 5:20 PM: "make sure this feature is perfect and no issues arise like picking up the wrong player".
+    Every check refuses BEFORE anything is sent to ESPN."""
+
+    def run_add(self, E, **kw):
+        req = {"kind": "add", "add": 99, "drop": 22, "names": {"add": "Jiri Kulich", "drop": "Bench F"}}
+        req.update(kw)
+        with self.assertRaises(W.WriteError) as c:
+            W.run(CFG, req, E.get, E.post, nosleep)
+        self.assertEqual(E.sent, [])
+        return str(c.exception)
+
+    def test_add_id_is_someone_else(self):
+        E = FakeESPN({63: roster(), 64: roster()})
+        E.pool[99] = ("Connor Brown", 0, "FREEAGENT")
+        self.assertIn("ESPN has Connor Brown", self.run_add(E))
+
+    def test_drop_id_is_someone_else(self):
+        E = FakeESPN({63: roster(), 64: roster()})
+        E.pool[99] = ("Jiri Kulich", 0, "FREEAGENT")
+        self.assertIn("ESPN has Bench F", self.run_add(E, names={"add": "Jiri Kulich", "drop": "Will Smith"}))
+
+    def test_taken_by_another_team(self):
+        E = FakeESPN({63: roster(), 64: roster()})
+        E.pool[99] = ("Jiri Kulich", 4, "ONTEAM")
+        self.assertIn("on another team", self.run_add(E))
+
+    def test_on_waivers_needs_a_claim(self):
+        E = FakeESPN({63: roster(), 64: roster()})
+        E.pool[99] = ("Jiri Kulich", 0, "WAIVERS")
+        self.assertIn("needs a claim", self.run_add(E))
+
+    def test_claim_on_a_free_agent(self):
+        E = FakeESPN({63: roster(), 64: roster()})
+        E.pool[99] = ("Jiri Kulich", 0, "FREEAGENT")
+        self.assertIn("no claim is needed", self.run_add(E, kind="claim"))
+
+    def test_no_names_old_app_is_refused(self):
+        E = FakeESPN({63: roster(), 64: roster()})
+        self.assertIn("out of date", self.run_add(E, names={}))
+
+    def test_accents_and_punctuation_still_match(self):
+        r0 = roster(); r0[30] = (7, "Charle-Édouard D'Astous", DEF)
+        E = FakeESPN({63: dict(r0), 64: dict(r0)})
+        E.pool[99] = ("Brett Pesce", 0, "FREEAGENT")
+        r = W.run(CFG, {"kind": "add", "add": 99, "drop": 30, "names": {"add": "Brett Pesce", "drop": "Charle-Edouard D'Astous"}},
+                  E.get, E.post, nosleep)
+        self.assertTrue(r["ok"])
+
+    def test_lineup_names_checked(self):
+        E = FakeESPN({64: roster()})
+        with self.assertRaises(W.WriteError) as c:
+            W.run(CFG, {"kind": "lineup", "sp": 64, "start": 20, "bench": 11, "names": {"start": "Spurgeon", "bench": "D11"}},
+                  E.get, E.post, nosleep)
+        self.assertIn("ESPN has Borgen", str(c.exception))
+        self.assertEqual(E.sent, [])
+
+    def test_read_back_needs_the_drop_gone(self):
+        E = FakeESPN({63: roster(), 64: roster()})
+        E.pool[99] = ("Jiri Kulich", 0, "FREEAGENT")
+        real = E.post
+
+        def half(cfg, body):                          # ESPN adds him but the drop doesn't happen
+            day = E.days[63]; day[99] = (7, "Jiri Kulich", FWD); E.days[64][99] = (7, "Jiri Kulich", FWD)
+            E.sent.append(body); return (200, {"status": "EXECUTED"})
+        r = W.run(CFG, {"kind": "add", "add": 99, "drop": 22, "names": {"add": "Jiri Kulich", "drop": "Bench F"}},
+                  E.get, half, nosleep)
+        self.assertFalse(r["verified"])
 
 
 class RequestTest(unittest.TestCase):

@@ -419,7 +419,8 @@ function ewLineup(x,si,S,tdk){
   var sb=rdState(x.b,si,S);if(!sb.g||sb.st!=='up')return '';
   if(x.a){var sa=rdState(x.a,si,S);if(sa.g&&sa.st!=='up')return '';}
   var t=rdT(S),wb=lastName(x.b.n),wa=x.a?lastName(x.a.n):'',spot=x.empty==='UTIL'?'utility':x.empty;
-  return ewBtn({req:{kind:'lineup',sp:S.sp0+si,start:x.b.id,bench:x.a?x.a.id:null,spot:x.a?null:x.empty},tdk:tdk,
+  return ewBtn({req:{kind:'lineup',sp:S.sp0+si,start:x.b.id,bench:x.a?x.a.id:null,spot:x.a?null:x.empty,
+      names:{start:x.b.n,bench:x.a?x.a.n:''}},tdk:tdk,
     title:si===t?'Change today’s lineup?':'Change your '+(S.labels[si]||'')+' lineup?',
     rows:[[x.b,'add','up','Start '+wb],x.a?[x.a,'drop','dn','Bench '+wa]:null].filter(Boolean),
     note:(x.a?'':wb+' goes into your open '+spot+' spot. ')+'You can change it back in ESPN until his game starts.',
@@ -443,7 +444,11 @@ function ewMove(m,fi,tdk,claim){
   var C=D.clock;if(!C||(C.dates[fi]!==etToday()&&!ewTomorrow(fi))||(C.lock[fi]&&Date.now()>=C.lock[fi]))return '';
   var tm=C.dates[fi]!==etToday();
   var wa=lastName(m.add.n),wd=lastName(m.drop.n);
-  var req={kind:claim?'claim':'add',add:m.add.id,drop:m.ir?null:m.drop.id,ir:m.ir?m.drop.id:null};
+  /* names go with the ids: the server checks each one against ESPN's own name for that id before sending anything */
+  var req={kind:claim?'claim':'add',add:m.add.id,drop:m.ir?null:m.drop.id,ir:m.ir?m.drop.id:null,
+    names:{add:m.add.n,drop:m.ir?'':m.drop.n,ir:m.ir?m.drop.n:''}};
+  var G=(typeof lkPlan==='function'&&D.gameplan?lkPlan(D.gameplan):D.gameplan)||{};
+  if(!claim&&!G.unlimited&&G.moves_left===0)return '';          /* no moves left this week: ESPN would refuse */
   return ewBtn({req:req,tdk:tdk,tm:tm,dn:(!m.ir&&!claim)?wd:'',btn:claim?'Put in the claim':'Do it in ESPN',
     title:claim?'Put in a waiver claim?':(m.ir?'Move to IR and add?':'Add and drop?'),
     rows:[[m.add,'add','plus',(claim?'Claim ':'Add ')+m.add.n],[m.drop,'drop','minus',(m.ir?'Move '+m.drop.n+' to IR':'Drop '+m.drop.n)]],
@@ -523,6 +528,9 @@ function ewAllBtn(keys){
   if(keys.length<2)return '';
   var ord={lineup:0,claim:1,add:2};
   keys.sort(function(a,b){return (ord[EW.q[a].req.kind]||0)-(ord[EW.q[b].req.kind]||0);});
+  var G=(typeof lkPlan==='function'&&D.gameplan?lkPlan(D.gameplan):D.gameplan)||{};
+  var adds=keys.filter(function(k){return EW.q[k].req.kind==='add';}).length;
+  if(!G.unlimited&&G.moves_left!=null&&adds>G.moves_left)return '';   /* more adds than moves left: do them one by one */
   return '<div class="ew-all"><button type="button" class="ew-allb" data-espnall="'+esc(keys.join('|'))+'">Do all '+keys.length+' in ESPN</button></div>';
 }
 function ewList(a){return a.length<2?(a[0]||''):a.slice(0,-1).join(', ')+' and '+a[a.length-1];}
