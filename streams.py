@@ -208,9 +208,21 @@ def _watch(p):
     return STATE["watch"].get(_norm(p.get("n")))
 
 
+REC_GP = 4               # recent games needed before last-15-days scoring counts (same as the Hot / Cold tags)
+
+
+def _rec(p):
+    """Last-15-days points per game, or None when it rests on fewer than REC_GP games (one big night is not form).
+    Older data without a game count keeps the old behaviour."""
+    r = p.get("rec")
+    if r is None or p.get("rgp") is None:
+        return r
+    return r if p["rgp"] >= REC_GP else None
+
+
 def _form(p):
     """Recent scoring per game: average of season and last-15-days when both exist."""
-    s, r = p.get("ppg"), p.get("rec")
+    s, r = p.get("ppg"), _rec(p)
     if s is not None and r is not None:
         return 0.5 * s + 0.5 * r
     return s if s is not None else r
@@ -238,7 +250,7 @@ def _with_eff(p):
 
 
 def producing(p):
-    return (p.get("ppg") or 0) >= R.KEEP_PPG or (p.get("rec") or 0) >= R.KEEP_REC
+    return (p.get("ppg") or 0) >= R.KEEP_PPG or (_rec(p) or 0) >= R.KEEP_REC
 
 
 def underperforming(p):

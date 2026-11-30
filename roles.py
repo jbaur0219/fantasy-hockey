@@ -246,7 +246,7 @@ def classify(p):
         return "watch"
     top = is_top(grp, ev, pp)
     fading = tr is not None and tr <= -3.0            # a 2-minute dip is noise; 3+ minutes is a real change
-    producing = (p.get("ppg") or 0) >= KEEP_PPG or (p.get("recent_ppg") or 0) >= KEEP_REC
+    producing = (p.get("ppg") or 0) >= KEEP_PPG or ((p.get("recent_ppg") or 0) >= KEEP_REC and (p.get("recent_gp") or 0) >= 4)
     if top and fading:
         return "watch"
     if top:
