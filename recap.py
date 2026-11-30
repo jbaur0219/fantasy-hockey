@@ -82,22 +82,27 @@ def _result(mine, theirs, m):
     return "W" if a > b else "L" if b > a else "T"
 
 
-def _mvp(side, season, abbr):
-    """Your player whose points counted most for the week, from ESPN's per-matchup totals."""
-    best = None
+def _top(side, season, abbr, n=2):
+    """A side's players whose points counted most for the week, best first, from ESPN's per-matchup totals."""
+    got = []
     for e in ((side.get("rosterForMatchupPeriod") or {}).get("entries") or []):
         pe = e.get("playerPoolEntry") or {}
         pts = pe.get("appliedStatTotal")
         pl = pe.get("player") or {}
-        if pts is None or not pl:
-            continue
-        if best is None or pts > best[0]:
-            best = (pts, pl)
-    if not best:
-        return None
-    q = A.parse_player(best[1], season)
-    return {"id": best[1].get("id"), "n": q.get("name") or best[1].get("fullName", "?"), "pos": q.get("pos", ""),
-            "tm": abbr.get(q.get("team_id"), ""), "pts": _r1(best[0])}
+        if pts is not None and pl:
+            got.append((pts, pl))
+    got.sort(key=lambda x: -x[0])
+    out = []
+    for pts, pl in got[:n]:
+        q = A.parse_player(pl, season)
+        out.append({"id": pl.get("id"), "n": q.get("name") or pl.get("fullName", "?"), "pos": q.get("pos", ""),
+                    "tm": abbr.get(q.get("team_id"), ""), "pts": _r1(pts)})
+    return out
+
+
+def _mvp(side, season, abbr):
+    t = _top(side, season, abbr, 1)
+    return t[0] if t else None
 
 
 def _moves(mp, rows, margin, res):
@@ -114,12 +119,227 @@ def _moves(mp, rows, margin, res):
     return mv, len(made), tot
 
 
-def _dates(games, start, length, now_ms):
+def _days(games, start, length, now_ms):
     try:
-        ds = D.day_clock_games(games, start, length, now_ms)["dates"]
-        return [ds[0], ds[-1]] if ds else None
+        return D.day_clock_games(games, start, length, now_ms)["dates"] or None
     except Exception:
         return None
+
+
+WD = ["Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday", "Sunday"]
+
+
+def _wday(iso, i):
+    from datetime import date
+    try:
+        return WD[date.fromisoformat(iso).weekday()]
+    except Exception:
+        return f"day {i + 1}"
+
+
+def _flow(mine, theirs, start, end, days):
+    """How the week went: the biggest hole you were in after a day, lead changes, your best day."""
+    a_by, b_by = mine.get("pointsByScoringPeriod") or {}, theirs.get("pointsByScoringPeriod") or {}
+    ca = cb = 0.0
+    worst, worst_i, best, best_i, lead, changes = 0.0, None, None, None, 0, 0
+    for i, sp in enumerate(range(start, end + 1)):
+        da, db = float(a_by.get(str(sp)) or 0), float(b_by.get(str(sp)) or 0)
+        if str(sp) not in a_by and str(sp) not in b_by:
+            continue
+        ca, cb = ca + da, cb + db
+        if best is None or da > best:
+            best, best_i = da, i
+        if cb - ca > worst:
+            worst, worst_i = cb - ca, i
+        now = 1 if ca > cb else -1 if cb > ca else 0
+        if now and lead and now != lead:
+            changes += 1
+        if now:
+            lead = now
+    lab = lambda i: _wday(days[i], i) if days and i is not None and i < len(days) else (f"day {i + 1}" if i is not None else None)
+    return {"down": _r1(worst), "down_d": lab(worst_i), "chg": changes,
+            "best": _r1(best) if best is not None else None, "best_d": lab(best_i)}
+
+
+def _team_names(league):
+    out = {}
+    for t in league.get("teams") or []:
+        nm = t.get("name") or " ".join(x for x in (t.get("location"), t.get("nickname")) if x) or t.get("abbrev")
+        if t.get("id") is not None and nm:
+            out[t["id"]] = nm.strip()
+    return out
+
+
+def _season(league, mp, me, op):
+    """Record and place after week mp, place before it, streak, and this season's meetings with this opponent."""
+    rec, pf = {}, {}
+    games = []
+    for m in league.get("schedule") or []:
+        k = m.get("matchupPeriodId")
+        if not k or k > mp or not m.get("home") or not m.get("away"):
+            continue
+        h, a = m["home"], m["away"]
+        hs, as_ = D.side_points(h), D.side_points(a)
+        w = m.get("winner")
+        if w not in ("HOME", "AWAY", "TIE"):
+            if k < mp or k == mp:
+                w = "HOME" if hs > as_ else "AWAY" if as_ > hs else "TIE"
+        games.append((k, h.get("teamId"), a.get("teamId"), hs, as_, w))
+    def table(upto):
+        t = {}
+        for k, h, a, hs, as_, w in games:
+            if k > upto:
+                continue
+            for tid, pts, won in ((h, hs, w == "HOME"), (a, as_, w == "AWAY")):
+                r = t.setdefault(tid, [0, 0, 0, 0.0])
+                r[3] += pts
+                if w == "TIE":
+                    r[2] += 1
+                elif won:
+                    r[0] += 1
+                else:
+                    r[1] += 1
+        order = sorted(t, key=lambda x: (-(t[x][0] + .5 * t[x][2]) / max(1, sum(t[x][:3])), -t[x][3]))
+        return t, order
+    t, order = table(mp)
+    out = {}
+    if me in t:
+        w, l, ti, _ = t[me]
+        out["rec"] = f"{w}-{l}-{ti}"
+        out["place"] = order.index(me) + 1
+        out["teams"] = len(order)
+        if mp > 1:
+            t0, o0 = table(mp - 1)
+            if me in o0:
+                out["was"] = o0.index(me) + 1
+    res = []
+    for k, h, a, hs, as_, w in sorted(games):
+        if me in (h, a):
+            res.append("T" if w == "TIE" else "W" if (w == "HOME") == (h == me) else "L")
+    n = 0
+    for r in reversed(res):
+        if r != res[-1]:
+            break
+        n += 1
+    out["streak"] = [res[-1], n] if res else None
+    h2h = [0, 0]
+    for k, h, a, hs, as_, w in games:
+        if {h, a} == {me, op} and w != "TIE":
+            h2h[0 if (w == "HOME") == (h == me) else 1] += 1
+    out["h2h"] = h2h
+    return out
+
+
+def _week_rank(league, mp, me):
+    scores = []
+    for m in league.get("schedule") or []:
+        if m.get("matchupPeriodId") == mp and m.get("home") and m.get("away"):
+            for sd in (m["home"], m["away"]):
+                scores.append((D.side_points(sd), sd.get("teamId")))
+    scores.sort(key=lambda x: -x[0])
+    for i, (p, tid) in enumerate(scores):
+        if tid == me:
+            return {"rank": i + 1, "of": len(scores), "hi": _r1(scores[0][0]), "hi_t": scores[0][1]}
+    return None
+
+
+def _ord(n):
+    return f"{n}{'th' if 10 <= n % 100 <= 20 else {1: 'st', 2: 'nd', 3: 'rd'}.get(n % 10, 'th')}"
+
+
+def _pick(opts, seed):
+    return opts[seed % len(opts)]
+
+
+def _last(n):
+    w = str(n or "").split()
+    return " ".join(w[1:]) if len(w) > 1 else (n or "")
+
+
+def voice(rc):
+    """The headline, a two-sentence story and up to four facts, written like a league-mate who watched every game.
+    Choices are seeded by the week so the words don't change between updates."""
+    me, op = rc["me"].get("name") or "Your team", rc["op"].get("name") or "Your opponent"
+    a, b = rc["me"]["pts"], rc["op"]["pts"]
+    m = round(abs(a - b), 1)
+    res, fl, ss, wk = rc["res"], rc.get("flow") or {}, rc.get("season") or {}, rc.get("wk") or {}
+    seed = int(rc["mp"]) * 7 + len(op)
+    comeback = res == "W" and fl.get("down", 0) >= 8
+    if res == "W":
+        if comeback:
+            hl = _pick([f"{me} storms back to beat {op}", f"Down but never out: {me} comes back on {op}",
+                        f"{me} digs out of a hole and takes down {op}"], seed)
+        elif m >= 30:
+            hl = _pick([f"{me} runs {op} out of the building", f"Not close. {me} buries {op}",
+                        f"{me} hangs a crooked number on {op}"], seed)
+        elif m >= 12:
+            hl = _pick([f"{me} takes care of business against {op}", f"{me} handles {op}",
+                        f"{me} gets past {op} with room to spare"], seed)
+        elif m >= 4:
+            hl = _pick([f"{me} holds off {op}", f"{me} grinds out a win over {op}"], seed)
+        else:
+            hl = _pick([f"Nail-biter: {me} sneaks past {op}", f"{me} survives {op} by a hair"], seed)
+    elif res == "L":
+        if m < 4:
+            hl = _pick([f"So close: {op} edges {me} by {m}", f"Heartbreaker. {op} slips past {me}"], seed)
+        elif m >= 25:
+            hl = _pick([f"Rough one. {op} cruises past {me}", f"{op} had {me}'s number this week"], seed)
+        else:
+            hl = _pick([f"{op} gets the better of {me}", f"{me} comes up short against {op}"], seed)
+    else:
+        hl = f"Dead even: {me} and {op} split it down the middle"
+    pl, was = ss.get("place"), ss.get("was")
+    if pl and was and pl < was:
+        hl += f", {'takes over 1st' if pl == 1 else 'climbs to ' + _ord(pl)}"
+    elif pl == 1 and was == 1 and res == "W":
+        hl += ", stays in 1st"
+    hl = hl[0].upper() + hl[1:]
+
+    top = rc.get("top") or []
+    bits = []
+    if len(top) >= 2:
+        bits.append(f"{_last(top[0]['n'])} ({top[0]['pts']}) and {_last(top[1]['n'])} ({top[1]['pts']}) "
+                    + (_pick(["did the heavy lifting", "carried the load", "led the way"], seed) if res != "L"
+                       else _pick(["were the bright spots", "did their part"], seed)))
+    elif top:
+        bits.append(f"{_last(top[0]['n'])} {'led the way' if res != 'L' else 'was the bright spot'} with {top[0]['pts']}")
+    mv = rc.get("mv")
+    if mv and mv["pts"] >= 3:
+        bits.append(f"your {_last(mv['add']['n'])} pickup added {mv['pts']:+.1f}")
+    s1 = ", and ".join(bits)
+    s1 = (s1[0].upper() + s1[1:] + ".") if s1 else ""
+    if comeback:
+        s2 = f"You were down {fl['down']} after {fl['down_d']} and won it anyway."
+    elif fl.get("chg", 0) >= 3:
+        s2 = f"The lead changed hands {fl['chg']} times."
+    elif res == "L" and rc.get("otop"):
+        o = rc["otop"]
+        s2 = f"{o['n']} ({o['pts']}) did the damage for {op}."
+    elif res == "W" and m >= 30:
+        s2 = _pick(["Their group chat is quiet today.", "Never in doubt.", "Not a sweat."], seed)
+    else:
+        s2 = ""
+    story = (s1 + " " + s2).strip()
+
+    facts = []
+    if ss.get("rec"):
+        mv_pl = ""
+        if pl and was and pl != was:
+            mv_pl = f" {'▲' if pl < was else '▼'}{abs(was - pl)}"
+        facts.append(f"{ss['rec']} · {_ord(pl)}{mv_pl}" if pl else ss["rec"])
+    st = ss.get("streak")
+    if st and st[1] >= 2 and st[0] != "T":
+        facts.append(f"{st[1]} straight {'wins' if st[0] == 'W' else 'losses'}")
+    if wk.get("rank") == 1:
+        facts.append("Top score in the league")
+    elif wk.get("rank") and wk["rank"] <= 3:
+        facts.append(f"{_ord(wk['rank'])}-highest score this week")
+    if fl.get("best") is not None and fl.get("best_d"):
+        facts.append(f"Best day: {fl['best_d'][:3]}, {fl['best']}")
+    h = ss.get("h2h") or [0, 0]
+    if sum(h) >= 2:
+        facts.append(f"{h[0]}-{h[1]} vs them this season")
+    return {"hl": hl, "story": story, "facts": facts[:4]}
 
 
 def _pic(url, size, get=None):
@@ -158,9 +378,18 @@ def make(league, mp, me, season, abbr, games, now_ms, rows, logos, final, get=No
     a, b = _r1(D.side_points(mine)), _r1(D.side_points(theirs))
     start, end = D.matchup_periods(m, mp, D.matchup_length(league, mp))
     mv, n, tot = _moves(mp, rows, abs(a - b), res)
-    out = {"mp": mp, "dates": _dates(games, start, end - start + 1, now_ms), "res": res, "final": bool(final),
-           "me": {"id": me, "pts": a}, "op": {"id": theirs.get("teamId"), "pts": b},
-           "mvp": _mvp(mine, season, abbr), "mv": mv, "mvn": n, "mvt": tot}
+    days = _days(games, start, end - start + 1, now_ms)
+    names = _team_names(league)
+    op = theirs.get("teamId")
+    top = _top(mine, season, abbr, 2)
+    otop = _top(theirs, season, abbr, 1)
+    out = {"mp": mp, "dates": [days[0], days[-1]] if days else None, "res": res, "final": bool(final),
+           "me": {"id": me, "pts": a, "name": names.get(me)}, "op": {"id": op, "pts": b, "name": names.get(op)},
+           "mvp": top[0] if top else None, "top": top, "otop": otop[0] if otop else None,
+           "mv": mv, "mvn": n, "mvt": tot,
+           "flow": _flow(mine, theirs, start, end, days), "season": _season(league, mp, me, op),
+           "wk": _week_rank(league, mp, me)}
+    out.update(voice(out))
     img = {}
     for k, tid in (("me", me), ("op", theirs.get("teamId"))):
         p = _pic(logos.get(tid), (160, 160), get)
@@ -223,4 +452,8 @@ def build(cfg, league, sb, data, now_ms, rows, teams, fetch=None, get=None, writ
         mv2, n2, t2 = _moves(rc["mp"], rows, abs(rc["me"]["pts"] - rc["op"]["pts"]), rc["res"])
         if n2:
             rc = dict(rc, mv=mv2, mvn=n2, mvt=t2)
+        try:
+            rc = dict(rc, **voice(rc))
+        except Exception as e:
+            print(f"  recap words skipped ({type(e).__name__}: {e})")
     return rc

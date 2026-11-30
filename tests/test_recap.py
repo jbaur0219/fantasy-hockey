@@ -38,7 +38,7 @@ def _make(league, rows=ROWS, mp=9):
 
 def test_score_result_and_mvp():
     r = _make(_league())
-    assert r["res"] == "W" and r["me"] == {"id": 1, "pts": 112.4} and r["op"] == {"id": 3, "pts": 98.1}
+    assert r["res"] == "W" and r["me"]["pts"] == 112.4 and r["op"]["pts"] == 98.1 and r["op"]["id"] == 3
     assert r["mvp"]["n"] == "Jason Robertson" and r["mvp"]["pts"] == 18.6 and r["mvp"]["tm"] == "DAL"
 
 
@@ -114,3 +114,39 @@ def test_hidden_after_wednesday_and_mid_week(tmp_path, monkeypatch):
     for today in (3, 5):
         assert RCP.build(cfg, _league(mp=10), {"mp": 10, "done": False, "today": today, "sp0": 63}, {"schedules": {}}, 0,
                          ROWS, []) is None
+
+
+def _season_league():
+    """Week 7: you lose; week 8: you beat team 3; week 9: you beat team 3 again after trailing."""
+    lg = _league()
+    lg["teams"] = [{"id": 1, "name": "Your Moms Aho"}, {"id": 3, "name": "I'm Him"}, {"id": 5, "name": "Five"}, {"id": 6, "name": "Six"}]
+    lg["schedule"] += [
+        {"matchupPeriodId": 7, "home": {"teamId": 1, "totalPoints": 50}, "away": {"teamId": 5, "totalPoints": 60}, "winner": "AWAY"},
+        {"matchupPeriodId": 7, "home": {"teamId": 3, "totalPoints": 70}, "away": {"teamId": 6, "totalPoints": 40}, "winner": "HOME"},
+        {"matchupPeriodId": 8, "home": {"teamId": 3, "totalPoints": 80}, "away": {"teamId": 1, "totalPoints": 90}, "winner": "AWAY"},
+        {"matchupPeriodId": 8, "home": {"teamId": 5, "totalPoints": 70}, "away": {"teamId": 6, "totalPoints": 60}, "winner": "HOME"}]
+    m = lg["schedule"][0]
+    m["home"]["pointsByScoringPeriod"] = {str(56 + i): v for i, v in enumerate([5, 5, 10, 30, 30, 20, 12.4])}
+    m["away"]["pointsByScoringPeriod"] = {str(56 + i): v for i, v in enumerate([20, 15, 15, 10, 10, 10, 18.1])}
+    return lg
+
+
+def test_season_context_and_voice():
+    r = _make(_season_league())
+    ss = r["season"]
+    assert ss["rec"] == "2-1-0" and ss["streak"] == ["W", 2] and ss["h2h"] == [2, 0]
+    assert r["wk"]["rank"] == 1
+    assert r["flow"]["down"] == 30.0 and r["flow"]["best"] == 30.0
+    assert "back" in r["hl"] or "hole" in r["hl"] or "out" in r["hl"]      # a comeback headline
+    assert "Robertson (18.6) and Hutson (12.0)" in r["story"] and "Kulich pickup added +15.2" in r["story"]
+    assert "You were down 30.0" in r["story"]
+    assert "2 straight wins" in r["facts"] and "Top score in the league" in r["facts"]
+    assert len(r["facts"]) <= 4
+
+
+def test_voice_is_steady_and_never_empty():
+    lg = _season_league()
+    assert _make(lg)["hl"] == _make(lg)["hl"]
+    for me_pts, op_pts, w in ((150, 98.1, "HOME"), (100, 98.1, "HOME"), (97, 98.1, "AWAY"), (60, 98.1, "AWAY"), (98.1, 98.1, "TIE")):
+        r = _make(_league(me_pts=me_pts, op_pts=op_pts, winner=w))
+        assert r["hl"] and isinstance(r["facts"], list)

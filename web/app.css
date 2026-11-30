@@ -1504,3 +1504,7 @@ a.pl:after{content:'';position:absolute;inset:-7px -3px}
 .rc-share:active{opacity:.6;transform:scale(.98);transition-duration:0s}
 .rc-share.busy{opacity:.5;pointer-events:none}
 .rc-share svg{width:19px;height:19px;display:block;stroke:currentColor;stroke-width:2;fill:none;stroke-linecap:round;stroke-linejoin:round}
+.rc-hl{font-size:20px;font-weight:700;line-height:1.25;letter-spacing:-.01em;margin:14px 2px 0}
+.rc-st{font-size:15px;line-height:1.4;color:var(--muted);margin:6px 2px 0}
+.rc-f{display:flex;flex-wrap:wrap;gap:6px;margin:10px 0 2px}
+.rc-f span{font-size:13px;font-weight:600;padding:5px 10px;border-radius:999px;background:var(--fill3,rgba(118,118,128,.12));white-space:nowrap;font-variant-numeric:tabular-nums}
