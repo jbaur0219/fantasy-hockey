@@ -1,0 +1,217 @@
+"""Making changes in ESPN (espn_write.py): the request built from ESPN's own roster, refusals, and the read-back."""
+import sys
+import unittest
+from pathlib import Path
+
+sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
+import espn_write as W
+
+CFG = {"season": 2027, "league": "557638258", "team": 1, "cookies": {"espn_s2": "x", "SWID": "{ABC}"}}
+COUNTS = {"3": 9, "4": 5, "6": 1, "5": 2, "7": 6, "8": 3}
+FWD, DEF, G = [0, 1, 2, 3, 6, 7, 8], [4, 6, 7, 8], [5, 7, 8]
+
+
+class FakeESPN:
+    """ESPN's roster per day, changed by the POSTs the code sends (or not, to test the read-back)."""
+
+    def __init__(self, days, now=63, apply=True, answer=(200, {"status": "EXECUTED"})):
+        self.days, self.now, self.apply, self.answer, self.sent = days, now, apply, answer, []
+
+    def get(self, url, cookies, params=None, headers=None):
+        p = dict(params)
+        if p.get("view") == "mStatus":
+            return {"scoringPeriodId": self.now}
+        if p.get("view") == "mSettings":
+            return {"settings": {"rosterSettings": {"lineupSlotCounts": COUNTS}}}
+        sp = p.get("scoringPeriodId")
+        ents = [{"playerId": pid, "lineupSlotId": slot,
+                 "playerPoolEntry": {"player": {"fullName": n, "eligibleSlots": el}}}
+                for pid, (slot, n, el) in self.days.get(sp, {}).items()]
+        return {"scoringPeriodId": self.now, "teams": [{"id": 1, "roster": {"entries": ents}}]}
+
+    def post(self, cfg, body):
+        self.sent.append(body)
+        if self.apply and self.answer[0] < 400:
+            day = self.days.setdefault(body["scoringPeriodId"], {})
+            for it in body["items"]:
+                if it["type"] == "LINEUP":
+                    s, n, el = day[it["playerId"]]
+                    day[it["playerId"]] = (it["toLineupSlotId"], n, el)
+                elif it["type"] == "ADD" and body["type"] == "FREEAGENT":
+                    day[it["playerId"]] = (7, "New Guy", FWD)
+                elif it["type"] == "DROP" and body["type"] == "FREEAGENT":
+                    day.pop(it["playerId"], None)
+        return self.answer
+
+
+def roster(**extra):
+    d = {i: (3, f"F{i}", FWD) for i in range(1, 10)}
+    d.update({i: (4, f"D{i}", DEF) for i in range(11, 16)})
+    d[16] = (6, "Util", FWD)
+    d[17], d[18] = (5, "G1", G), (5, "G2", G)
+    d[20], d[21], d[22] = (7, "Borgen", DEF), (7, "Bench G", G), (7, "Bench F", FWD)
+    d.update(extra)
+    return d
+
+
+def nosleep(_):
+    pass
+
+
+class LineupTest(unittest.TestCase):
+    def test_swap_uses_the_benched_players_spot(self):
+        E = FakeESPN({64: roster()})
+        r = W.run(CFG, {"kind": "lineup", "sp": 64, "start": 20, "bench": 11}, E.get, E.post, nosleep)
+        self.assertTrue(r["ok"] and r["verified"])
+        b = E.sent[0]
+        self.assertEqual((b["type"], b["scoringPeriodId"], b["teamId"], b["memberId"]), ("ROSTER", 64, 1, "{ABC}"))
+        self.assertEqual(b["items"], [
+            {"playerId": 11, "type": "LINEUP", "fromLineupSlotId": 4, "toLineupSlotId": 7},
+            {"playerId": 20, "type": "LINEUP", "fromLineupSlotId": 7, "toLineupSlotId": 4}])
+        self.assertIn("Borgen is in your lineup", r["msg"])
+
+    def test_open_spot(self):
+        d = roster()
+        del d[18]                                    # one G spot open
+        E = FakeESPN({63: d})
+        r = W.run(CFG, {"kind": "lineup", "sp": 63, "start": 21, "spot": "G"}, E.get, E.post, nosleep)
+        self.assertTrue(r["verified"])
+        self.assertEqual(E.sent[0]["items"], [{"playerId": 21, "type": "LINEUP", "fromLineupSlotId": 7, "toLineupSlotId": 5}])
+
+    def test_no_open_spot_is_refused_before_sending(self):
+        E = FakeESPN({63: roster()})
+        with self.assertRaises(W.WriteError):
+            W.run(CFG, {"kind": "lineup", "sp": 63, "start": 21, "spot": "G"}, E.get, E.post, nosleep)
+        self.assertEqual(E.sent, [])
+
+    def test_ineligible_spot_is_refused(self):
+        E = FakeESPN({63: roster()})
+        with self.assertRaises(W.WriteError) as c:
+            W.run(CFG, {"kind": "lineup", "sp": 63, "start": 20, "bench": 1}, E.get, E.post, nosleep)   # D into F spot
+        self.assertIn("can't play", str(c.exception))
+        self.assertEqual(E.sent, [])
+
+    def test_already_set_is_refused(self):
+        E = FakeESPN({63: roster()})
+        with self.assertRaises(W.WriteError) as c:
+            W.run(CFG, {"kind": "lineup", "sp": 63, "start": 11, "bench": 20}, E.get, E.post, nosleep)
+        self.assertIn("already", str(c.exception))
+        self.assertEqual(E.sent, [])
+
+    def test_past_day_is_refused(self):
+        E = FakeESPN({62: roster()}, now=63)
+        with self.assertRaises(W.WriteError):
+            W.run(CFG, {"kind": "lineup", "sp": 62, "start": 20, "bench": 11}, E.get, E.post, nosleep)
+        self.assertEqual(E.sent, [])
+
+    def test_espn_says_yes_but_read_back_disagrees(self):
+        E = FakeESPN({63: roster()}, apply=False)
+        r = W.run(CFG, {"kind": "lineup", "sp": 63, "start": 20, "bench": 11}, E.get, E.post, nosleep)
+        self.assertTrue(r["ok"])
+        self.assertFalse(r["verified"])
+        self.assertIn("Check ESPN", r["msg"])
+
+    def test_espn_error_is_plain_english(self):
+        E = FakeESPN({63: roster()}, answer=(409, {"details": [{"message": "Lineup locked", "type": "TRAN_LINEUP_LOCKED"}]}))
+        with self.assertRaises(W.WriteError) as c:
+            W.run(CFG, {"kind": "lineup", "sp": 63, "start": 20, "bench": 11}, E.get, E.post, nosleep)
+        self.assertIn("already started", str(c.exception))
+
+
+class AddTest(unittest.TestCase):
+    def test_add_and_drop(self):
+        E = FakeESPN({63: roster(), 64: roster()})
+        r = W.run(CFG, {"kind": "add", "add": 99, "drop": 22}, E.get, E.post, nosleep)
+        b = E.sent[0]
+        self.assertEqual((b["type"], b["scoringPeriodId"]), ("FREEAGENT", 63))
+        self.assertEqual(b["items"], [{"playerId": 99, "type": "ADD", "toTeamId": 1},
+                                      {"playerId": 22, "type": "DROP", "fromTeamId": 1}])
+        self.assertTrue(r["verified"])
+        self.assertIn("Bench F is dropped", r["msg"])
+
+    def test_ir_then_add(self):
+        E = FakeESPN({63: roster(), 64: roster()})
+        r = W.run(CFG, {"kind": "add", "add": 99, "ir": 5}, E.get, E.post, nosleep)
+        self.assertEqual([b["type"] for b in E.sent], ["ROSTER", "FREEAGENT"])
+        self.assertEqual(E.sent[0]["items"], [{"playerId": 5, "type": "LINEUP", "fromLineupSlotId": 3, "toLineupSlotId": 8}])
+        self.assertEqual(len(E.sent[1]["items"]), 1)
+        self.assertTrue(r["msg"].startswith("F5 is in IR."))
+
+    def test_ir_ok_but_add_fails_says_so(self):
+        E = FakeESPN({63: roster(), 64: roster()})
+        calls = []
+
+        def post(cfg, body):
+            calls.append(body)
+            return (200, {"status": "EXECUTED"}) if body["type"] == "ROSTER" else (409, {"details": [{"type": "TRAN_ACQUISITION_LIMIT"}]})
+        with self.assertRaises(W.WriteError) as c:
+            W.run(CFG, {"kind": "add", "add": 99, "ir": 5}, E.get, post, nosleep)
+        self.assertIn("F5 is in IR, but the add didn't go through", str(c.exception))
+
+    def test_drop_not_on_roster_is_refused(self):
+        E = FakeESPN({63: roster(), 64: roster()})
+        with self.assertRaises(W.WriteError):
+            W.run(CFG, {"kind": "add", "add": 99, "drop": 555}, E.get, E.post, nosleep)
+        self.assertEqual(E.sent, [])
+
+    def test_adding_someone_you_have_is_refused(self):
+        E = FakeESPN({63: roster(), 64: roster()})
+        with self.assertRaises(W.WriteError):
+            W.run(CFG, {"kind": "add", "add": 20, "drop": 22}, E.get, E.post, nosleep)
+
+    def test_claim_is_a_waiver_transaction(self):
+        import pending
+        E = FakeESPN({63: roster(), 64: roster()}, answer=(200, {"status": "PENDING"}))
+        old = pending.fetch
+        pending.fetch = lambda cfg: {"transactions": [{"id": "t", "status": "PENDING", "type": "WAIVER", "teamId": 1,
+                                                       "items": [{"type": "ADD", "playerId": 99, "toTeamId": 1}]}]}
+        try:
+            r = W.run(CFG, {"kind": "claim", "add": 99, "drop": 22}, E.get, E.post, nosleep)
+        finally:
+            pending.fetch = old
+        self.assertEqual((E.sent[0]["type"], E.sent[0]["bidAmount"]), ("WAIVER", 0))
+        self.assertTrue(r["verified"])
+        self.assertIn("claim is in", r["msg"])
+
+
+class RequestTest(unittest.TestCase):
+    def test_bad_requests(self):
+        for req in [None, {}, {"kind": "trade"}, {"kind": "lineup", "sp": 63, "start": 1},
+                    {"kind": "lineup", "sp": "x", "start": 1, "bench": 2}, {"kind": "add", "add": 1},
+                    {"kind": "add", "add": 1, "drop": 1}, {"kind": "lineup", "sp": 63, "start": 1, "spot": "QB"}]:
+            with self.assertRaises(W.WriteError):
+                W.check_request(req)
+
+
+if __name__ == "__main__":
+    unittest.main()
+
+
+class ServerChangeTest(unittest.TestCase):
+    def test_logged_rebuilt_and_not_sent_twice(self):
+        import importlib, json, os, shutil, tempfile
+        tmp = tempfile.mkdtemp()
+        os.environ["DATA_DIR"] = tmp
+        os.environ.setdefault("ESPN_S2", "x")
+        os.environ.setdefault("SWID", "{ABC}")
+        import server
+        S = importlib.reload(server)
+        builds, runs = [], []
+        S.request_build = lambda reason, keep="", settle=True: builds.append(reason)
+        old = W.run
+        W.run = lambda cfg, req: runs.append(req) or {"ok": True, "verified": True, "msg": "done"}
+        try:
+            req = {"kind": "lineup", "sp": 63, "start": 20, "bench": 11}
+            self.assertTrue(S.espn_change(req, "jake")["ok"])
+            self.assertTrue(S.espn_change(req, "jake").get("repeat"))
+            self.assertEqual(len(runs), 1)
+            self.assertEqual(builds, ["espn change"])
+            log = json.loads(Path(tmp, "espn_writes.json").read_text())
+            self.assertEqual((log[0]["by"], log[0]["req"]), ("jake", req))
+            W.run = lambda cfg, req: (_ for _ in ()).throw(W.WriteError("nope"))
+            r = S.espn_change({"kind": "add", "add": 1, "drop": 2}, "jake")
+            self.assertEqual(r, {"ok": False, "error": "nope"})
+            self.assertEqual(builds, ["espn change"])
+        finally:
+            W.run = old
+            shutil.rmtree(tmp, ignore_errors=True)

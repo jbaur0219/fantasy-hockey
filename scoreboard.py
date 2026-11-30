@@ -7,7 +7,7 @@ For each matchup: both teams' points so far, their points on each day, the proje
 every team, so the page can show who plays tonight on each roster. If ESPN sends per-player points for today or this
 week (rosterForCurrentScoringPeriod / rosterForMatchupPeriod), those are passed on too; the page works without them.
 
-  {"mp": 7, "dates": ["2026-11-16", ...], "labels": ["Mon Nov 16", ...], "today": 4,
+  {"mp": 7, "sp0": ESPN scoring period of the first day, "dates": ["2026-11-16", ...], "labels": ["Mon Nov 16", ...], "today": 4,
    "games": [{"a": team id, "b": team id, "as": pts, "bs": pts, "ap": proj, "bp": proj, "pa": win chance of a,
               "ad": [pts per day], "bd": [...], "al": games left a, "bl": games left b}],
    "tn": {"EDM": [puck drop ms, "CAR", 0 = away / 1 = home]},
@@ -223,5 +223,5 @@ def build(cfg, data, league, standings, now_ms):
                 fl.setdefault(d, v)
         except Exception as e:
             print(f"  future lineups skipped ({type(e).__name__}: {e})")
-    return {"mp": mp, "dates": clock["dates"], "labels": clock["labels"], "today": today,
+    return {"mp": mp, "sp0": start, "dates": clock["dates"], "labels": clock["labels"], "today": today,
             "games": out, "tn": tonight(data, sp), "ws": week_games(games, abbr, start, end), "pt": pt, "pw": pw, "done": not left_periods, "dp": dp, "fl": fl, "fa": fa}

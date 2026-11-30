@@ -31,6 +31,7 @@ Settings (environment variables)
   RESEED_STATE=1         one-time: replace the saved state with the copy that came with this deploy
   FH_BUILD_CMD           test hook: run this instead of build.py
   OWNER_USER, OWNER_PASSWORD   the owner account, made (or its password updated) on boot; see auth.py
+  ESPN_WRITES=0          turn off "Do it in ESPN" (the app's only write to ESPN; owner sign-in is always required)
   AUTH=1                 require sign-in for the app, its data and every API. Off (the default) the app works as
                          before; only the owner pages (/admin/backtest, /admin/lifetime) need sign-in.
 """
@@ -836,6 +837,51 @@ WAIT = (b"<!doctype html><meta charset=utf-8><meta name=viewport content='width=
         b"background:#0b1d3a;color:#fff'><h2>Getting your team ready&hellip;</h2><p>This takes about a minute. The page opens by itself when it is done.</p>")
 
 
+# ------------------------------------------------------------ "Do it in ESPN" (espn_write.py)
+ESPN_WRITES = os.environ.get("ESPN_WRITES", "1") != "0"
+EW_LOCK = threading.Lock()
+EW_RECENT = {}                                  # same change asked twice within EW_REPEAT_S: answer, don't resend
+EW_REPEAT_S = 120
+
+
+def espn_change(req, who):
+    """Make one change in ESPN for the owner, read it back, log it, and start a build so the app shows it."""
+    import espn_write as EW
+    key = json.dumps(req, sort_keys=True, default=str)
+    if not EW_LOCK.acquire(timeout=40):
+        return {"ok": False, "error": "Another change is still going through. Try again in a moment."}
+    try:
+        old = EW_RECENT.get(key)
+        if old and time.time() - old[0] < EW_REPEAT_S and old[1].get("ok"):
+            return dict(old[1], repeat=True)
+        try:
+            import analyze as A
+            cfg = A.get_config()
+        except SystemExit:
+            return {"ok": False, "error": "The server has no ESPN sign-in."}
+        try:
+            res = EW.run(cfg, req)
+        except EW.WriteError as e:
+            res = {"ok": False, "error": str(e)}
+        except Exception as e:
+            res = {"ok": False, "error": f"Something went wrong ({type(e).__name__}). Check ESPN before trying again."}
+        EW_RECENT[key] = (time.time(), res)
+        try:
+            p = DATA / "espn_writes.json"
+            rows = read_json(p, []) or []
+            rows = (rows + [{"at": et_now().strftime("%Y-%m-%d %H:%M:%S"), "by": who, "req": req, "res": res}])[-300:]
+            write_atomic(p, json.dumps(rows, indent=1))
+        except Exception as e:
+            log(f"espn change log failed: {e}")
+        log(f"espn change {req.get('kind')}: {'ok' if res.get('ok') else 'refused'} "
+            f"{'(read back)' if res.get('verified') else ''} {res.get('msg') or res.get('error')}")
+        if res.get("ok"):
+            request_build("espn change", settle=False)
+        return res
+    finally:
+        EW_LOCK.release()
+
+
 def owner_page(name):
     """The owner's private pages (never published, never in the app): the backtest report and the track record."""
     hist = DATA / "history"
@@ -845,6 +891,9 @@ def owner_page(name):
     if name == "lifetime":
         p = hist / "lifetime.json"
         return p.read_text(encoding="utf-8") if p.exists() else "{}"
+    if name == "espn":
+        p = DATA / "espn_writes.json"
+        return p.read_text(encoding="utf-8") if p.exists() else "No changes made in ESPN from the app yet."
     return None
 
 
@@ -931,7 +980,7 @@ class Handler(BaseHTTPRequestHandler):
     def do_POST(self):
         route = urlparse(self.path).path
         if route not in ("/api/refresh", "/api/subscribe", "/api/login", "/api/signup", "/api/logout", "/api/invite",
-                         "/api/alerts/test"):
+                         "/api/alerts/test", "/api/espn"):
             return self.json({"error": "not found"}, 404)
         try:
             n = int(self.headers.get("Content-Length") or 0)
@@ -969,6 +1018,14 @@ class Handler(BaseHTTPRequestHandler):
             if not me or me["role"] != "owner":
                 return self.json({"error": "owner only"}, 403)
             return self.json({"code": AU.invite(me["name"])})
+        if route == "/api/espn":
+            # changes your real ESPN team: always the owner, signed in, whatever AUTH says
+            if not ESPN_WRITES:
+                return self.json({"ok": False, "error": "Making changes in ESPN is turned off on the server."}, 403)
+            if not me or me["role"] != "owner":
+                return self.json({"ok": False, "signin": True, "owner": AU.has_owner(),
+                                  "error": "Sign in to make changes in ESPN."}, 401)
+            return self.json(espn_change(body, me["name"]))
         if AUTH_ON and not me:
             return self.json({"error": "sign in"}, 401)
         if route == "/api/subscribe":
@@ -985,7 +1042,8 @@ class Handler(BaseHTTPRequestHandler):
             return self.send(200, AUTHM.LOGIN_PAGE.encode(), "text/html; charset=utf-8", {"Cache-Control": "no-store"})
         if path == "/api/me":
             me = self.user()
-            return self.json({"user": me and {"name": me["name"], "role": me["role"]}, "auth": AUTH_ON})
+            return self.json({"user": me and {"name": me["name"], "role": me["role"]}, "auth": AUTH_ON,
+                              "espn": ESPN_WRITES, "owner": AU.has_owner()})
         if path.startswith("/admin/"):
             me = self.user()
             if not me or me["role"] != "owner":
