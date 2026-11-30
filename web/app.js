@@ -446,9 +446,25 @@ function ewEl(){
       var t=e.target;if(!t||!t.closest)return;
       if(t.closest('.ew-dim')||t.closest('[data-ewx]')){if(!EW.busy)ewClose();return;}
       if(t.closest('[data-ewgo]')){ewGo();return;}
-      if(t.closest('[data-ewin]')){location.href='/login';}
+      if(t.closest('[data-ewin]')){ewSignin();}
     });}
   return el;
+}
+/* Sign in, then come straight back (user, 2026-11-30: "after I clicked sign in it brought me back to the home page. I
+   want it to bring me back to whatever page I was on"): remember the tab, the roster day, the scroll and the change you
+   were making; the sign-in page returns to the same address; ewResume puts it all back and reopens the sheet. */
+function ewSignin(){
+  try{localStorage.setItem('fh_ewret',JSON.stringify({h:location.hash,y:window.pageYOffset||0,rd:(typeof R!=='undefined'&&R)?R.day:null,k:EW.k,t:Date.now()}));}catch(e){}
+  location.href='/login?next='+encodeURIComponent(location.pathname+location.hash);
+}
+function ewResume(){
+  var o=null;try{o=JSON.parse(localStorage.getItem('fh_ewret')||'null');localStorage.removeItem('fh_ewret');}catch(e){}
+  if(!o||Date.now()-o.t>15*60e3)return;
+  if(o.rd!=null&&typeof rdDay==='function'&&/^#?roster/.test(o.h||''))rdDay(o.rd);
+  setTimeout(function(){
+    try{window.scrollTo(0,o.y||0);}catch(e){}
+    if(o.k&&EW.q[o.k]&&!ewDone(o.k))ewOpen(o.k);
+  },350);
 }
 function ewOpen(k){
   var o=EW.q[k];if(!o||EW.busy)return;EW.k=k;
@@ -4162,6 +4178,7 @@ LK.start();
 })();
 bootSafe(appStart,'appStart');
 bootSafe(uiStart,'uiStart');bootSafe(psInit,'psInit');bootSafe(function(){showTab((location.hash||'').slice(1));},'showTab');
+bootSafe(ewResume,'ewResume');
 bootSafe(updStart,'updStart');bootSafe(lvStart,'lvStart');
 window.FH_UP=1;try{sessionStorage.removeItem('fh_boot');}catch(e){}   /* the loader's watchdog: the app has drawn */
 })();

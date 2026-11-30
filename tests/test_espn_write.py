@@ -64,11 +64,31 @@ class LineupTest(unittest.TestCase):
         r = W.run(CFG, {"kind": "lineup", "sp": 64, "start": 20, "bench": 11}, E.get, E.post, nosleep)
         self.assertTrue(r["ok"] and r["verified"])
         b = E.sent[0]
-        self.assertEqual((b["type"], b["scoringPeriodId"], b["teamId"], b["memberId"]), ("ROSTER", 64, 1, "{ABC}"))
+        self.assertEqual((b["type"], b["scoringPeriodId"], b["teamId"], b["memberId"]), ("FUTURE_ROSTER", 64, 1, "{ABC}"))
+        self.assertNotIn("skipTransactionCounting", b)
         self.assertEqual(b["items"], [
             {"playerId": 11, "type": "LINEUP", "fromLineupSlotId": 4, "toLineupSlotId": 7},
             {"playerId": 20, "type": "LINEUP", "fromLineupSlotId": 7, "toLineupSlotId": 4}])
         self.assertIn("Borgen is in your lineup", r["msg"])
+
+    def test_today_is_roster(self):
+        E = FakeESPN({63: roster()}, now=63)
+        W.run(CFG, {"kind": "lineup", "sp": 63, "start": 20, "bench": 11}, E.get, E.post, nosleep)
+        self.assertEqual((E.sent[0]["type"], E.sent[0]["scoringPeriodId"]), ("ROSTER", 63))
+
+    def test_matches_espns_own_request(self):
+        """The body ESPN's site built for the same Tuesday swap (captured 2026-11-30, request blocked)."""
+        d = roster()
+        d.update({5079: (7, "Spurgeon", DEF), 5080230: d.pop(11)})
+        E = FakeESPN({64: d}, now=63)
+        W.run(CFG, {"kind": "lineup", "sp": 64, "start": 5079, "bench": 5080230}, E.get, E.post, nosleep)
+        b = E.sent[0]
+        self.assertEqual({k: v for k, v in b.items() if k != "items"},
+                         {"isLeagueManager": False, "teamId": 1, "type": "FUTURE_ROSTER", "memberId": "{ABC}",
+                          "scoringPeriodId": 64, "executionType": "EXECUTE"})
+        self.assertEqual(sorted(b["items"], key=lambda i: i["playerId"]), [
+            {"playerId": 5079, "type": "LINEUP", "fromLineupSlotId": 7, "toLineupSlotId": 4},
+            {"playerId": 5080230, "type": "LINEUP", "fromLineupSlotId": 4, "toLineupSlotId": 7}])
 
     def test_open_spot(self):
         d = roster()
@@ -132,7 +152,7 @@ class AddTest(unittest.TestCase):
     def test_ir_then_add(self):
         E = FakeESPN({63: roster(), 64: roster()})
         r = W.run(CFG, {"kind": "add", "add": 99, "ir": 5}, E.get, E.post, nosleep)
-        self.assertEqual([b["type"] for b in E.sent], ["ROSTER", "FREEAGENT"])
+        self.assertEqual([b["type"] for b in E.sent], ["ROSTER", "FREEAGENT"])          # IR move today: ROSTER
         self.assertEqual(E.sent[0]["items"], [{"playerId": 5, "type": "LINEUP", "fromLineupSlotId": 3, "toLineupSlotId": 8}])
         self.assertEqual(len(E.sent[1]["items"]), 1)
         self.assertTrue(r["msg"].startswith("F5 is in IR."))

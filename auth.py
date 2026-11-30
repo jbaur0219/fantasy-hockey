@@ -302,6 +302,6 @@ document.getElementById('sw').onclick=function(){su=!su;document.body.classList.
 f.onsubmit=function(e){e.preventDefault();m.textContent='';go.disabled=true;
 var b={name:f.name.value,password:f.pw.value};if(su)b.code=f.code.value;
 fetch(su?'api/signup':'api/login',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(b),credentials:'same-origin'})
-.then(function(r){return r.json().then(function(j){return [r,j];});}).then(function(x){if(x[0].ok){location.replace('./');}else{m.textContent=x[1].error||'That didn’t work.';go.disabled=false;}})
+.then(function(r){return r.json().then(function(j){return [r,j];});}).then(function(x){if(x[0].ok){var n=new URLSearchParams(location.search).get('next')||'';location.replace(/^\/(?!\/)[^\\]*$/.test(n)?n:'./');}else{m.textContent=x[1].error||'That didn’t work.';go.disabled=false;}})
 .catch(function(){m.textContent='No connection. Try again.';go.disabled=false;});};})();
 </script></body></html>"""
