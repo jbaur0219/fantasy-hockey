@@ -1540,3 +1540,6 @@ a.pl:after{content:'';position:absolute;inset:-7px -3px}
 .gpr-w{display:-webkit-box;-webkit-box-orient:vertical;-webkit-line-clamp:2;overflow:hidden}
 .gpr.open .gpr-w{display:block;-webkit-line-clamp:unset}
 @media (prefers-reduced-motion:reduce){.gp-day>.grp,.gp-day>.grp:has(>.row.gpr:active){transform:none;transition:none}}
+
+/* Do it in ESPN: a finished row wipes away (2026-12-01) */
+.ew-wipe{transition:height .38s cubic-bezier(.32,.72,0,1),opacity .24s ease,transform .38s cubic-bezier(.32,.72,0,1),padding .38s cubic-bezier(.32,.72,0,1),margin .38s cubic-bezier(.32,.72,0,1);height:0!important;opacity:0;transform:translateX(24px) scale(.98);padding-top:0!important;padding-bottom:0!important;margin-top:0!important;margin-bottom:0!important;border-width:0!important}
