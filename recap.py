@@ -3,17 +3,19 @@
 WEEKLY RECAP (READ-ONLY): the week's final score, its MVP and the move that won it, for a card on Today and a
 shareable picture for the group chat.
 
-When it shows: from the moment every game of a matchup is over (the Sunday post-game build) through the first three
-days of the next matchup (Mon-Wed). Then it goes away until the next week ends.
+When it shows: from the moment every game of a matchup is over (the Sunday post-game build) through the first day of
+the next matchup (Monday). Then it goes away until the next week ends (user, 2026-12-01: not needed after Monday).
 
 Where the numbers come from:
   - Score and result: ESPN's matchup totals (the same totals ESPN shows). Once the next matchup has started, ESPN's
     final for the week is read again, so a late stat correction is picked up.
   - MVP: ESPN's rosterForMatchupPeriod, each player's points that COUNTED for your team that week (bench points don't
     count). Its entries add up exactly to the team total (checked on the Nov 20 snapshot). Dropped players are in it.
-  - The move: the track record's score for moves you made that week (record.py): points the added player scored minus
-    the dropped player, from the move's day to the end of the week. "The move that won it" only when you won and that
-    one move's points are at least the margin; otherwise "Best move". Moves you skipped are never shown here.
+  - The move: of the adds you made that week (record.py's made moves), the player who scored the most points that
+    COUNTED for your team, straight from ESPN's rosterForMatchupPeriod (the same number ESPN's box score shows). Never
+    the track record's score: that one compares season totals, so it counts games after a later drop and bench games
+    (it said Andersson +5.2 when ESPN credited 2.1, week 9). "The move that won it" only when you won and that
+    pickup's points are at least the margin; otherwise "Best move". Moves you skipped are never shown here.
   - Pictures: small copies of both logos and the MVP's headshot are put in the data (data: URLs), so the phone can
     draw the share picture without asking another site for them (a picture from another site would block the save).
 
@@ -35,7 +37,7 @@ import analyze as A
 import dashboard as D
 
 FILE = Path(__file__).with_name("history") / "recaps.json"
-SHOW_DAYS = 3                                    # Mon, Tue, Wed of the next matchup
+SHOW_DAYS = 1                                    # Monday of the next matchup only
 
 
 def _load():
@@ -100,22 +102,58 @@ def _top(side, season, abbr, n=2):
     return out
 
 
+def _counted(side):
+    """{player id (str): points that counted for this side this week}, or None when ESPN didn't send them."""
+    ent = (side.get("rosterForMatchupPeriod") or {}).get("entries")
+    if not ent:
+        return None
+    out = {}
+    for e in ent:
+        pe = e.get("playerPoolEntry") or {}
+        pid = (pe.get("player") or {}).get("id") or e.get("playerId")
+        if pid is not None and pe.get("appliedStatTotal") is not None:
+            out[str(pid)] = _r1(pe["appliedStatTotal"])
+    return out
+
+
+def _goalies(side, season):
+    """(points your goalies counted for the week, how many goalies), from ESPN's per-matchup totals."""
+    tot, n = 0.0, 0
+    for e in ((side.get("rosterForMatchupPeriod") or {}).get("entries") or []):
+        pe = e.get("playerPoolEntry") or {}
+        pl = pe.get("player") or {}
+        if pe.get("appliedStatTotal") is None or not pl:
+            continue
+        if A.parse_player(pl, season).get("pos") == "G":
+            tot += float(pe["appliedStatTotal"])
+            n += 1
+    return _r1(tot), n
+
+
 def _mvp(side, season, abbr):
     t = _top(side, season, abbr, 1)
     return t[0] if t else None
 
 
-def _moves(mp, rows, margin, res):
-    made = [r for r in rows or [] if r.get("mp") == mp and r.get("result") == "done" and r.get("actual") is not None]
-    if not made:
+def _moves(mp, rows, margin, res, cnt):
+    """(best pickup, adds made, points those adds counted for you). Points come from ESPN's counted totals (cnt); a
+    player you added who never counted for you scored 0. Without cnt there is no honest number, so no move is shown."""
+    made, seen = [], set()
+    for r in rows or []:
+        aid = str((r.get("add") or {}).get("id"))
+        if r.get("mp") == mp and r.get("result") == "done" and aid not in seen:
+            seen.add(aid)
+            made.append(r)
+    if not made or cnt is None:
         return None, 0, 0.0
-    tot = _r1(sum(r["actual"] for r in made))
-    best = max(made, key=lambda r: r["actual"])
+    pts = lambda r: float(cnt.get(str(r["add"].get("id")), 0.0))
+    tot = _r1(sum(pts(r) for r in made))
+    best = max(made, key=pts)
     mv = None
-    if best["actual"] > 0:
+    if pts(best) > 0:
         mv = {"add": {k: best["add"].get(k) for k in ("id", "n", "pos", "tm")},
               "drop": {k: best["drop"].get(k) for k in ("id", "n", "pos", "tm")},
-              "pts": _r1(best["actual"]), "won": res == "W" and best["actual"] >= margin}
+              "pts": _r1(pts(best)), "won": res == "W" and pts(best) >= margin}
     return mv, len(made), tot
 
 
@@ -256,70 +294,65 @@ def _last(n):
     return " ".join(w[1:]) if len(w) > 1 else (n or "")
 
 
+def _mg(m):
+    """A margin the way people say it: whole points from 10 up ("a 35-point win"), one decimal below."""
+    return f"{round(m)}" if m >= 10 else f"{m:.1f}"
+
+
 def voice(rc):
-    """The headline, a two-sentence story and up to four facts, written like a league-mate who watched every game.
-    Choices are seeded by the week so the words don't change between updates."""
-    me, op = rc["me"].get("name") or "Your team", rc["op"].get("name") or "Your opponent"
+    """The headline, a short story and up to four facts. Written like a sharp beat writer: every line is a specific
+    fact from the week (who, how many, which day), never a generic verb ("buries", "takes care of business") and
+    never a joke (user, 2026-12-01: "Your team buries your opponent" was "so bland", but not cheesy either).
+    The scoreboard above already says who won and by how much, so the headline says WHY."""
+    op = rc["op"].get("name") or "your opponent"
     a, b = rc["me"]["pts"], rc["op"]["pts"]
     m = round(abs(a - b), 1)
     res, fl, ss, wk = rc["res"], rc.get("flow") or {}, rc.get("season") or {}, rc.get("wk") or {}
-    seed = int(rc["mp"]) * 7 + len(op)
-    comeback = res == "W" and fl.get("down", 0) >= 8
-    if res == "W":
-        if comeback:
-            hl = _pick([f"{me} storms back to beat {op}", f"Down but never out: {me} comes back on {op}",
-                        f"{me} digs out of a hole and takes down {op}"], seed)
-        elif m >= 30:
-            hl = _pick([f"{me} runs {op} out of the building", f"Not close. {me} buries {op}",
-                        f"{me} hangs a crooked number on {op}"], seed)
-        elif m >= 12:
-            hl = _pick([f"{me} takes care of business against {op}", f"{me} handles {op}",
-                        f"{me} gets past {op} with room to spare"], seed)
-        elif m >= 4:
-            hl = _pick([f"{me} holds off {op}", f"{me} grinds out a win over {op}"], seed)
-        else:
-            hl = _pick([f"Nail-biter: {me} sneaks past {op}", f"{me} survives {op} by a hair"], seed)
-    elif res == "L":
-        if m < 4:
-            hl = _pick([f"So close: {op} edges {me} by {m}", f"Heartbreaker. {op} slips past {me}"], seed)
-        elif m >= 25:
-            hl = _pick([f"Rough one. {op} cruises past {me}", f"{op} had {me}'s number this week"], seed)
-        else:
-            hl = _pick([f"{op} gets the better of {me}", f"{me} comes up short against {op}"], seed)
-    else:
-        hl = f"Dead even: {me} and {op} split it down the middle"
+    top, otop = rc.get("top") or [], rc.get("otop")
+    og, ogn = (rc.get("og") or [None, 0])
     pl, was = ss.get("place"), ss.get("was")
-    if pl and was and pl < was:
-        hl += f", {'takes over 1st' if pl == 1 else 'climbs to ' + _ord(pl)}"
-    elif pl == 1 and was == 1 and res == "W":
-        hl += ", stays in 1st"
+    used = set()
+
+    if res == "W":
+        if fl.get("down", 0) >= 8 and fl.get("down_d"):
+            hl = f"Down {fl['down']} after {fl['down_d']}, won by {m}"
+            used.add("down")
+        elif wk.get("rank") == 1 and (wk.get("of") or 0) > 2:
+            hl = f"League-high {a} in a {_mg(m)}-point win over {op}"
+        elif top:
+            hl = f"{_last(top[0]['n'])}'s {top[0]['pts']} led a {_mg(m)}-point win over {op}"
+            used.add("top")
+        else:
+            hl = f"A {_mg(m)}-point win over {op}"
+    elif res == "L":
+        if otop and m < 4:
+            hl = f"Lost by {m}; {_last(otop['n'])}'s {otop['pts']} was the difference"
+            used.add("otop")
+        elif otop:
+            hl = f"{_last(otop['n'])}'s {otop['pts']} carried {op}"
+            used.add("otop")
+        else:
+            hl = f"Lost to {op} by {m}"
+    else:
+        hl = f"Tied with {op} at {a}"
+    if res == "W" and pl and was and pl < was:
+        hl += f", now {_ord(pl)}"
     hl = hl[0].upper() + hl[1:]
 
-    top = rc.get("top") or []
-    bits = []
-    if len(top) >= 2:
-        bits.append(f"{_last(top[0]['n'])} ({top[0]['pts']}) and {_last(top[1]['n'])} ({top[1]['pts']}) "
-                    + (_pick(["did the heavy lifting", "carried the load", "led the way"], seed) if res != "L"
-                       else _pick(["were the bright spots", "did their part"], seed)))
-    elif top:
-        bits.append(f"{_last(top[0]['n'])} {'led the way' if res != 'L' else 'was the bright spot'} with {top[0]['pts']}")
-    mv = rc.get("mv")
-    if mv and mv["pts"] >= 3:
-        bits.append(f"your {_last(mv['add']['n'])} pickup added {mv['pts']:+.1f}")
-    s1 = ", and ".join(bits)
-    s1 = (s1[0].upper() + s1[1:] + ".") if s1 else ""
-    if comeback:
-        s2 = f"You were down {fl['down']} after {fl['down_d']} and won it anyway."
-    elif fl.get("chg", 0) >= 3:
-        s2 = f"The lead changed hands {fl['chg']} times."
-    elif res == "L" and rc.get("otop"):
-        o = rc["otop"]
-        s2 = f"{o['n']} ({o['pts']}) did the damage for {op}."
-    elif res == "W" and m >= 30:
-        s2 = _pick(["Their group chat is quiet today.", "Never in doubt.", "Not a sweat."], seed)
-    else:
-        s2 = ""
-    story = (s1 + " " + s2).strip()
+    lines = []
+    if ogn and og is not None and og <= -3 and res == "W":
+        lines.append(f"{op}'s goalies finished at {og:+.1f} for the week.")
+    if fl.get("chg", 0) >= 2:
+        lines.append(f"The lead changed hands {fl['chg']} times.")
+    if len(top) >= 2 and "top" not in used:
+        lines.append(f"{_last(top[0]['n'])} ({top[0]['pts']}) and {_last(top[1]['n'])} ({top[1]['pts']}) scored the most for you.")
+    elif len(top) >= 2:
+        lines.append(f"{_last(top[1]['n'])} added {top[1]['pts']}.")
+    if res == "L" and otop and "otop" not in used:
+        lines.append(f"{otop['n']} ({otop['pts']}) scored the most for {op}.")
+    if fl.get("best") is not None and fl.get("best_d") and len(lines) < 2:
+        lines.append(f"Your best day was {fl['best_d']} ({fl['best']}).")
+    story = " ".join(lines[:2])
 
     facts = []
     if ss.get("rec"):
@@ -330,12 +363,8 @@ def voice(rc):
     st = ss.get("streak")
     if st and st[1] >= 2 and st[0] != "T":
         facts.append(f"{st[1]} straight {'wins' if st[0] == 'W' else 'losses'}")
-    if wk.get("rank") == 1:
-        facts.append("Top score in the league")
-    elif wk.get("rank") and wk["rank"] <= 3:
+    if wk.get("rank") and 1 < wk["rank"] <= 3:
         facts.append(f"{_ord(wk['rank'])}-highest score this week")
-    if fl.get("best") is not None and fl.get("best_d"):
-        facts.append(f"Best day: {fl['best_d'][:3]}, {fl['best']}")
     h = ss.get("h2h") or [0, 0]
     if sum(h) >= 2:
         facts.append(f"{h[0]}-{h[1]} vs them this season")
@@ -368,7 +397,7 @@ def headshot_url(pid):
     return f"https://a.espncdn.com/combiner/i?img=/i/headshots/nhl/players/full/{pid}.png&w=300&h=218&scale=crop"
 
 
-def make(league, mp, me, season, abbr, games, now_ms, rows, logos, final, get=None):
+def make(league, mp, me, season, abbr, games, now_ms, rows, logos, final, get=None, names=None):
     """The recap of matchup mp read out of one ESPN league answer, or None when it can't be read."""
     got = _mine(league, mp, me)
     if not got:
@@ -377,16 +406,17 @@ def make(league, mp, me, season, abbr, games, now_ms, rows, logos, final, get=No
     res = _result(mine, theirs, m)
     a, b = _r1(D.side_points(mine)), _r1(D.side_points(theirs))
     start, end = D.matchup_periods(m, mp, D.matchup_length(league, mp))
-    mv, n, tot = _moves(mp, rows, abs(a - b), res)
+    cnt = _counted(mine)
+    mv, n, tot = _moves(mp, rows, abs(a - b), res, cnt)
     days = _days(games, start, end - start + 1, now_ms)
-    names = _team_names(league)
+    names = {**(names or {}), **_team_names(league)}    # this answer may lack team names (Monday's re-read does)
     op = theirs.get("teamId")
     top = _top(mine, season, abbr, 2)
     otop = _top(theirs, season, abbr, 1)
     out = {"mp": mp, "dates": [days[0], days[-1]] if days else None, "res": res, "final": bool(final),
            "me": {"id": me, "pts": a, "name": names.get(me)}, "op": {"id": op, "pts": b, "name": names.get(op)},
            "mvp": top[0] if top else None, "top": top, "otop": otop[0] if otop else None,
-           "mv": mv, "mvn": n, "mvt": tot,
+           "mv": mv, "mvn": n, "mvt": tot, "cnt": cnt, "og": list(_goalies(theirs, season)) if cnt is not None else None,
            "flow": _flow(mine, theirs, start, end, days), "season": _season(league, mp, me, op),
            "wk": _week_rank(league, mp, me)}
     out.update(voice(out))
@@ -411,10 +441,11 @@ def build(cfg, league, sb, data, now_ms, rows, teams, fetch=None, get=None, writ
     abbr, games = D.schedule_maps(data["schedules"])
     logos = {t.get("id"): t.get("logo") for t in teams or []}
     cur = sb.get("mp")
+    names = _team_names(league)                      # this build's league answer has every team's name
     store = _load()
     rc = None
     if sb.get("done"):                               # every game this week is over: this week's recap, live from ESPN
-        rc = make(league, cur, me, season, abbr, games, now_ms, rows, logos, final=False, get=get)
+        rc = make(league, cur, me, season, abbr, games, now_ms, rows, logos, final=False, get=get, names=names)
         if rc and write:
             store[str(cur)] = rc
             _save(store)
@@ -429,11 +460,15 @@ def build(cfg, league, sb, data, now_ms, rows, teams, fetch=None, get=None, writ
                         f"leagues/{cfg['league']}")
                 js = fetch(base, cfg["cookies"], params=[("view", "mMatchup"), ("view", "mMatchupScore"),
                                                          ("view", "mSettings"), ("scoringPeriodId", sb["sp0"] - 1)])
-                fresh = make(js, prev, me, season, abbr, games, now_ms, rows, logos, final=True, get=get)
+                fresh = make(js, prev, me, season, abbr, games, now_ms, rows, logos, final=True, get=get, names=names)
                 if fresh and not fresh.get("mvp") and rc and rc.get("mvp"):
                     fresh["mvp"] = rc["mvp"]             # ESPN left out last week's players: keep Sunday's MVP
                     if (rc.get("img") or {}).get("mvp"):
                         fresh["img"]["mvp"] = rc["img"]["mvp"]
+                if fresh and rc:                         # same for the other per-player numbers Sunday saved
+                    for k in ("top", "otop", "cnt", "og"):
+                        if not fresh.get(k) and rc.get(k):
+                            fresh[k] = rc[k]
             except (Exception, SystemExit) as e:
                 print(f"  last week's final not read ({type(e).__name__}: {e})")
             if fresh:
@@ -449,9 +484,11 @@ def build(cfg, league, sb, data, now_ms, rows, teams, fetch=None, get=None, writ
                     if rc.get("mv"):                 # the margin may have moved with the final score
                         rc["mv"] = dict(rc["mv"], won=rc["res"] == "W" and rc["mv"]["pts"] >= abs(rc["me"]["pts"] - rc["op"]["pts"]))
     if rc:                                           # the track record may have moved since the recap was saved
-        mv2, n2, t2 = _moves(rc["mp"], rows, abs(rc["me"]["pts"] - rc["op"]["pts"]), rc["res"])
-        if n2:
-            rc = dict(rc, mv=mv2, mvn=n2, mvt=t2)
+        mv2, n2, t2 = _moves(rc["mp"], rows, abs(rc["me"]["pts"] - rc["op"]["pts"]), rc["res"], rc.get("cnt"))
+        rc = dict(rc, mv=mv2, mvn=n2, mvt=t2)
+        for side in ("me", "op"):                    # a copy saved without team names gets them back
+            if not rc[side].get("name") and names.get(rc[side].get("id")):
+                rc = dict(rc, **{side: dict(rc[side], name=names[rc[side]["id"]])})
         try:
             rc = dict(rc, **voice(rc))
         except Exception as e:

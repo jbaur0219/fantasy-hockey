@@ -2717,9 +2717,9 @@ function uiRecord(){
   uiPut('Track record',h,{v:'today',s:'main',c:0});
 }
 
-/* ---------- Week recap: Sunday night through Wednesday, with a picture to share in the group chat ----------
-   D.recap comes from recap.py: final score, MVP (points that counted for you), the move that won it (track record,
-   moves you made only). The share picture is drawn on the phone from small copies of the logos and headshot that ride
+/* ---------- Week recap: Sunday night through Monday, with a picture to share in the group chat ----------
+   D.recap comes from recap.py: final score, MVP and best pickup (both: points that counted for you, from ESPN's box
+   score; never the track record's season-points score). The share picture is drawn on the phone from small copies of the logos and headshot that ride
    in the data (pictures from another site would block saving the canvas). Drawn ahead of the tap, so the share sheet
    opens straight from the tap (iOS only allows a share right after one). */
 var RC={blob:null,key:'',busy:null};
@@ -2733,7 +2733,7 @@ function rcDates(R){
 }
 function rcLast(n){var w=String(n||'').trim().split(/\s+/);return w.length>1?w.slice(1).join(' '):n;}
 function rcResTxt(R){var m=Math.abs(R.me.pts-R.op.pts);return R.res==='W'?'You won by '+f(m,1):R.res==='L'?'You lost by '+f(m,1):'A tie';}
-function rcMoveK(R){return R.mv.won?'The move that won it':'Best move';}
+function rcMoveK(R){return R.mv.won?'The pickup that won it':'Best pickup';}
 function uiRecap(){
   var R=D.recap;
   if(!R||!R.me||!R.op){$$('.card').forEach(function(c){if(c.getAttribute('data-ut')==='Week recap')c.remove();});return;}
@@ -2751,7 +2751,7 @@ function uiRecap(){
   h+='<div class="rc-l">';
   if(R.mvp)h+='<div class="rc-i">'+avHtml(R.mvp.id,R.mvp.tm)+'<div class="rc-m"><div class="rc-k">MVP</div><a class="pl" data-noav="1" data-id="'+R.mvp.id+'">'+esc(R.mvp.n)+'</a>'+(R.otop?'<div class="muted rc-s">Their best: '+esc(R.otop.n)+' '+f(R.otop.pts,1)+'</div>':'')+'</div><b class="rc-v">'+f(R.mvp.pts,1)+'<span> pts</span></b></div>';
   if(R.mv)h+='<div class="rc-i"><span class="rc-ic" aria-hidden="true">'+SF.moves+'</span><div class="rc-m"><div class="rc-k">'+rcMoveK(R)+'</div><div class="rc-t">Added '+esc(rcLast(R.mv.add.n))+', dropped '+esc(rcLast(R.mv.drop.n))+'</div>'
-    +(R.mvn>1?'<div class="muted rc-s">'+R.mvn+' moves you made: '+sgn(R.mvt,1)+' pts in all</div>':'')+'</div><b class="rc-v good">'+sgn(R.mv.pts,1)+'</b></div>';
+    +(R.mvn>1?'<div class="muted rc-s">Your '+R.mvn+' pickups scored '+f(R.mvt,1)+' for you</div>':'')+'</div><b class="rc-v">'+f(R.mv.pts,1)+'<span> pts</span></b></div>';
   h+='</div><button type="button" class="rc-share" data-rcshare="1"><span aria-hidden="true">'+RC_SHARE+'</span>Share recap</button>';
   uiPut('Week recap',h,{v:'today',s:'main',c:0});
   rcPrep();
@@ -2851,7 +2851,7 @@ function rcDraw(R){
       x.textAlign='center';y+=196;
     }
     if(R.mvp)row('MVP',R.mvp.n,f(R.mvp.pts,1),false,im[2],initials(R.mvp.n));
-    if(R.mv)row(rcMoveK(R),'Added '+rcLast(R.mv.add.n)+', dropped '+rcLast(R.mv.drop.n),sgn(R.mv.pts,1),true,null,'⇄');
+    if(R.mv)row(rcMoveK(R),'Added '+rcLast(R.mv.add.n)+', dropped '+rcLast(R.mv.drop.n),f(R.mv.pts,1),false,null,'⇄');
     var H2=Math.min(H,Math.max(1350,y+90)),o=document.createElement('canvas');o.width=W;o.height=H2;
     var ox=o.getContext('2d');ox.drawImage(c,0,0);
     ox.textAlign='center';ox.fillStyle='rgba(255,255,255,.4)';ox.font='500 28px '+RC_FONT;ox.fillText('Fantasy Hockey',W/2,H2-48);

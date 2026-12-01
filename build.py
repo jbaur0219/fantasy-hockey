@@ -505,7 +505,7 @@ def _main():
                 if t != str(cfg["team"]))[:400])
     except Exception as e:                                  # an extra: never fail the build over it
         print(f"  scouting skipped ({type(e).__name__}: {e})")
-    try:                                                    # the week's recap card (Sunday night through Wednesday)
+    try:                                                    # the week's recap card (Sunday night through Monday)
         site_data["recap"] = RCP.build(cfg, league, site_data.get("sb"), data, now_ms, RC.STATE.get("rows"),
                                        league.get("teams"), write=NC.STATE["mode"] != "replay")
         if site_data["recap"]:

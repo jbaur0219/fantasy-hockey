@@ -17,8 +17,10 @@ def _league(mp=9, me_pts=112.4, op_pts=98.1, winner="HOME", with_roster=True):
     away = {"teamId": 3, "totalPoints": op_pts, "pointsByScoringPeriod": {"56": 9}}
     if with_roster:
         home["rosterForMatchupPeriod"] = {"appliedStatTotal": me_pts, "entries": [
-            _pl(10, "Jason Robertson", 18.6), _pl(11, "Lane Hutson", 12.0), _pl(12, "Dropped Guy", 3.0)]}
-        away["rosterForMatchupPeriod"] = {"appliedStatTotal": op_pts, "entries": [_pl(20, "Them Star", 30.0)]}
+            _pl(10, "Jason Robertson", 18.6), _pl(11, "Lane Hutson", 16.0), _pl(1, "Jiri Kulich", 15.2),
+            _pl(3, "A Guy", 0.5), _pl(12, "Dropped Guy", 3.0)]}
+        away["rosterForMatchupPeriod"] = {"appliedStatTotal": op_pts, "entries": [
+            _pl(20, "Them Star", 30.0), _pl(21, "Their Goalie", -3.0, pos=5), _pl(22, "Other Goalie", -4.0, pos=5)]}
     return {"schedule": [{"matchupPeriodId": mp, "home": home, "away": away, "winner": winner},
                          {"matchupPeriodId": mp, "home": {"teamId": 5, "totalPoints": 1}, "away": {"teamId": 6, "totalPoints": 2}}],
             "settings": {"scheduleSettings": {"matchupPeriods": {str(mp): [mp]}}}}
@@ -50,7 +52,7 @@ def test_result_follows_espn_winner_from_your_side():
 
 def test_only_moves_you_made_that_week_count():
     r = _make(_league())
-    assert r["mvn"] == 2 and r["mvt"] == 14.2
+    assert r["mvn"] == 2 and r["mvt"] == 15.7         # 15.2 + 0.5 that counted for you, from ESPN
     assert r["mv"]["add"]["n"] == "Jiri Kulich" and r["mv"]["pts"] == 15.2
     assert r["mv"]["won"] is True                     # 15.2 >= the 14.3 margin
 
@@ -102,16 +104,16 @@ def test_espn_unreadable_falls_back_to_sundays_copy_with_final_score(tmp_path, m
 
     def boom(*a, **k):
         raise RuntimeError("no")
-    r = RCP.build(cfg, _league(me_pts=99.0, winner="AWAY", with_roster=False), {"mp": 10, "done": False, "today": 1, "sp0": 63},
+    r = RCP.build(cfg, _league(me_pts=99.0, winner="AWAY", with_roster=False), {"mp": 10, "done": False, "today": 0, "sp0": 63},
                   {"schedules": {}}, 0, ROWS, [], fetch=boom, get=lambda *a, **k: None)
     assert r["mp"] == 9 and r["res"] == "L" and r["me"]["pts"] == 99.0 and r["mvp"]["n"] == "Jason Robertson"
     assert r["mv"]["won"] is False
 
 
-def test_hidden_after_wednesday_and_mid_week(tmp_path, monkeypatch):
+def test_hidden_after_monday_and_mid_week(tmp_path, monkeypatch):
     monkeypatch.setattr(RCP, "FILE", tmp_path / "recaps.json")
     cfg = {"team": 1, "season": SEASON, "league": 1, "cookies": {}}
-    for today in (3, 5):
+    for today in (1, 2, 3, 5):
         assert RCP.build(cfg, _league(mp=10), {"mp": 10, "done": False, "today": today, "sp0": 63}, {"schedules": {}}, 0,
                          ROWS, []) is None
 
@@ -137,10 +139,9 @@ def test_season_context_and_voice():
     assert ss["rec"] == "2-1-0" and ss["streak"] == ["W", 2] and ss["h2h"] == [2, 0]
     assert r["wk"]["rank"] == 1
     assert r["flow"]["down"] == 30.0 and r["flow"]["best"] == 30.0
-    assert "back" in r["hl"] or "hole" in r["hl"] or "out" in r["hl"]      # a comeback headline
-    assert "Robertson (18.6) and Hutson (12.0)" in r["story"] and "Kulich pickup added +15.2" in r["story"]
-    assert "You were down 30.0" in r["story"]
-    assert "2 straight wins" in r["facts"] and "Top score in the league" in r["facts"]
+    assert r["hl"].startswith("Down 30.0 after") and "won by 14.3" in r["hl"]     # a comeback headline, with the facts
+    assert "I'm Him's goalies finished at -7.0" in r["story"]
+    assert "2 straight wins" in r["facts"]
     assert len(r["facts"]) <= 4
 
 
@@ -150,3 +151,51 @@ def test_voice_is_steady_and_never_empty():
     for me_pts, op_pts, w in ((150, 98.1, "HOME"), (100, 98.1, "HOME"), (97, 98.1, "AWAY"), (60, 98.1, "AWAY"), (98.1, 98.1, "TIE")):
         r = _make(_league(me_pts=me_pts, op_pts=op_pts, winner=w))
         assert r["hl"] and isinstance(r["facts"], list)
+
+
+BANNED = ("buries", "Never in doubt", "group chat", "takes care of business", "Your opponent", "Your team")
+
+
+def test_voice_is_specific_not_generic():
+    lg = _season_league()
+    for me_pts, op_pts, w in ((150, 98.1, "HOME"), (112.4, 98.1, "HOME"), (100, 98.1, "HOME"), (97, 98.1, "AWAY"),
+                              (60, 98.1, "AWAY")):
+        lg["schedule"][0].update(winner=w)
+        lg["schedule"][0]["home"].update(totalPoints=me_pts)
+        lg["schedule"][0]["home"]["pointsByScoringPeriod"] = {"56": me_pts}
+        lg["schedule"][0]["away"]["pointsByScoringPeriod"] = {"56": op_pts}
+        r = _make(lg)
+        text = r["hl"] + " " + r["story"]
+        assert not any(b in text for b in BANNED), text
+        assert any(ch.isdigit() for ch in r["hl"]), r["hl"]          # every headline carries a real number
+    r = _make(_league(me_pts=121.4, op_pts=86.1), rows=[])
+    assert r["hl"] == "League-high 121.4 in a 35-point win over your opponent"
+
+
+def test_best_move_uses_points_that_counted_for_you_not_the_track_record():
+    """Week 9: the track record said Andersson-for-Yamamoto was +5.2 (season points through Sunday, after he was
+    dropped for Moore, minus Yamamoto). ESPN credited your team 2.1 for him. The recap must say 2.1."""
+    lg = _league(me_pts=121.4, op_pts=86.1)
+    lg["schedule"][0]["home"]["rosterForMatchupPeriod"]["entries"] += [_pl(3904186, "Rasmus Andersson", 2.1, pos=4),
+                                                                        _pl(4233648, "Kailer Yamamoto", 0.1, pos=3)]
+    rows = [{"mp": 9, "result": "done", "actual": 5.2, "add": {"id": 3904186, "n": "Rasmus Andersson"},
+             "drop": {"id": 4233648, "n": "Kailer Yamamoto"}},
+            {"mp": 9, "result": "done", "actual": 1.0, "add": {"id": 999, "n": "Never Played"}, "drop": {"id": 4, "n": "B"}}]
+    r = _make(lg, rows=rows)
+    assert r["mv"]["add"]["n"] == "Rasmus Andersson" and r["mv"]["pts"] == 2.1 and r["mvt"] == 2.1 and r["mvn"] == 2
+
+
+def test_no_counted_points_no_move_number():
+    r = _make(_league(with_roster=False))
+    assert r["mv"] is None
+
+
+def test_monday_reread_without_team_names_keeps_them(tmp_path, monkeypatch):
+    """Monday's re-read of last week's final has no team names; the headline must still name the opponent."""
+    monkeypatch.setattr(RCP, "FILE", tmp_path / "recaps.json")
+    cfg = {"team": 1, "season": SEASON, "league": 1, "cookies": {}}
+    main = {"schedule": [], "teams": [{"id": 1, "name": "Your Moms Aho"}, {"id": 3, "name": "NinoNeedToRideHer"}]}
+    r = RCP.build(cfg, main, {"mp": 10, "done": False, "today": 0, "sp0": 63}, {"schedules": {}}, 0, ROWS, [],
+                  fetch=lambda *a, **k: _league(), get=lambda *a, **k: None)
+    assert r["me"]["name"] == "Your Moms Aho" and r["op"]["name"] == "NinoNeedToRideHer"
+    assert "NinoNeedToRideHer" in r["hl"] + r["story"]
