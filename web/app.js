@@ -3895,7 +3895,7 @@ document.addEventListener('click',function(e){
   var nb=t.closest('.mu-nb');if(nb){muBd(nb);return;}
   var pd=t.closest('[data-mupg]');if(pd){muGo(+pd.getAttribute('data-mupg'));return;}
   if(t.closest('[data-gback]')){gmBack();return;}
-  var gb=t.closest('[data-gbd]');if(gb){var gi=gb.getAttribute('data-gbd');GM.bd=GM.bd===gi?null:gi;gmPaint();return;}
+  var gb=t.closest('[data-gbd]');if(gb){gmBdTap(gb.getAttribute('data-gbd'),gb);return;}
   var gp=t.closest('[data-gp]');if(gp){gmPlayer(gp.getAttribute('data-gp'));return;}
   var gm=t.closest('[data-gm]');if(gm){gmOpen(gm.getAttribute('data-gm'));return;}
   var a=t.closest('[data-mu]');if(a){muOpen(+a.getAttribute('data-mu'));return;}
@@ -3980,6 +3980,7 @@ function updStart(){
    patches the page in place instead: text and attributes that changed are changed, keyed children (data-k) keep their
    element and slide to a new place when the order changes (data-flip), new pieces fade in, and pictures (headshots, logos)
    are never touched unless the picture itself changed. A split bar whose value moved slides from where it was. */
+var MO_NOFLIP=0;   /* set while an expand engine (xpRun) moves the rows instead */
 function moAtom(n){return n.nodeType===1&&(n.tagName==='PICTURE'||n.classList.contains('av'));}
 function moKey(n){var i=n.querySelector('img');return i?(i.getAttribute('src')||''):'';}
 function moBar(o,st){
@@ -4003,7 +4004,7 @@ function moNode(o,n){
 }
 function moMark(x){if(x.nodeType!==1)return;if(moAtom(x))x._ak=moKey(x);[].forEach.call(x.querySelectorAll('picture,.av'),function(a){a._ak=moKey(a);});}
 function moKids(o,n){
-  var ou=[],map={},c,k,had=o.firstChild!=null,flip=o.hasAttribute&&o.hasAttribute('data-flip'),r0={};
+  var ou=[],map={},c,k,had=o.firstChild!=null,flip=!MO_NOFLIP&&o.hasAttribute&&o.hasAttribute('data-flip'),r0={};
   for(c=o.firstChild;c;c=c.nextSibling){k=c.nodeType===1?c.getAttribute('data-k'):null;if(k)map[k]=c;else ou.push(c);}
   if(flip)for(k in map)r0[k]=map[k].getBoundingClientRect().top;
   var ui=0,prev=null,made=[];
@@ -4281,8 +4282,10 @@ function gmMerge(e,sm){
     if(!s.rec&&x.record&&x.record[0])s.rec=x.record[0].summary||x.record[0].displayValue||'';
   });
 }
-function gmPaint(){
+function gmPaint(force){
   var b=document.getElementById('gmBody'),e=gmEv();if(!b||!e)return;
+  if(!force&&gmBdBusy(b)){GM.pend=1;return;}             /* a breakdown is opening/closing: repaint once it settles */
+  GM.pend=0;
   uiMorph(b,gmHtml(e));var sb=document.getElementById('gmSub');if(sb)sb.textContent=gmSub(e);
 }
 function gmMine(e){return lvIn(lvMe(),e);}
@@ -4383,6 +4386,33 @@ function gmPRow(p,e){
 /* tap a score: how it was made. The card opens under the row (the same card the matchup sheet uses), built from the stat line
    the live game already gave us, so its lines always add up to the number that was tapped. It stays open while the game
    updates and its numbers change with it. */
+/* Opening or closing a score breakdown on the game page (2026-11-30). It used to rely on the row FLIP inside the player group
+   only, so a card opening under the LAST player (nothing below it in that group) made the sections below jump with no motion;
+   it only looked right when another card was already open, because then the row itself slid. Now open and close go through
+   the app's one expand engine (xpRun): everything below slides, the card is revealed at the sliding edge and the group's
+   rounded bottom glides with it, and a tap mid-motion reverses. Switching straight from one open card to another keeps the
+   row slide the user liked. */
+function gmBdCard(b,id){return b.querySelector('.mu-bk[data-k="b'+id+'"]');}
+function gmBdBusy(b){return [].some.call(b.querySelectorAll('.mu-bk'),function(c){return !!c._xp;});}
+function gmBdStop(c){if(c&&c._xp){clearTimeout(c._xp.t);xpClean(c._xp);c._xp=null;}}
+function gmBdBtn(btn,on){if(!btn)return;btn.classList.toggle('on',on);btn.setAttribute('aria-expanded',String(on));}
+function gmBdRun(c,open,btn){
+  var box=xpBox(c);gmBdBtn(btn,open);
+  xpRun({host:c,body:c,box:box,rad:box?xpRad(box):'0px',open:open,show:function(){},
+    hide:function(){GM.bd=null;gmPaint(1);},
+    done:function(){if(GM.pend)setTimeout(function(){gmPaint();},0);}});
+}
+function gmBdTap(id,btn){
+  var b=document.getElementById('gmBody');if(!b){GM.bd=GM.bd===id?null:id;return;}
+  var c=gmBdCard(b,id);
+  if(!c&&GM.bd===id){GM.bd=null;gmPaint(1);return;}
+  if(c&&GM.bd===id){gmBdRun(c,c._xp?c._xp.target===0:false,btn);return;}   /* close it, or reverse mid-motion */
+  var other=b.querySelector('.mu-bk');
+  if(other){gmBdStop(other);GM.bd=id;gmPaint(1);return;}                    /* switch: the row slide (unchanged) */
+  GM.bd=id;MO_NOFLIP=1;try{gmPaint(1);}finally{MO_NOFLIP=0;}
+  c=gmBdCard(b,id);if(!c)return;
+  c.classList.remove('mo-in');gmBdRun(c,true,btn);
+}
 function gmBd(p,L,e){
   var ln=(L&&L.ln)||[],fin=e.st==='post',h='<div class="mu-bk" data-k="b'+p.id+'"><div class="mu-bkc"><div class="mu-bkh"><b>'+esc(p.n)+'</b><span>'+esc(e.a.ab+' at '+e.h.ab)+' &middot; '+(fin?'Final':'Live')+'</span></div>';
   h+=ln.map(function(l){return '<div class="mu-bkr"><span>'+esc(l.l)+(l.n>1?' <i>&times;'+l.n+'</i>':'')+'</span><b class="'+(l.pts<0?'mu-neg':'')+'">'+(l.pts>=0?'+':'&minus;')+bdF(Math.abs(l.pts))+'</b></div>';}).join('');
