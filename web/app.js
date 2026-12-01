@@ -3454,6 +3454,7 @@ var MU_CK='<svg viewBox="0 0 14 11" aria-hidden="true"><path d="M1.5 5.5l3.8 3.8
    and open that day's lineups. */
 function muDayMenu(g,S,t,i){
   if(!MU.dd)return '';
+  g=muG(g,S);
   var A=muTeam(g.a),B=muTeam(g.b);
   var h='<div class="mu-dd" role="listbox" aria-label="Matchup day"><div class="mu-dh"><span></span><span>'+esc(muInit(A.name))+'</span><span>'+esc(muInit(B.name))+'</span><span></span></div>';
   S.dates.forEach(function(d,k){
@@ -3465,7 +3466,32 @@ function muDayMenu(g,S,t,i){
   });
   return h+'</div>';
 }
+/* Today's points as the rows show them (2026-11-30: the sheet said 2.4 while the rows added to 1.2). The rows use the live
+   box-score count while a game is on, but the day/week totals came from the last build, so they drifted apart between builds.
+   The totals for today are now the sum of the same per-player numbers the rows show (live count, or ESPN's once it is in), and
+   the week score moves with them. With no live data yet, the built ESPN numbers stand. */
+function muDayLive(T,S){
+  var s=0,any=false;
+  T.players.forEach(function(p){
+    if(['F','D','G','UTIL'].indexOf(p.slot)<0)return;
+    var st=muStatus(p,S);if(!st.on||st.up)return;
+    var L=lvGet(p.id),v=L?Math.round(L.p*10)/10:(S.pt?S.pt[p.id]:undefined);
+    if(L)any=true;if(v!=null)s+=+v;
+  });
+  return any?Math.round(s*10)/10:null;
+}
+function muG(g,S){
+  if(!S||S.done||!g||g._lv)return g;
+  var t=Math.min(S.today,S.dates.length-1),la,lb;
+  try{la=muDayLive(muTeam(g.a),S);lb=muDayLive(muTeam(g.b),S);}catch(e){return g;}
+  if(la==null&&lb==null)return g;
+  var o={};for(var k in g)o[k]=g[k];o._lv=1;o.ad=g.ad.slice();o.bd=g.bd.slice();
+  if(la!=null){o.as=Math.round(((g.as||0)-(g.ad[t]||0)+la)*10)/10;o.ad[t]=la;}
+  if(lb!=null){o.bs=Math.round(((g.bs||0)-(g.bd[t]||0)+lb)*10)/10;o.bd[t]=lb;}
+  return o;
+}
 function muTonight(g,S){
+  g=muG(g,S);
   var A=muTeam(g.a),B=muTeam(g.b),t=Math.min(S.today,S.dates.length-1),sh=muShown(S),i=sh==null?t:sh,past=sh!=null&&sh<t,fut=sh!=null&&sh>t,k=fut?i:null;
   function playing(T){return T.players.filter(function(p){var st=muStatus(p,S);return ['F','D','G','UTIL'].indexOf(p.slot)>=0&&st.on&&!st.np;}).length;}
   var pill=sh!=null?esc(dayShort(S.labels[i])):(S.done?'Last day':'Today');
@@ -3545,6 +3571,7 @@ function muPastFill(g,S,i){
   if(typeof glLoad==='function'){glLoad().then(go,function(){go(null);});}else go(null);
 }
 function muWeek(g,S){
+  g=muG(g,S);
   var A=muTeam(g.a),B=muTeam(g.b),ph=pairHues(A,B),mx=1,h='';
   g.ad.concat(g.bd).forEach(function(v){if(v!=null&&v>mx)mx=v;});
   h+='<div class="mu-gh">Points by day</div><div class="mu-bf">';
@@ -3580,6 +3607,16 @@ function muTopFill(g,S){
     if(!d){el.innerHTML='<div class="muted">Game logs are not available right now.</div>';return;}
     draw(function(p){var r=glRows(p.id),s=0,k=0;r.forEach(function(x){if(days[etd(x[0])]){s+=x[3];k++;}});return k?s:null;});
   });
+}
+/* the open matchup sheet follows the live counts: score card and Tonight rows repaint together, unless a score breakdown or
+   the day picker is open (those would be wiped by a repaint) */
+function muLive(){
+  var S=D.sb,pg=document.getElementById('muPage'),b=document.getElementById('muBody');
+  if(!S||!pg||!b||MU.dd||b.querySelector('.mu-bk'))return;
+  var g=S.games[MU.open];if(!g)return;
+  var sc=pg.querySelector('.sb-sc'),G=muG(g,S);
+  if(sc)sc.innerHTML='<span class="'+(G.as<G.bs?'dim':'')+'">'+f(G.as,1)+'</span><i class="sb-d"></i><span class="'+(G.bs<G.as?'dim':'')+'">'+f(G.bs,1)+'</span>';
+  if(MU.tab==='tn'&&muShown(S)==null)b.innerHTML=muTonight(g,S);
 }
 function muBody(){
   var S=D.sb,g=S&&S.games[MU.open],b=document.getElementById('muBody');if(!g||!b)return;
@@ -3682,7 +3719,7 @@ function wpVars(a){a=Math.max(0,Math.min(100,+a||0));return '--w:'+a+'%;--t:'+(5
 function muMine(){var S=D.sb,k=-1;if(S&&S.games)S.games.forEach(function(g,i){if(k<0&&muMe(g))k=i;});return k;}
 /* one matchup: the scoreboard, the Tonight / Week switch and the two lineups. This is the part that slides. */
 function muPageHtml(i){
-  var S=D.sb,g=S.games[i],A=muTeam(g.a),B=muTeam(g.b),w=muWin(g);
+  var S=D.sb,g=muG(S.games[i],S),A=muTeam(g.a),B=muTeam(g.b),w=muWin(g);
   function side(t,sc,pr){return '<div class="sb-tm">'+muMono(t)+'<div class="sb-n">'+esc(t.name)+'</div><div class="sb-r">'+esc(t.rec)+' &middot; proj '+f(pr,0)+'</div></div>';}
   var ph=pairHues(A,B),h='<div class="sb mu-sb" style="--h1:'+ph[0]+';--h2:'+ph[1]+'"><div class="sb-row">'+side(A,g.as,g.ap)
     +'<div class="sb-sc"><span class="'+(g.as<g.bs?'dim':'')+'">'+f(g.as,1)+'</span><i class="sb-d"></i><span class="'+(g.bs<g.as?'dim':'')+'">'+f(g.bs,1)+'</span></div>'+side(B,g.bs,g.bp)+'</div>'
@@ -4163,6 +4200,7 @@ function lvPaint(){
   var el=document.getElementById('livebox');if(!el)return;
   uiMorph(el,lvHtml());                                   /* patched in place: no flash, scroll and taps survive */
   try{rdLive();}catch(e){}
+  try{muLive();}catch(e){}
   try{gmPaint();}catch(e){}
 }
 /* ---------- Game page (2026-11-25): tap a Tonight tile ----------
