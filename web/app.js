@@ -10,6 +10,8 @@ function sgn(x,d){return (x>=0?'+':'')+f(x,d);}
 var ALL={};
 D.mine.concat(D.fas).forEach(function(p){ALL[p.id]=p;});
 D.teams.forEach(function(t){t.players.forEach(function(p){if(!ALL[p.id])ALL[p.id]=p;});});
+/* players only on a later day's ESPN lineup (added after a lock): sb.xp, built by scoreboard.py */
+if(D.sb&&D.sb.xp)Object.keys(D.sb.xp).forEach(function(k){(D.sb.xp[k]||[]).forEach(function(p){if(!ALL[p.id])ALL[p.id]=p;});});
 function plink(p){return '<a class="pl" data-id="'+p.id+'">'+esc(p.n)+'</a> <span class="muted">('+esc(p.pos)+', '+esc(p.tm)+')</span>';}
 function isInj(p){return BAD.indexOf(p.inj)>=0;}
 /* ESPN's status codes in plain words: injLabel = full ("Day-to-day"), injShort = for tight spots ("DTD") */
@@ -167,6 +169,13 @@ function rdKnown(i,S){return !!(S&&S.fl&&S.fl[String(i)])||i===rdT(S);}
 /* a player's spot on day i: that day's ESPN lineup when it was read ('NA' = not on your roster that day, e.g. added or
    dropped after today's lock); otherwise his current spot. nx = joins your roster tomorrow (nextroster.py). */
 function rdSl(p,i,S){var d=S&&S.fl&&S.fl[String(i)];if(d)return d[String(p.id)]||'NA';return p.nx&&i<=rdT(S)?'NA':p.slot;}
+/* your players for the day views: the current roster plus anyone only on a later day's ESPN lineup (sb.xp, slot 'NA',
+   so they show only on days whose ESPN lineup has them). 2026-12-01: adds made after Monday's lock were missing from Tuesday. */
+function rdMine(){
+  var m=D.mine||[],S=D.sb,me=null;(D.teams||[]).forEach(function(t){if(t.me)me=t;});
+  var x=S&&S.xp&&me&&S.xp[String(me.id)];if(!x||!x.length)return m;
+  var h={};m.forEach(function(p){h[p.id]=1;});return m.concat(x.filter(function(p){return !h[p.id];}));
+}
 function rdAct(i,S){return function(p){return ['F','D','UTIL','G'].indexOf(rdSl(p,i,S))>=0;};}
 /* the day to call "Today": the real date in New York once ESPN's day lags behind it after midnight */
 function rdNow(S){var k=S&&S.dates?S.dates.indexOf(muEtd(Date.now())):-1;return k>=0?k:rdT(S);}
@@ -254,7 +263,7 @@ function rdRow(p,s,i,S,pts,bench){
 function rdEmpty(lab){return '<div class="row rd-r rd-e"><span class="rd-ei">+</span><div class="row-m"><div class="row-t">Empty</div><div class="row-s">Open '+lab+' spot</div></div></div>';}
 /* lineup fixes for a day that has not started: a healthy bench player has a game and someone in a spot he can fill does not */
 function rdFixes(i,S){
-  var t=rdT(S),mine=D.mine||[],L=rdLineup(),out=[],used={};
+  var t=rdT(S),mine=rdMine(),L=rdLineup(),out=[],used={};
   if(i<t||!rdKnown(i,S))return out;
   var fits={F:['F','UTIL'],D:['D','UTIL'],G:['G']};
   var bench=mine.filter(function(p){var s=rdState(p,i,S);return p.grp!=='G'&&rdSl(p,i,S)==='BN'&&s.g&&!s.np&&s.st==='up';}).sort(function(a,b){return (b.out||0)-(a.out||0);});
@@ -291,7 +300,7 @@ function tdWin(p,si,S,W){
   return (w&&w.w&&fi>=0&&w.w[fi]!=null)?w.w[fi]:null;
 }
 function tdGoalies(si,S,W,val){
-  var nG=rdLineup().G,mine=D.mine||[];
+  var nG=rdLineup().G,mine=rdMine();
   var gs=mine.filter(function(p){var sl=rdSl(p,si,S);return p.grp==='G'&&(sl==='G'||sl==='BN');});
   var up=function(p){var s=rdState(p,si,S);return !!s.g&&!s.np&&s.st==='up'&&BAD.indexOf(p.inj)<0;};
   var win=function(p){return tdWin(p,si,S,W);};
@@ -326,7 +335,7 @@ function gDay(fi){
   ((P&&P.moves)||[]).forEach(function(m){if(m.t===fi&&m.drop)dropT[m.drop.id]=1;});
   var fx=tdFixes(si,S).filter(function(x){return !dropT[x.b.id];});
   var W={};((D.streams&&D.streams.whatif&&D.streams.whatif.mine)||[]).forEach(function(p){W[p.id]=p;});
-  var inG={};(D.mine||[]).forEach(function(p){if(p.grp==='G'&&rdSl(p,si,S)==='G')inG[p.id]=1;});
+  var inG={};rdMine().forEach(function(p){if(p.grp==='G'&&rdSl(p,si,S)==='G')inG[p.id]=1;});
   fx.forEach(function(x){if(x.g){inG[x.b.id]=1;if(x.a)delete inG[x.a.id];}});
   return {inG:inG,win:function(p){return tdWin(p,si,S,W);}};
 }
@@ -345,7 +354,7 @@ function tdFixes(si,S){
   if(si<rdT(S)||!rdKnown(si,S))return out;
   out=out.concat(tdGoalies(si,S,W,val));
   var used={};out.forEach(function(x){used[x.b.id]=1;if(x.a)used[x.a.id]=1;});
-  var mine=(D.mine||[]).filter(function(p){return p.grp!=='G'&&!used[p.id];});
+  var mine=rdMine().filter(function(p){return p.grp!=='G'&&!used[p.id];});
   var up=function(p){var s=rdState(p,si,S);return !!s.g&&!s.np&&s.st==='up';};
   var bench=mine.filter(function(p){return rdSl(p,si,S)==='BN'&&up(p);}).sort(function(a,b){return val(b)-val(a);});
   var fits={F:['F','UTIL'],D:['D','UTIL']};
@@ -747,7 +756,7 @@ function rdBody(i,S){
     });
     return h+'<div class="rd-note">ESPN\'s lineup for '+esc(S.labels[i])+'. Bench points did not count. Tap a score to see how it was made.</div>';
   }
-  var mine=D.mine||[];
+  var mine=rdMine();
   RD_SLOTS.forEach(function(sc){
     var ps=mine.filter(function(p){return rdSl(p,i,S)===sc[0];});
     var need=L[sc[0]]||0,empty=sc[0]!=='BN'&&sc[0]!=='IR'?Math.max(0,need-ps.length):0;
@@ -3416,15 +3425,24 @@ function muFutSt(p,S,k){
 }
 /* a team's lineup on a later day: ESPN's own lineup for that day (S.fa) when it was read, else the current one */
 function muFutKnown(T,S,k){return !!(S.fa&&S.fa[String(k)]&&S.fa[String(k)][String(T.id)]);}
+/* every day, today included, uses ESPN's own lineup for that day when it was read: a player missing from it is not on the
+   team that day ('NA', not shown). 2026-12-01: after midnight the sheet still listed players dropped after Monday's lock,
+   because today used the current roster's slots; ESPN had already filed the change for Tuesday. */
 function muSl(T,p,S,k){
-  if(k==null)return p.slot;
-  var d=S.fa&&S.fa[String(k)]&&S.fa[String(k)][String(T.id)];
-  return (d&&d[String(p.id)])||p.slot;
+  var day=k==null?Math.min(S.today,S.dates.length-1):k;
+  var d=S.fa&&S.fa[String(day)]&&S.fa[String(day)][String(T.id)];
+  if(d)return d[String(p.id)]||'NA';
+  return p.slot;
+}
+/* a team's players for the sheet: the current roster plus anyone only on a later day's ESPN lineup (sb.xp) */
+function muPl(T,S){
+  var x=S&&S.xp&&S.xp[String(T.id)];if(!x||!x.length)return T.players;
+  var h={};T.players.forEach(function(p){h[p.id]=1;});return T.players.concat(x.filter(function(p){return !h[p.id];}));
 }
 /* who a team has playing on a later day and what they are projected to score */
 function muFutSum(T,S,k){
   var n=0,pj=0;
-  T.players.forEach(function(p){
+  muPl(T,S).forEach(function(p){
     if(['F','D','G','UTIL'].indexOf(muSl(T,p,S,k))<0)return;
     var st=muFutSt(p,S,k);if(!st.on||st.np)return;
     n++;if(p.out!=null)pj+=p.out;
@@ -3455,7 +3473,7 @@ function muGroup(label,A,B,S,k){
   return h;
 }
 function muSlots(t,slot,S,k){
-  return t.players.filter(function(p){return muSl(t,p,S,k)===slot;}).sort(function(x,y){
+  return muPl(t,S).filter(function(p){return muSl(t,p,S,k)===slot;}).sort(function(x,y){
     var sx=muStatus(x,S,k),sy=muStatus(y,S,k),a=sx.on&&!sx.np?1:0,b=sy.on&&!sy.np?1:0;return (b-a)||((y.out||0)-(x.out||0));});
 }
 function muEtd(ms){try{return new Intl.DateTimeFormat('en-CA',{timeZone:'America/New_York',year:'numeric',month:'2-digit',day:'2-digit'}).format(new Date(ms));}catch(e){return '';}}
@@ -3485,8 +3503,8 @@ function muDayMenu(g,S,t,i){
    the week score moves with them. With no live data yet, the built ESPN numbers stand. */
 function muDayLive(T,S){
   var s=0,any=false;
-  T.players.forEach(function(p){
-    if(['F','D','G','UTIL'].indexOf(p.slot)<0)return;
+  muPl(T,S).forEach(function(p){
+    if(['F','D','G','UTIL'].indexOf(muSl(T,p,S))<0)return;
     var st=muStatus(p,S);if(!st.on||st.up)return;
     var L=lvGet(p.id),v=L?Math.round(L.p*10)/10:(S.pt?S.pt[p.id]:undefined);
     if(L)any=true;if(v!=null)s+=+v;
@@ -3506,7 +3524,7 @@ function muG(g,S){
 function muTonight(g,S){
   g=muG(g,S);
   var A=muTeam(g.a),B=muTeam(g.b),t=Math.min(S.today,S.dates.length-1),sh=muShown(S),i=sh==null?t:sh,past=sh!=null&&sh<t,fut=sh!=null&&sh>t,k=fut?i:null;
-  function playing(T){return T.players.filter(function(p){var st=muStatus(p,S);return ['F','D','G','UTIL'].indexOf(p.slot)>=0&&st.on&&!st.np;}).length;}
+  function playing(T){return muPl(T,S).filter(function(p){var st=muStatus(p,S);return ['F','D','G','UTIL'].indexOf(muSl(T,p,S))>=0&&st.on&&!st.np;}).length;}
   var pill=sh!=null?esc(dayShort(S.labels[i])):(S.done?'Last day':'Today');
   function side(T,pts,id){
     if(fut){var fs=muFutSum(T,S,k);return '<div><b class="mu-pjb">'+f(fs.pj,1)+'</b><span id="'+id+'">'+fs.n+' playing &middot; proj</span></div>';}
@@ -4047,7 +4065,14 @@ var LV_LB={goals:'Goals',assists:'Assists',shotsTotal:'Shots on goal',hits:'Hits
 function lvAb(a){a=String(a||'').toUpperCase();return LV_AL[a]||a;}
 function lvDay(ms){try{return new Intl.DateTimeFormat('en-CA',{timeZone:'America/New_York',year:'numeric',month:'2-digit',day:'2-digit'}).format(new Date(ms)).replace(/-/g,'');}catch(e){return '';}}
 function lvStarters(list){return (list||[]).filter(function(p){return p.slot!=='BN'&&p.slot!=='IR';});}
-function lvOpp(){var M=D.matchup;if(!M)return [];var t=(D.teams||[]).filter(function(x){return x.id===M.opp_id;})[0];return t?t.players:[];}
+/* a team's players with today's spots from ESPN's own lineup for today (sb.fa), like the matchup sheet */
+function lvDay(t){
+  var S=D.sb;if(!t)return [];
+  if(!S||!S.fa||!S.dates)return t.players;
+  var d=S.fa[String(Math.min(S.today,S.dates.length-1))];if(!d||!d[String(t.id)])return t.players;
+  return muPl(t,S).map(function(p){var sl=muSl(t,p,S);return sl===p.slot?p:Object.assign({},p,{slot:sl});}).filter(function(p){return p.slot!=='NA';});
+}
+function lvOpp(){var M=D.matchup;if(!M)return [];var t=(D.teams||[]).filter(function(x){return x.id===M.opp_id;})[0];return t?lvDay(t):[];}
 function lvW(id){var S=D.scoring||{};return +S[id]||0;}
 function lvMineIn(e){var a=[e.h.ab,e.a.ab];return (D.mine||[]).filter(function(p){return a.indexOf(lvAb(p.tm))>=0;});}
 function lvBox(e,sm){
@@ -4137,7 +4162,7 @@ function lvSum(list){var s=0,n=0;lvStarters(list).forEach(function(p){var L=lvGe
    that game with their gray projection (or live points), and the opponent's starters in the same game. The header sums
    tonight for both sides. Tapping a tile opens the matchup sheet (both full lineups). Projections and "not playing" use
    the matchup sheet's own rules (muStatus, p.out) so the two screens always agree. */
-function lvMe(){var t=(D.teams||[]).filter(function(x){return x.me;})[0];return t?t.players:(D.mine||[]);}
+function lvMe(){var t=(D.teams||[]).filter(function(x){return x.me;})[0];return t?lvDay(t):(D.mine||[]);}
 function lvIn(list,e){var a=[e.h.ab,e.a.ab];return (list||[]).filter(function(p){return a.indexOf(lvAb(p.tm))>=0;});}
 function lvSt(p){var S=D.sb;if(!S||!S.tn)return {on:true,np:false};try{return muStatus(p,S);}catch(x){return {on:true,np:false};}}
 function lvOut(p){return p.inj==='OUT'||p.inj==='INJURY_RESERVE'||p.inj==='SUSPENSION'||(p.grp==='G'&&p.ns);}

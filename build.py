@@ -484,6 +484,14 @@ def _main():
         print(f"  schedule edge skipped ({type(e).__name__}: {e})")
     try:
         site_data["sb"] = SBD.build(cfg, data, league, standings, now_ms)   # every matchup in the league, Matchups tab
+        _xe = (site_data["sb"] or {}).pop("_xe", None) or {}
+        if _xe:                                             # players only on a later day's ESPN lineup (see scoreboard.build)
+            _ab, _ = D.schedule_maps(data["schedules"])
+            site_data["sb"]["xp"] = {str(tid): [dict(SB.slim(p, standings), slot="NA", xd=1)
+                                                for p in D.roster_players({"roster": {"entries": es}}, cfg["season"], _ab)]
+                                     for tid, es in _xe.items()}
+            print("  players only on a later day's lineup: " + "; ".join(
+                f"team {t}: {', '.join(p['n'] for p in ps)}" for t, ps in site_data["sb"]["xp"].items()))
     except Exception as e:                                  # an extra: never fail the build over it
         print(f"  league scoreboard skipped ({type(e).__name__}: {e})")
     try:                                                    # opponent scouting for the matchup sheet (display only)

@@ -95,3 +95,27 @@ class LeagueLineupsTest(unittest.TestCase):
         fa = SBD.future_lineups(cfg, start=9, today=1, length=3, fetch=fake, every=True)
         self.assertTrue(all("forTeamId" not in p for p in seen))         # one request covers the whole league
         self.assertEqual(fa, {"1": {"3": {"99": "BN"}, "4": {"1": "D"}}, "2": {"3": {"99": "D"}, "4": {"1": "D"}}})
+
+
+class LaterDayPlayersTest(unittest.TestCase):
+    """2026-12-01: players added after a lock are only on the next day's ESPN lineup; keep their entries so the page can
+    show them (and leave the dropped players out of that day)."""
+    def test_keep_collects_entries_per_team(self):
+        import scoreboard as SBD
+
+        def fake(url, cookies, params=None):
+            sp = dict(params)["scoringPeriodId"]
+            ents = [{"playerId": 99, "lineupSlotId": 4, "playerPoolEntry": {"player": {"id": 99}}}]
+            if sp == 11:
+                ents.append({"playerId": 77, "lineupSlotId": 3, "playerPoolEntry": {"player": {"id": 77}}})
+            return {"teams": [{"id": 3, "roster": {"entries": ents}}]}
+        cfg = {"season": 2027, "league": 1, "cookies": {}, "team": 3}
+        keep = {}
+        fa = SBD.future_lineups(cfg, start=9, today=1, length=3, fetch=fake, every=True, keep=keep)
+        self.assertEqual(sorted(keep[3]), [77, 99])
+        self.assertNotIn("77", fa["1"]["3"])
+        self.assertIn("77", fa["2"]["3"])
+
+
+if __name__ == "__main__":
+    unittest.main()

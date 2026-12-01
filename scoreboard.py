@@ -82,14 +82,16 @@ def past_lineups(cfg, league, mp, start, today, abbr, fetch=None):
     return out
 
 
-def future_lineups(cfg, start, today, length, fetch=None, every=False):
+def future_lineups(cfg, start, today, length, fetch=None, every=False, keep=None):
     """Lineups on today and each later day of this matchup. ESPN keeps a separate lineup for every day (you can set
     Wednesday's on Monday), so the current roster's slots are only right for the current day. One ESPN request per day
     (the same view ESPN's own roster page loads when you move to another date).
     every=False: your own lineup, {day index: {player id: "F" | "D" | "UTIL" | "G" | "BN" | "IR"}}.
     every=True: every team in the league, {day index: {team id: {player id: slot}}}, so the matchup sheet can show who
     each side has playing on a later day. A day (or team) that cannot be read is left out, and the page then says it is
-    showing the current lineup for that day (and the Roster tab gives no lineup fixes for it)."""
+    showing the current lineup for that day (and the Roster tab gives no lineup fixes for it).
+    keep: a dict to fill with {team id: {player id: roster entry}} for every player seen on any day, so players who are
+    only on a later day's lineup (added after a lock, or a lag in ESPN's current day) can still be shown."""
     fetch = fetch or A.espn_get
     base = f"https://lm-api-reads.fantasy.espn.com/apis/v3/games/fhl/seasons/{cfg['season']}/segments/0/leagues/{cfg['league']}"
     me = cfg["team"]
@@ -112,6 +114,8 @@ def future_lineups(cfg, start, today, length, fetch=None, every=False):
                 pid = e.get("playerId")
                 if pid is not None and e.get("lineupSlotId") is not None:
                     day[str(pid)] = A.slot_name(e.get("lineupSlotId"))
+                    if keep is not None and (e.get("playerPoolEntry") or {}).get("player"):
+                        keep.setdefault(t["id"], {})[pid] = e
             if day:
                 teams[str(t["id"])] = day
         if every:
@@ -211,8 +215,9 @@ def build(cfg, data, league, standings, now_ms):
     except Exception as e:
         print(f"  past lineups skipped ({type(e).__name__}: {e})")
         dp = {}
+    seen = {}
     try:
-        fa = future_lineups(cfg, start, today, length, every=True)
+        fa = future_lineups(cfg, start, today, length, every=True, keep=seen)
     except Exception as e:
         print(f"  league lineups skipped ({type(e).__name__}: {e})")
         fa = {}
@@ -223,5 +228,12 @@ def build(cfg, data, league, standings, now_ms):
                 fl.setdefault(d, v)
         except Exception as e:
             print(f"  future lineups skipped ({type(e).__name__}: {e})")
+    # players on a day's ESPN lineup who are not on the current roster (2026-12-01: the user dropped Sissons, Drysdale and
+    # D'Astous after Monday's lock and added three players; ESPN filed it for Tuesday, but the sheet still showed the old
+    # three because it listed the current roster). The page shows them only on days whose ESPN lineup has them.
+    have = {tid: {p["id"] for p in ps} for tid, ps in rosters.items()}
+    xe = {tid: [e for pid, e in es.items() if pid not in have.get(tid, set())] for tid, es in seen.items()}
+    xe = {tid: es for tid, es in xe.items() if es}
+    tn_sp = start if sp < start else sp           # ESPN's current day can lag past midnight into the new week
     return {"mp": mp, "sp0": start, "dates": clock["dates"], "labels": clock["labels"], "today": today,
-            "games": out, "tn": tonight(data, sp), "ws": week_games(games, abbr, start, end), "pt": pt, "pw": pw, "done": not left_periods, "dp": dp, "fl": fl, "fa": fa}
+            "games": out, "tn": tonight(data, tn_sp), "ws": week_games(games, abbr, start, end), "pt": pt, "pw": pw, "done": not left_periods, "dp": dp, "fl": fl, "fa": fa, "_xe": xe}
