@@ -1266,11 +1266,19 @@ function whatifHtml(){
 }
 function wiOpen(box,keepQ){
   var kind=box.getAttribute('data-kind'),l=box.querySelector('.cbl');
+  var was=l.style.display==='block'&&!l.classList.contains('cbl-out');
+  clearTimeout(l._t);l.classList.remove('cbl-out');
   l.innerHTML=wiListHtml(kind);l.style.display='block';
+  if(!was&&!RM){l.classList.remove('cbl-in');void l.offsetWidth;l.classList.add('cbl-in');}   /* grows from under the field like an iOS menu; typing only refreshes it */
   var first=l.querySelector('.opt2');if(first)first.classList.add('act');
   if(!keepQ&&box.scrollIntoView)setTimeout(function(){try{box.scrollIntoView({block:'start',behavior:'smooth'});}catch(e){}},60);
 }
-function wiClose(box){var l=box.querySelector('.cbl');if(l)l.style.display='none';}
+function wiClose(box){
+  var l=box.querySelector('.cbl');if(!l||l.style.display==='none'||!l.style.display)return;
+  if(RM){l.style.display='none';return;}
+  clearTimeout(l._t);l.classList.remove('cbl-in');l.classList.add('cbl-out');
+  l._t=setTimeout(function(){l.style.display='none';l.classList.remove('cbl-out');},190);
+}
 function wiPick(kind,id){
   if(kind==='add'){WI.add=id;WI.addQ='';}else{WI.drop=id;WI.dropQ='';}
   var box=document.querySelector('.cb[data-kind="'+kind+'"]');
@@ -1306,7 +1314,7 @@ document.addEventListener('keydown',function(e){
   if(!t||!t.classList||!t.classList.contains('cbq'))return;
   var box=t.closest('.cb'),l=box.querySelector('.cbl'),opts=[].slice.call(l.querySelectorAll('.opt2')),i=opts.findIndex(function(x){return x.classList.contains('act');});
   if(e.key==='ArrowDown'||e.key==='ArrowUp'){
-    e.preventDefault();if(l.style.display==='none')wiOpen(box);
+    e.preventDefault();if(l.style.display!=='block'||l.classList.contains('cbl-out'))wiOpen(box);
     if(i>=0)opts[i].classList.remove('act');
     i=e.key==='ArrowDown'?Math.min(opts.length-1,i+1):Math.max(0,i-1);
     if(opts[i]){opts[i].classList.add('act');opts[i].scrollIntoView({block:'nearest'});}
@@ -1689,52 +1697,84 @@ function uiLayout(){
   uiBadge();
   if(!decQ){decQ=true;setTimeout(uiDecorate,0);}
 }
-/* Open or close a section like iOS: the size changes in one step, then the sections below slide into place (transform only,
-   so the GPU does it) and the body fades. Animating the height instead re-laid-out the whole page on every frame. */
-function cardToggle(c){
-  var closing=!c.classList.contains('closed'),t=c.getAttribute('data-ut');
-  UI.open[t]=!closing;uiSaveOpen();
-  clearTimeout(c._ft);c.classList.remove('closing','opening');
-  if(c._fl){c._fl.forEach(function(e){e.classList.remove('flip');e.style.transform='';});c._fl=null;}
-  if(RM||!c.offsetParent){c.classList.toggle('closed',closing);return;}
-  var fol=[],vh=window.innerHeight||800;
-  for(var n=c.nextElementSibling;n;n=n.nextElementSibling)fol.push(n);
-  var ft=document.querySelector('.ufoot');if(ft)fol.push(ft);
-  var before=fol.map(function(e){return e.getBoundingClientRect().top;});
-  if(closing)c.classList.add('closed','closing');else{c.classList.remove('closed');c.classList.add('opening');}
-  var moved=[];
-  fol.forEach(function(e,i){
-    var a=e.getBoundingClientRect().top,d=before[i]-a;
-    if(Math.abs(d)<1||Math.min(a,before[i])>vh+40)return;               /* off screen either way: nothing to see */
-    e.style.transform='translateY('+d.toFixed(1)+'px)';moved.push(e);
-  });
-  if(moved.length){
-    void c.offsetWidth;                                                 /* start the slide from where they were */
-    moved.forEach(function(e){e.classList.add('flip');e.style.transform='';});
-  }
-  c._fl=moved;
-  c._ft=setTimeout(function(){c.classList.remove('closing','opening');moved.forEach(function(e){e.classList.remove('flip');});c._fl=null;},470);
-}
-/* move-row expanders: the row snaps open or shut once, the rows below slide with transforms (no per-frame layout) */
-function rxToggle(x,open){
-  clearTimeout(x._ft);x.classList.remove('closing','opening');
-  if(x._fl){x._fl.forEach(function(e){e.classList.remove('flip');e.style.transform='';});x._fl=null;}
-  if(RM||!x.offsetParent){x.classList.toggle('open',open);return;}
-  var fol=[],vh=window.innerHeight||800;
-  for(var el=x;el&&!el.matches('section,.wrap,body');el=el.parentElement)
+/* ---------- Expand / collapse (2026-11-30): one engine for sections, move rows and drop-downs ----------
+   The page is laid out in its OPEN size for the whole animation, so nothing re-lays-out per frame. Three things move together
+   on one curve: the content below slides (transform), the opening/closing content is cut off exactly at the top of the row
+   sliding over it (clip-path in px, same distance, same curve), and the rounded card it sits in grows or shrinks from the
+   bottom (clip-path). Nothing is ever drawn under something else (the old version left the reasons visible under the rows
+   sliding up, the glitch the user saw for a frame on every close). A tap mid-animation reverses from where it is.
+   Closing only changes the real layout at the end, in the same frame the transforms are removed, so nothing jumps. */
+var XP_C='var(--soft-spring)',XP_MS=480;
+function xpFol(host){
+  var fol=[];
+  for(var el=host;el&&!el.matches('section,.wrap,body,#modal,.sheet');el=el.parentElement)
     for(var n=el.nextElementSibling;n;n=n.nextElementSibling)fol.push(n);
-  var ft=document.querySelector('.ufoot');if(ft)fol.push(ft);
-  var before=fol.map(function(e){return e.getBoundingClientRect().top;});
-  x.classList.toggle('open',open);x.classList.add(open?'opening':'closing');
-  var moved=[];
-  fol.forEach(function(e,i){
-    var a=e.getBoundingClientRect().top,d=before[i]-a;
-    if(Math.abs(d)<1||Math.min(a,before[i])>vh+40)return;
-    e.style.transform='translateY('+d.toFixed(1)+'px)';moved.push(e);
-  });
-  if(moved.length){void x.offsetWidth;moved.forEach(function(e){e.classList.add('flip');e.style.transform='';});}
-  x._fl=moved;
-  x._ft=setTimeout(function(){x.classList.remove('closing','opening');moved.forEach(function(e){e.classList.remove('flip');});x._fl=null;},470);
+  if(!host.closest('#modal')){var ft=document.querySelector('.ufoot');if(ft)fol.push(ft);}
+  return fol;
+}
+/* o: {host, body, box (rounded container to clip) or null, rad, open, show(), hide()} ; show() lays out open, hide() closed */
+function xpRun(o){
+  var h=o.host,s=h._xp,f0;
+  if(s){                                               /* interrupted: read where the slide is right now */
+    clearTimeout(s.t);f0=s.target;
+    if(s.moved.length){try{var m=new DOMMatrixReadOnly(getComputedStyle(s.moved[0]).transform);f0=Math.max(0,Math.min(1,1+m.m42/s.d));}catch(e){}}
+    else if(s.body){var op=parseFloat(getComputedStyle(s.body).opacity);if(!isNaN(op))f0=op;}
+  }else f0=o.open?0:1;
+  if(RM||!h.offsetParent){xpClean(s);h._xp=null;o.show();if(!o.open)o.hide();if(o.done)o.done();return;}
+  o.show();                                            /* open layout for the whole animation */
+  var d=o.body.offsetHeight;
+  if(d<1){xpClean(s);h._xp=null;if(!o.open)o.hide();if(o.done)o.done();return;}
+  var vh=window.innerHeight||800,moved=[];
+  if(s)moved=s.moved;else xpFol(h).forEach(function(e){var r=e.getBoundingClientRect();if(r.bottom>-40&&r.top-d<vh+40)moved.push(e);});
+  s=h._xp={d:d,moved:moved,body:o.body,box:o.box,rad:o.rad||'0px',target:o.open?1:0,hide:o.hide,done:o.done,t:0};
+  xpSet(s,f0,false);
+  void h.offsetWidth;                                   /* one style flush: start from where it is */
+  xpSet(s,s.target,true);
+  s.t=setTimeout(function(){if(h._xp!==s)return;if(!s.target)s.hide();if(s.done)s.done();xpClean(s);h._xp=null;},XP_MS);
+}
+function xpSet(s,f,anim){
+  var cut=((1-f)*s.d).toFixed(1)+'px',tt=anim?'transform .45s '+XP_C:'none',ct=anim?'clip-path .45s '+XP_C:'none';
+  s.moved.forEach(function(e){e.style.transition=tt;e.style.transform='translate3d(0,-'+cut+',0)';});
+  if(s.box){s.box.style.transition=ct;s.box.style.clipPath='inset(0 0 '+cut+' 0 round '+s.rad+')';}
+  var b=s.body.style;
+  b.transition=anim?ct+',opacity '+(s.target?'.32s':'.22s')+' var(--ease)':'none';
+  b.clipPath='inset(0 0 '+cut+' 0'+(s.box?'':' round '+s.rad)+')';b.opacity=String(f);
+}
+function xpClean(s){
+  if(!s)return;
+  s.moved.forEach(function(e){e.style.transition='';e.style.transform='';});
+  if(s.box){s.box.style.transition='';s.box.style.clipPath='';}
+  s.body.style.transition='';s.body.style.clipPath='';s.body.style.opacity='';
+}
+function xpRad(el){try{return getComputedStyle(el).borderBottomLeftRadius||'0px';}catch(e){return '0px';}}
+/* sections (cards with a title you tap) */
+function cardToggle(c){
+  var closing=c._xp?c._xp.target===1:!c.classList.contains('closed'),t=c.getAttribute('data-ut');
+  UI.open[t]=!closing;uiSaveOpen();
+  var body=c.querySelector(':scope>.cbody'),cin=body&&body.querySelector('.cin');
+  if(!body){c.classList.toggle('closed',closing);return;}
+  xpRun({host:c,body:body,box:null,rad:cin?xpRad(cin):'0px',open:!closing,
+    show:function(){c.classList.toggle('closed',closing);c.classList.add('xp-hold');},   /* the title takes its new look at once */
+    hide:function(){c.classList.add('closed');},
+    done:function(){c.classList.remove('xp-hold');}});
+}
+/* move rows: the reasons under a row */
+function rxToggle(x,open){
+  var cin=x.closest('.cin');
+  xpRun({host:x,body:x,box:cin,rad:cin?xpRad(cin):'0px',open:open,
+    show:function(){x.classList.add('open');},hide:function(){x.classList.remove('open');}});
+}
+/* <details> drop-downs ("Full reasons", "Long term", "Bench", "How this is calculated"...) open the same way instead of snapping */
+function dtToggle(dt){
+  var body=dt.querySelector(':scope>.dtb');
+  if(!body){body=document.createElement('div');body.className='dtb';
+    Array.prototype.slice.call(dt.childNodes).forEach(function(n){if(!(n.nodeType===1&&n.tagName==='SUMMARY'))body.appendChild(n);});
+    dt.appendChild(body);}
+  var open=dt._xp?dt._xp.target===0:!dt.open;
+  dt.classList.toggle('xp-shut',!open);
+  var cin=dt.closest('.cin');
+  xpRun({host:dt,body:body,box:cin,rad:cin?xpRad(cin):'0px',open:open,
+    show:function(){dt.open=true;},hide:function(){dt.open=false;},done:function(){dt.classList.remove('xp-shut');}});
 }
 /* which sections you opened or closed survives the app reloading itself */
 function uiSaveOpen(){try{localStorage.setItem('fh_open',JSON.stringify(UI.open));}catch(e){}}
@@ -2865,7 +2905,9 @@ function uiStart(){uiModalWatch();
     var kb=t.closest('[data-keep]');
     if(kb){kpClick(kb.getAttribute('data-keep'));return;}
     var ts=t.closest('details.tsmall > summary');
-    if(ts){UI.open.tsmall=!ts.parentNode.open;}
+    if(ts){UI.open.tsmall=!(ts.parentNode._xp?ts.parentNode._xp.target:ts.parentNode.open);}
+    var dsm=t.closest('details > summary');
+    if(dsm&&!t.closest('a,button')){e.preventDefault();dtToggle(dsm.parentNode);return;}
     var g=t.closest('[data-go]');
     if(g){showTab(g.getAttribute('data-go'));return;}
     if(t.closest('#phBtn')){UI.photos=!UI.photos;try{localStorage.setItem('fh_photos',UI.photos?'on':'off');}catch(x){}uiPhotos();return;}

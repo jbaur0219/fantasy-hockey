@@ -422,11 +422,11 @@ html.sheet-on #gnav,html.sheet-on #bnav,html.sheet-on #rfbar{opacity:0;pointer-e
    step, then slides the sections below into place with transforms and fades the body: smooth on the GPU. */
 .card.collapsible{position:relative}
 .card>.cbody,.card.collapsible.closed>.cbody{display:grid!important;grid-template-rows:1fr}
-.card.collapsible.closed:not(.closing)>.cbody{grid-template-rows:0fr;opacity:0}
+.card.collapsible.closed:not(.xp-hold)>.cbody{grid-template-rows:0fr;opacity:0}
 .cin{min-height:0;overflow:hidden;background:var(--card);border-radius:26px;padding:14px 16px}
-.card.closed:not(.closing) .cin{padding-top:0;padding-bottom:0}
-.card.closing>.cbody{position:absolute;left:0;right:0;z-index:0;opacity:0;pointer-events:none;transition:opacity .2s var(--ease)}
-.card.opening>.cbody{animation:cbIn .36s var(--ease) both}
+.card.closed:not(.xp-hold) .cin{padding-top:0;padding-bottom:0}
+/* xp-hold: the section keeps its open size while it closes (see xpRun in app.js), so nothing re-lays-out per frame */
+.card.collapsible.closed.xp-hold>.cbody{display:grid!important}
 @keyframes cbIn{from{opacity:0;transform:translateY(-10px)}}
 .card[data-ut="Today"]>h2{display:none!important}
 .card[data-ut="Today"]{margin-top:12px!important}
@@ -1125,14 +1125,12 @@ table.edge b.own{color:var(--tint)}
 table.edge i.b2b{display:inline-block;width:5px;height:5px;border-radius:50%;background:var(--orange);margin-left:3px;vertical-align:middle}
 
 /* move-row expanders: no height animation (it re-laid-out the whole page every frame); see rxToggle() */
-.rx{display:block!important;position:relative;transition:none!important}
+.rx{display:block!important;position:relative;transition:none}
 .rx>.rxi{display:none;opacity:1!important;padding-bottom:14px;transition:none!important}
 .rx>.rxi.nest{padding-bottom:0}
 .rx.open>.rxi{display:block}
-.rx.opening>.rxi{animation:cbIn .36s var(--ease) both}
-.rx.closing>.rxi{display:block;position:absolute;left:0;right:0;top:0;z-index:0;pointer-events:none;animation:rxOut .2s var(--ease) both}
-@keyframes rxOut{to{opacity:0}}
-.flip{position:relative;z-index:1}
+/* drop-downs: the chevron turns as soon as you tap, even though the content keeps its space until it has slid shut */
+.pc-det.xp-shut>summary:before{transform:none}
 /* keep small animated pieces from re-laying-out the page around them */
 #bnav{contain:layout style}
 .tbcap{contain:layout style}
@@ -1508,3 +1506,10 @@ a.pl:after{content:'';position:absolute;inset:-7px -3px}
 .rc-st{font-size:15px;line-height:1.4;color:var(--muted);margin:6px 2px 0}
 .rc-f{display:flex;flex-wrap:wrap;gap:6px;margin:10px 0 2px}
 .rc-f span{font-size:13px;font-weight:600;padding:5px 10px;border-radius:999px;background:var(--fill3,rgba(118,118,128,.12));white-space:nowrap;font-variant-numeric:tabular-nums}
+
+/* Try a swap picker list: opens like an iOS menu (grows from under the field), closes with a quick fade; transform/opacity only */
+.cbl{transform-origin:50% 0;will-change:auto}
+.cbl.cbl-in{animation:cblIn .32s var(--soft-spring) both}
+.cbl.cbl-out{animation:cblOut .18s var(--ease) both;pointer-events:none}
+@keyframes cblIn{from{opacity:0;transform:translateY(-6px) scale(.97)}}
+@keyframes cblOut{to{opacity:0;transform:translateY(-4px) scale(.98)}}
