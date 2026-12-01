@@ -383,7 +383,20 @@ html.sheet-on{background:#000}
 html.sheet-on .wrap{transform:translateY(calc(var(--sp,0) * (var(--sat) + 10px))) scale(calc(1 - var(--sp,0) * .075));
   clip-path:inset(var(--clipy,0px) 0 0 0 round 14px);overflow:hidden;will-change:transform}
 html.sh-anim .wrap{transition:transform .5s var(--soft-spring)}
-html.sheet-on #gnav,html.sheet-on #bnav,html.sheet-on #rfbar{opacity:0;pointer-events:none}
+html.sheet-on #rfbar{opacity:0;pointer-events:none}
+/* Tab bar and nav bar follow the sheet (2026-11-30, user: after swiping a sheet down the tab bar "doesn't appear for a split second
+   and when it does the animation isn't great"). They used to be opacity:0 for as long as html.sheet-on lasted, which is until the
+   sheet's 480 ms slide-out has FINISHED, and then faded in for .35 s; fading a parent of the glass capsule also flattens its blur on iOS.
+   Now --tbp (sheet progress 0..1, set with --sp in spSet) slides the tab bar down under the sheet and back up on the sheet's own curve,
+   following the finger during a pull-down. Transform only, never opacity, so the glass keeps its blur the whole way. */
+@property --tbp{syntax:'<number>';inherits:false;initial-value:0}
+#bnav{transform:translate3d(0,calc(var(--tbp) * (100% + 24px)),0)}
+#gnav{opacity:calc(1 - var(--tbp))}
+html.sheet-on #gnav,html.sheet-on #bnav{pointer-events:none}
+html.sheet-on #bnav>*{pointer-events:none}
+html.sh-anim #bnav{transition:transform .5s var(--soft-spring)}
+html.sh-anim #gnav{transition:opacity .4s var(--soft-spring)}
+html.sheet-on:not(.sh-anim) #bnav,html.sheet-on:not(.sh-anim) #gnav{transition:none}
 #modal{display:none;position:fixed;inset:0;z-index:100;padding:0!important;align-items:flex-end!important;justify-content:center;background:none!important;
   -webkit-backdrop-filter:none;backdrop-filter:none;animation:none}
 #modal:before{content:'';position:fixed;inset:0;background:#000;opacity:calc(var(--spm,0) * .22);transition:opacity .5s var(--soft-spring)}

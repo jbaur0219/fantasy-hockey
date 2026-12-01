@@ -2288,7 +2288,9 @@ function glWrap(c){
 var SH={open:false,closing:0,dir:null};
 function spSet(v){var w=document.querySelector('.wrap'),m=document.getElementById('modal');
   if(w){if(v==null)w.style.removeProperty('--sp');else w.style.setProperty('--sp',String(v));}
-  if(m){if(v==null)m.style.removeProperty('--spm');else m.style.setProperty('--spm',String(v));}}
+  if(m){if(v==null)m.style.removeProperty('--spm');else m.style.setProperty('--spm',String(v));}
+  /* the tab bar slides away under the sheet and back with it; the nav bar fades with it (non-inherited --tbp, see app.css) */
+  ['bnav','gnav'].forEach(function(id){var e=document.getElementById(id);if(e){if(v==null)e.style.removeProperty('--tbp');else e.style.setProperty('--tbp',String(v));}});}
 function sheetOpen(){
   var m=document.getElementById('modal'),bx=m.querySelector('.box'),de=document.documentElement;if(!bx)return;
   clearTimeout(SH.closing);SH.closing_busy=false;
