@@ -1513,3 +1513,17 @@ a.pl:after{content:'';position:absolute;inset:-7px -3px}
 .cbl.cbl-out{animation:cblOut .18s var(--ease) both;pointer-events:none}
 @keyframes cblIn{from{opacity:0;transform:translateY(-6px) scale(.97)}}
 @keyframes cblOut{to{opacity:0;transform:translateY(-4px) scale(.98)}}
+
+/* Game plan cards, lighter (2026-11-30): each day is its own floating bubble with air between, the deadline sits quieter than
+   the day, the reason reads as two lines until you open the move, and a card gives a soft spring when pressed. */
+.card[data-ut="This week's moves"] .gp-day{margin-top:28px}
+.card[data-ut="This week's moves"] .gp-dh{padding:0 6px 10px;font-size:20px;font-weight:700;letter-spacing:-.025em}
+.card[data-ut="This week's moves"] .gp-dh .sec-r{font-size:14px;font-weight:500;color:var(--label2)}
+.card[data-ut="This week's moves"] .gp-dh .sec-r svg{width:13px;height:13px}
+.gp-day>.grp{border-radius:28px;transform:translateZ(0);transition:transform .45s var(--soft-spring)}
+.gp-day>.grp:has(>.row.gpr:active){transform:scale(.975);transition:transform .18s var(--ease)}
+.gp-day>.grp>.row.gpr:active{background:none}
+.gp-day>.grp>.row.gpr{padding-top:16px;padding-bottom:16px}
+.gpr-w{display:-webkit-box;-webkit-box-orient:vertical;-webkit-line-clamp:2;overflow:hidden}
+.gpr.open .gpr-w{display:block;-webkit-line-clamp:unset}
+@media (prefers-reduced-motion:reduce){.gp-day>.grp,.gp-day>.grp:has(>.row.gpr:active){transform:none;transition:none}}

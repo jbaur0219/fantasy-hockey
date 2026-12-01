@@ -1759,8 +1759,19 @@ function cardToggle(c){
     done:function(){c.classList.remove('xp-hold');}});
 }
 /* move rows: the reasons under a row */
+/* the rounded card a row sits in: the nearest container that actually paints a background. On the Game plan the section
+   (.cin) is see-through and each day is its own card (.grp); clipping the see-through section left the day card full size while
+   the next days slid up over it, so the cards looked fused into one blob for the whole slide (2026-11-30). */
+function xpBox(x){
+  var stop=x.closest('.cin');
+  for(var el=x.parentElement;el;el=el.parentElement){
+    try{var bg=getComputedStyle(el).backgroundColor;if(bg&&bg!=='transparent'&&!/rgba\([^)]*,\s*0\)$/.test(bg))return el;}catch(e){}
+    if(el===stop)break;
+  }
+  return stop;
+}
 function rxToggle(x,open){
-  var cin=x.closest('.cin');
+  var cin=xpBox(x);
   xpRun({host:x,body:x,box:cin,rad:cin?xpRad(cin):'0px',open:open,
     show:function(){x.classList.add('open');},hide:function(){x.classList.remove('open');}});
 }
@@ -1772,7 +1783,7 @@ function dtToggle(dt){
     dt.appendChild(body);}
   var open=dt._xp?dt._xp.target===0:!dt.open;
   dt.classList.toggle('xp-shut',!open);
-  var cin=dt.closest('.cin');
+  var cin=xpBox(dt);
   xpRun({host:dt,body:body,box:cin,rad:cin?xpRad(cin):'0px',open:open,
     show:function(){dt.open=true;},hide:function(){dt.open=false;},done:function(){dt.classList.remove('xp-shut');}});
 }
