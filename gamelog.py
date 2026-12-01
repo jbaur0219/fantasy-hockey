@@ -16,6 +16,8 @@ Writes site/gamelog.json (loaded by the page only when a card or Compare needs i
 If ESPN does not answer, the build carries on and the page says the game log is unavailable.
 """
 import json
+import threading
+import time
 
 import requests
 
@@ -181,3 +183,59 @@ def build(cfg, data, site_data, now_ms, players=None):
             logs[str(pl["id"])] = rows
     print(f"  game logs: {len(logs)} of {len(set(ids))} players")
     return {"v": now_ms, "nx": next_games(data["schedules"], now_ms), "p": logs}
+
+
+# ---------------------------------------------------------------------------------------------------------------
+# ON DEMAND: one player's log when his card opens and the build didn't fetch him (deep free agents from search,
+# e.g. a 0%-rostered player). The build only asks ESPN for rostered players and the top free agents, so without this
+# the card said "No games played" for a player who had played every night (Mangiapane, 2026-11-30).
+# Served by GET /api/gamelog?ids=1,2 (server.py). Cached per player for OD_TTL; the NHL schedule for SCHED_TTL.
+# ---------------------------------------------------------------------------------------------------------------
+OD_TTL = 15 * 60
+SCHED_TTL = 3 * 3600
+OD_MAX = 10
+_OD = {"sched": (0.0, None), "rows": {}}
+_OD_LOCK = threading.Lock()
+
+
+def _schedules(cfg, now_s, get):
+    t, sched = _OD["sched"]
+    if sched is None or now_s - t > SCHED_TTL:
+        url = f"https://lm-api-reads.fantasy.espn.com/apis/v3/games/fhl/seasons/{cfg['season']}"
+        sched = get(url, cfg["cookies"], params=[("view", "proTeamSchedules_wl")])
+        _OD["sched"] = (now_s, sched)
+    return sched
+
+
+def on_demand(cfg, ids, now_s=None, get=None, fetch_players=None):
+    """{player id: rows} for these ids. A player ESPN didn't return is left out (the app says it couldn't load him,
+    never "no games"). Raises when ESPN gives nothing at all."""
+    now_s = time.time() if now_s is None else now_s
+    if get is None:
+        import analyze as A
+        get = A.espn_get
+    ids = list(dict.fromkeys(int(i) for i in ids))[:OD_MAX]
+    with _OD_LOCK:
+        out, need = {}, []
+        for i in ids:
+            c = _OD["rows"].get(i)
+            if c and now_s - c[0] < OD_TTL:
+                out[str(i)] = c[1]
+            else:
+                need.append(i)
+        if not need:
+            return out
+        gi, abbr, by_tp = game_index(_schedules(cfg, now_s, get))
+        raw = (fetch_players or fetch)(cfg, need) or []
+        if not raw:
+            raise RuntimeError("ESPN didn't return the player")
+        for pl in raw:
+            pid = pl.get("id")
+            if pid is None or int(pid) not in need:
+                continue
+            rows = parse_player(pl, gi, abbr, by_tp, cfg.get("season"), int(now_s * 1000))
+            _OD["rows"][int(pid)] = (now_s, rows)
+            out[str(pid)] = rows
+        if len(_OD["rows"]) > 3000:                 # keep the cache small
+            _OD["rows"] = dict(sorted(_OD["rows"].items(), key=lambda kv: -kv[1][0])[:1500])
+        return out

@@ -48,7 +48,7 @@ import time
 from datetime import datetime
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
-from urllib.parse import unquote, urlparse
+from urllib.parse import parse_qs, unquote, urlparse
 
 import auth as AUTHM
 
@@ -844,6 +844,23 @@ EW_RECENT = {}                                  # same change asked twice within
 EW_REPEAT_S = 120
 
 
+def gamelog_api(ids_q):
+    """GET /api/gamelog?ids=1,2: recent games for players the build didn't fetch (read-only, cached in gamelog.py)."""
+    ids = [int(x) for x in str(ids_q).split(",") if x.strip().isdigit()][:10]
+    if not ids:
+        return {"error": "no player"}, 400
+    try:
+        import analyze as A
+        import gamelog as GL
+        cfg = A.get_config()
+        return {"p": GL.on_demand(cfg, ids)}, 200
+    except SystemExit:
+        return {"error": "The server's ESPN sign-in isn't working."}, 502
+    except Exception as e:
+        log(f"gamelog on demand failed: {type(e).__name__}: {e}")
+        return {"error": "ESPN didn't answer."}, 502
+
+
 def espn_change(req, who):
     """Make one change in ESPN for the owner, read it back, log it, and start a build so the app shows it."""
     import espn_write as EW
@@ -1064,6 +1081,8 @@ class Handler(BaseHTTPRequestHandler):
             return self.json({"key": vapid()["public"]})
         if path == "/api/alerts":
             return self.json(alerts_info())
+        if path == "/api/gamelog":
+            return self.json(*gamelog_api(parse_qs(urlparse(self.path).query).get("ids", [""])[0]))
         if path.startswith("/api/"):
             return self.json({"error": "not found"}, 404)
         root = live_dir()

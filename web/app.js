@@ -3063,6 +3063,24 @@ function glLoad(){
   return GLG.p;
 }
 function glRows(id){return (GLG.d&&GLG.d.p&&GLG.d.p[String(id)])||[];}
+/* A player the build didn't fetch (deep free agents from search) gets his log from the server on demand, once per
+   session: GLG.x[id] = 'w' waiting, 'y' answered (rows may be empty = really no games), 'f' couldn't load. */
+GLG.x={};
+function glHave(id){return !!(GLG.d&&GLG.d.p&&GLG.d.p[String(id)]);}
+function glNeed(ids,cb){
+  ids=ids.filter(function(id){id=String(id);return id&&!glHave(id)&&GLG.x[id]!=='w'&&GLG.x[id]!=='y';});
+  if(!ids.length||typeof fetch!=='function'||location.protocol==='file:'){ids.forEach(function(id){GLG.x[String(id)]='f';});return false;}
+  ids.forEach(function(id){GLG.x[String(id)]='w';});
+  fetch('/api/gamelog?ids='+ids.join(','),{credentials:'same-origin'}).then(function(r){return r.ok?r.json():null;}).catch(function(){return null;})
+    .then(function(j){
+      var p=j&&j.p;
+      if(p){if(!GLG.d)GLG.d={p:{},nx:{}};if(!GLG.d.p)GLG.d.p={};}
+      ids.forEach(function(id){id=String(id);
+        if(p&&p[id]){if(p[id].length)GLG.d.p[id]=p[id];GLG.x[id]='y';}else GLG.x[id]='f';});
+      if(cb)cb();
+    });
+  return true;
+}
 function glAvg(rows,n){var r=rows.slice(0,n);if(!r.length)return null;return r.reduce(function(s,x){return s+x[3];},0)/r.length;}
 function glFmt(ms,o){try{return new Intl.DateTimeFormat('en-US',Object.assign({timeZone:'America/New_York'},o)).format(new Date(ms));}catch(e){return '';}}
 function glToi(s){if(!s)return '-';var m=Math.floor(s/60),x=s%60;return m+':'+(x<10?'0':'')+x;}
@@ -3111,8 +3129,13 @@ function glPane(p,all){
     if(GLG.p&&!GLG.done)return '<div class="gl-wait"><span class="spin"></span>Loading recent games&hellip;</div>';
     return '<div class="gl-none">The game log isn’t here yet. It shows up with the next update, usually within 20 minutes.</div>';
   }
-  var rows=glRows(p.id);
-  if(!rows.length)return '<div class="gl-none">No games played in the last few weeks.</div>';
+  var rows=glRows(p.id),gx=GLG.x[String(p.id)];
+  if(!rows.length){
+    if(gx==='w')return '<div class="gl-wait"><span class="spin"></span>Loading recent games&hellip;</div>';
+    if(gx==='f')return '<div class="gl-none">Couldn’t load his recent games from ESPN. Try again in a minute.</div>';
+    if(gx!=='y')return '<div class="gl-wait"><span class="spin"></span>Loading recent games&hellip;</div>';
+    return '<div class="gl-none">No games played in the last few weeks.</div>';
+  }
   var a5=glAvg(rows,5),a10=glAvg(rows,10),best=rows.reduce(function(b,r){return r[3]>b[3]?r:b;},rows[0]);
   var d=p.out!=null&&a5!=null?a5-p.out:null;
   var h='<div class="pc-tiles">'+tile2(f(a5,1),'Last '+Math.min(5,rows.length)+' games ('+unit+')')+tile2(f(a10,1),'Last '+Math.min(10,rows.length)+' games')
@@ -3133,8 +3156,12 @@ function pcTabSet(t){
   var ov=$('#pcOv'),gl=$('#pcGl');if(ov)ov.hidden=t!=='ov';if(gl)gl.hidden=t!=='gl';
   if(t==='gl'&&gl){
     var id=gl.getAttribute('data-id'),p=ALL[id];if(!p)return;
-    var pr=glLoad();gl.innerHTML=glPane(p,false);
-    pr.then(function(){GLG.done=true;var g=$('#pcGl');if(g&&g.getAttribute('data-id')===id&&!g.hidden)g.innerHTML=glPane(p,false);});
+    if(GLG.x[id]==='f')delete GLG.x[id];            /* a failed try gets another go when the tab is opened again */
+    var pr=glLoad();
+    var redraw=function(){var g=$('#pcGl');if(g&&g.getAttribute('data-id')===id&&!g.hidden)g.innerHTML=glPane(p,false);};
+    if(GLG.done&&!glHave(id))glNeed([id],redraw);
+    gl.innerHTML=glPane(p,false);
+    pr.then(function(){GLG.done=true;if(!glHave(id))glNeed([id],redraw);redraw();});
   }
 }
 
@@ -3163,7 +3190,8 @@ function cmpOpen(a,b){
   if(!a)return;
   CMP.a=a;CMP.b=b||cmpDefault(a);CMP.pick=null;
   var pr=glLoad();cmpRender();
-  pr.then(function(){GLG.done=true;if(CMP.on)cmpRender(true);});
+  pr.then(function(){GLG.done=true;if(CMP.on)cmpRender(true);
+    glNeed([CMP.a,CMP.b].filter(Boolean).map(function(x){return x.id;}),function(){if(CMP.on)cmpRender(true);});});
 }
 function cmpRows(a,b){
   var G=a.grp==='G'&&b.grp==='G',L=[];
