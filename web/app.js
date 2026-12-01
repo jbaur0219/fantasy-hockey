@@ -514,6 +514,7 @@ function ewOpen(k){
 function ewClose(){
   var el=document.getElementById('ew');if(!el)return;clearTimeout(EW.t);
   el.classList.remove('open');el.setAttribute('aria-hidden','true');
+  if(EW.pend)setTimeout(ewFlush,260);                 /* once the sheet is out of the way */
 }
 function ewState(cls,icon,head,msg,btn){
   var el=document.getElementById('ew'),c=el&&el.querySelector('.ew-card');if(!c)return;
@@ -548,11 +549,57 @@ function ewRepaint(){
   EW.rp=setTimeout(function(){
     try{if(typeof uiToday==='function')uiToday();}catch(e){}
     try{if($('#rosterTbl')&&typeof rosterRender==='function')rosterRender();}catch(e){}
+    try{if(typeof gameplanRender==='function')gameplanRender();}catch(e){}
+    try{if(typeof streamsRender==='function')streamsRender();}catch(e){}
+    try{if(typeof plannerRender==='function')plannerRender();}catch(e){}
   },60);
+}
+/* Instant after an add (user, 2026-12-01 11:21 AM, after Move Necas to IR + add Kakko went through: "the app needs to do
+   a better job of refreshing all the info once I complete the move. An apple animation should wipe away the to do
+   showing that as complete and there are no more actions needed today. Same with the moves and roster pages... is
+   there a way to make it more instant"). Once ESPN has said yes and the server read it back, the page changes its own
+   copy right away: the added player joins your roster (bench), the dropped one leaves or the injured one goes to IR,
+   the move leaves Today and Moves, and moves left goes down by one. The next update replaces it with ESPN's data. */
+EW.gone={};EW.used=0;
+function ewApplyAdd(req){
+  if(!req||req.kind!=='add'||EW.gone[req.add])return false;
+  var S=D.sb,out=req.ir!=null?req.ir:req.drop,a=ALL[req.add]||(D.fas||[]).filter(function(p){return p.id===req.add;})[0];
+  EW.gone[req.add]={t:Date.now(),out:out};EW.used++;
+  D.fas=(D.fas||[]).filter(function(p){return p.id!==req.add;});
+  if(req.ir!=null)(D.mine||[]).forEach(function(p){if(p.id===req.ir)p.slot='IR';});
+  else D.mine=(D.mine||[]).filter(function(p){return p.id!==req.drop;});
+  if(a&&!(D.mine||[]).some(function(p){return p.id===a.id;})){
+    var np={};for(var k in a)np[k]=a[k];np.slot='BN';delete np.st;D.mine.push(np);ALL[np.id]=np;
+  }
+  if(S&&S.fl&&S.sp0!=null){
+    var from=LK.first?Math.max(0,(S.dates||[]).indexOf((D.clock&&D.clock.dates||[])[LK.first()])):0;
+    Object.keys(S.fl).forEach(function(k){
+      if(+k<from)return;var d=S.fl[k];
+      if(out!=null)d[String(out)]=req.ir!=null?'IR':undefined;
+      if(req.ir==null&&out!=null)delete d[String(out)];
+      if(!d[String(req.add)])d[String(req.add)]='BN';
+    });
+  }
+  return true;
+}
+function ewGoneOK(id){var g=EW.gone[id];return g&&Date.now()-g.t<1800000;}
+/* wipe the finished rows away (height and fade, iOS style), then redraw every screen from the changed copy */
+function ewFlush(){
+  var sel=EW.wipe||[];EW.wipe=null;if(!EW.pend)return;EW.pend=false;
+  var els=[];sel.forEach(function(q){$$(q).forEach(function(r){if(r.offsetParent&&els.indexOf(r)<0)els.push(r);});});
+  if(!els.length||matchMedia('(prefers-reduced-motion: reduce)').matches){ewRepaint();return;}
+  els.forEach(function(r){r.style.height=r.offsetHeight+'px';r.style.overflow='hidden';r.offsetHeight;r.classList.add('ew-wipe');});
+  setTimeout(ewRepaint,430);
 }
 function ewMark(k,o){
   EW.done[k]=Date.now();EW.after=Date.now();
-  if(o.req&&ewApplyLocal(o.req))ewRepaint();
+  var ch=o.req&&(ewApplyLocal(o.req)||ewApplyAdd(o.req));
+  if(ch){
+    EW.wipe=(EW.wipe||[]).concat((o.tdks||(o.tdk?[o.tdk]:[])).map(function(tk){return '.row:has([data-chk="'+tk+'"])';}));
+    if(o.req.kind==='add')EW.wipe.push('[data-exp="mv'+o.req.add+'-'+(o.req.ir!=null?o.req.ir:o.req.drop)+'"]');
+    EW.pend=true;
+    var sh=document.getElementById('ew');if(!sh||!sh.classList.contains('open'))ewFlush();
+  }
   (o.tdks||(o.tdk?[o.tdk]:[])).forEach(function(tk){TD.set(tk,true);$$('[data-chk="'+tk+'"]').forEach(function(b){b.classList.add('on');b.setAttribute('aria-checked','true');var r=b.closest('.row');if(r)r.classList.add('done');});});
   $$('[data-espn="'+k+'"]').forEach(function(b){b.parentNode.innerHTML='<span class="ew-ok">'+SF.check+'Done in ESPN</span>';});
 }
@@ -1477,6 +1524,7 @@ var LK=(function(){
 })();
 function lkPlan(pl){
   pl=kpApply(pl);
+  pl=ewPlan(pl);
   if(!pl||!LK.count())return pl;
   var keep=function(m){return !LK.closed(m.t);};
   var c={};for(var k in pl)c[k]=pl[k];
@@ -1487,6 +1535,20 @@ function lkPlan(pl){
     c.gain=c.moves.reduce(function(s,m){return s+m.gain;},0);
     if(pl.matchup){var mm={};for(var q in pl.matchup)mm[q]=pl.matchup[q];mm.p_win_after=null;c.matchup=mm;}
   }
+  return c;
+}
+/* moves already made in ESPN from the app leave the plan at once, and moves left counts them (see ewApplyAdd) */
+function ewPlan(pl){
+  if(!pl||!pl.moves||typeof EW==='undefined'||!EW.used)return pl;
+  var c={};for(var k in pl)c[k]=pl[k];
+  c.moves=pl.moves.filter(function(m){return !ewGoneOK(m.add.id);});
+  var n=pl.moves.length-c.moves.length;
+  if(n){
+    c.gain=c.moves.reduce(function(s,m){return s+m.gain;},0);
+    if(c.moves_left!=null&&!c.unlimited)c.moves_left=Math.max(0,c.moves_left-n);
+    if(pl.matchup){var mm={};for(var q in pl.matchup)mm[q]=pl.matchup[q];mm.p_win_after=null;c.matchup=mm;}
+  }
+  if(pl.marginal)c.marginal=pl.marginal.filter(function(m){return !ewGoneOK(m.add.id);});
   return c;
 }
 function lkNote(pl){
