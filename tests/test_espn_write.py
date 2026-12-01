@@ -17,14 +17,21 @@ class FakeESPN:
     def __init__(self, days, now=63, apply=True, answer=(200, {"status": "EXECUTED"})):
         self.days, self.now, self.apply, self.answer, self.sent = days, now, apply, answer, []
         self.pool = {}                               # pid -> (name, onTeamId, status); anyone else is "New Guy", free
+        self.refuse, self.extra_fa = {}, []          # view -> exception it raises; ids also in the free-agent list
 
     def get(self, url, cookies, params=None, headers=None):
         p = dict(params)
         if p.get("view") == "mStatus":
             return {"scoringPeriodId": self.now}
-        if p.get("view") == "kona_player_info":
+        if p.get("view") in self.refuse:
+            raise self.refuse[p["view"]]
+        if p.get("view") in ("kona_player_info", "kona_playercard"):
             import json as _j
-            ids = _j.loads((headers or {})["x-fantasy-filter"])["players"]["filterIds"]["value"]
+            flt = _j.loads((headers or {})["x-fantasy-filter"])["players"]
+            if "filterIds" in flt:
+                ids = flt["filterIds"]["value"]
+            else:                                    # the free-agent list
+                ids = [i for i, v in self.pool.items() if v[2] in flt["filterStatus"]["value"]] + self.extra_fa
             return {"players": [{"id": i, "onTeamId": self.pool.get(i, ("New Guy", 0, "FREEAGENT"))[1],
                                  "status": self.pool.get(i, ("New Guy", 0, "FREEAGENT"))[2],
                                  "player": {"id": i, "fullName": self.pool.get(i, ("New Guy", 0, "FREEAGENT"))[0]}}
@@ -376,3 +383,64 @@ class ServerChangeTest(unittest.TestCase):
         finally:
             W.run = old
             shutil.rmtree(tmp, ignore_errors=True)
+
+
+class HTTPErr(Exception):
+    def __init__(self, code):
+        super().__init__(code)
+        self.response = type("R", (), {"status_code": code})()
+
+
+class ReadTroubleTest(unittest.TestCase):
+    """2026-12-01: 'Couldn't reach ESPN (HTTPError)' on Move Necas to IR + add Kakko, twice. A read failed before
+    anything was sent: hiccups are retried, the one-player read falls back, and the message names the check."""
+
+    def fake(self):
+        f = FakeESPN({63: {}})
+        f.pool = {77: ("Kaapo Kakko", 0, "FREEAGENT"), 88: ("Taken Guy", 4, "ONTEAM")}
+        return f
+
+    def test_player_card_refused_falls_back_to_free_agent_list(self):
+        f = self.fake()
+        f.refuse = {"kona_playercard": HTTPErr(400)}
+        calls = []
+        def get(*a, **k):
+            calls.append(dict(k["params"])["view"])
+            if calls.count("kona_player_info") == 1 and dict(k["params"])["view"] == "kona_player_info":
+                raise HTTPErr(400)
+            return f.get(*a, **k)
+        info = W.player_info(CFG, 77, get, sleep=lambda s: None)
+        self.assertEqual(info, {"name": "Kaapo Kakko", "team": 0, "status": "FREEAGENT"})
+
+    def test_not_in_free_agent_list_is_refused(self):
+        f = self.fake()
+        f.refuse = {"kona_playercard": HTTPErr(400)}
+        f.extra_fa = []
+        def get(*a, **k):
+            import json as _j
+            if "filterIds" in _j.loads(k["headers"]["x-fantasy-filter"])["players"]:
+                raise HTTPErr(400)
+            return f.get(*a, **k)
+        with self.assertRaises(W.WriteError):
+            W.player_info(CFG, 88, get, sleep=lambda s: None)
+
+    def test_hiccup_is_retried(self):
+        n = []
+        def get(url, cookies, params=None, headers=None):
+            n.append(1)
+            if len(n) < 3:
+                raise HTTPErr(503)
+            return {"scoringPeriodId": 64}
+        self.assertEqual(W._get(CFG, [("view", "mStatus")], get, sleep=lambda s: None), {"scoringPeriodId": 64})
+        self.assertEqual(len(n), 3)
+
+    def test_refusal_not_retried_and_message_names_the_check(self):
+        n = []
+        def get(url, cookies, params=None, headers=None):
+            n.append(1)
+            raise HTTPErr(400)
+        with self.assertRaises(W.WriteError) as c:
+            W._get(CFG, [("view", "mSettings")], get, what="your lineup spots", sleep=lambda s: None)
+        self.assertEqual(len(n), 1)
+        self.assertIn("your lineup spots", str(c.exception))
+        self.assertIn("error 400", str(c.exception))

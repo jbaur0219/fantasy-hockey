@@ -49,16 +49,23 @@ class WriteError(Exception):
 
 
 # ------------------------------------------------------------------ talking to ESPN
-def _get(cfg, params, get=None, headers=None):
+def _get(cfg, params, get=None, headers=None, what="your team", tries=3, sleep=time.sleep):
+    """One read from ESPN. ESPN's read server has brief hiccups (errors 5xx/429, dropped connections): try again
+    twice before giving up. A refusal (4xx) isn't retried. The message says which check failed and ESPN's code."""
     get = get or A.espn_get
-    try:
-        if headers:
-            return get(READ.format(**cfg), cfg["cookies"], params=params, headers=headers)
-        return get(READ.format(**cfg), cfg["cookies"], params=params)
-    except SystemExit:
-        raise WriteError("ESPN turned down the sign-in. The ESPN cookies on the server need replacing.")
-    except Exception as e:
-        raise WriteError(f"Couldn't reach ESPN ({type(e).__name__}). Nothing was changed.")
+    for i in range(tries):
+        try:
+            if headers:
+                return get(READ.format(**cfg), cfg["cookies"], params=params, headers=headers)
+            return get(READ.format(**cfg), cfg["cookies"], params=params)
+        except SystemExit:
+            raise WriteError("ESPN turned down the sign-in. The ESPN cookies on the server need replacing.")
+        except Exception as e:
+            code = getattr(getattr(e, "response", None), "status_code", None)
+            if code is not None and code < 500 and code != 429 or i == tries - 1:
+                why = f"error {code}" if code else type(e).__name__
+                raise WriteError(f"Couldn't read {what} from ESPN ({why}). Nothing was changed.")
+            sleep(1.0 * (i + 1))
 
 
 def _post(cfg, body):
@@ -105,7 +112,7 @@ def espn_message(status, js):
 # ------------------------------------------------------------------ reading what ESPN has now
 def roster_day(cfg, sp, get=None):
     """{"sp": ESPN's current scoring period, "players": {id: {slot, elig, name, inj}}} for your team on day sp."""
-    js = _get(cfg, [("view", "mRoster"), ("forTeamId", cfg["team"]), ("scoringPeriodId", sp)], get)
+    js = _get(cfg, [("view", "mRoster"), ("forTeamId", cfg["team"]), ("scoringPeriodId", sp)], get, what="your roster")
     team = next((t for t in (js or {}).get("teams") or [] if t.get("id") == cfg["team"]), None)
     if not team:
         raise WriteError("Couldn't read your roster from ESPN. Nothing was changed.")
@@ -120,16 +127,43 @@ def roster_day(cfg, sp, get=None):
     return {"sp": (js or {}).get("scoringPeriodId"), "players": out}
 
 
-def player_info(cfg, pid, get=None):
-    """ESPN's own record of one player: {"name", "team" (0 = nobody's), "status" (FREEAGENT / WAIVERS / ONTEAM)}.
-    Read right before an add so the app never adds someone other than the player it showed you."""
-    js = _get(cfg, [("view", "kona_player_info")], get,
-              headers={"x-fantasy-filter": json.dumps({"players": {"filterIds": {"value": [pid]}, "limit": 5}})})
-    for p in (js or {}).get("players") or []:
+def _pick(js, pid):
+    for p in (js or {}).get("players") or [] if isinstance(js, dict) else []:
         pl = p.get("player") or {}
         if p.get("id") == pid or pl.get("id") == pid:
             return {"name": pl.get("fullName") or "", "team": p.get("onTeamId") or 0, "status": p.get("status") or ""}
-    raise WriteError("Couldn't find that player in ESPN. Nothing was changed.")
+    return None
+
+
+def player_info(cfg, pid, get=None, sleep=time.sleep):
+    """ESPN's own record of one player: {"name", "team" (0 = nobody's), "status" (FREEAGENT / WAIVERS / ONTEAM)}.
+    Read right before an add so the app never adds someone other than the player it showed you.
+    ESPN doesn't document a one-player read and refused the first shape live (2026-12-01), so: the player card
+    (the shape the game logs use), then the free-agent list the app reads every day, found by id."""
+    tries = [("kona_playercard", {"players": {"filterIds": {"value": [pid]}}}),
+             ("kona_player_info", {"players": {"filterIds": {"value": [pid]}, "limit": 5}})]
+    last = None
+    for view, flt in tries:
+        try:
+            got = _pick(_get(cfg, [("view", view)], get, headers={"x-fantasy-filter": json.dumps(flt)},
+                             what="the player you're adding", sleep=sleep), pid)
+        except WriteError as e:
+            last = e
+            continue
+        if got:
+            return got
+    flt = {"players": {"filterStatus": {"value": ["FREEAGENT", "WAIVERS"]}, "filterSlotIds": {"value": list(range(0, 26))},
+                       "limit": 2500, "sortPercOwned": {"sortPriority": 1, "sortAsc": False}}}
+    js = _get(cfg, [("view", "kona_player_info")], get, headers={"x-fantasy-filter": json.dumps(flt)},
+              what="the free agents", sleep=sleep)
+    got = _pick(js, pid)
+    if got:
+        if got["status"] not in ("FREEAGENT", "WAIVERS"):
+            got["status"] = "FREEAGENT"
+        return got
+    if last and not (js or {}).get("players"):
+        raise last
+    raise WriteError("That player isn't a free agent or on waivers in ESPN now. Nothing was changed. Refresh and try again.")
 
 
 def norm_name(n):
@@ -157,7 +191,7 @@ def _check_names(req, players):
 
 
 def slot_counts(cfg, get=None):
-    js = _get(cfg, [("view", "mSettings")], get)
+    js = _get(cfg, [("view", "mSettings")], get, what="your lineup spots")
     counts = ((js or {}).get("settings") or {}).get("rosterSettings", {}).get("lineupSlotCounts") or {}
     out = {}
     for k, v in counts.items():
@@ -172,7 +206,7 @@ def slot_counts(cfg, get=None):
 
 
 def current_sp(cfg, get=None):
-    js = _get(cfg, [("view", "mStatus")], get)
+    js = _get(cfg, [("view", "mStatus")], get, what="today's date")
     sp = (js or {}).get("scoringPeriodId") or ((js or {}).get("status") or {}).get("latestScoringPeriod")
     if not isinstance(sp, int):
         raise WriteError("Couldn't read today's date from ESPN. Nothing was changed.")
