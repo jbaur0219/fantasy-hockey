@@ -1666,7 +1666,7 @@ var VIEWS=[
  {id:'league',label:'League',subs:[
    {id:'games',label:'Matchups',cards:[['Matchups']]},
    {id:'table',label:'Standings',cards:[['Standings and power rankings']]},
-   {id:'trade',label:'Trade lab',cards:[['On the trading block'],['Trade finder'],['Trade lab']]},
+   {id:'trade',label:'Trade lab',cards:[['Playoffs'],['On the trading block'],['Trade finder'],['Trade lab']]},
    {id:'help',label:'Help',cards:[['What the terms mean'],['Data health']]}]}
 ];
 var VMAP={},SPEC={};
@@ -1758,6 +1758,7 @@ function uiLayout(){
   try{uiToday();}catch(e){}
   try{uiRecap();}catch(e){}
   try{uiRecord();}catch(e){}
+  try{uiPlayoffs();}catch(e){}
   try{uiStreams();}catch(e){}
   try{uiPlaybook();}catch(e){}
   try{uiHelp();}catch(e){}
@@ -2718,6 +2719,77 @@ function uiRecord(){
   }
   uiPut('Track record',h,{v:'today',s:'main',c:0});
 }
+
+/* ---------- Playoffs planner (roadmap #7): who to trade for and who to shop before the trade deadline ----------
+   D.playoffs comes from playoffs.py: the league's own playoff weeks, each NHL team's games in them, and three short lists
+   (trade for / shop / hold) built on the schedule edge: a player's points per game times the games his team plays in the
+   playoff weeks above or below an average team. The user's rule (2026-11-27): nothing about the playoffs before
+   February. So the card shows only from Feb 1 (P.from) until the league's trade deadline; ?playoffs in the address
+   shows it any time (for checking). */
+function poShow(P){
+  if(!P||!P.weeks||!P.weeks.length)return false;
+  if(/[?&]playoffs\b/.test(location.search))return true;
+  var t=etToday();if(!t||t<P.from)return false;
+  return P.deadline?Date.now()<P.deadline:t<P.until;
+}
+function poDay(iso,o){var p=String(iso||'').split('-');if(p.length<3)return '';try{return new Intl.DateTimeFormat('en-US',Object.assign({timeZone:'UTC'},o||{month:'short',day:'numeric'})).format(new Date(Date.UTC(+p[0],+p[1]-1,+p[2])));}catch(e){return iso;}}
+function poOrd(n){var s=['th','st','nd','rd'],v=n%100;return n+(s[(v-20)%10]||s[v]||s[0]);}
+function poTeamName(id){var t=null;(D.teams||[]).forEach(function(x){if(x.id===id)t=x;});return t?t.name:'';}
+function poSub(r,kind){
+  var n=r.g.length,fin=r.g[n-1],wk='<span class="po-g">'+r.g.join('&middot;')+' by week</span>';
+  if(kind==='buy')return esc(poTeamName(r.team))||wk;
+  return fin<=2&&n>1?'Only '+fin+' in the final':wk;
+}
+function poRow(r,P,kind){
+  return '<div class="po-r" data-po="'+r.id+'">'+avHtml(r.id,r.tm)
+    +'<div class="po-m"><a class="pl" data-noav="1" data-id="'+r.id+'">'+esc(r.n)+'</a>'
+    +'<div class="po-s">'+(r.block?'<span class="po-blk">On the block</span> &middot; ':'')+poSub(r,kind)+'</div></div>'
+    +'<div class="po-rv"><b class="po-v '+(r.edge>0?'good':'bad')+'">'+sgn(r.edge,1)+'</b><span>'+r.gt+' games</span></div>'
+    +(kind==='buy'?'<button type="button" class="chip-btn po-try" data-open=",'+r.id+','+r.team+'">Try</button>':'')+'</div>';
+}
+function poTiles(P){
+  var mine={};(D.mine||[]).forEach(function(p){mine[p.tm]=1;});
+  var rows=Object.keys(P.teams).map(function(k){var g=P.teams[k];return {tm:k,g:g,t:g.reduce(function(a,b){return a+b;},0)};});
+  rows.sort(function(a,b){return (b.t-a.t)||(b.g[b.g.length-1]-a.g[a.g.length-1])||(a.tm<b.tm?-1:1);});
+  return '<div class="po-tiles">'+rows.map(function(r){
+    return '<div class="po-tile'+(mine[r.tm]?' me':'')+'"><b>'+esc(r.tm)+'</b><span class="po-tt">'+r.t+'</span><span class="po-g">'+r.g.join('&middot;')+'</span></div>';}).join('')+'</div>';
+}
+function uiPlayoffs(){
+  var P=D.playoffs,T='Playoffs';
+  if(!poShow(P)){$$('.card').forEach(function(c){if(c.getAttribute('data-ut')===T)c.remove();});return;}
+  var W=P.weeks,last=W[W.length-1],avg=P.avg.reduce(function(a,b){return a+b;},0);
+  var h='<div class="po-hd"><div class="po-t">Weeks '+W[0].mp+(W.length>1?'&ndash;'+last.mp:'')+' &middot; '+esc(poDay(W[0].d0))+' &ndash; '+esc(poDay(last.d1))+'</div>';
+  var st=[];
+  if(P.seed&&P.spots)st.push('You\'re '+poOrd(P.seed)+'. The top '+P.spots+' make it'+(P.byes?(P.byes===1?', and the top seed skips Week '+W[0].mp:', and the top '+P.byes+' seeds skip Week '+W[0].mp):'')+'.');
+  if(P.deadline){
+    var dd=etToday(),dl=muEtd(P.deadline),days=Math.round((Date.UTC(+dl.slice(0,4),+dl.slice(5,7)-1,+dl.slice(8,10))-Date.UTC(+dd.slice(0,4),+dd.slice(5,7)-1,+dd.slice(8,10)))/864e5);
+    st.push('Trade deadline: '+(days===0?'today at '+etTime(P.deadline):poDay(dl,{weekday:'short',month:'short',day:'numeric'})+(days>1?' ('+days+' days)':days===1?' (tomorrow)':''))+'.');
+  }
+  if(st.length)h+='<div class="po-st">'+esc(st.join(' '))+'</div>';
+  h+='</div>';
+  h+='<div class="po-sec">Trade for</div>';
+  if(P.buy.length)h+='<div class="po-l">'+P.buy.map(function(r){return poRow(r,P,'buy');}).join('')+'</div>';
+  else h+='<div class="po-e">Nobody good enough to start for you has a clearly better playoff schedule.</div>';
+  h+='<div class="po-sec">Shop before the deadline</div>';
+  if(P.sell.length)h+='<div class="po-l">'+P.sell.map(function(r){return poRow(r,P,'sell');}).join('')+'</div>'
+    +'<div class="po-e">Their teams play the fewest playoff games. Offer them for a player of the same value with more games.</div>';
+  else h+='<div class="po-e">None of your starters has a light playoff schedule.</div>';
+  if(P.hold.length){
+    var by={};P.hold.forEach(function(r){(by[r.gt]=by[r.gt]||[]).push(rcLast(r.n));});
+    var parts=Object.keys(by).sort(function(a,b){return b-a;}).map(function(k){var n=by[k];return (n.length>1?n.slice(0,-1).join(', ')+' and '+n[n.length-1]:n[0])+' ('+k+')';});
+    h+='<div class="po-hold"><b>Keep</b> '+esc(parts.join(', '))+'. Their teams play the most playoff games.</div>';
+  }
+  h+='<details class="tl-how po-all"><summary>Every team&rsquo;s playoff games</summary>'+poTiles(P)
+    +'<div class="muted">Games in Weeks '+W.map(function(w){return w.mp;}).join(', ')+'. An average team plays '+f(avg,1)+'. Teams you have players on are in blue. The number next to a player is the points his schedule adds or costs over the playoffs, compared with the same player on an average team.</div></details>';
+  uiPut(T,h,{v:'league',s:'trade',c:0});
+  var box=document.getElementById('s-league-trade'),c=null;
+  if(box){$$('.card',box).forEach(function(x){if(x.getAttribute('data-ut')===T)c=x;});if(c&&box.firstChild!==c)box.insertBefore(c,box.firstChild);}
+}
+document.addEventListener('click',function(e){
+  var t=e.target;if(!t||!t.closest)return;
+  var r=t.closest('.po-r[data-po]');
+  if(r&&!t.closest('a.pl,button')){var p=ALL[r.getAttribute('data-po')];if(p)modal(p);}
+});
 
 /* ---------- Week recap: Sunday night through Monday, with a picture to share in the group chat ----------
    D.recap comes from recap.py: final score, MVP and best pickup (both: points that counted for you, from ESPN's box

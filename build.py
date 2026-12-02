@@ -38,6 +38,7 @@ import pool as POOL
 import pwa
 import record as RC
 import recap as RCP
+import playoffs as PO
 import roles as R
 import scoreboard as SBD
 import nextroster as NR
@@ -523,6 +524,13 @@ def _main():
         print(f"  return dates: {A.attach_returns(site_data, GL.LAST_RAW)} injured players")
     except Exception as e:                                  # the game log is an extra: never fail the build over it
         print(f"  game logs skipped ({type(e).__name__}: {e})")
+    try:                                                    # playoffs planner (roadmap #7; the app shows it Feb 1 to the trade deadline)
+        _pab, _pgm = D.schedule_maps(data["schedules"])
+        site_data["playoffs"] = PO.build(league, site_data, _pgm, _pab, now_ms, cfg["team"],
+                                         start_sp=(site_data.get("sb") or {}).get("sp0"), season=cfg.get("season"))
+        print("  " + PO.summary(site_data["playoffs"]))
+    except Exception as e:                                  # an extra: never fail the build over it
+        print(f"  playoffs planner skipped ({type(e).__name__}: {e})")
     pool = None
     try:
         pool = POOL.build(cfg, data, site_data, standings, now_ms)   # everyone else ESPN lists, for search in the app
