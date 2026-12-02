@@ -33,7 +33,7 @@ Settings (environment variables)
   OWNER_USER, OWNER_PASSWORD   the owner account, made (or its password updated) on boot; see auth.py
   ESPN_WRITES=0          turn off "Do it in ESPN" (the app's only write to ESPN; owner sign-in is always required)
   AUTH=1                 require sign-in for the app, its data and every API. Off (the default) the app works as
-                         before; only the owner pages (/admin/backtest, /admin/lifetime) need sign-in.
+                         before; only the owner pages (/admin/backtest, /admin/lifetime, /admin/selfcheck) need sign-in.
 """
 import gzip
 import json
@@ -473,6 +473,35 @@ def extra_alerts_for(work):
         log(f"extra alerts skipped: {type(e).__name__}: {e}")
 
 
+def selfcheck_now():
+    """Daily self-check (roadmap #6): compare the published data with a fresh read-only read of ESPN. Differences go to
+    selfcheck.json (owner page /admin/selfcheck); an important one sends one push a day. Never fails anything."""
+    try:
+        import selfcheck as SC
+        import analyze as A
+        if not os.environ.get("ESPN_S2") and os.environ.get("ESPN_2"):
+            os.environ["ESPN_S2"] = os.environ["ESPN_2"]
+        live = live_dir()
+        site = read_json(live / "data.json") if live else None
+        if not isinstance(site, dict):
+            log("self-check skipped: no published data")
+            return None
+        res = SC.run(site, A.get_config())
+        f = DATA / "selfcheck.json"
+        runs, txt = SC.record(read_json(f) or [], res, et_now().strftime("%Y-%m-%d"))
+        if txt and not SEND_ALERTS:
+            res.pop("pushed", None)                               # alerts are off: nothing was sent, so try again next time
+        write_atomic(f, json.dumps(runs))
+        log(f"self-check: {len(res['diffs'])} difference(s); not checked: {', '.join(res['skipped']) or 'none'}")
+        if txt:
+            log(f"self-check push: {txt}")
+            alert("Fantasy Hockey \u00b7 Self-check", txt, "fh-selfcheck")
+        return res
+    except (Exception, SystemExit) as e:                        # an extra: never break the server over it
+        log(f"self-check skipped: {type(e).__name__}: {e}")
+        return None
+
+
 def do_build(reason, keep):
     work = DATA / "work"
     shutil.rmtree(work, ignore_errors=True)
@@ -532,6 +561,8 @@ def do_build(reason, keep):
         shell_update("caught up after a build")
     except Exception as e:
         log(f"shell update after build failed: {e}")
+    if reason.startswith("morning"):
+        threading.Thread(target=selfcheck_now, daemon=True).start()
     if reason.startswith("morning") and keep_payload.exists():
         notify(keep_payload)
         ST["morning_at"] = time.time()
@@ -908,6 +939,9 @@ def owner_page(name):
     if name == "lifetime":
         p = hist / "lifetime.json"
         return p.read_text(encoding="utf-8") if p.exists() else "{}"
+    if name == "selfcheck":
+        import selfcheck as SC
+        return SC.report(read_json(DATA / "selfcheck.json") or [])
     if name == "espn":
         p = DATA / "espn_writes.json"
         return p.read_text(encoding="utf-8") if p.exists() else "No changes made in ESPN from the app yet."
