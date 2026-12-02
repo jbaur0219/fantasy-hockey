@@ -60,6 +60,7 @@ def app_view(site):
     g = next((x for x in sb.get("games") or [] if me is not None and x.get("a") == me), None)
     pw = sb.get("pw") or {}
     ids = {p["id"] for p in mine} | {pid for v in days.values() if v for pid in v}
+    ids |= {_sid(k) for k in (sb.get("pwm") or {})}      # players you dropped this week still scored for you
     return {
         "me": me, "mp": sb.get("mp"), "sp0": sb.get("sp0"), "today": today, "ndays": n, "done": bool(sb.get("done")),
         "roster": {p["id"] for p in mine},

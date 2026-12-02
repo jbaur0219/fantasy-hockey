@@ -390,6 +390,8 @@ def _main():
     KP.apply_env(mp_now)                                # "Keep him" list sent from the page with this refresh
     try:
         RC.install(data, cfg["season"])                 # season points for the track record
+        if NC.STATE["mode"] != "replay":
+            RC.fill_missing(cfg, mp_now)                # a dropped player on waivers is in no feed: ask ESPN for him
     except Exception as e:
         print(f"  track-record totals skipped ({type(e).__name__}: {e})")
 

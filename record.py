@@ -52,6 +52,36 @@ def install(data, season):
     return tot
 
 
+def fill_missing(cfg, mp, fetch=None):
+    """Season totals for players in this matchup's made moves that the build couldn't see (a dropped player on
+    waivers is often in no roster and not in the free-agent feed). Without him a made move can't be scored on your
+    real days, and the card used to fall back to a stale two-player number (2026-12-02: Timmins for Drysdale showed
+    negative). Never raises."""
+    want = set()
+    for e in _read_log():
+        if e.get("result") == "done" and e.get("mp") == mp:
+            for side in ("add", "drop"):
+                pid = (e.get(side) or {}).get("id")
+                if pid is not None and pid not in STATE["tot"]:
+                    want.add(pid)
+    if not want:
+        return 0
+    if fetch is None:
+        import gamelog
+        fetch = gamelog.fetch
+    season = cfg["season"]
+    n = 0
+    for rec in fetch(cfg, sorted(want)) or []:
+        pl = rec.get("player") if isinstance(rec.get("player"), dict) else rec
+        by_id = {x.get("id"): x for x in pl.get("stats", [])}
+        cur = by_id.get(f"00{season}")
+        if pl.get("id") in want and cur is not None:
+            gp = A.num(cur.get("stats", {}), A.S_GP)
+            STATE["tot"][pl["id"]] = [round(float(cur.get("appliedTotal", 0) or 0), 2), int(gp)]
+            n += 1
+    return n
+
+
 def snap(add_id, drop_id, now_ms):
     a, d = STATE["tot"].get(add_id), STATE["tot"].get(drop_id)
     if not a or not d:
@@ -163,6 +193,13 @@ def build(mp, write=True, sb=None, me=None, today_slots=None):
                 print(f"  track record: counted score skipped ({type(ex).__name__}: {ex})")
             if sc is None and (prov.get(k) or {}).get("how") == "counted":
                 sc = prov.get(k)                         # the week moved on: keep the last score from your team's real days
+            if sc is None and e.get("result") == "done" and sb and e.get("mp") == sb.get("mp"):
+                rows.append({"mp": e.get("mp"), "day": e.get("day"), "logged": e.get("logged"), "result": e.get("result"),
+                             "add": e["add"], "drop": e["drop"],
+                             "expected": e.get("net") if e.get("net") is not None else e.get("expected_gain"),
+                             "conf": e.get("conf"), "why1": e.get("why1"), "actual": None, "pair": None, "ga": None,
+                             "gd": None, "final": False, "tracked": bool(e.get("base"))})
+                continue                                 # a made move this week is never shown as the two-player number
             if sc is None:
                 sc = _score(e)
             if sc is None:
