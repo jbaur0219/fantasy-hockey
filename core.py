@@ -779,13 +779,28 @@ def matchup_projection(my_players, opp_players, game, ndays, standings, starters
     """Both teams' projected finals and your win chance, from the same daily-lineup model the plan uses. `pending`
     (your waiver claims, pending.py) count as made from the day they process, like in the plan."""
     import math
+    # Games already under way stay in, scaled to what is left of them (streams.make_game_fn: proj / left); the add
+    # lock's `game` would drop the whole day at the first puck drop while ESPN's score has barely moved.
+    pg = getattr(game, "proj", None) or game
+    left = getattr(game, "left", None)
+
+    def vals(p, **kw):
+        gl, ref = p.get("_gl"), STR.STATE["ref"]       # values() notes games left for the drop rules: leave those as
+        v = STR.values(p, pg, ndays, standings, starters, **kw)   # the add-lock count, not this projection's
+        STR.STATE["ref"] = ref
+        if gl is None:
+            p.pop("_gl", None)
+        else:
+            p["_gl"] = gl
+        if left:
+            v = [x * left(p["tm"], d) if x > 0 else x for d, x in enumerate(v)]
+        return v
 
     def team(players, mine):
-        ents = [{"p": p, "v": STR.values(p, game, ndays, standings, starters,
-                                         lineup_goalie=(mine and p["grp"] == "G" and p["slot"] == "G")),
+        ents = [{"p": p, "v": vals(p, lineup_goalie=(mine and p["grp"] == "G" and p["slot"] == "G")),
                  "grp": p["grp"], "join": 0, "leave": INF} for p in players if p["slot"] != "IR"]
         if mine and pending:
-            apply_pending(ents, fas or [], pending, lambda p: STR.values(p, game, ndays, standings, starters))
+            apply_pending(ents, fas or [], pending, lambda p: vals(p))
         mu = var = 0.0
         for d in range(ndays):
             act = [(e["grp"], e["v"][d]) for e in ents if e["join"] <= d < e["leave"] and e["v"][d] > 0]
