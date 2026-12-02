@@ -4,6 +4,8 @@ var D=JSON.parse(document.getElementById('data').textContent);
 var BAD=['OUT','INJURY_RESERVE','SUSPENSION'];
 function $(s,r){return (r||document).querySelector(s);}
 function $$(s,r){return Array.prototype.slice.call((r||document).querySelectorAll(s));}
+/* badge words are sentence case ("Start", never "START"); the server's goalie calls arrive in capitals */
+function sentCase(v){v=String(v||'');return v.charAt(0).toUpperCase()+v.slice(1).toLowerCase();}
 function esc(s){return String(s==null?'':s).replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;').replace(/"/g,'&quot;');}
 function f(x,d){if(x==null||isNaN(x))return '-';return Number(x).toFixed(d==null?2:d);}
 function sgn(x,d){return (x>=0?'+':'')+f(x,d);}
@@ -129,7 +131,7 @@ function overview(){
       g.rows.forEach(function(r){var C=D.clock,i=C?C.labels.indexOf(r.day):-1;r=i>=0?gCallRow(gDay(i),p,r):r;
         h+='<div class="chip"><div class="d">'+esc(r.day)+' &middot; '+esc(r.time)+'</div><div class="o">'+(r.home?'vs':'@')+' '+esc(r.opp)+'</div>'
         +'<div class="m">Win chance '+Math.round(r.p*100)+'% &middot; exp. '+sgn(r.e,1)+' pts</div>'
-        +'<div style="margin-top:6px"><span class="pill '+r.cls+'">'+esc(r.verdict)+'</span></div></div>';});
+        +'<div style="margin-top:6px"><span class="pill '+r.cls+'">'+esc(sentCase(r.verdict))+'</span></div></div>';});
       h+='</div>';}
     h+='</div>';});
   h+='<div class="muted" style="margin-top:8px">BENCH = expected points below zero. START (RISKY) = slightly positive but a big swing either way. NHL single games are close to coin flips, so treat win chances as leans. Confirmed starters come from DailyFaceoff.com for today only.</div></div>';
@@ -1964,7 +1966,7 @@ function uiStreams(){
   uiPut('Streams',h,{v:'moves',s:'streams',c:0});
 }
 function wpPill(m){
-  var t={done:['start','DONE'],due:['risky','DO TODAY'],missed:['done','MISSED'],unavailable:['bench','NOT AVAILABLE']}[m.state];
+  var t={done:['start','Done'],due:['risky','Do today'],missed:['done','Missed'],unavailable:['bench','Not available']}[m.state];
   return t?'<span class="pill '+t[0]+'">'+t[1]+'</span> ':'';
 }
 function wpMove(m,full){
@@ -2082,7 +2084,7 @@ function uiGamePlanDetails(P,WP,fi){
   if(gl.length){
     gl.sort(function(a,b){return a.i-b.i;});
     h+='<h3>Goalies</h3><ul class="pbl">'+gl.map(function(x){
-      return '<li><span class="muted">'+esc(dayShort(x.r.day))+'</span> <a class="pl" data-id="'+x.g.id+'">'+esc(x.g.n)+'</a> '+(x.r.home?'vs':'@')+' '+esc(x.r.opp)+': <span class="pill '+x.r.cls+'">'+esc(x.r.verdict)+'</span></li>';}).join('')+'</ul>';
+      return '<li><span class="muted">'+esc(dayShort(x.r.day))+'</span> <a class="pl" data-id="'+x.g.id+'">'+esc(x.g.n)+'</a> '+(x.r.home?'vs':'@')+' '+esc(x.r.opp)+': <span class="pill '+x.r.cls+'">'+esc(sentCase(x.r.verdict))+'</span></li>';}).join('')+'</ul>';
   }
   if(done.length||missed.length){
     h+='<h3>Earlier this week</h3><ul class="pbl">'
@@ -2707,7 +2709,7 @@ function uiRecord(){
     var rows=R2.moves.filter(function(r){return r.actual!=null;}).slice(0,8);
     if(rows.length){
       h+='<ul class="pbl rec-l">'+rows.map(function(r){
-        return '<li><span class="pill '+(r.result==='done'?'start':'done')+'">'+(r.result==='done'?'MADE':'SKIPPED')+'</span> '
+        return '<li><span class="pill '+(r.result==='done'?'start':'done')+'">'+(r.result==='done'?'Made':'Skipped')+'</span> '
           +'<span class="muted">'+esc(dayShort(r.day||''))+'</span> '+esc(shortName(r.add.n))+' for '+esc(shortName(r.drop.n))
           +' &middot; <b class="'+(r.actual>0?'good':(r.actual<0?'bad':''))+'">'+sgn(r.actual,1)+'</b>'
           +' <span class="muted">(expected '+sgn(r.expected||0,1)+(r.final?'':', so far')+')</span></li>';}).join('')+'</ul>';
