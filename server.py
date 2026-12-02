@@ -430,7 +430,8 @@ SWING_MAX_PER_DAY = 3
 
 
 def extra_alerts_for(work):
-    """Lineup problems, matchup swings in the last two days, and next week's plan on the last evening of a matchup.
+    """Lineup problems, matchup swings in the last two days, next week's plan on the last evening of a matchup, and the
+    two playoff-trade pushes (Feb 1, the day before the trade deadline; after 10 AM).
     What was already sent lives in alerts_seen.json so each one goes out once."""
     if not SEND_ALERTS:
         return
@@ -468,6 +469,10 @@ def extra_alerts_for(work):
         if la and et_now().hour >= 17 and seen.get("lookahead") != la["mp"]:
             alert(la["title"], la["body"], "fh-lookahead")
             seen["lookahead"] = la["mp"]
+        po = st.get("playoffs")                                   # playoff trades: Feb 1 and the deadline's eve
+        if po and et_now().hour >= 10 and po["key"] not in (seen.get("playoffs") or []):
+            alert(po["title"], po["body"], "fh-playoffs")
+            seen["playoffs"] = (seen.get("playoffs") or []) + [po["key"]]
         write_atomic(seen_f, json.dumps(seen))
     except Exception as e:                                        # an extra: never fail a build over it
         log(f"extra alerts skipped: {type(e).__name__}: {e}")

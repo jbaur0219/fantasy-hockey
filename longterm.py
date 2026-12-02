@@ -7,7 +7,8 @@ the same way for the plan (core.py), the move cards and the Try a swap tester:
 
   per game  = each player's projected points per game with hot and cold streaks taken out (the luck-adjusted outlook,
               not the recent-form number the this-week values use). Goalies: per team game, start chance included.
-  games     = each team's real games over the HORIZON_DAYS after this matchup ends.
+  games     = each team's real games over the HORIZON_DAYS after this matchup ends (from Feb 1 until the playoffs,
+              plus every playoff week: see PLAYOFF).
   gap       = dropped player's points over that stretch minus the added player's (the added player never counts below
               a typical free agent, since you could always swap him for one).
   get-back  = how likely the dropped player is gone if you want him back, from how widely he is rostered on ESPN
@@ -28,6 +29,26 @@ LUCK_GOALS = 2.5           # goals above / below expected worth calling out
 # a few days to weeks, injured reserve is usually long, suspensions are short. (Review C3, 2026-11-25: it used to be 0,
 # so the plan could drop an injured star for a one-week stream.)
 INJ_BACK = {"OUT": 0.5, "INJURY_RESERVE": 0.25, "SUSPENSION": 0.75}
+# From Feb 1 until the playoffs start, the future also covers every playoff week (playoffs.window_days; roadmap #7,
+# 2026-12-02): a drop is judged on the 3 weeks after this matchup AND the games that decide the title, so the plan never
+# drops a player with a big playoff schedule for a one-week stream. Empty the rest of the season.
+PLAYOFF = {"days": []}
+
+
+def set_playoffs(days):
+    PLAYOFF["days"] = sorted(set(int(d) for d in days or []))
+
+
+def future_games(games, abbr, sp0):
+    """{team: games} over the HORIZON_DAYS after sp0, plus every playoff day after sp0 while the window is on (a day
+    in both counts once)."""
+    days = set(range(sp0, sp0 + HORIZON_DAYS)) | {d for d in PLAYOFF["days"] if d >= sp0}
+    return {ab: sum(1 for d in days if games.get(tid, {}).get(str(d))) for tid, ab in abbr.items()}
+
+
+def span():
+    """How the reasons name the future: 'the next 3 weeks' or 'the next 3 weeks and your playoffs'."""
+    return f"the next {HORIZON_DAYS // 7} weeks" + (" and your playoffs" if PLAYOFF["days"] else "")
 
 
 def true_pg(p):
@@ -120,11 +141,12 @@ def assess(y, x, fut, c=None):
             if tr is not None and abs(tr) >= 1.0:
                 s += f", ice time {'up' if tr > 0 else 'down'} {abs(tr):.1f} min lately"
             lines.append(s + ".")
-    days = HORIZON_DAYS // 7
+    sp = span()
+    head = sp[0].upper() + sp[1:]
     if y["tm"] == x["tm"]:
-        lines.append(f"Next {days} weeks: both play {gy} games ({y['tm']}).")
+        lines.append(f"{head}: both play {gy} games ({y['tm']}).")
     else:
-        lines.append(f"Next {days} weeks: {y['tm']} plays {gy} games, {x['tm']} plays {gx}.")
+        lines.append(f"{head}: {y['tm']} plays {gy} games, {x['tm']} plays {gx}.")
     own = y.get("own")
     if own is not None:
         g = gone_chance(y)
@@ -140,9 +162,9 @@ def assess(y, x, fut, c=None):
     if v == "none":
         lines.append("Bottom line: no real long-term downside.")
     elif v == "small":
-        lines.append(f"Bottom line: a small long-term cost, about {c:.1f} pts over the next {days} weeks. "
+        lines.append(f"Bottom line: a small long-term cost, about {c:.1f} pts over {sp}. "
                      f"It's already taken off this move's gain.")
     else:
-        lines.append(f"Bottom line: a real long-term cost, about {c:.1f} pts over the next {days} weeks. "
+        lines.append(f"Bottom line: a real long-term cost, about {c:.1f} pts over {sp}. "
                      f"It's already taken off this move's gain, so only make it if this week matters a lot.")
     return {"v": v, "pts": round(c, 1), "lines": lines, "gy": gy, "gx": gx}

@@ -46,7 +46,11 @@ function injBox(p,cls,st){
   return '<div class="'+cls+'"'+(st?' style="'+st+'"':'')+'>'+esc(injLabel(p.inj))+(r?'<span class="inj-ret"> &middot; '+esc(r)+'</span>':'')+'</div>';
 }
 /* weekly value over the next 4 weeks (per-game outlook x team games / 4), so one week's schedule never decides a trade */
-function val(p){var g=(D.g28&&D.g28[p.tm]!=null)?D.g28[p.tm]/4:p.g7;return p.grp==='G'?(p.out||0)*g*(p.sp||0.5):(p.out||0)*g;}
+/* VMODE 'po' (playoffs planner window, Feb 1 to the trade deadline): a player's value is points per playoff week instead of
+   per week over the next 4 weeks. Trades are then judged on both (poTrade). */
+var VMODE='';
+function poWk(tm){var P=D.playoffs,g=P&&P.teams&&P.teams[tm];return g?g.reduce(function(a,b){return a+b;},0)/g.length:0;}
+function val(p){var g=VMODE==='po'?poWk(p.tm):(D.g28&&D.g28[p.tm]!=null)?D.g28[p.tm]/4:p.g7;return p.grp==='G'?(p.out||0)*g*(p.sp||0.5):(p.out||0)*g;}
 function lineup(players){
   var a=players.filter(function(p){return p.slot!=='IR'&&!isInj(p);});
   function by(g){return a.filter(function(p){return p.grp===g;}).sort(function(x,y){return val(y)-val(x);});}
@@ -951,14 +955,18 @@ function runTrade(){
   var thAfter=theirs.filter(function(p){return get.indexOf(p.id)<0;}).concat(mine.filter(function(p){return give.indexOf(p.id)>=0;}));
   var b1=lineupWithFA(mine,1),a1=lineupWithFA(myAfter,1+Math.max(0,give.length-get.length)),b2=lineupWithFA(theirs,1),a2=lineupWithFA(thAfter,1+Math.max(0,get.length-give.length));
   var d1=a1-b1,d2=a2-b2,v,vc;
-  if(d1>0.5&&d2>0.5){v='Win-win: it helps both lineups, so they might accept.';vc='ok';}
-  else if(d1>0.5&&d2<=0.5){v='Helps you but costs them about '+f(-d2,1)+' pts/week, so they may decline.';vc='wn';}
-  else if(d1<=0.5&&d2>0.5){v='Helps them more than you. You would lose about '+f(Math.max(0,-d1),1)+' pts/week.';vc='bd';}
+  /* playoffs window: judge on the next 4 weeks plus the playoff weeks (poTrade) */
+  var po=poOn()?withPO(function(){return [lineupWithFA(myAfter,1+Math.max(0,give.length-get.length))-lineupWithFA(mine,1),lineupWithFA(thAfter,1+Math.max(0,get.length-give.length))-lineupWithFA(theirs,1)];}):null;
+  var c1=po?d1+po[0]:d1,c2=po?d2+po[1]:d2,k=po?1:0.5,u=po?'pts/week (next 4 weeks and playoffs together)':'pts/week';
+  if(c1>k&&c2>k){v='Win-win: it helps both lineups, so they might accept.';vc='ok';}
+  else if(c1>k&&c2<=k){v='Helps you but costs them about '+f(-c2,1)+' '+u+', so they may decline.';vc='wn';}
+  else if(c1<=k&&c2>k){v='Helps them more than you. You would lose about '+f(Math.max(0,-c1),1)+' '+u+'.';vc='bd';}
   else{v='Little change for either side.';vc='gy';}
   var size=myAfter.length,note='';
   if(size>22)note='<div class="tl-note warn">You would have '+size+' players and need to drop '+(size-22)+'.</div>';
   else if(size<22)note='<div class="tl-note">You would have '+(22-size)+' open roster spot'+(22-size===1?'':'s')+'.</div>';
   out.innerHTML='<div class="tl-res">'+tlTile('You',b1,a1,d1)+tlTile(esc(t.name),b2,a2,d2)+'</div>'
+    +(po?'<div class="tl-po"><span>In your playoffs</span>You '+delta(po[0])+' &middot; '+esc(t.name)+' '+delta(po[1])+' <span class="muted">pts/wk</span></div>':'')
     +'<div class="tl-verdict v-'+vc+'">'+esc(v)+'</div>'
     +'<div class="tl-sum"><div><span>You give</span>'+tlNames(give,mine)+'</div><div><span>You get</span>'+tlNames(get,theirs)+'</div></div>'+note
     +'<details class="tl-how"><summary>How this is calculated</summary><div class="muted">Points per week over the next 4 weeks: each player\'s projected points per game times his team\'s games, using each team\'s best lineup (9 F, 5 D, 1 UTIL, 2 G). It does not know what a manager actually needs, so treat it as a starting point.</div></details>';
@@ -1010,6 +1018,15 @@ function swapEval(give,thTeam,get){
     d1:lineupWithFA(myAfter,1+Math.max(0,give.length-get.length))-lineupBase('me',mine),
     d2:lineupWithFA(thAfter,1+Math.max(0,get.length-give.length))-lineupBase('t'+thTeam.id,theirs)};
 }
+var BCP={};
+function withPO(fn){var b=BC;BC=BCP;VMODE='po';try{return fn();}finally{VMODE='';BC=b;}}
+function poOn(){return typeof poShow==='function'&&poShow(D.playoffs);}
+/* in the playoffs window a deal counts its playoff weeks as much as the next 4 weeks: c = weekly + playoff-week change */
+function poTrade(r){
+  if(!poOn()){r.c1=r.d1;r.c2=r.d2;return r;}
+  var q=withPO(function(){return swapEval(r.give,r.team,r.get);});
+  r.p1=q.d1;r.p2=q.d2;r.c1=r.d1+q.d1;r.c2=r.d2+q.d2;return r;
+}
 function topN(ps,n){return ps.filter(okP).sort(function(a,b){return val(b)-val(a);}).slice(0,n);}
 function pairs(ps){var o=[];for(var i=0;i<ps.length;i++)for(var j=i+1;j<ps.length;j++)o.push([ps[i],ps[j]]);return o;}
 function suggestFor(p){
@@ -1029,23 +1046,27 @@ function suggestFor(p){
     pairs(mo).forEach(function(c){rows.push(swapEval(c,ot,[p]));});
     mo.forEach(function(m){cand.forEach(function(q){rows.push(swapEval([m],ot,[p,q]));});});
   }
+  var po=poOn();
   rows.forEach(function(r){
-    r.blk=r.give.concat(r.get).some(onBlock);r.sc=r.d1+(r.blk?1:0)-(r.give.length+r.get.length>2?0.3:0);
+    poTrade(r);
+    r.blk=r.give.concat(r.get).some(onBlock);r.sc=r.c1+(r.blk?1:0)-(r.give.length+r.get.length>2?0.3:0);
     r.kind=r.give.length+'-for-'+r.get.length;
   });
   function pick(list,n){   /* best few, at most 3 of the same kind so 1-for-1 and 2-for-1 both show up */
     var cnt={},o=[];list.sort(function(a,b){return b.sc-a.sc;}).forEach(function(r){
       if(o.length>=n||(cnt[r.kind]||0)>=3)return;cnt[r.kind]=(cnt[r.kind]||0)+1;o.push(r);});return o;}
-  function need(r){return r.give.length+r.get.length>2?1.0:0.5;}   /* uneven deals must clearly help you */
-  var wins=pick(rows.filter(function(r){return r.d1>=need(r)&&r.d2>=0.5;}),7);
-  var tilt=pick(rows.filter(function(r){return r.d1>=need(r)&&r.d2<0.5&&r.d2>-1.5;}),5);
+  function need(r){return (r.give.length+r.get.length>2?1.0:0.5)*(po?2:1);}   /* uneven deals must clearly help you */
+  var ok2=po?1:0.5,lo2=po?-3:-1.5;
+  var wins=pick(rows.filter(function(r){return r.c1>=need(r)&&r.c2>=ok2;}),7);
+  var tilt=pick(rows.filter(function(r){return r.c1>=need(r)&&r.c2<ok2&&r.c2>lo2;}),5);
   return {mine:!!ot.me,owner:ot,wins:wins,tilt:tilt};
 }
 function plist(ps){return ps.map(pl2).join(' + ');}
 function sugRow(r){
   var net=r.get.length-r.give.length,note=net>0?' &middot; <span class="muted">you would need to drop '+net+'</span>':(net<0?' &middot; <span class="muted">frees a roster spot (filled with the best free agent)</span>':'');
   return '<div class="tfr"><div class="sm"><span class="tag" style="background:var(--accent)">'+r.kind+'</span> <b>Give</b> '+plist(r.give)+' <b>for</b> '+plist(r.get)+'<div class="muted">'+esc(r.team.name)+(r.blk?' &middot; <span class="tag">on block</span>':'')+note+'</div></div>'
-    +'<div class="sr"><span>You '+delta(r.d1)+' <span class="muted">/ them</span> '+delta(r.d2)+' <span class="muted">pts/wk</span></span>'
+    +'<div class="sr"><span>You '+delta(r.d1)+' <span class="muted">/ them</span> '+delta(r.d2)+' <span class="muted">pts/wk</span>'
+    +(r.p1!=null?'<br><span class="muted">Playoffs</span> '+delta(r.p1)+' <span class="muted">/</span> '+delta(r.p2)+' <span class="muted">pts/wk</span>':'')+'</span>'
     +'<button type="button" class="chip-btn" data-open="'+r.give.map(function(p){return p.id;}).join('+')+','+r.get.map(function(p){return p.id;}).join('+')+','+r.team.id+'">Open in lab</button></div></div>';
 }
 function finderRender(){
@@ -1064,6 +1085,7 @@ function finderRender(){
   if(S.wins.length){t+='<div class="tfh">Win-win swaps (help both lineups)</div>'+S.wins.map(sugRow).join('');}
   else t+='<div class="muted" style="margin-top:8px">No trade I tried helps both lineups right now.</div>';
   if(S.tilt.length)t+='<div class="tfh">Helps you more (they may want a sweetener)</div>'+S.tilt.map(sugRow).join('');
+  if(poOn())t+='<div class="muted" style="margin-top:8px">Until the trade deadline, a deal\'s playoff weeks count as much as its next 4 weeks: the second line is the change per playoff week.</div>';
   t+='<div class="muted" style="margin-top:8px">Includes 1-for-1, 2-for-1 and 1-for-2 deals, using the same estimate as the Trade lab below: points per week over the next 4 weeks, not just this week (a freed roster spot is filled with the best free agent; a 2-for-1 must help you by at least 1 point a week). Players on a manager\'s block are ranked higher. Open in lab to tweak a deal.</div>';
   out.innerHTML=t;
 }
@@ -1666,7 +1688,7 @@ var VIEWS=[
  {id:'league',label:'League',subs:[
    {id:'games',label:'Matchups',cards:[['Matchups']]},
    {id:'table',label:'Standings',cards:[['Standings and power rankings']]},
-   {id:'trade',label:'Trade lab',cards:[['On the trading block'],['Trade finder'],['Trade lab']]},
+   {id:'trade',label:'Trade lab',cards:[['Playoffs'],['On the trading block'],['Trade finder'],['Trade lab']]},
    {id:'help',label:'Help',cards:[['What the terms mean'],['Data health']]}]}
 ];
 var VMAP={},SPEC={};
@@ -1758,6 +1780,7 @@ function uiLayout(){
   try{uiToday();}catch(e){}
   try{uiRecap();}catch(e){}
   try{uiRecord();}catch(e){}
+  try{uiPlayoffs();}catch(e){}
   try{uiStreams();}catch(e){}
   try{uiPlaybook();}catch(e){}
   try{uiHelp();}catch(e){}
@@ -2627,7 +2650,7 @@ function ltRole(p){if(!p.rl||p.grp==='G')return null;var N={F1:'top line',F2:'se
   var w=p.rl.split('-').map(function(s){return s.trim();}).filter(Boolean).map(function(s){return N[s]||s;});return w.length?w.join(' and '):null;}
 function ltAssess(y,x){
   var G=D.gameplan||{},fut=G.fut;if(!fut||!y||!x)return null;
-  var wk=Math.round((G.fut_days||21)/7),d=y.n.split(' ').pop(),a=x.n.split(' ').pop(),L=[];
+  var wk=Math.round((G.fut_days||21)/7),sp='the next '+wk+' weeks'+(G.fut_po?' and your playoffs':''),SP=sp.charAt(0).toUpperCase()+sp.slice(1),d=y.n.split(' ').pop(),a=x.n.split(' ').pop(),L=[];
   if(y.inj==='OUT'||y.inj==='INJURY_RESERVE'||y.inj==='SUSPENSION')return {v:'none',pts:0,lines:[d+' is '+injLabel(y.inj).toLowerCase()+', so he isn\'t scoring for you now.']};
   var py=ltPg(y),px=ltPg(x),gy=fut[y.tm]||0,gx=fut[x.tm]||0,fl=(LT.REPL[y.grp]||1.45)*(y.grp==='G'?0.5:1);
   var c=Math.max(0,py*gy-Math.max(px,fl)*gx)*(LT.FIX+(1-LT.FIX)*ltGone(y));
@@ -2639,14 +2662,14 @@ function ltAssess(y,x){
     else if(g<=-2.5)L.push(q[1]+' has scored about '+Math.round(-g)+' fewer goals than his chances usually give, so he\'s due to bounce back.');});
   [[y,d],[x,a]].forEach(function(q){var r=ltRole(q[0]),tr=q[0].tr;if(!r)return;
     L.push(q[1]+': '+r+(tr!=null&&Math.abs(tr)>=1?', ice time '+(tr>0?'up':'down')+' '+f(Math.abs(tr),1)+' min lately':'')+'.');});
-  L.push(y.tm===x.tm?'Next '+wk+' weeks: both play '+gy+' games ('+y.tm+').':'Next '+wk+' weeks: '+y.tm+' plays '+gy+' games, '+x.tm+' plays '+gx+'.');
+  L.push(y.tm===x.tm?SP+': both play '+gy+' games ('+y.tm+').':SP+': '+y.tm+' plays '+gy+' games, '+x.tm+' plays '+gx+'.');
   if(y.own!=null){var g2=ltGone(y),o=Math.round(y.own);
     L.push(g2>=0.6?d+' is rostered in '+o+'% of ESPN leagues, so someone will likely claim him. Don\'t count on getting him back.':
       (g2>=0.3?d+' is rostered in '+o+'% of ESPN leagues, so he may get claimed before you want him back.':
         d+' is rostered in only '+o+'% of ESPN leagues, so he\'ll likely still be there if you want him back (it costs a move).'));}
   var v=c<LT.SMALL?'none':(c<LT.REAL?'small':'real');
-  L.push(v==='none'?'Bottom line: no real long-term downside.':(v==='small'?'Bottom line: a small long-term cost, about '+f(c,1)+' pts over the next '+wk+' weeks.':
-    'Bottom line: a real long-term cost, about '+f(c,1)+' pts over the next '+wk+' weeks. Only worth it if this week matters a lot.'));
+  L.push(v==='none'?'Bottom line: no real long-term downside.':(v==='small'?'Bottom line: a small long-term cost, about '+f(c,1)+' pts over '+sp+'.':
+    'Bottom line: a real long-term cost, about '+f(c,1)+' pts over '+sp+'. Only worth it if this week matters a lot.'));
   return {v:v,pts:c,lines:L};
 }
 function ltPill(lt){var l=LT.lbl[lt.v]||LT.lbl.none;return '<span class="pill '+l[1]+'">'+l[0]+(lt.v!=='none'&&lt.pts!=null?' &middot; '+f(lt.pts,1)+' pts':'')+'</span>';}
@@ -2718,6 +2741,77 @@ function uiRecord(){
   }
   uiPut('Track record',h,{v:'today',s:'main',c:0});
 }
+
+/* ---------- Playoffs planner (roadmap #7): who to trade for and who to shop before the trade deadline ----------
+   D.playoffs comes from playoffs.py: the league's own playoff weeks, each NHL team's games in them, and three short lists
+   (trade for / shop / hold) built on the schedule edge: a player's points per game times the games his team plays in the
+   playoff weeks above or below an average team. The user's rule (2026-11-27): nothing about the playoffs before
+   February. So the card shows only from Feb 1 (P.from) until the league's trade deadline; ?playoffs in the address
+   shows it any time (for checking). */
+function poShow(P){
+  if(!P||!P.weeks||!P.weeks.length)return false;
+  if(/[?&]playoffs\b/.test(location.search))return true;
+  var t=etToday();if(!t||t<P.from)return false;
+  return P.deadline?Date.now()<P.deadline:t<P.until;
+}
+function poDay(iso,o){var p=String(iso||'').split('-');if(p.length<3)return '';try{return new Intl.DateTimeFormat('en-US',Object.assign({timeZone:'UTC'},o||{month:'short',day:'numeric'})).format(new Date(Date.UTC(+p[0],+p[1]-1,+p[2])));}catch(e){return iso;}}
+function poOrd(n){var s=['th','st','nd','rd'],v=n%100;return n+(s[(v-20)%10]||s[v]||s[0]);}
+function poTeamName(id){var t=null;(D.teams||[]).forEach(function(x){if(x.id===id)t=x;});return t?t.name:'';}
+function poSub(r,kind){
+  var n=r.g.length,fin=r.g[n-1],wk='<span class="po-g">'+r.g.join('&middot;')+' by week</span>';
+  if(kind==='buy')return esc(poTeamName(r.team))||wk;
+  return fin<=2&&n>1?'Only '+fin+' in the final':wk;
+}
+function poRow(r,P,kind){
+  return '<div class="po-r" data-po="'+r.id+'">'+avHtml(r.id,r.tm)
+    +'<div class="po-m"><a class="pl" data-noav="1" data-id="'+r.id+'">'+esc(r.n)+'</a>'
+    +'<div class="po-s">'+(r.block?'<span class="po-blk">On the block</span> &middot; ':'')+poSub(r,kind)+'</div></div>'
+    +'<div class="po-rv"><b class="po-v '+(r.edge>0?'good':'bad')+'">'+sgn(r.edge,1)+'</b><span>'+r.gt+' games</span></div>'
+    +(kind==='buy'?'<button type="button" class="chip-btn po-try" data-open=",'+r.id+','+r.team+'">Try</button>':'')+'</div>';
+}
+function poTiles(P){
+  var mine={};(D.mine||[]).forEach(function(p){mine[p.tm]=1;});
+  var rows=Object.keys(P.teams).map(function(k){var g=P.teams[k];return {tm:k,g:g,t:g.reduce(function(a,b){return a+b;},0)};});
+  rows.sort(function(a,b){return (b.t-a.t)||(b.g[b.g.length-1]-a.g[a.g.length-1])||(a.tm<b.tm?-1:1);});
+  return '<div class="po-tiles">'+rows.map(function(r){
+    return '<div class="po-tile'+(mine[r.tm]?' me':'')+'"><b>'+esc(r.tm)+'</b><span class="po-tt">'+r.t+'</span><span class="po-g">'+r.g.join('&middot;')+'</span></div>';}).join('')+'</div>';
+}
+function uiPlayoffs(){
+  var P=D.playoffs,T='Playoffs';
+  if(!poShow(P)){$$('.card').forEach(function(c){if(c.getAttribute('data-ut')===T)c.remove();});return;}
+  var W=P.weeks,last=W[W.length-1],avg=P.avg.reduce(function(a,b){return a+b;},0);
+  var h='<div class="po-hd"><div class="po-t">Weeks '+W[0].mp+(W.length>1?'&ndash;'+last.mp:'')+' &middot; '+esc(poDay(W[0].d0))+' &ndash; '+esc(poDay(last.d1))+'</div>';
+  var st=[];
+  if(P.seed&&P.spots)st.push('You\'re '+poOrd(P.seed)+'. The top '+P.spots+' make it'+(P.byes?(P.byes===1?', and the top seed skips Week '+W[0].mp:', and the top '+P.byes+' seeds skip Week '+W[0].mp):'')+'.');
+  if(P.deadline){
+    var dd=etToday(),dl=muEtd(P.deadline),days=Math.round((Date.UTC(+dl.slice(0,4),+dl.slice(5,7)-1,+dl.slice(8,10))-Date.UTC(+dd.slice(0,4),+dd.slice(5,7)-1,+dd.slice(8,10)))/864e5);
+    st.push('Trade deadline: '+(days===0?'today at '+etTime(P.deadline):poDay(dl,{weekday:'short',month:'short',day:'numeric'})+(days>1?' ('+days+' days)':days===1?' (tomorrow)':''))+'.');
+  }
+  if(st.length)h+='<div class="po-st">'+esc(st.join(' '))+'</div>';
+  h+='</div>';
+  h+='<div class="po-sec">Trade for</div>';
+  if(P.buy.length)h+='<div class="po-l">'+P.buy.map(function(r){return poRow(r,P,'buy');}).join('')+'</div>';
+  else h+='<div class="po-e">Nobody good enough to start for you has a clearly better playoff schedule.</div>';
+  h+='<div class="po-sec">Shop before the deadline</div>';
+  if(P.sell.length)h+='<div class="po-l">'+P.sell.map(function(r){return poRow(r,P,'sell');}).join('')+'</div>'
+    +'<div class="po-e">Their teams play the fewest playoff games. Offer them for a player of the same value with more games.</div>';
+  else h+='<div class="po-e">None of your starters has a light playoff schedule.</div>';
+  if(P.hold.length){
+    var by={};P.hold.forEach(function(r){(by[r.gt]=by[r.gt]||[]).push(rcLast(r.n));});
+    var parts=Object.keys(by).sort(function(a,b){return b-a;}).map(function(k){var n=by[k];return (n.length>1?n.slice(0,-1).join(', ')+' and '+n[n.length-1]:n[0])+' ('+k+')';});
+    h+='<div class="po-hold"><b>Keep</b> '+esc(parts.join(', '))+'. Their teams play the most playoff games.</div>';
+  }
+  h+='<details class="tl-how po-all"><summary>Every team&rsquo;s playoff games</summary>'+poTiles(P)
+    +'<div class="muted">Games in Weeks '+W.map(function(w){return w.mp;}).join(', ')+'. An average team plays '+f(avg,1)+'. Teams you have players on are in blue. The number next to a player is the points his schedule adds or costs over the playoffs, compared with the same player on an average team.</div></details>';
+  uiPut(T,h,{v:'league',s:'trade',c:0});
+  var box=document.getElementById('s-league-trade'),c=null;
+  if(box){$$('.card',box).forEach(function(x){if(x.getAttribute('data-ut')===T)c=x;});if(c&&box.firstChild!==c)box.insertBefore(c,box.firstChild);}
+}
+document.addEventListener('click',function(e){
+  var t=e.target;if(!t||!t.closest)return;
+  var r=t.closest('.po-r[data-po]');
+  if(r&&!t.closest('a.pl,button')){var p=ALL[r.getAttribute('data-po')];if(p)modal(p);}
+});
 
 /* ---------- Week recap: Sunday night through Monday, with a picture to share in the group chat ----------
    D.recap comes from recap.py: final score, MVP and best pickup (both: points that counted for you, from ESPN's box

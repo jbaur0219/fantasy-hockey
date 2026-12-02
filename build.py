@@ -38,6 +38,7 @@ import pool as POOL
 import pwa
 import record as RC
 import recap as RCP
+import playoffs as PO
 import roles as R
 import scoreboard as SBD
 import nextroster as NR
@@ -272,7 +273,43 @@ def extra_alerts(site_data, now_ms):
         else:
             body = "Next week starts tomorrow. No move is worth making yet; check again Monday morning."
         out["lookahead"] = {"mp": wp["mp"], "title": "Fantasy Hockey \u00b7 Next week's plan", "body": body}
+    out["playoffs"] = playoff_alert(site_data, now_ms)
     return out
+
+
+def _short_day(iso, fmt="%b %-d"):
+    return datetime.strptime(iso, "%Y-%m-%d").strftime(fmt)
+
+
+def playoff_alert(site_data, now_ms):
+    """Two pushes a season about playoff trades (roadmap #7; the planner card is easy to miss in League > Trade lab):
+    'open' with the first build on or after Feb 1, and 'eve' the day before the trade deadline. Each names the best
+    trade target and the player to shop. None outside the planner's window (never before February)."""
+    P = site_data.get("playoffs")
+    if not P or not P.get("weeks"):
+        return None
+    now = datetime.fromtimestamp(now_ms / 1000, D.et_zone())
+    today, dl = now.strftime("%Y-%m-%d"), P.get("deadline")
+    if today < P["from"] or (dl and now_ms >= dl) or (not dl and today >= P["until"]):
+        return None
+    b, s = (P.get("buy") or [None])[0], (P.get("sell") or [None])[0]
+    tips = []
+    if b:
+        tips.append(f"Best target: {b['n']} ({b['tm']}, {b['gt']} games, {b['edge']:+.1f})"
+                    + (", on the block" if b.get("block") else ""))
+    if s:
+        tips.append(f"Shop {s['n']} ({s['tm']} plays {s['gt']})")
+    tip = (". ".join(tips) + ".") if tips else "No playoff trade stands out right now."
+    W = P["weeks"]
+    dld = datetime.fromtimestamp(dl / 1000, D.et_zone()) if dl else None
+    if dld and (dld.date() - now.date()).days == 1:
+        t = dld.strftime("%-I:%M %p")
+        return {"key": f"eve-{dld.date().isoformat()}", "title": "Fantasy Hockey \u00b7 Trade deadline tomorrow",
+                "body": f"Trades close tomorrow at {t}. {tip}"}
+    when = f" Trade deadline: {dld.strftime('%a %b %-d')}." if dld else ""
+    return {"key": f"open-{P['from']}", "title": "Fantasy Hockey \u00b7 Playoff trades",
+            "body": f"Your playoffs are Weeks {W[0]['mp']}-{W[-1]['mp']} ({_short_day(W[0]['d0'])} to "
+                    f"{_short_day(W[-1]['d1'])}).{when} {tip} More in League > Trade lab."}
 
 
 def reconcile_alerts(site_data):
@@ -392,6 +429,13 @@ def _main():
     site_data["rules"] = L.page_data()                      # the league settings the model used
     _ab, _gm = D.schedule_maps(data["schedules"])
     site_data["g28"] = C.team_games(_gm, _ab, data["roster"].get("scoringPeriodId", 1), 28)   # trade values: next 4 weeks
+    try:                                                # Feb 1 to the playoffs: drops also count the playoff weeks
+        import longterm as LTM
+        LTM.set_playoffs(PO.window_days(league, _gm, now_ms, cfg.get("season"), data["roster"].get("scoringPeriodId")))
+        if LTM.PLAYOFF["days"]:
+            print(f"  long-term cost counts the playoff weeks ({len(LTM.PLAYOFF['days'])} days)")
+    except Exception as e:
+        print(f"  playoff window skipped ({type(e).__name__}: {e})")
     try:                                                # claims already in with ESPN count as made from the day they process
         _m0 = site_data.get("matchup")
         _n0 = max(1, min(int(_m0["days_left"]) if _m0 else 7, D.MAX_DAYS))
@@ -526,6 +570,13 @@ def _main():
         print(f"  return dates: {A.attach_returns(site_data, GL.LAST_RAW)} injured players")
     except Exception as e:                                  # the game log is an extra: never fail the build over it
         print(f"  game logs skipped ({type(e).__name__}: {e})")
+    try:                                                    # playoffs planner (roadmap #7; the app shows it Feb 1 to the trade deadline)
+        _pab, _pgm = D.schedule_maps(data["schedules"])
+        site_data["playoffs"] = PO.build(league, site_data, _pgm, _pab, now_ms, cfg["team"],
+                                         start_sp=(site_data.get("sb") or {}).get("sp0"), season=cfg.get("season"))
+        print("  " + PO.summary(site_data["playoffs"]))
+    except Exception as e:                                  # an extra: never fail the build over it
+        print(f"  playoffs planner skipped ({type(e).__name__}: {e})")
     pool = None
     try:
         pool = POOL.build(cfg, data, site_data, standings, now_ms)   # everyone else ESPN lists, for search in the app

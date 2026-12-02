@@ -1543,3 +1543,37 @@ a.pl:after{content:'';position:absolute;inset:-7px -3px}
 
 /* Do it in ESPN: a finished row wipes away (2026-12-01) */
 .ew-wipe{transition:height .38s cubic-bezier(.32,.72,0,1),opacity .24s ease,transform .38s cubic-bezier(.32,.72,0,1),padding .38s cubic-bezier(.32,.72,0,1),margin .38s cubic-bezier(.32,.72,0,1);height:0!important;opacity:0;transform:translateX(24px) scale(.98);padding-top:0!important;padding-bottom:0!important;margin-top:0!important;margin-bottom:0!important;border-width:0!important}
+
+/* Playoffs planner (League > Trade lab, Feb 1 to the trade deadline) */
+.po-hd{padding:2px 0 4px}
+.po-t{font-size:17px;font-weight:600;color:var(--label);font-variant-numeric:tabular-nums}
+.po-st{font-size:14px;line-height:1.35;color:var(--label2);margin-top:3px}
+.po-sec{font-size:12px;font-weight:600;letter-spacing:.04em;text-transform:uppercase;color:var(--label2);margin:16px 0 2px}
+.po-r{display:flex;align-items:center;gap:12px;padding:10px 0;border-top:.5px solid var(--sep);cursor:pointer;-webkit-tap-highlight-color:transparent;transition:background .25s}
+.po-r:first-child{border-top:0}
+.po-r:active{background:var(--fill4);transition:none}
+.po-r .av{flex:none;width:40px!important;height:40px!important;margin:0!important}
+.po-r .av .tl{display:block!important;width:18px;height:18px;right:-5px;bottom:-4px}
+.po-m{flex:1;min-width:0}
+.po-m a.pl{display:block;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;font-weight:600;color:var(--label)}
+.po-blk{font-size:13px;font-weight:600;color:var(--orange)}
+.po-s{font-size:13px;color:var(--label2);white-space:nowrap;overflow:hidden;text-overflow:ellipsis;font-variant-numeric:tabular-nums;margin-top:1px}
+.po-g{color:var(--label3);letter-spacing:.02em}
+.po-rv{flex:none;display:flex;flex-direction:column;align-items:flex-end;min-width:56px;font-variant-numeric:tabular-nums}
+.po-rv span{font-size:12px;color:var(--label2);margin-top:1px}
+.po-v{font-size:17px;font-weight:600}
+.po-v.good{color:var(--green)}.po-v.bad{color:var(--red)}
+.po-try{flex:none;min-height:34px!important;padding:0 12px!important;font-size:14px;font-weight:600;color:var(--tint)!important;background:var(--fill3)!important;border:0!important}
+.po-e{font-size:13px;line-height:1.35;color:var(--label2);padding:6px 0 2px}
+.po-hold{font-size:14px;line-height:1.4;color:var(--label);margin-top:14px;padding:10px 12px;border-radius:12px;background:var(--fill4)}
+.po-hold b{font-weight:600;margin-right:2px}
+.po-all{margin-top:14px}
+.po-tiles{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:6px;margin:8px 0 10px}
+.po-tile{display:flex;flex-direction:column;align-items:center;padding:7px 2px 6px;border-radius:10px;background:var(--fill4);font-variant-numeric:tabular-nums}
+.po-tile b{font-size:12px;font-weight:600;color:var(--label2)}
+.po-tile.me b{color:var(--tint)}
+.po-tt{font-size:17px;font-weight:600;color:var(--label);line-height:1.2}
+.po-tile .po-g{font-size:11px}
+body.nophoto .po-r .av{display:none!important}
+.tl-po{font-size:14px;line-height:1.35;margin-top:10px;padding:10px 12px;border-radius:12px;background:var(--fill4);font-variant-numeric:tabular-nums}
+.tl-po span:first-child{display:block;font-size:12px;font-weight:600;letter-spacing:.04em;text-transform:uppercase;color:var(--label2);margin-bottom:2px}
