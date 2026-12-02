@@ -33,11 +33,14 @@ def state(name):
         start = built + 3600_000
         for tm in sb["ws"]:
             sb["ws"][tm][sb["today"]] = [start, "BOS", 1]
+            sb["tn"][tm] = [start, "BOS", 1]
         return d, (start + 40 * 60_000) / 1000
     if name == "post":
         sb = d["sb"]
         sb["today"] = 6
         sb["done"] = True
+        for g in sb["games"]:  # a finished week has a winner, not a chance (scoreboard.build)
+            g["pa"] = 1.0 if g["as"] > g["bs"] else 0.0 if g["bs"] > g["as"] else 0.5
         d["clock"]["built"] = 1795413600000  # Mon Nov 23 ~1 AM
         return d, 1795413600.0
     raise SystemExit("unknown state " + name)
@@ -82,8 +85,7 @@ def sweep(name):
             pg.clock.run_for(ms); pg.wait_for_timeout(150)
 
         def close():
-            pg.evaluate("() => { if (typeof sheetCloseNow === 'function') sheetCloseNow(); }")
-            pg.evaluate("() => { const x = document.querySelector('#modal .x, #modal [data-close], #modal .close'); if (x) x.click(); }")
+            pg.evaluate("() => { const x = document.querySelector('#mx'); if (x) x.click(); }")
             settle(800)
 
         tabs = pg.evaluate("[...document.querySelectorAll('#bnav button')].map(b => (b.textContent||'').trim()).filter(Boolean)")
@@ -112,11 +114,21 @@ def sweep(name):
             pg.evaluate("i => document.querySelectorAll('[data-mu]')[i].dispatchEvent(new MouseEvent('click',{bubbles:true}))", i)
             settle(900)
             grab(f"sheet{i}")
-            days = pg.evaluate("[...document.querySelectorAll('#modal .mu-dr[data-mud]')].filter(b=>!b.disabled).map(b=>b.getAttribute('data-mud'))")
+            pg.evaluate("() => { const t = document.querySelector('[data-mud=\"tg\"]'); if (t) t.click(); }")
+            settle(500)
+            days = pg.evaluate("[...document.querySelectorAll('.mu-dr[data-mud]')].filter(b=>!b.disabled).map(b=>b.getAttribute('data-mud'))")
+            pg.evaluate("() => { const t = document.querySelector('[data-mud=\"tg\"]'); if (t) t.click(); }")
+            settle(500)
             for k in days:
-                pg.evaluate("k => { const t = document.querySelector('#modal [data-mud=\"tg\"]'); if (t) t.click(); const b = document.querySelector('#modal .mu-dr[data-mud=\"'+k+'\"]'); if (b) b.click(); }", k)
+                pg.evaluate("k => { const t = document.querySelector('[data-mud=\"tg\"]'); if (t) t.click(); }", k)
+                settle(400)
+                pg.evaluate("k => { const b = document.querySelector('.mu-dr[data-mud=\"'+k+'\"]'); if (b) b.click(); }", k)
                 settle(600)
                 grab(f"sheet{i}/day{k}")
+                # every score breakdown on this day
+                pg.evaluate("() => document.querySelectorAll('#muBody button[data-bd], #muBody .bd-btn').forEach(b => b.click())")
+                settle(300)
+                grab(f"sheet{i}/day{k}/bd")
             close()
             if i == 0:
                 break  # one sheet's days is enough; the others are swiped in the same component
