@@ -4525,6 +4525,8 @@ function gmPlayers(e){
   h+=sec(M?(M.opp_name||'Opponent'):'Opponent',th,'th');
   return h;
 }
+/* is this play from the shootout? (ESPN: period 5+ in the regular season, or a shootout period type / text) */
+function gmSO(p){var pd=p.period||{};return (pd.number||0)>=5&&!(GM.sm&&GM.sm.header&&GM.sm.header.season&&GM.sm.header.season.type===3)||/shootout/i.test(String(pd.type||'')+' '+String(p.type&&p.type.text||''));}
 /* every goal, newest first, with the fantasy points it gave each side */
 function gmGoals(e){
   if(e.st==='pre'||!GM.sm)return '';
@@ -4535,7 +4537,8 @@ function gmGoals(e){
   var wg=lvW('13'),wa=lvW('14');
   var rows=pl.slice().reverse().map(function(p){
     var t=tm[String(p.team&&p.team.id)]||null,pa=(p.participants||[]).map(function(x){return +(x.athlete&&x.athlete.id);}).filter(Boolean);
-    var me=0,th=0;pa.forEach(function(id,i){var w=i===0?wg:wa;if(mine[id])me+=w;if(them[id])th+=w;});
+    /* a shootout goal is not a real goal: no stats and no fantasy points (2026-12-02, RNH's SO goal showed +2.0 them) */
+    var so=gmSO(p),me=0,th=0;if(!so)pa.forEach(function(id,i){var w=i===0?wg:wa;if(mine[id])me+=w;if(them[id])th+=w;});
     var per=p.period&&p.period.number,pt=(per?(per<=3?'P'+per:(per===4?'OT':'SO')):'')+(p.clock&&p.clock.displayValue?' '+p.clock.displayValue:'');
     var chips=(me?'<i class="gm-tag me">+'+f(me,1)+' you</i>':'')+(th?'<i class="gm-tag th">+'+f(th,1)+' them</i>':'');
     return '<div class="row gm-gl" data-k="g'+(per||0)+'-'+esc(p.clock&&p.clock.displayValue)+'-'+(pa[0]||0)+'">'+(t?'<span class="rav gm-glg">'+lvLogo(t).replace(/tn-lg/g,'gm-sl')+'</span>':'<span class="ric gy">'+SF.clock+'</span>')
