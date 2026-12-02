@@ -100,7 +100,46 @@ def make_game_fn(abbr, games, sp, now_ms):
         return O.p_win(tm, opp, home, g.get("date"))
     game.line = line
     game.today = D.today_index(games, sp, now_ms)          # the day today's starting goalies are for
+
+    # Projections (not adds): the add lock above drops a day's every game once its first puck drops, which is right for
+    # "who can I still add" but wrong for "what will each team score". 2026-12-01: at 7:24 PM both teams' weekly
+    # projections fell ~30 pts because every Tuesday game (including 10 PM ones) left the projection while ESPN's score
+    # had only the first few minutes in it. proj() keeps each game until it is over; left() is the share of that game
+    # still to be played, so points ESPN has already counted aren't counted twice.
+    def _g0(tm, i):
+        gl = games.get(tid_of.get(tm), {}).get(str(sp + i), [])
+        return gl[0] if gl else None
+
+    def left(tm, i):
+        g = _g0(tm, i)
+        st = g.get("date") if g else None
+        if not st or now_ms < st:
+            return 1.0
+        return max(0.0, 1.0 - (now_ms - st) / GAME_MS)
+
+    def proj(tm, i):
+        g = _g0(tm, i)
+        if not g or left(tm, i) <= 0:
+            return None
+        tid = tid_of.get(tm)
+        home = g.get("homeProTeamId") == tid
+        return abbr.get(g.get("awayProTeamId") if home else g.get("homeProTeamId"), "?"), home
+
+    def proj_line(tm, i):
+        g = _g0(tm, i)
+        if not g or (g.get("date") and now_ms >= g["date"]):
+            return None                                  # a game under way: the pre-game line no longer applies
+        import odds as O
+        o = proj(tm, i)
+        return O.p_win(tm, o[0], o[1], g.get("date")) if o else None
+    proj.line = proj_line
+    proj.today = game.today
+    game.proj = proj
+    game.left = left
     return game
+
+
+GAME_MS = 150 * 60 * 1000          # puck drop to final: about 2.5 h of clock for a 60-minute game
 
 
 def goalie_win(p, i, game, standings):
