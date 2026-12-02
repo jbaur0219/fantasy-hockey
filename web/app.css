@@ -272,7 +272,7 @@ html{background:var(--bg);-webkit-tap-highlight-color:transparent;-webkit-text-s
 body{background:transparent;color:var(--label);font:17px/1.29 -apple-system,BlinkMacSystemFont,"SF Pro Text","Helvetica Neue",system-ui,sans-serif;
   letter-spacing:-.022em;-webkit-font-smoothing:antialiased;-moz-osx-font-smoothing:grayscale}
 .num,.pc-big,.big,.team .s,.rec-v,.sb-sc,.mono,.lh-t{font-family:ui-rounded,"SF Pro Rounded",-apple-system,system-ui,sans-serif;font-variant-numeric:tabular-nums}
-.wrap{max-width:720px;margin:0 auto;padding:0 16px calc(118px + var(--sab));background:var(--bg);min-height:100vh;transform-origin:50% 0}
+.wrap{max-width:720px;margin:0 auto;padding:0 16px calc(118px + var(--sab));background:var(--bg);min-height:100vh;transform-origin:50% 0;overflow-x:clip}
 .muted{color:var(--label2);font-size:15px}.why{color:var(--label2);font-size:15px}
 .good{color:var(--green);font-weight:600}.warn{color:var(--orange)}.bad{color:var(--red);font-weight:600}
 a{color:var(--tint);text-decoration:none}a.pl{color:inherit;font-weight:600}a.pl:hover{text-decoration:none}
