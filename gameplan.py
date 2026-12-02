@@ -51,7 +51,7 @@ def build(cfg, data, league, standings, now_ms, site_data, prev=None):
     used, moves_left = bg["used"], bg["left"]
     nxt = C.team_games(games, abbr, sp + ndays, 7)
     import longterm as LT
-    fut = C.team_games(games, abbr, sp + ndays, LT.HORIZON_DAYS)     # for the long-term cost of each drop
+    fut = LT.future_games(games, abbr, sp + ndays)     # for the long-term cost of each drop
 
     import keep as KP
     import roles as R
@@ -113,7 +113,7 @@ def build(cfg, data, league, standings, now_ms, site_data, prev=None):
             "unlimited": bg["unlimited"], "limit_known": bg["known"], "season_left": bg["season_left"],
             "pending": [{"add": c["add"], "drop": c.get("drop"), "add_n": c.get("add_n"), "drop_n": c.get("drop_n"),
                          "add_tm": c.get("add_tm"), "this_week": c.get("this_week")} for c in pend],
-            "next_games": nxt, "fut": fut, "fut_days": LT.HORIZON_DAYS, "cautious": cautious, "mp": mp, "kept": sorted(kept), "healthy": healthy}
+            "next_games": nxt, "fut": fut, "fut_days": LT.HORIZON_DAYS, "fut_po": 1 if LT.PLAYOFF["days"] else 0, "cautious": cautious, "mp": mp, "kept": sorted(kept), "healthy": healthy}
     plan["unused"] = max(0, moves_left - len(plan["moves"]))
     plan["ir_free"] = D.ir_free(league, site_data["mine"])
     if m:

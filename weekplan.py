@@ -196,7 +196,7 @@ def next_week(cfg, data, league, standings, now_ms, site_data):
     days = D.day_clock_games(games, sp, ndays, now_ms)["labels"]
     STR.STATE["ref"] = 0
     import longterm as LT
-    fut = C.team_games(games, abbr, sp + ndays, LT.HORIZON_DAYS)
+    fut = LT.future_games(games, abbr, sp + ndays)
     # a claim in with ESPN processes tomorrow, which is the start of next week: it is on your roster for all of it
     pend = [{**c, "t": 0} for c in site_data.get("pending") or [] if c.get("add") is not None]
     plan = C.plan(site_data["mine"], site_data["fas"], game, ndays, days, standings, {}, PL.MOVE_LIMIT, fut, pending=pend)

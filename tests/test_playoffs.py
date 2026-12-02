@@ -136,5 +136,95 @@ class Lists(unittest.TestCase):
         self.assertAlmostEqual(p["buy"][0]["pg"], 2.1, places=2)
 
 
+
+class Window(unittest.TestCase):
+    """From Feb 1 until the playoffs start, the long-term cost of a drop also counts the playoff weeks."""
+
+    def tearDown(self):
+        import longterm as LT
+        LT.set_playoffs([])
+
+    def test_window_is_february_to_the_first_playoff_day(self):
+        g = games(SCHED)
+        self.assertEqual(PO.window_days(league(), g, ms(2027, 1, 31, 23), 2027, 150), [])       # still January
+        d = PO.window_days(league(), g, ms(2027, 2, 1, 1), 2027, 155)
+        self.assertEqual((d[0], d[-1], len(d)), (168, 188, 21))
+        self.assertEqual(PO.window_days(league(), g, ms(2027, 3, 15), 2027, 168), [])          # playoffs started
+        self.assertEqual(PO.window_days(league(reg=27), g, ms(2027, 2, 5), 2027, 155), [])     # no playoffs
+
+    def test_future_games_add_the_playoff_weeks_once(self):
+        import longterm as LT
+        g, ab = games(SCHED), ABBR
+        self.assertEqual(LT.future_games(g, ab, 160)["WSH"], 8)        # days 160-180 hold two playoff weeks (4 + 4)
+        LT.set_playoffs(range(168, 189))
+        self.assertEqual(LT.future_games(g, ab, 160)["WSH"], 12)       # all 12, the overlap counted once
+        self.assertEqual(LT.future_games(g, ab, 160)["NJ"], 9)
+        self.assertEqual(LT.span(), "the next 3 weeks and your playoffs")
+
+    def test_drop_cost_rises_for_a_big_playoff_schedule(self):
+        import longterm as LT
+        g = games(SCHED)
+        y, x = pl(1, "F", "WSH", 2.0, own=90), pl(2, "F", "NJ", 1.6, own=5)
+        before = LT.cost(y, x, LT.future_games(g, ABBR, 140))
+        LT.set_playoffs(range(168, 189))
+        after = LT.cost(y, x, LT.future_games(g, ABBR, 140))
+        self.assertEqual(before, 0.0)                                  # 3 weeks in January-style: no games counted here
+        self.assertGreater(after, 2.0)                                 # 12 playoff games vs 9: a real cost
+        self.assertIn("and your playoffs", " ".join(LT.assess(y, x, LT.future_games(g, ABBR, 140))["lines"]))
+
+
+class Pushes(unittest.TestCase):
+    def data(self):
+        mine = [pl(1, "F", "NJ", 2.0), pl(2, "F", "TOR", 2.0)]
+        sched = dict(SCHED, NJ=[2, 2, 3])
+        p = PO.build(league(), site(mine, [pl(10, "F", "WSH", 2.2)], block=[10]), games(sched), ABBR,
+                     ms(2027, 2, 5), 1, season=2027)
+        return {"playoffs": p}
+
+    def test_open_eve_and_quiet(self):
+        import build as B
+        sd = self.data()
+        self.assertIsNone(B.playoff_alert(sd, ms(2026, 12, 2, 12)))           # December: nothing
+        a = B.playoff_alert(sd, ms(2027, 2, 1, 11))
+        self.assertEqual(a["key"], "open-2027-02-01")
+        self.assertIn("Weeks 25-27 (Mar 15 to Apr 4)", a["body"])
+        self.assertIn("Best target: P10 (WSH, 12 games", a["body"])
+        self.assertIn("on the block", a["body"])
+        self.assertIn("Shop P1 (NJ plays 7)", a["body"])
+        e = B.playoff_alert(sd, ms(2027, 2, 25, 11))
+        self.assertEqual(e["key"], "eve-2027-02-26")
+        self.assertIn("Trades close tomorrow at 7:00 AM", e["body"])
+        self.assertIsNone(B.playoff_alert(sd, ms(2027, 2, 26, 8)))            # deadline passed
+
+    def test_server_sends_each_once_after_10am(self):
+        import importlib, json, os, shutil, tempfile
+        from unittest import mock
+        tmp = Path(tempfile.mkdtemp())
+        os.environ["DATA_DIR"] = str(tmp)
+        try:
+            import server
+            S = importlib.reload(server)
+            S.SEND_ALERTS = True
+            work = S.DATA / "work"
+            work.mkdir()
+            sent = []
+            po = {"key": "open-2027-02-01", "title": "t", "body": "b"}
+            (work / "alerts_state.json").write_text(json.dumps({"lineup": None, "swing": None, "lookahead": None,
+                                                                "playoffs": po}))
+            T = lambda h: type("T", (), {"hour": h, "strftime": lambda s, f: "2027-02-01"})()
+            with mock.patch.object(S, "alert", lambda t, b, tag="x": sent.append(tag)), \
+                    mock.patch.object(S, "et_now") as now:
+                now.return_value = T(7)
+                S.extra_alerts_for(work)
+                self.assertEqual(sent, [])
+                now.return_value = T(11)
+                S.extra_alerts_for(work)
+                S.extra_alerts_for(work)
+            self.assertEqual(sent, ["fh-playoffs"])
+        finally:
+            os.environ.pop("DATA_DIR", None)
+            shutil.rmtree(tmp, ignore_errors=True)
+
+
 if __name__ == "__main__":
     unittest.main()

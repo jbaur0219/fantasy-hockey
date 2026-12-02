@@ -1575,3 +1575,5 @@ a.pl:after{content:'';position:absolute;inset:-7px -3px}
 .po-tt{font-size:17px;font-weight:600;color:var(--label);line-height:1.2}
 .po-tile .po-g{font-size:11px}
 body.nophoto .po-r .av{display:none!important}
+.tl-po{font-size:14px;line-height:1.35;margin-top:10px;padding:10px 12px;border-radius:12px;background:var(--fill4);font-variant-numeric:tabular-nums}
+.tl-po span:first-child{display:block;font-size:12px;font-weight:600;letter-spacing:.04em;text-transform:uppercase;color:var(--label2);margin-bottom:2px}

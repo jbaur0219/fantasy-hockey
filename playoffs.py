@@ -91,6 +91,21 @@ def playoff_weeks(league, start_sp=None):
     return out or None
 
 
+def window_days(league, games, now_ms, season=None, sp_now=None):
+    """Every scoring period of the playoff weeks while the long-term cost should count them: from Feb 1 (Eastern) of
+    the season's last year until the playoffs start. [] otherwise (the user's rule: nothing about the playoffs before
+    February), or when the league has no playoffs / can't be read."""
+    weeks = playoff_weeks(league)
+    if not weeks:
+        return []
+    yr = season or _et_date(now_ms).year
+    if _et_date(now_ms).isoformat() < f"{yr}-02-01":
+        return []
+    if sp_now is not None and sp_now >= weeks[0]["sp0"]:
+        return []
+    return [d for w in weeks for d in range(w["sp0"], w["sp0"] + w["days"])]
+
+
 def rounds_and_byes(n_teams):
     r = 1
     while 2 ** r < n_teams:
