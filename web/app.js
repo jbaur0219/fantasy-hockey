@@ -4127,14 +4127,16 @@ var LV_LB={goals:'Goals',assists:'Assists',shotsTotal:'Shots on goal',hits:'Hits
 function lvAb(a){a=String(a||'').toUpperCase();return LV_AL[a]||a;}
 function lvDay(ms){try{return new Intl.DateTimeFormat('en-CA',{timeZone:'America/New_York',year:'numeric',month:'2-digit',day:'2-digit'}).format(new Date(ms)).replace(/-/g,'');}catch(e){return '';}}
 function lvStarters(list){return (list||[]).filter(function(p){return p.slot!=='BN'&&p.slot!=='IR';});}
-/* a team's players with today's spots from ESPN's own lineup for today (sb.fa), like the matchup sheet */
-function lvDay(t){
+/* a team's players with today's spots from ESPN's own lineup for today (sb.fa), like the matchup sheet. Not named lvDay:
+   that is the date helper above, and a second function with the same name replaced it (2026-12-01: the scoreboard was
+   asked for dates=undefined, so Tonight's game tiles and live points never loaded). */
+function lvLineup(t){
   var S=D.sb;if(!t)return [];
   if(!S||!S.fa||!S.dates)return t.players;
   var d=S.fa[String(Math.min(S.today,S.dates.length-1))];if(!d||!d[String(t.id)])return t.players;
   return muPl(t,S).map(function(p){var sl=muSl(t,p,S);return sl===p.slot?p:Object.assign({},p,{slot:sl});}).filter(function(p){return p.slot!=='NA';});
 }
-function lvOpp(){var M=D.matchup;if(!M)return [];var t=(D.teams||[]).filter(function(x){return x.id===M.opp_id;})[0];return t?lvDay(t):[];}
+function lvOpp(){var M=D.matchup;if(!M)return [];var t=(D.teams||[]).filter(function(x){return x.id===M.opp_id;})[0];return t?lvLineup(t):[];}
 function lvW(id){var S=D.scoring||{};return +S[id]||0;}
 function lvMineIn(e){var a=[e.h.ab,e.a.ab];return (D.mine||[]).filter(function(p){return a.indexOf(lvAb(p.tm))>=0;});}
 function lvBox(e,sm){
@@ -4224,7 +4226,7 @@ function lvSum(list){var s=0,n=0;lvStarters(list).forEach(function(p){var L=lvGe
    that game with their gray projection (or live points), and the opponent's starters in the same game. The header sums
    tonight for both sides. Tapping a tile opens the matchup sheet (both full lineups). Projections and "not playing" use
    the matchup sheet's own rules (muStatus, p.out) so the two screens always agree. */
-function lvMe(){var t=(D.teams||[]).filter(function(x){return x.me;})[0];return t?lvDay(t):(D.mine||[]);}
+function lvMe(){var t=(D.teams||[]).filter(function(x){return x.me;})[0];return t?lvLineup(t):(D.mine||[]);}
 function lvIn(list,e){var a=[e.h.ab,e.a.ab];return (list||[]).filter(function(p){return a.indexOf(lvAb(p.tm))>=0;});}
 function lvSt(p){var S=D.sb;if(!S||!S.tn)return {on:true,np:false};try{return muStatus(p,S);}catch(x){return {on:true,np:false};}}
 function lvOut(p){return p.inj==='OUT'||p.inj==='INJURY_RESERVE'||p.inj==='SUSPENSION'||(p.grp==='G'&&p.ns);}
