@@ -13,6 +13,13 @@ How a move is scored
     app's numbers (you never saw them); the private ledger (ledger.py) reports them separately.
 
 It compares the two players, not your lineup slots: a player who sat on your bench still counts.
+
+Moves you MADE in the current matchup are scored on what really happened to your team (2026-12-01; the user: "Timmins'
+first game for my team was tonight and drysdale didnt play so there should have only been gain"): the added player's
+points that counted for you (ESPN's lineup for each day: in a counting spot, only while on your team), minus what the
+dropped player scored after he left your team. A move made after a day's lock takes effect the next day, so the
+planned day no longer charges the move for games the dropped player played for you before it took effect. See
+counted_score. Skipped moves keep the two-player comparison ("what they would have added").
 Never fails the build: any problem just leaves the card out.
 """
 import json
@@ -78,7 +85,47 @@ def _score(e):
             "ga": a[1] - b["a"][1], "gd": d[1] - b["d"][1]}
 
 
-def build(mp, write=True):
+ACTIVE = ("F", "D", "UTIL", "G")
+
+
+def counted_score(e, sb, me, today_slots):
+    """A made move in the current matchup, scored on your team's real days (see the module notes), or None.
+    sb: the page's scoreboard (dp = each finished day's ESPN lineup with points, pt = today's points, labels, today).
+    today_slots: {player id (str): slot} for your lineup today."""
+    if not sb or e.get("result") != "done" or e.get("mp") != sb.get("mp") or not e.get("base"):
+        return None
+    labels = sb.get("labels") or []
+    if e.get("day") not in labels:
+        return None
+    d0, today = labels.index(e["day"]), sb.get("today") or 0
+    add, drop, me = str(e["add"]["id"]), str(e["drop"]["id"]), str(me)
+    dp = sb.get("dp") or {}
+    if any(str(i) not in dp for i in range(0, today)):
+        return None                                    # a finished day couldn't be read: keep the old score
+    gain, kept = 0.0, 0.0
+    for i in range(0, today):
+        for r in dp[str(i)].get(me, []):               # [player id, slot, points, ...]; bench + 0 pts is left out
+            pid, slot, pts = str(r[0]), r[1], r[2] or 0
+            if pid == add and slot in ACTIVE:
+                gain += pts
+            if pid == drop and i >= d0:
+                kept += pts                            # he was still yours that day: not a cost of the move
+    pt = sb.get("pt") or {}
+    if today_slots.get(add) in ACTIVE:
+        gain += pt.get(add) or 0
+    if drop in today_slots:
+        kept += pt.get(drop) or 0
+    d = STATE["tot"].get(e["drop"]["id"])
+    if not d:
+        return None
+    lost = (d[0] - e["base"]["d"][0]) - kept           # what he scored after he left your team
+    a = STATE["tot"].get(e["add"]["id"])
+    return {"actual": round(gain - lost, 1), "ga": (a[1] - e["base"]["a"][1]) if a else None,
+            "gd": d[1] - e["base"]["d"][1], "how": "counted",
+            "pair": (_score(e) or {}).get("actual")}    # the two-player comparison, kept for the private backtest
+
+
+def build(mp, write=True, sb=None, me=None, today_slots=None):
     """The track-record card: made vs skipped, each move's expected vs actual."""
     log = _read_log()
     if not log:
@@ -109,7 +156,15 @@ def build(mp, write=True):
         final = results.get(k)
         sc = final
         if not final:
-            sc = _score(e)
+            sc = None
+            try:
+                sc = counted_score(e, sb, me, today_slots or {})
+            except Exception as ex:                      # never fail the card over it
+                print(f"  track record: counted score skipped ({type(ex).__name__}: {ex})")
+            if sc is None and (prov.get(k) or {}).get("how") == "counted":
+                sc = prov.get(k)                         # the week moved on: keep the last score from your team's real days
+            if sc is None:
+                sc = _score(e)
             if sc is None:
                 sc = prov.get(k)                 # a player fell out of ESPN's free-agent feed: keep the last score seen
             if sc and mp is not None and e.get("mp") is not None and e["mp"] < mp:
@@ -124,7 +179,7 @@ def build(mp, write=True):
                      "add": e["add"], "drop": e["drop"],
                      "expected": e.get("net") if e.get("net") is not None else e.get("expected_gain"),
                      "conf": e.get("conf"), "why1": e.get("why1"),
-                     "actual": sc["actual"] if sc else None, "ga": sc["ga"] if sc else None, "gd": sc["gd"] if sc else None,
+                     "actual": sc["actual"] if sc else None, "pair": sc.get("pair") if sc else None, "ga": sc["ga"] if sc else None, "gd": sc["gd"] if sc else None,
                      "final": bool(final), "tracked": bool(e.get("base"))})
     if changed and write:
         RESULTS_FILE.parent.mkdir(exist_ok=True)

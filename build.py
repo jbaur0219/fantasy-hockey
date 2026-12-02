@@ -471,14 +471,6 @@ def _main():
             print(f"  {len(hid)} small move(s) left off the list (logged privately): "
                   + "; ".join(f"{m['day']} add {m['add']['n']} drop {m['drop']['n']} ({m['net']:+.1f})" for m in hid))
     try:
-        site_data["record"] = RC.build(mp_now, write=NC.STATE["mode"] != "replay")
-        r = site_data["record"]
-        if r:
-            print(f"  track record: made {r['made']['n']} ({r['made']['pts']:+.1f} pts), "
-                  f"skipped {r['skipped']['n']} ({r['skipped']['pts']:+.1f} pts), {r['untracked']} logged before tracking")
-    except Exception as e:                                  # the track record is an extra: never fail the build over it
-        print(f"  track record skipped ({type(e).__name__}: {e})")
-    try:
         site_data["edge"] = EDG.build(cfg, data, league, standings, now_ms, site_data)
     except Exception as e:                                  # the schedule matrix is an extra: never fail the build over it
         print(f"  schedule edge skipped ({type(e).__name__}: {e})")
@@ -494,6 +486,17 @@ def _main():
                 f"team {t}: {', '.join(p['n'] for p in ps)}" for t, ps in site_data["sb"]["xp"].items()))
     except Exception as e:                                  # an extra: never fail the build over it
         print(f"  league scoreboard skipped ({type(e).__name__}: {e})")
+    try:
+        _rsb = site_data.get("sb") or {}
+        _rslots = (_rsb.get("fl") or {}).get(str(_rsb.get("today"))) or {str(p["id"]): p["slot"] for p in site_data.get("mine") or []}
+        site_data["record"] = RC.build(mp_now, write=NC.STATE["mode"] != "replay", sb=_rsb, me=cfg["team"],
+                                   today_slots=_rslots)
+        r = site_data["record"]
+        if r:
+            print(f"  track record: made {r['made']['n']} ({r['made']['pts']:+.1f} pts), "
+                  f"skipped {r['skipped']['n']} ({r['skipped']['pts']:+.1f} pts), {r['untracked']} logged before tracking")
+    except Exception as e:                                  # the track record is an extra: never fail the build over it
+        print(f"  track record skipped ({type(e).__name__}: {e})")
     try:                                                    # opponent scouting for the matchup sheet (display only)
         _sab, _sgm = D.schedule_maps(data["schedules"])
         _sc = SCT.build(league, site_data, site_data.get("sb"), _sgm, _sab, data["roster"].get("scoringPeriodId", 1),

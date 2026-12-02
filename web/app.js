@@ -2714,7 +2714,7 @@ function uiRecord(){
           +' &middot; <b class="'+(r.actual>0?'good':(r.actual<0?'bad':''))+'">'+sgn(r.actual,1)+'</b>'
           +' <span class="muted">(expected '+sgn(r.expected||0,1)+(r.final?'':', so far')+')</span></li>';}).join('')+'</ul>';
     }
-    h+='<div class="muted" style="margin-top:6px">Points the added player scored minus the dropped player, from the move\'s day to the end of that week. Hockey is noisy, so judge it over a few weeks, not one move.</div>';
+    h+='<div class="muted" style="margin-top:6px">Made: what the added player scored for your team (games in your lineup, from the day ESPN made the change) minus what the dropped player scored after he left. Skipped: what each player scored from that day to the end of the week. Hockey is noisy, so judge it over a few weeks, not one move.</div>';
   }
   uiPut('Track record',h,{v:'today',s:'main',c:0});
 }

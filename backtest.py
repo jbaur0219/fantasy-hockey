@@ -85,7 +85,7 @@ def actuals_offline(hist):
     try:
         for k, v in json.loads((hist / "results.json").read_text(encoding="utf-8")).items():
             if isinstance(v, dict) and v.get("actual") is not None:
-                by_key[k] = float(v["actual"])
+                by_key[k] = float(v["pair"] if v.get("pair") is not None else v["actual"])   # same yardstick for made and skipped
     except Exception:
         pass
     try:
@@ -323,8 +323,8 @@ def write_files(log_rows, out="history", now_ms=None):
     """Called by the build with record.STATE['rows'] (already scored). Writes backtest.json and backtest.md."""
     d = Path(out)
     log = read_log(d / "moves.jsonl")
-    scored = {f"{r.get('mp')}|{r['add']['id']}|{r['drop']['id']}": r.get("actual") for r in (log_rows or [])
-              if r.get("actual") is not None}
+    scored = {f"{r.get('mp')}|{r['add']['id']}|{r['drop']['id']}": (r["pair"] if r.get("pair") is not None else r.get("actual"))
+              for r in (log_rows or []) if r.get("actual") is not None}     # the two-player comparison for made and skipped alike
     a = analyze(rows(log, scored, actuals_offline(d)), now_ms)
     d.mkdir(exist_ok=True)
     (d / "backtest.json").write_text(json.dumps(a, indent=1), encoding="utf-8")
