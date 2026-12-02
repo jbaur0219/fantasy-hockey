@@ -135,7 +135,7 @@ This doc is how the project gets smarter. It holds every rule the user has taugh
 
 ## Learning log (newest first; what they said -> the rule)
 - 2026-12-02 (12:19 AM / 12:22 AM): "you need to find a way to update the rules doc without rewriting the whole thing this has happened too much", then "yeah as long as it uses less" -> this doc moved into the repo (`docs/product-rules.md`); updates are small edits + push. The project doc `claude/product-rules.md` now only points here. User updates the project instructions to match.
-- 2026-12-02 (12:16 AM): "Drop Mark Stone" suggested while he's OUT and IR is full -> "Never suggest dropping an injured star" (Advice). Branch `advice/keep-injured-stars`, waiting on OK.
+- 2026-12-02 (12:16 AM): "Drop Mark Stone" suggested while he's OUT and IR is full -> "Never suggest dropping an injured star" (Advice). User said "push it" (12:25 AM): PR #19 merged (squash 7c55dcb), Railway deploy confirmed; takes effect on the next data build.
 - 2026-12-02 (12:11 AM): shootout goal credited "+2.0 them" on the game page -> "Shootout goals score nothing" (Look and feel). Commit 9b5d289.
 - 2026-12-01 (11:56 PM / 11:58 PM): Timmins/Drysdale -0.7 on the track record -> "Track record: a move you made is scored on what really happened" and "An obvious correctness bug is fixed, not asked about". Commit c7f991a.
 - 2026-12-01 (11:22 PM): overnight polish brief + daily self-check -> sweep tool, overflow clip (cb49337), sentence-case badges (30f2f8c), self-check (bd6adef).
