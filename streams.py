@@ -13,8 +13,9 @@ How a player is valued on a given day
   - Goalies: expected points for the start x his chance to start (confirmed starters count 100% / 0% today).
 
 Who can be dropped (drop_rule)
-  - Never: stars (projected 2.5+), anyone producing for you (1.9+ pts/game this season or 2.2+ over 15 days).
-  - Fair drops for a normal gain (1+ point): injured, watch-listed, underperforming for his role, losing his role,
+  - Never: stars (projected 2.5+), anyone producing for you (1.9+ pts/game this season or 2.2+ over 15 days), and that
+    holds while they are injured too (only out-for-the-season frees them).
+  - Fair drops for a normal gain (1+ point): injured non-stars, watch-listed, underperforming for his role, losing his role,
     or a light schedule this week. Other healthy top-role players need a bigger gain (2+), depth players 1.5.
   - Adds must be on a top-six line, top-four pair or first power-play unit (add_ok).
 
@@ -278,6 +279,14 @@ def light_week(gl, ref):
 def drop_rule(p, gl, ref):
     """(can he be dropped?, net points a move must clear)."""
     if p["inj"] in A.BAD_INJURY:
+        # Hurt is not the same as droppable: a player you would never drop healthy (a star, or producing for you) keeps
+        # that protection while he is out, unless ESPN says he is done for the season. With no open IR spot the plan
+        # simply doesn't use that roster spot for a stream this week. (User, 2026-12-02: the plan said drop Mark Stone,
+        # OUT and one of the team's best players, for D'Astous, +3.3: "In no world would I take this drop seriously.")
+        if p.get("ret") == "season":
+            return True, MIN_GAIN
+        if (p.get("out") or 0) >= STAR_OUT or (producing(p) and not underperforming(p)):
+            return False, 0.0
         return True, MIN_GAIN
     if p["grp"] == "G":
         return (p["slot"] == "BN" and (p["out"] or 0) < PROTECT_GOALIE), MIN_GAIN
