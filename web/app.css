@@ -1577,3 +1577,14 @@ a.pl:after{content:'';position:absolute;inset:-7px -3px}
 body.nophoto .po-r .av{display:none!important}
 .tl-po{font-size:14px;line-height:1.35;margin-top:10px;padding:10px 12px;border-radius:12px;background:var(--fill4);font-variant-numeric:tabular-nums}
 .tl-po span:first-child{display:block;font-size:12px;font-weight:600;letter-spacing:.04em;text-transform:uppercase;color:var(--label2);margin-bottom:2px}
+
+/* next-best drop on the confirm sheet (2026-12-04) */
+.dv{margin:12px 4px 0;border-radius:12px;background:var(--fill3,rgba(120,120,128,.12));padding:4px 12px}
+.dv-r{display:grid;grid-template-columns:1fr 72px 72px;align-items:center;min-height:30px;font-size:13px;color:var(--label2)}
+.dv-r+.dv-r{border-top:.5px solid var(--sep,rgba(84,84,88,.35))}
+.dv-r b{text-align:right;font-weight:600;color:var(--label);font-variant-numeric:tabular-nums;white-space:nowrap}
+.dv-r b i{font-style:normal;font-weight:400;color:var(--label3,var(--label2));font-size:11px}
+.dv-h b{font-size:12px;color:var(--label2);overflow:hidden;text-overflow:ellipsis}
+.dv-alt{display:block;margin:10px auto 0;padding:8px 14px;border:0;border-radius:999px;background:transparent;color:var(--tint);font:600 15px/20px inherit;-webkit-tap-highlight-color:transparent}
+.dv-alt:active{opacity:.5}
+.ew.ok .dv,.ew.err .dv,.ew.ok .dv-alt,.ew.err .dv-alt{display:none}

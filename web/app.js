@@ -464,7 +464,9 @@ function ewMove(m,fi,tdk,claim){
     names:{add:m.add.n,drop:m.ir?'':m.drop.n,ir:m.ir?m.drop.n:''}};
   var G=(typeof lkPlan==='function'&&D.gameplan?lkPlan(D.gameplan):D.gameplan)||{};
   if(!claim&&!G.unlimited&&G.moves_left===0)return '';          /* no moves left this week: ESPN would refuse */
-  return ewBtn({req:req,tdk:tdk,tm:tm,dn:(!m.ir&&!claim)?wd:'',btn:claim?'Put in the claim':'Do it in ESPN',
+  var dP=ALL[m.drop.id]||m.drop,alt=m.ir?null:dvAlt(dP,[m.add.id]);
+  return ewBtn({req:req,tdk:tdk,tm:tm,dn:(!m.ir&&!claim)?wd:'',btn:claim?'Put in the claim':'Do it in ESPN',dropP:dP,alt:alt,
+    re:m.ir?null:function(p){var q={};for(var k in m)q[k]=m[k];q.drop=p;return ewMove(q,fi,tdk,claim);},
     title:claim?'Put in a waiver claim?':(m.ir?'Move to IR and add?':'Add and drop?'),
     rows:[[m.add,'add','plus',(claim?'Claim ':'Add ')+m.add.n],[m.drop,'drop','minus',(m.ir?'Move '+m.drop.n+' to IR':'Drop '+m.drop.n)]],
     note:claim?(m.ir?wd+' goes to IR now. ':'')+'ESPN processes claims overnight. You can cancel it in ESPN until then.'
@@ -472,6 +474,39 @@ function ewMove(m,fi,tdk,claim){
         :(m.ir?wd+' goes to IR now, so nobody is dropped. ':''))+ewLeft(),
     warn:(!m.ir&&!claim)?wd+' goes to waivers. A drop can’t be undone.':(claim&&!m.ir?'If the claim goes through, '+wd+' is dropped.':''),
     danger:!m.ir&&!claim,go:claim?'Claim '+wa:(m.ir?'Add '+wa:'Add '+wa+', drop '+wd)});
+}
+/* ---------- next-best drop (user, 2026-12-04 5:42 PM: "show like an alternate or next best option for a drop... showing
+   their projected points short term long term"). Every drop on a confirm sheet is compared with the next-weakest player
+   you could drop instead: projected points for the rest of this week, points a game for the rest of the season, and
+   recent form. When the two are close the sheet offers "Or drop X instead" (one tap switches it); when the pick is
+   clearly the weakest it says why in one line. Producing players and injured ones are never offered. */
+function dvForm(p){return (p.rgp||0)>=4&&p.rec!=null?0.7*(p.out||0)+0.3*p.rec:(p.out||0);}
+function dvLeft(p){var S=D.sb;if(!S||!S.dates)return 0;var t=rdT(S),n=0;
+  for(var i=t;i<S.dates.length;i++){var s=rdState(p,i,S);if(s.g&&!s.np&&s.st==='up')n++;}return n;}
+function dvStat(p){var g=dvLeft(p),f=dvForm(p);
+  return {g:g,wk:Math.round(g*f*10)/10,ros:p.out||0,rec:(p.rgp||0)>=4?p.rec:null,rgp:p.rgp||0};}
+function dvAlt(drop,skip){
+  var d=ALL[drop.id]||drop;if(!d||d.grp==null)return null;
+  var cs=(D.mine||[]).filter(function(p){return p.id!==d.id&&skip.indexOf(p.id)<0&&p.grp===d.grp&&p.slot!=='IR'
+    &&BAD.indexOf(p.inj)<0&&!((p.ppg||0)>=2.2||((p.rgp||0)>=4&&(p.rec||0)>=1.9));});
+  if(!cs.length)return null;
+  var val=function(p){var s=dvStat(p);return s.wk+3*s.ros;};
+  cs.sort(function(a,b){return val(a)-val(b);});
+  var a=cs[0],sd=dvStat(d),sa=dvStat(a);
+  return {p:a,sd:sd,sa:sa,close:Math.abs(val(a)-val(d))<=1.5};
+}
+function dvCell(v,dec){return v==null?'–':(+v).toFixed(dec==null?1:dec);}
+function dvHtml(o){
+  var x=o.alt;if(!x)return '';
+  var d=o.dropP,a=x.p,wd=lastName(d.n),wa=lastName(a.n);
+  var row=function(l,u,v){return '<div class="dv-r"><span>'+l+'</span><b>'+u+'</b><b>'+v+'</b></div>';};
+  var h='<div class="dv"><div class="dv-r dv-h"><span></span><b>'+esc(wd)+'</b><b>'+esc(wa)+'</b></div>'
+    +row('This week (proj)',dvCell(x.sd.wk)+'<i> · '+x.sd.g+'g</i>',dvCell(x.sa.wk)+'<i> · '+x.sa.g+'g</i>')
+    +row('Rest of season, per game',dvCell(x.sd.ros,2),dvCell(x.sa.ros,2))
+    +row('Recent, per game',dvCell(x.sd.rec,2),dvCell(x.sa.rec,2))+'</div>';
+  if(x.close)h+='<button type="button" class="dv-alt" data-ewalt="1">Or drop '+esc(wa)+' instead</button>';
+  else h+='<div class="ew-n">'+esc(wd)+' is clearly the weakest: the next option, '+esc(wa)+', projects more this week and the rest of the season.</div>';
+  return h;
 }
 /* a player back from injury still in IR (user, 2026-12-04: "the app should be able to do the drop for me"): drop the
    player the alert names and move him out of IR into that spot (espn_write.do_activate). Today only. */
@@ -482,7 +517,9 @@ function ewBack(a){
       note:w1+' takes '+w2+'\u2019s spot. Nobody is dropped, and it doesn\u2019t use any of your moves.',go:'Swap them'});}
   if(!a||!a.back||!a.drop)return '';
   var wb=lastName(a.bn),wd=lastName(a.dn),B=ALL[a.back]||{id:a.back,n:a.bn},X=ALL[a.drop]||{id:a.drop,n:a.dn};
-  return ewBtn({req:{kind:'activate',back:a.back,drop:a.drop,names:{back:a.bn,drop:a.dn}},dn:wd,
+  var alt=dvAlt(X,[a.back]);
+  return ewBtn({req:{kind:'activate',back:a.back,drop:a.drop,names:{back:a.bn,drop:a.dn}},dn:wd,dropP:X,alt:alt,
+    re:function(p){return ewBack({back:a.back,bn:a.bn,drop:p.id,dn:p.n});},
     title:'Bring '+wb+' back?',
     rows:[[B,'add','up','Move '+a.bn+' out of IR'],[X,'drop','minus','Drop '+a.dn]],
     note:wb+' takes '+wd+'\u2019s spot. Doesn\u2019t use any of your moves.',
@@ -497,6 +534,9 @@ function ewEl(){
       var t=e.target;if(!t||!t.closest)return;
       if(t.closest('.ew-dim')||t.closest('[data-ewx]')){if(!EW.busy)ewClose();return;}
       if(t.closest('[data-ewgo]')){if(EW.k==='*all')ewGoAll();else ewGo();return;}
+      if(t.closest('[data-ewalt]')){var o=EW.q[EW.k];if(o&&o.re&&o.alt&&!EW.busy){var tmp=document.createElement('div');tmp.innerHTML=o.re(o.alt.p);
+        var nb=tmp.querySelector('[data-espn]');if(nb){var nk=nb.getAttribute('data-espn'),n=EW.q[nk];if(n)n.alt={p:o.dropP,sd:o.alt.sa,sa:o.alt.sd,close:true};
+          $$('[data-espn="'+EW.k+'"]').forEach(function(b){b.setAttribute('data-espn',nk);});EW.k=nk;ewOpen(nk);}}return;}
       if(t.closest('[data-ewin]')){ewSignin();}
     });}
   return el;
@@ -524,6 +564,7 @@ function ewOpen(k){
   c.innerHTML='<div class="ew-h" id="ewT">'+esc(o.title)+'</div>'
     +'<div class="ew-list">'+o.rows.map(function(r){return r.d?'<div class="ew-it ew-tx"><b>'+esc(r.d)+'</b><span>'+esc(r.t)+'</span></div>'
       :'<div class="ew-it">'+glAv(r[0],r[1],r[2])+'<span>'+esc(r[3])+'</span></div>';}).join('')+'</div>'
+    +dvHtml(o)
     +'<div class="ew-n">'+esc(o.note)+'</div>'+(o.warn?'<div class="ew-n ew-w">'+esc(o.warn)+'</div>':'')
     +'<div class="ew-msg" aria-live="polite"></div>'
     +'<button type="button" class="ew-go'+(o.danger?' red':'')+'" data-ewgo="1"><span class="ew-sp"></span><span class="ew-gl">'+esc(o.go)+'</span></button>'
