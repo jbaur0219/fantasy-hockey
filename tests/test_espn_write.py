@@ -52,6 +52,9 @@ class FakeESPN:
                 if it["type"] == "LINEUP":
                     s, n, el = day[it["playerId"]]
                     day[it["playerId"]] = (it["toLineupSlotId"], n, el)
+                elif it["type"] == "DROP" and body["type"] == "ROSTER":
+                    for d in [d for d in self.days if d >= body["scoringPeriodId"]]:
+                        self.days[d].pop(it["playerId"], None)
                 elif it["type"] in ("ADD", "DROP") and body["type"] == "FREEAGENT":
                     for d in [d for d in self.days if d >= body["scoringPeriodId"]]:   # an add/drop holds from that day on
                         if it["type"] == "ADD":
@@ -461,7 +464,7 @@ class ActivateTest(unittest.TestCase):
                   E.get, E.post, nosleep)
         self.assertTrue(r["ok"] and r["verified"], r)
         self.assertEqual((E.sent[0]["type"], E.sent[0]["items"]),
-                         ("FREEAGENT", [{"playerId": 9, "type": "DROP", "fromTeamId": 1}]))
+                         ("ROSTER", [{"playerId": 9, "type": "DROP", "fromTeamId": 1}]))
         self.assertEqual((E.sent[1]["type"], E.sent[1]["items"]),
                          ("ROSTER", [{"playerId": 30, "type": "LINEUP", "fromLineupSlotId": 8, "toLineupSlotId": 3}]))
         self.assertIn("Zach Benson is in your lineup and F9 is dropped", r["msg"])

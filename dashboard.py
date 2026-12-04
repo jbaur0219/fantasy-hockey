@@ -389,7 +389,9 @@ def lineup_alerts(mine, sp, games, now_ms):
                 used.add(id(s))
                 alerts.append(("warn", f"Start {b['name']} (has a game today) in place of {s['name']} (no game)."))
                 break
-    alerts = ir_back_alerts(mine, sp, games) + alerts
+    back = ir_back_alerts(mine, sp, games)
+    swapped = {a[2]["sn"] for a in back if len(a) > 2 and a[2].get("sn")}     # the swap alert already covers him
+    alerts = back + [a for a in alerts if not (a[0] == "bad" and any(a[1].startswith(n + " is in your lineup") for n in swapped))]
     return alerts
 
 

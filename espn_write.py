@@ -459,8 +459,8 @@ def do_add(cfg, req, get=None, post=None, sleep=time.sleep):
 def do_activate(cfg, req, get=None, post=None, sleep=time.sleep):
     """A player back from injury (user, 2026-12-04: "the app should be able to do the drop for me"): drop req["drop"],
     then move req["back"] out of IR, straight into the dropped player's lineup spot when he can play it (else the
-    bench). Today only. The drop goes first because ESPN's roster is full until it does; a drop alone is a FREEAGENT
-    transaction with just the DROP item (the same item the add+drop sends)."""
+    bench). Today only. The drop goes first because ESPN's roster is full until it does; a drop alone is a ROSTER
+    transaction with just the DROP item."""
     back, drop = req["back"], req.get("drop")
     now = current_sp(cfg, get)
     day = roster_day(cfg, now, get)
@@ -477,7 +477,9 @@ def do_activate(cfg, req, get=None, post=None, sleep=time.sleep):
         raise WriteError(f"{d['name']} is in IR; pick someone else to drop. Nothing was changed.")
     to = d["slot"] if (d["slot"] != BENCH and d["slot"] in b["elig"]) else BENCH
     post = post or _post
-    _send(cfg, body(cfg, "FREEAGENT", now, [{"playerId": drop, "type": "DROP", "fromTeamId": cfg["team"]}]), post)
+    # ESPN refuses a drop alone as FREEAGENT ("TransactionType FREEAGENT may only contain one item for MoveType: ADD",
+    # live 2026-12-04 4:58 PM): a drop with no add is a ROSTER transaction.
+    _send(cfg, body(cfg, "ROSTER", now, [{"playerId": drop, "type": "DROP", "fromTeamId": cfg["team"]}]), post)
     try:
         _send(cfg, body(cfg, "ROSTER", now, [{"playerId": back, "type": "LINEUP", "fromLineupSlotId": b["slot"],
                                                "toLineupSlotId": to}]), post)
