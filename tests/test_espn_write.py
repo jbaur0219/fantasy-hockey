@@ -52,6 +52,9 @@ class FakeESPN:
                 if it["type"] == "LINEUP":
                     s, n, el = day[it["playerId"]]
                     day[it["playerId"]] = (it["toLineupSlotId"], n, el)
+                elif it["type"] == "DROP" and body["type"] == "ROSTER":
+                    for d in [d for d in self.days if d >= body["scoringPeriodId"]]:
+                        self.days[d].pop(it["playerId"], None)
                 elif it["type"] in ("ADD", "DROP") and body["type"] == "FREEAGENT":
                     for d in [d for d in self.days if d >= body["scoringPeriodId"]]:   # an add/drop holds from that day on
                         if it["type"] == "ADD":
@@ -461,7 +464,7 @@ class ActivateTest(unittest.TestCase):
                   E.get, E.post, nosleep)
         self.assertTrue(r["ok"] and r["verified"], r)
         self.assertEqual((E.sent[0]["type"], E.sent[0]["items"]),
-                         ("FREEAGENT", [{"playerId": 9, "type": "DROP", "fromTeamId": 1}]))
+                         ("ROSTER", [{"playerId": 9, "type": "DROP", "fromTeamId": 1}]))
         self.assertEqual((E.sent[1]["type"], E.sent[1]["items"]),
                          ("ROSTER", [{"playerId": 30, "type": "LINEUP", "fromLineupSlotId": 8, "toLineupSlotId": 3}]))
         self.assertIn("Zach Benson is in your lineup and F9 is dropped", r["msg"])
@@ -494,3 +497,29 @@ class IrSwapTest(unittest.TestCase):
             {"playerId": 30, "type": "LINEUP", "fromLineupSlotId": 8, "toLineupSlotId": 3}]))
         with self.assertRaises(W.WriteError):
             W.check_request({"kind": "activate", "back": 30, "swap": 4, "drop": 5})
+
+
+class DropShapeTest(unittest.TestCase):
+    def test_falls_back_when_espn_refuses_and_remembers(self):
+        import tempfile, os
+        W.DROP_SHAPE_FILE = os.path.join(tempfile.mkdtemp(), "shape.txt")
+        try:
+            E = FakeESPN({67: _r(30, (8, "Zach Benson", FWD))}, now=67)
+            real = E.post
+            def post(cfg, b):
+                if b["type"] == "ROSTER" and len(b["items"]) == 1 and b["items"][0]["type"] == "DROP":
+                    E.sent.append(b)
+                    return 400, {"messages": ["no"]}
+                return real(cfg, b)
+            r = W.run(CFG, {"kind": "activate", "back": 30, "drop": 9}, E.get, post, nosleep)
+            self.assertTrue(r["ok"] and r["verified"], r)
+            self.assertEqual(open(W.DROP_SHAPE_FILE).read(), "roster-both")
+            self.assertEqual(W._drop_shape(), "roster-both")
+        finally:
+            W.DROP_SHAPE_FILE = None
+
+    def test_all_refused_changes_nothing(self):
+        E = FakeESPN({67: _r(30, (8, "Zach Benson", FWD))}, now=67, answer=(400, {"messages": ["no"]}))
+        with self.assertRaises(W.WriteError) as c:
+            W.run(CFG, {"kind": "activate", "back": 30, "drop": 9}, E.get, E.post, nosleep)
+        self.assertIn("nothing was changed", str(c.exception))

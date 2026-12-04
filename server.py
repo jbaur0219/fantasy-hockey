@@ -900,6 +900,7 @@ def gamelog_api(ids_q):
 def espn_change(req, who):
     """Make one change in ESPN for the owner, read it back, log it, and start a build so the app shows it."""
     import espn_write as EW
+    EW.DROP_SHAPE_FILE = str(DATA / "espn_drop_shape.txt")
     key = json.dumps(req, sort_keys=True, default=str)
     if not EW_LOCK.acquire(timeout=40):
         return {"ok": False, "error": "Another change is still going through. Try again in a moment."}
