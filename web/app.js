@@ -622,7 +622,7 @@ function ewRepaint(){
    there a way to make it more instant"). Once ESPN has said yes and the server read it back, the page changes its own
    copy right away: the added player joins your roster (bench), the dropped one leaves or the injured one goes to IR,
    the move leaves Today and Moves, and moves left goes down by one. The next update replaces it with ESPN's data. */
-EW.gone={};EW.used=0;
+EW.gone={};EW.used=0;EW.left={};   /* left: players dropped from the app (activate), so no move still drops them */
 function ewApplyAdd(req){
   if(!req||req.kind!=='add'||EW.gone[req.add])return false;
   var S=D.sb,out=req.ir!=null?req.ir:req.drop,a=ALL[req.add]||(D.fas||[]).filter(function(p){return p.id===req.add;})[0];
@@ -644,6 +644,29 @@ function ewApplyAdd(req){
   }
   return true;
 }
+/* Instant after bringing a player back from IR (user, 2026-12-04 6:18 PM: "I just did the smith for benson drop but
+   right after smith shows as still in my lineup. I want it to be instant"). Once ESPN said yes and the server read it
+   back: the dropped player leaves the roster (or the injured one goes to IR, for a swap), the returning player takes his
+   spot from today on, and the alert goes away. The next update replaces it with ESPN's own data. */
+function ewApplyActivate(req){
+  if(!req||req.kind!=='activate')return false;
+  var out=req.swap!=null?req.swap:req.drop,S=D.sb,mine=D.mine||[];
+  var B=mine.filter(function(p){return p.id===req.back;})[0],O=mine.filter(function(p){return p.id===out;})[0];
+  if(!B)return false;
+  var t=S?rdT(S):0;
+  var to=function(sl){return (sl&&sl!=='BN'&&sl!=='IR'&&sl!=='NA'&&(sl==='UTIL'?B.grp!=='G':(O&&O.grp===B.grp)))?sl:'BN';};
+  var cur=O?(S&&S.fl&&S.fl[String(t)]?S.fl[String(t)][String(out)]:O.slot):null;
+  B.slot=to(cur);
+  if(req.swap!=null){if(O)O.slot='IR';}
+  else{D.mine=mine.filter(function(p){return p.id!==out;});EW.left[out]=Date.now();}
+  if(S&&S.fl)Object.keys(S.fl).forEach(function(k){
+    if(+k<t)return;var d=S.fl[k];if(!d)return;
+    var was=d[String(out)];d[String(req.back)]=to(was);
+    if(req.swap!=null)d[String(out)]='IR';else delete d[String(out)];
+  });
+  D.alerts=(D.alerts||[]).filter(function(a){return a.back!==req.back;});
+  return true;
+}
 function ewGoneOK(id){var g=EW.gone[id];return g&&Date.now()-g.t<1800000;}
 /* wipe the finished rows away (height and fade, iOS style), then redraw every screen from the changed copy */
 function ewFlush(){
@@ -655,7 +678,7 @@ function ewFlush(){
 }
 function ewMark(k,o){
   EW.done[k]=Date.now();EW.after=Date.now();
-  var ch=o.req&&(ewApplyLocal(o.req)||ewApplyAdd(o.req));
+  var ch=o.req&&(ewApplyLocal(o.req)||ewApplyAdd(o.req)||ewApplyActivate(o.req));
   if(ch){
     EW.wipe=(EW.wipe||[]).concat((o.tdks||(o.tdk?[o.tdk]:[])).map(function(tk){return '.row:has([data-chk="'+tk+'"])';}));
     if(o.req.kind==='add')EW.wipe.push('[data-exp="mv'+o.req.add+'-'+(o.req.ir!=null?o.req.ir:o.req.drop)+'"]');
@@ -1621,7 +1644,7 @@ function lkPlan(pl){
 function ewPlan(pl){
   if(!pl||!pl.moves||typeof EW==='undefined'||!EW.used)return pl;
   var c={};for(var k in pl)c[k]=pl[k];
-  c.moves=pl.moves.filter(function(m){return !ewGoneOK(m.add.id);});
+  c.moves=pl.moves.filter(function(m){return !ewGoneOK(m.add.id)&&!(m.drop&&EW.left[m.drop.id]&&Date.now()-EW.left[m.drop.id]<1800000);});
   var n=pl.moves.length-c.moves.length;
   if(n){
     c.gain=c.moves.reduce(function(s,m){return s+m.gain;},0);
