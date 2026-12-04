@@ -480,3 +480,17 @@ class ActivateTest(unittest.TestCase):
         self.assertEqual(E.sent, [])
         with self.assertRaises(W.WriteError):
             W.check_request({"kind": "activate", "back": 5, "drop": 5})
+
+
+class IrSwapTest(unittest.TestCase):
+    def test_injured_and_healthy_trade_places(self):
+        E = FakeESPN({67: _r(30, (8, "Zach Benson", FWD))}, now=67)
+        r = W.run(CFG, {"kind": "activate", "back": 30, "swap": 4, "names": {"back": "Zach Benson", "swap": "F4"}},
+                  E.get, E.post, nosleep)
+        self.assertTrue(r["ok"] and r["verified"], r)
+        self.assertEqual(len(E.sent), 1)
+        self.assertEqual((E.sent[0]["type"], E.sent[0]["items"]), ("ROSTER", [
+            {"playerId": 4, "type": "LINEUP", "fromLineupSlotId": 3, "toLineupSlotId": 8},
+            {"playerId": 30, "type": "LINEUP", "fromLineupSlotId": 8, "toLineupSlotId": 3}]))
+        with self.assertRaises(W.WriteError):
+            W.check_request({"kind": "activate", "back": 30, "swap": 4, "drop": 5})

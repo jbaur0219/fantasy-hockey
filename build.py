@@ -224,7 +224,10 @@ def injury_alerts(site_data, now_ms):
         mv = next((m for m in moves if (m.get("drop") or {}).get("id") == p["id"]), None) or (moves[0] if moves else None)
         rp = return_phrase(p.get("ret"), now_ms)
         head = f"{p['n']} {INJURY_WORD[p['inj']]}" + (f" ({rp})." if rp else ".")
-        if mv:
+        sw = next((a for a in site_data.get("alerts") or [] if a.get("swap") == p["id"]), None)
+        if sw:                                       # a healthy player waits in IR: swap them, no drop (2026-12-04)
+            body = f"{head} Swap him into IR for {sw['bn']}, who is healthy. Nobody is dropped."
+        elif mv:
             dl = _deadline(clock, mv["t"]) if clock and mv.get("t") is not None else None
             when = mv["day"].split()[0] + (f" before {dl}" if dl else "")
             if (mv.get("drop") or {}).get("id") == p["id"]:     # the plan already replaces him

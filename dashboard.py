@@ -399,12 +399,23 @@ def ir_back_alerts(mine, sp, games):
     nothing). One alert per player, naming the lowest-projected player of the same kind to drop to make room."""
     back = [p for p in mine if A.slot_name(p["slot"]) == "IR" and p["injury"] not in A.BAD_INJURY]
     WORD = {'F': 'forward', 'D': 'defenseman', 'G': 'goalie'}
+    IRW = {"OUT": "out", "INJURY_RESERVE": "on injured reserve"}
+    # an injured player outside IR swaps places with a returning one: nobody is dropped (user, 2026-12-04: "now mark
+    # stone is out. it should know to swap one of them with stone"). Same position first, then any.
+    hurt = sorted([q for q in mine if A.slot_name(q["slot"]) != "IR" and q["injury"] in IRW], key=lambda q: -q["outlook"])
     taken, out = set(), []
     for p in sorted(back, key=lambda p: -p["outlook"]):
+        when = "He plays today, so do it before puck drop. " if games_on(games, p["team_id"], sp) else ""
+        h = next((q for q in hurt if q["group"] == p["group"]), None) or next((q for q in hurt if (q["group"] == "G") == (p["group"] == "G")), None)
+        if h:
+            hurt.remove(h)
+            out.append(("bad", f"{p['name']} is healthy but still in an IR spot, and {h['name']} is {IRW[h['injury']]}. "
+                        f"{when}Swap them: {h['name']} to IR, {p['name']} into his spot. Nobody is dropped.",
+                        {"back": p["id"], "bn": p["name"], "swap": h["id"], "sn": h["name"]}))
+            continue
         pool = [q for q in mine if A.slot_name(q["slot"]) != "IR" and q["group"] == p["group"] and id(q) not in taken
                 and q["outlook"] < p["outlook"]]
         cut = min(pool, key=lambda q: q["outlook"], default=None)
-        when = "He plays today, so do it before puck drop. " if games_on(games, p["team_id"], sp) else ""
         if cut:
             taken.add(id(cut))
             act = f"Drop {cut['name']} (your lowest-projected {WORD.get(p['group'], 'player')}) and move him into your lineup."
