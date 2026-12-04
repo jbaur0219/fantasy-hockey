@@ -389,7 +389,29 @@ def lineup_alerts(mine, sp, games, now_ms):
                 used.add(id(s))
                 alerts.append(("warn", f"Start {b['name']} (has a game today) in place of {s['name']} (no game)."))
                 break
+    alerts = ir_back_alerts(mine, sp, games) + alerts
     return alerts
+
+
+def ir_back_alerts(mine, sp, games):
+    """A player sitting in an IR spot who is no longer OUT / IR / suspended is healthy and scores nothing there; ESPN
+    also blocks every add until he leaves IR (user, 2026-12-04: Benson and Carlsson came back and the app said
+    nothing). One alert per player, naming the lowest-projected player of the same kind to drop to make room."""
+    back = [p for p in mine if A.slot_name(p["slot"]) == "IR" and p["injury"] not in A.BAD_INJURY]
+    WORD = {'F': 'forward', 'D': 'defenseman', 'G': 'goalie'}
+    taken, out = set(), []
+    for p in sorted(back, key=lambda p: -p["outlook"]):
+        pool = [q for q in mine if A.slot_name(q["slot"]) != "IR" and q["group"] == p["group"] and id(q) not in taken
+                and q["outlook"] < p["outlook"]]
+        cut = min(pool, key=lambda q: q["outlook"], default=None)
+        when = "He plays today, so do it before puck drop. " if games_on(games, p["team_id"], sp) else ""
+        if cut:
+            taken.add(id(cut))
+            act = f"Drop {cut['name']} (your lowest-projected {WORD.get(p['group'], 'player')}) and move him into your lineup."
+        else:
+            act = "Move him into your lineup."
+        out.append(("bad", f"{p['name']} is healthy but still in an IR spot. {when}{act} ESPN blocks adds until he's out of IR."))
+    return out
 
 
 # ---------------------------------------------------------------------------

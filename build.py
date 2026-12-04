@@ -236,6 +236,15 @@ def injury_alerts(site_data, now_ms):
             body = f"{head} No pickup beats keeping him this week, so no move is needed."
         out[str(p["id"])] = {"title": f"Fantasy Hockey \u00b7 {p['n']} {INJURY_WORD[p['inj']].replace('is ', '')}",
                              "body": body, "url": "./", "tag": f"fh-injury-{p['id']}"}
+    # Back from injury (user, 2026-12-04): a player still in an IR spot who is no longer OUT / IR / suspended. The server
+    # pushes once per new key, so this fires the first build he shows up healthy, with the in-app alert's wording.
+    for p in site_data.get("mine") or []:
+        if p.get("slot") != "IR" or p.get("inj") in INJURY_WORD or p.get("irn"):
+            continue
+        txt = next((a["t"] for a in site_data.get("alerts") or [] if a.get("t", "").startswith(f"{p['n']} is healthy")), None)
+        out[f"back-{p['id']}"] = {"title": f"Fantasy Hockey \u00b7 {p['n']} is back",
+                                  "body": txt or f"{p['n']} is healthy but still in an IR spot. Move him into your lineup.",
+                                  "url": "./", "tag": f"fh-back-{p['id']}"}
     return out
 
 
