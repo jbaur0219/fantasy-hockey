@@ -8,7 +8,7 @@ import dashboard as DB
 
 
 def pl(name, slot, inj, out, grp="F", tm=2):
-    return {"name": name, "slot": slot, "injury": inj, "outlook": out, "group": grp, "team_id": tm}
+    return {"id": name, "name": name, "slot": slot, "injury": inj, "outlook": out, "group": grp, "team_id": tm}
 
 
 class IrBack(unittest.TestCase):
@@ -23,7 +23,8 @@ class IrBack(unittest.TestCase):
         self.assertEqual(len(al), 2)
         self.assertIn("Leo Carlsson is healthy", al[0][1]); self.assertIn("Drop Kaapo Kakko", al[0][1])
         self.assertIn("Zach Benson is healthy", al[1][1]); self.assertIn("Drop Jiri Kulich", al[1][1])
-        self.assertNotIn("Necas", " ".join(t for _, t in al))
+        self.assertNotIn("Necas", " ".join(a[1] for a in al))
+        self.assertEqual(al[1][2], {"back": "Zach Benson", "bn": "Zach Benson", "drop": "Jiri Kulich", "dn": "Jiri Kulich"})
 
     def test_push(self):
         sd = {"mine": [{"id": 7, "n": "Zach Benson", "slot": "IR", "inj": "ACTIVE"},

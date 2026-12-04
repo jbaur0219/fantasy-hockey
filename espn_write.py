@@ -180,7 +180,7 @@ def same_player(shown, espn_name):
 def _check_names(req, players):
     """Refuse before sending if any player id in the request isn't the player the app showed (by name)."""
     names = req.get("names") or {}
-    for k in ("start", "bench", "drop", "ir"):
+    for k in ("start", "bench", "drop", "ir", "back"):
         pid = req.get(k)
         if pid is None or not names.get(k):
             continue
@@ -456,6 +456,40 @@ def do_add(cfg, req, get=None, post=None, sleep=time.sleep):
             "ESPN took it, but it didn't show up when the app read it back. Check ESPN to be sure."}
 
 
+def do_activate(cfg, req, get=None, post=None, sleep=time.sleep):
+    """A player back from injury (user, 2026-12-04: "the app should be able to do the drop for me"): drop req["drop"],
+    then move req["back"] out of IR, straight into the dropped player's lineup spot when he can play it (else the
+    bench). Today only. The drop goes first because ESPN's roster is full until it does; a drop alone is a FREEAGENT
+    transaction with just the DROP item (the same item the add+drop sends)."""
+    back, drop = req["back"], req["drop"]
+    now = current_sp(cfg, get)
+    day = roster_day(cfg, now, get)
+    P = day["players"]
+    _check_names(req, P)
+    b, d = P.get(back), P.get(drop)
+    if not b or not d:
+        raise WriteError("One of those players isn't on your roster in ESPN any more. Refresh and try again.")
+    if _name(b["slot"]) != "IR":
+        raise WriteError(f"ESPN already has {b['name']} out of IR. Nothing was changed.")
+    if _name(d["slot"]) == "IR":
+        raise WriteError(f"{d['name']} is in IR; pick someone else to drop. Nothing was changed.")
+    to = d["slot"] if (d["slot"] != BENCH and d["slot"] in b["elig"]) else BENCH
+    post = post or _post
+    _send(cfg, body(cfg, "FREEAGENT", now, [{"playerId": drop, "type": "DROP", "fromTeamId": cfg["team"]}]), post)
+    try:
+        _send(cfg, body(cfg, "ROSTER", now, [{"playerId": back, "type": "LINEUP", "fromLineupSlotId": b["slot"],
+                                               "toLineupSlotId": to}]), post)
+    except WriteError as e:
+        raise WriteError(f"{d['name']} is dropped, but ESPN didn't take {b['name']} out of IR. Move him in ESPN. {e}")
+    def landed():
+        Q = roster_day(cfg, now, get)["players"]
+        return drop not in Q and Q.get(back, {}).get("slot") == to
+    ok = _verify(landed, sleep=sleep)
+    where = "in your lineup" if to != BENCH else "on your bench"
+    return {"ok": True, "verified": ok, "msg": f"{b['name']} is {where} and {d['name']} is dropped." if ok else
+            "ESPN took it, but it didn't show up when the app read it back. Check ESPN before puck drop."}
+
+
 def check_request(req):
     """The app's request, cleaned. Player ids and the day are integers; anything else is turned down."""
     if not isinstance(req, dict):
@@ -478,7 +512,7 @@ def check_request(req):
         n = req.get("names")
         if not isinstance(n, dict):
             return {}
-        return {k: str(v)[:80] for k, v in n.items() if k in ("add", "drop", "ir", "start", "bench") and v}
+        return {k: str(v)[:80] for k, v in n.items() if k in ("add", "drop", "ir", "start", "bench", "back") and v}
     if kind == "lineup":
         out = {"kind": kind, "sp": pid("sp"), "start": pid("start"), "bench": pid("bench", False),
                "spot": req.get("spot") if req.get("spot") in LINEUP_NAMES else None, "names": names()}
@@ -501,6 +535,11 @@ def check_request(req):
         n = req.get("names") if isinstance(req.get("names"), dict) else {}
         return {"kind": kind, "sp": pid("sp"), "moves": out_m,
                 "names": {str(k)[:12]: str(v)[:80] for k, v in list(n.items())[:40] if v}}
+    if kind == "activate":
+        out = {"kind": kind, "back": pid("back"), "drop": pid("drop"), "names": names()}
+        if out["back"] == out["drop"]:
+            raise WriteError("Bad request.")
+        return out
     if kind in ("add", "claim"):
         out = {"kind": kind, "add": pid("add"), "drop": pid("drop", False), "ir": pid("ir", False),
                "claim": kind == "claim", "names": names()}
@@ -518,4 +557,6 @@ def run(cfg, req, get=None, post=None, sleep=time.sleep):
         return do_lineup(cfg, r, get, post, sleep)
     if r["kind"] == "day":
         return do_day(cfg, r, get, post, sleep)
+    if r["kind"] == "activate":
+        return do_activate(cfg, r, get, post, sleep)
     return do_add(cfg, r, get, post, sleep)

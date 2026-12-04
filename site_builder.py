@@ -75,7 +75,7 @@ def build_site_data(cfg, data, league, standings, now_ms):
         "goalies": [{"p": slim(g["p"], standings), "rows": g["rows"]} for g in ctx["goalies"]],
         "moves": [{"add": slim(m["add"], standings), "drop": slim(m["drop"], standings),
                    "gain": r3(m["gain"]), "wk": r3(m["week_gain"])} for m in ctx["moves"]],
-        "alerts": [{"k": k, "t": t} for k, t in ctx["alerts"]],
+        "alerts": [dict({"k": a[0], "t": a[1]}, **(a[2] if len(a) > 2 else {})) for a in ctx["alerts"]],
         "mine": [slim(p, standings) for p in ctx["mine"]],
         "fas": [slim(p, standings) for p in ctx["fas"]],
         "teams": teams,
