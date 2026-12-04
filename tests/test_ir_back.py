@@ -38,3 +38,15 @@ class IrBack(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+class IrSwap(unittest.TestCase):
+    def test_injured_starter_swaps_instead_of_a_drop(self):
+        mine = [pl("Zach Benson", "IR", "ACTIVE", 1.9), pl("Leo Carlsson", "IR", "ACTIVE", 2.3, tm=25),
+                pl("Mark Stone", "F", "OUT", 2.2), pl("Kaapo Kakko", "F", "ACTIVE", 1.3)]
+        with mock.patch.object(DB.A, "slot_name", side_effect=lambda s: s), \
+             mock.patch.object(DB, "games_on", return_value=True):
+            al = DB.ir_back_alerts(mine, 67, {})
+        self.assertEqual(al[0][2], {"back": "Leo Carlsson", "bn": "Leo Carlsson", "swap": "Mark Stone", "sn": "Mark Stone"})
+        self.assertIn("Swap them: Mark Stone to IR", al[0][1])
+        self.assertEqual(al[1][2]["drop"], "Kaapo Kakko")

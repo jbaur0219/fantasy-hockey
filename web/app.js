@@ -420,7 +420,7 @@ function tdToggle(btn){
    the change in ESPN (espn_write.py), reads it back from ESPN, and only then says Done. The To do item is checked off and
    a fresh build starts, so the row goes away once ESPN shows the change. Owner only: the server asks for sign-in. */
 var EW={q:{},done:{},me:null,busy:false,t:0};
-function ewKey(r){return r.kind+'-'+(r.start||r.add||r.back)+'-'+(r.bench||r.spot||r.drop||r.ir||'')+'@'+(r.sp||'');}
+function ewKey(r){return r.kind+'-'+(r.start||r.add||r.back)+'-'+(r.bench||r.spot||r.drop||r.ir||r.swap||'')+'@'+(r.sp||'');}
 function ewDone(k){var t=EW.done[k],b=(D.clock&&D.clock.built)||0;return !!t&&!(b>t+90000);}
 function ewBtn(o){
   var k=ewKey(o.req);EW.q[k]=o;
@@ -476,6 +476,10 @@ function ewMove(m,fi,tdk,claim){
 /* a player back from injury still in IR (user, 2026-12-04: "the app should be able to do the drop for me"): drop the
    player the alert names and move him out of IR into that spot (espn_write.do_activate). Today only. */
 function ewBack(a){
+  if(a&&a.back&&a.swap){var w1=lastName(a.bn),w2=lastName(a.sn),B1=ALL[a.back]||{id:a.back,n:a.bn},H=ALL[a.swap]||{id:a.swap,n:a.sn};
+    return ewBtn({req:{kind:'activate',back:a.back,swap:a.swap,names:{back:a.bn,swap:a.sn}},
+      title:'Swap '+w1+' and '+w2+'?',rows:[[B1,'add','up','Move '+a.bn+' out of IR'],[H,'drop','dn','Move '+a.sn+' to IR']],
+      note:w1+' takes '+w2+'\u2019s spot. Nobody is dropped, and it doesn\u2019t use any of your moves.',go:'Swap them'});}
   if(!a||!a.back||!a.drop)return '';
   var wb=lastName(a.bn),wd=lastName(a.dn),B=ALL[a.back]||{id:a.back,n:a.bn},X=ALL[a.drop]||{id:a.drop,n:a.dn};
   return ewBtn({req:{kind:'activate',back:a.back,drop:a.drop,names:{back:a.bn,drop:a.dn}},dn:wd,
