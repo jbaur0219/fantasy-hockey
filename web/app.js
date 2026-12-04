@@ -420,7 +420,7 @@ function tdToggle(btn){
    the change in ESPN (espn_write.py), reads it back from ESPN, and only then says Done. The To do item is checked off and
    a fresh build starts, so the row goes away once ESPN shows the change. Owner only: the server asks for sign-in. */
 var EW={q:{},done:{},me:null,busy:false,t:0};
-function ewKey(r){return r.kind+'-'+(r.start||r.add)+'-'+(r.bench||r.spot||r.drop||r.ir||'')+'@'+(r.sp||'');}
+function ewKey(r){return r.kind+'-'+(r.start||r.add||r.back)+'-'+(r.bench||r.spot||r.drop||r.ir||'')+'@'+(r.sp||'');}
 function ewDone(k){var t=EW.done[k],b=(D.clock&&D.clock.built)||0;return !!t&&!(b>t+90000);}
 function ewBtn(o){
   var k=ewKey(o.req);EW.q[k]=o;
@@ -472,6 +472,17 @@ function ewMove(m,fi,tdk,claim){
         :(m.ir?wd+' goes to IR now, so nobody is dropped. ':''))+ewLeft(),
     warn:(!m.ir&&!claim)?wd+' goes to waivers. A drop can’t be undone.':(claim&&!m.ir?'If the claim goes through, '+wd+' is dropped.':''),
     danger:!m.ir&&!claim,go:claim?'Claim '+wa:(m.ir?'Add '+wa:'Add '+wa+', drop '+wd)});
+}
+/* a player back from injury still in IR (user, 2026-12-04: "the app should be able to do the drop for me"): drop the
+   player the alert names and move him out of IR into that spot (espn_write.do_activate). Today only. */
+function ewBack(a){
+  if(!a||!a.back||!a.drop)return '';
+  var wb=lastName(a.bn),wd=lastName(a.dn),B=ALL[a.back]||{id:a.back,n:a.bn},X=ALL[a.drop]||{id:a.drop,n:a.dn};
+  return ewBtn({req:{kind:'activate',back:a.back,drop:a.drop,names:{back:a.bn,drop:a.dn}},dn:wd,
+    title:'Bring '+wb+' back?',
+    rows:[[B,'add','up','Move '+a.bn+' out of IR'],[X,'drop','minus','Drop '+a.dn]],
+    note:wb+' takes '+wd+'\u2019s spot. Doesn\u2019t use any of your moves.',
+    warn:wd+' goes to waivers. A drop can\u2019t be undone.',danger:true,go:'Drop '+wd+', activate '+wb});
 }
 function ewEl(){
   var el=document.getElementById('ew');
@@ -2580,7 +2591,7 @@ function uiToday(){
     h+='<button type="button" class="row" data-go="roster/team"><span class="ric '+(fx.length?'gy':(full?'ok':'gy'))+'">'+(fx.length?SF.roster:(full?SF.check:SF.roster))+'</span><div class="row-m"><div class="row-t">'
       +(fx.length?'After the changes above':'Your lineup is set')+'</div><div class="row-s">'+after+' of '+tot+' spots have a game '+(isToday?'today':esc(dayShort(C.labels[fi])))+'</div></div><span class="rchev">'+SF.chev+'</span></button>';
   }
-  al.forEach(function(a){h+='<div class="row"><span class="ric '+(a.k==='bad'?'bd':'wn')+'">'+SF.warn+'</span><div class="row-m"><div class="row-s" style="color:var(--label)">'+esc(a.t)+'</div></div></div>';});
+  al.forEach(function(a){h+='<div class="row"><span class="ric '+(a.k==='bad'?'bd':'wn')+'">'+SF.warn+'</span><div class="row-m"><div class="row-s" style="color:var(--label)">'+esc(a.t)+'</div>'+(isToday?ewBack(a):'')+'</div></div>';});
   gl.forEach(function(x){
     var b=/bench/i.test(x.r.verdict)?'bench':(/risk/i.test(x.r.verdict)?'risky':'start'),v=x.r.verdict.replace(/\s*\(.*\)/,'').toLowerCase();
     /* a goalie today's move drops is never "Start": the plan already counts him as gone (2026-11-27, Adin Hill) */

@@ -410,7 +410,10 @@ def ir_back_alerts(mine, sp, games):
             act = f"Drop {cut['name']} (your lowest-projected {WORD.get(p['group'], 'player')}) and move him into your lineup."
         else:
             act = "Move him into your lineup."
-        out.append(("bad", f"{p['name']} is healthy but still in an IR spot. {when}{act} ESPN blocks adds until he's out of IR."))
+        ex = {"back": p["id"], "bn": p["name"]}
+        if cut:
+            ex.update(drop=cut["id"], dn=cut["name"])
+        out.append(("bad", f"{p['name']} is healthy but still in an IR spot. {when}{act} ESPN blocks adds until he's out of IR.", ex))
     return out
 
 

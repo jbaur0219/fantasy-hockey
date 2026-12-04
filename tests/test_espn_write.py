@@ -444,3 +444,39 @@ class ReadTroubleTest(unittest.TestCase):
         self.assertEqual(len(n), 1)
         self.assertIn("your lineup spots", str(c.exception))
         self.assertIn("error 400", str(c.exception))
+
+
+def _r(*kv):
+    d = roster()
+    d.update(dict(zip(kv[::2], kv[1::2])))
+    return d
+
+
+class ActivateTest(unittest.TestCase):
+    """A player back from injury: drop one player, then move the returning one out of IR into his spot (2026-12-04)."""
+
+    def test_drop_then_out_of_ir_into_the_spot(self):
+        E = FakeESPN({67: _r(30, (8, "Zach Benson", FWD))}, now=67)
+        r = W.run(CFG, {"kind": "activate", "back": 30, "drop": 9, "names": {"back": "Zach Benson", "drop": "F9"}},
+                  E.get, E.post, nosleep)
+        self.assertTrue(r["ok"] and r["verified"], r)
+        self.assertEqual((E.sent[0]["type"], E.sent[0]["items"]),
+                         ("FREEAGENT", [{"playerId": 9, "type": "DROP", "fromTeamId": 1}]))
+        self.assertEqual((E.sent[1]["type"], E.sent[1]["items"]),
+                         ("ROSTER", [{"playerId": 30, "type": "LINEUP", "fromLineupSlotId": 8, "toLineupSlotId": 3}]))
+        self.assertIn("Zach Benson is in your lineup and F9 is dropped", r["msg"])
+
+    def test_bench_drop_goes_to_bench(self):
+        E = FakeESPN({67: _r(30, (8, "Zach Benson", FWD))}, now=67)
+        W.run(CFG, {"kind": "activate", "back": 30, "drop": 20}, E.get, E.post, nosleep)
+        self.assertEqual(E.sent[1]["items"][0]["toLineupSlotId"], 7)
+
+    def test_refusals_send_nothing(self):
+        E = FakeESPN({67: _r(30, (3, "Zach Benson", FWD), 31, (8, "Necas", FWD))}, now=67)
+        for req in ({"back": 30, "drop": 9}, {"back": 31, "drop": 30, "names": {"drop": "Someone Else"}},
+                    {"back": 31, "drop": 99}):
+            with self.assertRaises(W.WriteError):
+                W.run(CFG, dict(req, kind="activate"), E.get, E.post, nosleep)
+        self.assertEqual(E.sent, [])
+        with self.assertRaises(W.WriteError):
+            W.check_request({"kind": "activate", "back": 5, "drop": 5})
