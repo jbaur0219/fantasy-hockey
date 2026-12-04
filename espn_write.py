@@ -456,6 +456,26 @@ def do_add(cfg, req, get=None, post=None, sleep=time.sleep):
             "ESPN took it, but it didn't show up when the app read it back. Check ESPN to be sure."}
 
 
+DROP_SHAPE_FILE = None        # set by the server to a file on the volume
+
+
+def _drop_shape(name=None):
+    """The drop-with-no-add shape that last worked in ESPN (read, or saved when name is given)."""
+    from pathlib import Path
+    f = Path(DROP_SHAPE_FILE) if DROP_SHAPE_FILE else None
+    if name is None:
+        try:
+            return f.read_text().strip() if f else ""
+        except Exception:
+            return ""
+    try:
+        if f:
+            f.write_text(name)
+    except Exception:
+        pass
+    return name
+
+
 def do_activate(cfg, req, get=None, post=None, sleep=time.sleep):
     """A player back from injury (user, 2026-12-04: "the app should be able to do the drop for me"): drop req["drop"],
     then move req["back"] out of IR, straight into the dropped player's lineup spot when he can play it (else the
@@ -477,14 +497,32 @@ def do_activate(cfg, req, get=None, post=None, sleep=time.sleep):
         raise WriteError(f"{d['name']} is in IR; pick someone else to drop. Nothing was changed.")
     to = d["slot"] if (d["slot"] != BENCH and d["slot"] in b["elig"]) else BENCH
     post = post or _post
-    # ESPN refuses a drop alone as FREEAGENT ("TransactionType FREEAGENT may only contain one item for MoveType: ADD",
-    # live 2026-12-04 4:58 PM): a drop with no add is a ROSTER transaction.
-    _send(cfg, body(cfg, "ROSTER", now, [{"playerId": drop, "type": "DROP", "fromTeamId": cfg["team"]}]), post)
-    try:
-        _send(cfg, body(cfg, "ROSTER", now, [{"playerId": back, "type": "LINEUP", "fromLineupSlotId": b["slot"],
-                                               "toLineupSlotId": to}]), post)
-    except WriteError as e:
-        raise WriteError(f"{d['name']} is dropped, but ESPN didn't take {b['name']} out of IR. Move him in ESPN. {e}")
+    # How ESPN takes a drop with no add isn't documented: FREEAGENT was refused live (2026-12-04 4:58 PM, "TransactionType
+    # FREEAGENT may only contain one item for MoveType: ADD"). So the app tries each shape in turn; ESPN refusing one
+    # changes nothing, and the first that works is remembered (DROP_SHAPE_FILE) and tried first from then on.
+    dr = {"playerId": drop, "type": "DROP", "fromTeamId": cfg["team"]}
+    mv = {"playerId": back, "type": "LINEUP", "fromLineupSlotId": b["slot"], "toLineupSlotId": to}
+    shapes = {"roster-drop": [("ROSTER", [dr]), ("ROSTER", [mv])],
+              "roster-both": [("ROSTER", [dr, mv])],
+              "roster-drop-bench": [("ROSTER", [dict(dr, toTeamId=0)]), ("ROSTER", [mv])]}
+    order = sorted(shapes, key=lambda k: k != _drop_shape())
+    errs = []
+    for name in order:
+        steps = shapes[name]
+        try:
+            _send(cfg, body(cfg, steps[0][0], now, steps[0][1]), post)
+        except WriteError as e:
+            errs.append(str(e))
+            continue
+        _drop_shape(name)
+        for kind, items in steps[1:]:
+            try:
+                _send(cfg, body(cfg, kind, now, items), post)
+            except WriteError as e:
+                raise WriteError(f"{d['name']} is dropped, but ESPN didn't take {b['name']} out of IR. Move him in ESPN. {e}")
+        break
+    else:
+        raise WriteError(f"ESPN wouldn't take the drop, so nothing was changed. Do it in ESPN. ({errs[-1] if errs else ''})")
     def landed():
         Q = roster_day(cfg, now, get)["players"]
         return drop not in Q and Q.get(back, {}).get("slot") == to
