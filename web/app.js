@@ -1940,6 +1940,9 @@ function cardToggle(c){
 function xpBox(x){
   var stop=x.closest('.cin');
   for(var el=x.parentElement;el;el=el.parentElement){
+    /* never the sheet itself (or the page): in the matchup sheet the Bench drop-down has no card around it, so the walk reached
+       #modal .box and cut the sheet's bottom off while it slid, showing the app behind it (user, 2026-12-04 11:48 PM) */
+    if(el.matches('#modal .box,#modal,body,html'))return null;
     try{var bg=getComputedStyle(el).backgroundColor;if(bg&&bg!=='transparent'&&!/rgba\([^)]*,\s*0\)$/.test(bg))return el;}catch(e){}
     if(el===stop)break;
   }
