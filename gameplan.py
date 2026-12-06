@@ -62,11 +62,19 @@ def build(cfg, data, league, standings, now_ms, site_data, prev=None):
     kept = KP.load(mp)
     pend = [c for c in site_data.get("pending") or [] if c.get("add") is not None]   # claims already in with ESPN
     risk = None
+    irf = D.ir_free(league, site_data["mine"])
+    room_out = set()
+    try:                                                 # players back from IR and who makes room (core.room_plan)
+        room_out = C.room_out_ids(site_data["mine"], site_data["fas"], game, ndays, standings, starters, fut,
+                                  ir_free=irf, pending=pend, keep_ids=kept)
+    except Exception as e:
+        print(f"  IR room read skipped ({type(e).__name__}: {e})")
     if m:
         try:                                             # the matchup as it stands before any move (core.SAFE_WIN)
             opp0 = next((t for t in site_data.get("teams", []) if t["id"] == m.get("opp_id")), None)
             r0 = C.matchup_projection(site_data["mine"], opp0["players"] if opp0 else [], game, ndays, standings,
-                                      starters, m["me_now"], m["opp_now"], pending=pend, fas=site_data["fas"])
+                                      starters, m["me_now"], m["opp_now"], pending=pend, fas=site_data["fas"],
+                                      room_out=room_out)
             risk = {"lead": r0["proj_me"] - r0["proj_opp"], "sd": r0["sd"], "p": r0["p_win"],
                     "p_show": m.get("p_win", r0["p_win"])}     # notes quote the number Today shows
             try:                                         # what the opponent can still add by streaming (scout.py)
@@ -88,10 +96,10 @@ def build(cfg, data, league, standings, now_ms, site_data, prev=None):
         except Exception as e:
             print(f"  matchup risk check skipped ({type(e).__name__}: {e})")
     res = C.plan(site_data["mine"], site_data["fas"], game, ndays, days, standings, starters, moves_left, fut, prev=prev,
-                 only_prev=cautious, keep_ids=kept, healthy=healthy, ir_free=D.ir_free(league, site_data["mine"]),
+                 only_prev=cautious, keep_ids=kept, healthy=healthy, ir_free=irf,
                  per_day=bg.get("per_day"), pending=pend, risk=risk)
-    entries, _, pool = C.build_inputs(site_data["mine"], site_data["fas"], game, ndays, standings, starters, pending=pend)
-    before_rows = _day_rows(entries, ndays, days, game)
+    _, _, pool = C.build_inputs(site_data["mine"], site_data["fas"], game, ndays, standings, starters, pending=pend)
+    before_rows = _day_rows(res["ents0"], ndays, days, game)     # the roster after any IR return (no move used)
     after_rows = _day_rows(res["ents"], ndays, days, game)
     taken = {mv["add"]["id"] for mv in res["moves"]}
 
@@ -105,6 +113,7 @@ def build(cfg, data, league, standings, now_ms, site_data, prev=None):
 
     ranked = sorted(pool, key=lambda x: -sum(x["v"]))
     plan = {"base": res["base"], "total": res["total"], "gain": res["gain"], "moves": res["moves"],
+            "activate": res.get("activate") or [],
             "before": before_rows, "after": after_rows,
             "targets": {g: [target(x) for x in ranked if x["g"] == g][:k]
                         for g, k in (("F", TARGETS_F), ("D", TARGETS_D), ("G", TARGETS_G))},
@@ -121,7 +130,7 @@ def build(cfg, data, league, standings, now_ms, site_data, prev=None):
         opp = next((t for t in site_data.get("teams", []) if t["id"] == m.get("opp_id")), None)
         try:
             pr = C.matchup_projection(site_data["mine"], opp["players"] if opp else [], game, ndays, standings, starters,
-                                      m["me_now"], m["opp_now"], pending=pend, fas=site_data["fas"])
+                                      m["me_now"], m["opp_now"], pending=pend, fas=site_data["fas"], room_out=room_out)
             m.update({"proj_me": pr["proj_me"], "proj_opp": pr["proj_opp"], "p_win": pr["p_win"], "sd": pr["sd"]})
         except Exception as e:
             print(f"  matchup projection kept the old model ({type(e).__name__}: {e})")

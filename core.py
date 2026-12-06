@@ -334,10 +334,116 @@ def apply_pending(entries, fas, pending, values_fn):
     return touched
 
 
+def returning(mine):
+    """Players in an IR spot who are no longer OUT / IR / suspended (day-to-day or healthy). They score nothing there and
+    ESPN blocks every add until they leave it, so the plan counts them as back from the first day and makes room for
+    them (user, 2026-12-06: Stone and Necas sat in IR and the plan's moves ignored the two drops that costs)."""
+    return [p for p in mine or [] if p.get("slot") == "IR" and p.get("inj") not in A.BAD_INJURY]
+
+
+def roster_room(mine):
+    """Open roster spots outside IR (lineup + bench in this league's settings minus players there now)."""
+    cap = sum(SLOTS.values()) + int(getattr(L.settings(), "bench", 0) or 0)
+    return max(0, cap - sum(1 for p in mine or [] if p.get("slot") != "IR"))
+
+
+def _week_total(rows, ndays):
+    tot = 0.0
+    for d in range(ndays):
+        F, Dn, G = [], [], []
+        for b in rows:
+            (F if b["g"] == "F" else Dn if b["g"] == "D" else G).append(b["v"][d])
+        tot += day_value(F, Dn, G)
+    return tot
+
+
+def make_room(base, ndays, nxt_games, need, ir_open):
+    """Who leaves so the players coming back from IR fit (need = roster spots short). Nothing here uses a weekly move.
+    First an injured player outside IR takes a freed IR spot (nobody is dropped); then the drop that costs the fewest
+    lineup points this week plus his long-term value over a replacement-level pickup. Drop rules hold (stars, producing
+    players and players you kept are never picked) unless nobody else is left. Returns [(base index, "ir" | "drop")]."""
+    out, gone = [], set()
+    for _ in range(max(0, need)):
+        live = [b for i, b in enumerate(base) if i not in gone]
+        if ir_open > 0:
+            hurt = [(-(b["p"].get("out") or 0), i) for i, b in enumerate(base) if i not in gone and not b.get("ret")
+                    and not b.get("claimed") and b["p"].get("inj") in IR_STATUSES]
+            if hurt:
+                i = min(hurt)[1]
+                out.append((i, "ir"))
+                gone.add(i)
+                ir_open -= 1
+                continue
+        now = _week_total(live, ndays)
+        best = None
+        for strict in (True, False):
+            for i, b in enumerate(base):
+                if i in gone or b.get("claimed") or (strict and not b["ok"]) or (not strict and b.get("ret")):
+                    continue
+                if not strict and b.get("kept"):
+                    continue
+                rest = [r for j, r in enumerate(base) if j not in gone and j != i]
+                p = b["p"]
+                c = (now - _week_total(rest, ndays)) + cost(p, {"tm": p.get("tm"), "grp": b["g"], "out": 0.0, "sp": 0.0},
+                                                             nxt_games)
+                if best is None or c < best[0] - 1e-9:
+                    best = (c, i)
+            if best:
+                break
+        if not best:
+            break
+        out.append((best[1], "drop"))
+        gone.add(best[1])
+    return out
+
+
+def room_plan(base, entries, ndays, nxt_games, mine, ir_free):
+    """Apply make_room: removes the players who make room from `base` and `entries` (gone from day 0) and returns
+    (rows that went, open IR spots left, the activation list for the page)."""
+    back = [b for b in base if b.get("ret")]
+    if not back:
+        return base, ir_free, []
+    need = len(back) - roster_room(mine)
+    ir_open = ir_free + len(back)                       # the returning players free their IR spots
+    picks = make_room(base, ndays, nxt_games, need, ir_open)
+    ir_open -= sum(1 for _, how in picks if how == "ir")
+    went = {i for i, _ in picks}
+    for i in went:
+        base[i]["e"]["leave"] = 0
+    pts = {i: _week_total([b for b in base], ndays) - _week_total([b for j, b in enumerate(base) if j != i], ndays)
+           for i in went}
+    outs = [(base[i], how, pts[i]) for i, how in picks]
+    order = sorted([b for b in back if not any(b is o[0] for o in outs)], key=lambda b: -(b["p"].get("out") or 0))
+    act = []
+    for k, b in enumerate(order):
+        o = outs[k] if k < len(outs) else None
+        act.append({"back": STR._brief(b["p"]), "out": STR._brief(o[0]["p"]) if o else None,
+                    "how": o[1] if o else None, "pts": round(o[2], 1) if o else 0.0,
+                    "gb": sum(1 for v in b["v"] if v > 0)})
+    for o in outs[len(order):]:                           # a returning player who is himself the drop
+        if o[0].get("ret"):
+            act.append({"back": None, "out": STR._brief(o[0]["p"]), "how": "drop", "pts": round(o[2], 1), "gb": 0})
+    return [b for i, b in enumerate(base) if i not in went], ir_open, act
+
+
+def room_out_ids(mine, fas, game, ndays, standings, starters, nxt_games, ir_free=0, pending=None, keep_ids=()):
+    """Ids of the players room_plan takes off your roster on day 0 (for the matchup projection before the plan)."""
+    if not returning(mine):
+        return set()
+    entries, base, _ = build_inputs(mine, fas, game, ndays, standings, starters, pending=pending)
+    for b in base:
+        if b["p"]["id"] in set(keep_ids or ()):
+            b["ok"], b["kept"] = False, True
+    _, _, act = room_plan(base, entries, ndays, nxt_games, mine, ir_free)
+    return {a["out"]["id"] for a in act if a.get("out")}
+
+
 def build_inputs(mine, fas, game, ndays, standings, starters, pending=None):
+    back_ids = {p["id"] for p in returning(mine)}
     entries = [{"p": p, "v": STR.values(p, game, ndays, standings, starters,
                                         lineup_goalie=(p["grp"] == "G" and p["slot"] == "G")),
-                "grp": p["grp"], "join": 0, "leave": INF} for p in mine if p["slot"] != "IR"]
+                "grp": p["grp"], "join": 0, "leave": INF, "ret": p["id"] in back_ids}
+               for p in mine if p["slot"] != "IR" or p["id"] in back_ids]
     touched = apply_pending(entries, fas, pending, lambda p: STR.values(p, game, ndays, standings, starters))
     cand = [{"p": p, "v": STR.values(p, game, ndays, standings, starters), "grp": p["grp"],
              "waiver": p.get("st") == "WAIVERS"} for p in fas if STR.add_ok(p) and p["id"] not in touched]
@@ -355,7 +461,8 @@ def build_inputs(mine, fas, game, ndays, standings, starters, pending=None):
         claimed = e["p"]["id"] in touched
         if claimed:
             ok = False                                       # a claim in flight: not a drop candidate
-        base.append({"g": e["grp"], "v": v, "ok": ok, "bar": bar or STR.MIN_GAIN, "p": e["p"], "e": e, "claimed": claimed})
+        base.append({"g": e["grp"], "v": v, "ok": ok, "bar": bar or STR.MIN_GAIN, "p": e["p"], "e": e, "claimed": claimed,
+                     "ret": e.get("ret", False)})
     return entries, base, [{"g": x["grp"], "v": x["v"], "waiver": x["waiver"], "p": x["p"], "x": x} for x in pool]
 
 
@@ -376,6 +483,10 @@ def plan(mine, fas, game, ndays, days, standings, starters, moves_left, nxt_game
     for b in base:
         if b["p"]["id"] in keep_ids:
             b["ok"] = False
+            b["kept"] = True
+    # Players back from injury but still in an IR spot come off IR before any add (ESPN blocks adds until then). The
+    # players who make room for them leave on day 0 and don't use a move; the moves are planned on the roster after.
+    base, ir_free, activate = room_plan(base, entries, ndays, nxt_games, mine, ir_free)
     # Injured players (out / on injured reserve) with an open IR spot: move them to IR instead of dropping them. The add
     # still uses one of your weekly moves, but you lose nobody, so it costs nothing after this week.
     if ir_free:
@@ -548,7 +659,8 @@ def plan(mine, fas, game, ndays, days, standings, starters, moves_left, nxt_game
         mv.pop("_xp", None)
         mv.pop("_yp", None)
     return {"base": round(base_total, 1), "total": round(after_total, 1), "gain": round(after_total - base_total, 1),
-            "moves": out, "small": hidden, "before_days": before_days, "after_days": after_days, "ents": ents}
+            "moves": out, "small": hidden, "before_days": before_days, "after_days": after_days, "ents": ents,
+            "activate": activate, "ents0": [e for e in entries if e["leave"] > 0]}
 
 
 def win_change(mv, risk):
@@ -817,15 +929,18 @@ def why_drop(y, t, ndays, c, nxt_games, xp):
 
 
 def matchup_projection(my_players, opp_players, game, ndays, standings, starters, me_now, opp_now, pending=None,
-                       fas=None):
+                       fas=None, room_out=()):
     """Both teams' projected finals and your win chance, from the same daily-lineup model the plan uses. `pending`
     (your waiver claims, pending.py) count as made from the day they process, like in the plan."""
     import math
+    back = returning(my_players)            # back from injury, still in IR: counted, minus who makes room (room_plan)
+    room_out = set(room_out or ())
 
     def team(players, mine):
         ents = [{"p": p, "v": STR.values(p, game, ndays, standings, starters,
                                          lineup_goalie=(mine and p["grp"] == "G" and p["slot"] == "G")),
-                 "grp": p["grp"], "join": 0, "leave": INF} for p in players if p["slot"] != "IR"]
+                 "grp": p["grp"], "join": 0, "leave": INF} for p in players
+                if (p["slot"] != "IR" or (mine and p in back)) and not (mine and p["id"] in room_out)]
         if mine and pending:
             apply_pending(ents, fas or [], pending, lambda p: STR.values(p, game, ndays, standings, starters))
         mu = var = 0.0
