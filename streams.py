@@ -41,7 +41,7 @@ MIN_GAIN = 1.0          # a normal move must add this many points, net of what y
 CORE_GAIN = 2.0         # dropping a healthy top-role player that is not clearly underperforming needs this much
 DEPTH_GAIN = 1.5        # dropping a depth player (3rd line, 3rd pair, etc.)
 STAR_OUT = 2.5          # outlook at or above this is never dropped (unless watch-listed or injured)
-FORM_WEIGHT = 0.40      # how much recent form (season + last 15 days) is blended into this week's value
+FORM_WEIGHT = 0.20      # how much recent form (season + last 15 days) is blended into this week's value (0.40 until 2026-12-06: the game-log test predicted better with less)
 MIN_GP = 6              # games needed before anyone is called an underperformer
 UNDER_RATIO = 0.88      # underperforming = scoring under 88% of what his role usually gives
 LIGHT_GAP = 2           # light week = this many games fewer than the busiest team
