@@ -183,7 +183,7 @@ def build(cfg, data, league, standings, now_ms):
             n += sum(len(D.games_on(games, p["team_id"], s, now_ms)) for s in left_periods)
         return n
 
-    out, pt, pw, pwm = [], {}, {}, {}
+    out, pt, pw, pwm, pwt = [], {}, {}, {}, {}
     for m in cur:
         a, b = m["home"], m["away"]
         ta, tb = a.get("teamId"), b.get("teamId")
@@ -202,6 +202,7 @@ def build(cfg, data, league, standings, now_ms):
         for side in (a, b):
             pt.update(_player_pts(side, "rosterForCurrentScoringPeriod"))
             pw.update(_player_pts(side, "rosterForMatchupPeriod"))
+            pwt[str(side.get("teamId"))] = _player_pts(side, "rosterForMatchupPeriod")   # per team: a player on two teams this week scored different points for each
             if side.get("teamId") == cfg["team"]:
                 pwm.update(_player_pts(side, "rosterForMatchupPeriod"))   # yours, dropped players included
 
@@ -238,4 +239,4 @@ def build(cfg, data, league, standings, now_ms):
     xe = {tid: es for tid, es in xe.items() if es}
     tn_sp = start if sp < start else sp           # ESPN's current day can lag past midnight into the new week
     return {"mp": mp, "sp0": start, "dates": clock["dates"], "labels": clock["labels"], "today": today,
-            "games": out, "tn": tonight(data, tn_sp), "ws": week_games(games, abbr, start, end), "pt": pt, "pw": pw, "pwm": pwm, "done": not left_periods, "dp": dp, "fl": fl, "fa": fa, "_xe": xe}
+            "games": out, "tn": tonight(data, tn_sp), "ws": week_games(games, abbr, start, end), "pt": pt, "pw": pw, "pwm": pwm, "pwt": pwt, "done": not left_periods, "dp": dp, "fl": fl, "fa": fa, "_xe": xe}

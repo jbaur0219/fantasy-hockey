@@ -494,13 +494,11 @@ def selfcheck_now():
         res = SC.run(site, A.get_config())
         f = DATA / "selfcheck.json"
         runs, txt = SC.record(read_json(f) or [], res, et_now().strftime("%Y-%m-%d"))
-        if txt and not SEND_ALERTS:
-            res.pop("pushed", None)                               # alerts are off: nothing was sent, so try again next time
+        res.pop("pushed", None)                                   # never pushed to the phone (user, 2026-12-06)
         write_atomic(f, json.dumps(runs))
         log(f"self-check: {len(res['diffs'])} difference(s); not checked: {', '.join(res['skipped']) or 'none'}")
         if txt:
-            log(f"self-check push: {txt}")
-            alert("Fantasy Hockey \u00b7 Self-check", txt, "fh-selfcheck")
+            log(f"self-check (owner page only, never pushed): {txt}")   # user 2026-12-06: the daily push was annoying
         return res
     except (Exception, SystemExit) as e:                        # an extra: never break the server over it
         log(f"self-check skipped: {type(e).__name__}: {e}")

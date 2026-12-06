@@ -3861,7 +3861,7 @@ function muTopFill(g,S){
   var el=document.getElementById('muTop');if(!el)return;
   function draw(score){
     var A=muTeam(g.a),B=muTeam(g.b);
-    function top(T){return T.players.map(function(p){return {p:p,v:score(p)};}).filter(function(x){return x.v!=null&&x.v!==0;}).sort(function(x,y){return y.v-x.v;}).slice(0,5);}
+    function top(T){return T.players.map(function(p){return {p:p,v:score(p,T)};}).filter(function(x){return x.v!=null&&x.v!==0;}).sort(function(x,y){return y.v-x.v;}).slice(0,5);}
     var ta=top(A),tb=top(B),n=Math.max(ta.length,tb.length),h='';
     if(!n){el.innerHTML='<div class="muted" style="padding:8px 2px">No points scored yet this week.</div>';return;}
     for(var i=0;i<n;i++){var a=ta[i],b=tb[i];
@@ -3870,7 +3870,7 @@ function muTopFill(g,S){
         +(b?'<div class="mu-c r"><a class="pl" data-noav="1" data-id="'+b.p.id+'">'+esc(shortName(b.p.n))+'</a><span class="mu-g">'+esc(b.p.pos)+' '+esc(b.p.tm)+(b.p.slot==='BN'?' &middot; bench':'')+'</span></div>':'<div class="mu-c r"></div>')+'</div>';}
     el.innerHTML=h+'<div class="muted mu-note">Points on the current roster this week, bench games included. Tap a score to see how it was made.</div>';
   }
-  if(S.pw&&Object.keys(S.pw).length){draw(function(p){return S.pw[p.id];});return;}
+  if(S.pw&&Object.keys(S.pw).length){draw(function(p,T){var t=S.pwt&&S.pwt[String(T.id)];return t&&t[p.id]!=null?t[p.id]:S.pw[p.id];});return;}
   if(typeof glLoad!=='function'){el.innerHTML='<div class="muted">Not available.</div>';return;}
   var days={};S.dates.forEach(function(d){days[d]=1;});
   function etd(ms){try{return new Intl.DateTimeFormat('en-CA',{timeZone:'America/New_York',year:'numeric',month:'2-digit',day:'2-digit'}).format(new Date(ms));}catch(e){return '';}}

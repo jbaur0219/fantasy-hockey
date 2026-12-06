@@ -13,7 +13,7 @@ and compares what the app is showing with what ESPN says right now, for your tea
   - the matchup score
 
 Every difference is kept in selfcheck.json on the volume and shown on the owner page /admin/selfcheck. When something
-important is off, the server sends ONE push a day: "App and ESPN disagree: <what>". No push when everything matches.
+important is off, it is logged for the owner page only. It is NEVER pushed to the phone (user, 2026-12-06: annoying).
 A part ESPN would not answer is listed as "not checked", never as a difference.
 
 Run by hand against a published data.json:  python selfcheck.py site/data.json
@@ -58,7 +58,8 @@ def app_view(site):
             days[d] = {_sid(k): s for k, s in v.items()} if isinstance(v, dict) else None
     gp = site.get("gameplan") or {}
     g = next((x for x in sb.get("games") or [] if me is not None and x.get("a") == me), None)
-    pw = sb.get("pw") or {}
+    pw = dict(sb.get("pw") or {})
+    pw.update(sb.get("pwm") or {})                       # your team's own numbers win: pw holds whichever team ESPN listed last
     ids = {p["id"] for p in mine} | {pid for v in days.values() if v for pid in v}
     ids |= {_sid(k) for k in (sb.get("pwm") or {})}      # players you dropped this week still scored for you
     return {
