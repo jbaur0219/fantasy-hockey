@@ -488,6 +488,9 @@ def plan(mine, fas, game, ndays, days, standings, starters, moves_left, nxt_game
                 mv["why1"] = headline(mv, x["p"], y["p"])
                 if mv["ahead"]:
                     mv["why1"] += " " + mv["ahead"]
+                hot = hot_note(x, t, ndays, M.pool, {q[0][0] for q in order})
+                if hot:
+                    mv["why1"] += " " + hot
                 if reasons:
                     mv["why_add"] = STR._why_add(x, ents, y, t, ndays, days, game, standings)
                     mv["why_drop"] = why_drop(y, t, ndays, c, nxt_games, x["p"])
@@ -712,6 +715,45 @@ def headline(mv, xp, yp):
     if day_to_day(xp):
         out += f" {a} is day-to-day: check he's playing before you add him."
     return out
+
+
+HOT_GAP = 0.8      # a free agent this much hotter lately (pts a game) than the pick is "obviously hot"
+HOT_MIN = 2.0      # ... and scoring at least this much lately
+HOT_CLOSE = 0.75   # ... and worth at least this share of the pick's points this week (a close call)
+
+
+def hot_note(x, t, ndays, pool, added):
+    """When the plan passes over a clearly hotter free agent in a close call, say so and why, so the pick can be
+    trusted (user, 2026-12-06: "add Kartye" while T.J. Hughes scored 2.5 a game lately: "not really trusting that
+    kartye suggestion"). Checked on this season's ESPN game logs (2026-12-06): skaters 0.6+ pts a game above their
+    season rate over the last 15 days scored at about their season rate the next week (1.75 vs 1.95), not their hot
+    rate (2.82), so the plan doesn't chase streaks; this line explains that instead of hiding the hot player."""
+    xp = x["p"]
+    if xp.get("grp") == "G":
+        return ""
+    mine = sum(x["v"][t:ndays])
+    xr = STR._rec(xp) or 0.0
+    best = None
+    for k, c in enumerate(pool):
+        cp = c["p"]
+        if k in added or cp is xp or cp.get("grp") == "G" or cp.get("inj") in A.BAD_INJURY:
+            continue
+        r = STR._rec(cp)
+        if r is None or r < HOT_MIN or r < xr + HOT_GAP:
+            continue
+        val = sum(c["v"][t:ndays])
+        if val <= 0 or val < HOT_CLOSE * mine:
+            continue
+        if best is None or r > best[0]:
+            best = (r, cp, sum(1 for i in range(t, ndays) if c["v"][i] > 0))
+    if not best:
+        return ""
+    r, cp, g = best
+    ga = sum(1 for i in range(t, ndays) if x["v"][i] > 0)
+    a, h = _last(xp["n"]), cp["n"]
+    edge = f"plays {_games(g)} to {a}'s {ga}" if g < ga else "projects lower this week"
+    return (f"{h} is hotter lately ({r:.1f} a game) but {edge}. Hot stretches like his usually cool off to a "
+            f"player's normal level, so {a} is the better bet.")
 
 
 def alternatives(M, final, m, days, ndays, healthy):
