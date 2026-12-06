@@ -1368,6 +1368,7 @@ a.pl:after{content:'';position:absolute;inset:-7px -3px}
 .rav .tn-lgw{width:40px;height:40px;align-items:center;justify-content:center}
 .gm-glg{align-items:center;justify-content:center;border-radius:50%;background:var(--fill4)}
 .gm-glt{font-weight:600;font-size:16px}
+.gm-gla{font-size:13px;line-height:18px;color:var(--label2);opacity:.85;margin-top:0}
 .gm-gl.mine{background:color-mix(in srgb,var(--green) 6%,transparent)}
 .gm-sts{padding:14px 16px 6px}
 .gm-sth{display:flex;justify-content:space-between;margin-bottom:6px;font-size:13px;font-weight:700;color:var(--label2)}

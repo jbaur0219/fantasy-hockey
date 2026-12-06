@@ -4703,6 +4703,24 @@ function gmPlayers(e){
 }
 /* is this play from the shootout? (ESPN: period 5+ in the regular season, or a shootout period type / text) */
 function gmSO(p){var pd=p.period||{};return (pd.number||0)>=5&&!(GM.sm&&GM.sm.header&&GM.sm.header.season&&GM.sm.header.season.type===3)||/shootout/i.test(String(pd.type||'')+' '+String(p.type&&p.type.text||''));}
+/* split ESPN's "Mark Scheifele Goal (8) Wrist Shot, assists: Kyle Connor (14), Gabriel Vilardi (6)" into
+   who scored (bold line), how (sentence case, next to the time) and assists by last name on a quieter line
+   (user, 2026-12-06: the one-line "Name Goal Wrist Shot" blobbed together) */
+function gmGoalText(s,so){
+  s=String(s||'').trim();
+  var m=/^(.*?)\s+(?:Shootout\s+)?Goal\b\s*(?:\(\d+\))?\s*(.*)$/i.exec(s);
+  if(!m)return {who:s.replace(/\s*\(\d+\)/g,'').split(/,? assist/i)[0]||'Goal',how:'',ast:''};
+  var rest=m[2].replace(/^[,\s-]+/,''),ai=rest.search(/,?\s*(assists?:|unassisted)/i);
+  var how=(ai<0?rest:rest.slice(0,ai)).replace(/[,\s]+$/,''),tail=ai<0?'':rest.slice(ai).replace(/^[,\s]+/,'');
+  how=how?how.charAt(0).toUpperCase()+how.slice(1).toLowerCase():'';
+  var ast='';
+  if(/^assists?:/i.test(tail)){
+    var names=tail.replace(/^assists?:\s*/i,'').replace(/\s*\(\d+\)/g,'').split(/\s*,\s*|\s+and\s+/).filter(Boolean)
+      .map(function(n){var w=n.trim().split(/\s+/);return w.length>1?w.slice(1).join(' '):w[0];});
+    if(names.length)ast=(names.length>1?'Assists: ':'Assist: ')+names.join(', ');
+  }else if(!so)ast='Unassisted';
+  return {who:m[1].trim()||'Goal',how:how,ast:ast};
+}
 /* every goal, newest first, with the fantasy points it gave each side */
 function gmGoals(e){
   if(e.st==='pre'||!GM.sm)return '';
@@ -4717,9 +4735,11 @@ function gmGoals(e){
     var so=gmSO(p),me=0,th=0;if(!so)pa.forEach(function(id,i){var w=i===0?wg:wa;if(mine[id])me+=w;if(them[id])th+=w;});
     var per=p.period&&p.period.number,pt=(per?(per<=3?'P'+per:(per===4?'OT':'SO')):'')+(p.clock&&p.clock.displayValue?' '+p.clock.displayValue:'');
     var chips=(me?'<i class="gm-tag me">+'+f(me,1)+' you</i>':'')+(th?'<i class="gm-tag th">+'+f(th,1)+' them</i>':'');
+    var g=gmGoalText(p.text,so);
     return '<div class="row gm-gl" data-k="g'+(per||0)+'-'+esc(p.clock&&p.clock.displayValue)+'-'+(pa[0]||0)+'">'+(t?'<span class="rav gm-glg">'+lvLogo(t).replace(/tn-lg/g,'gm-sl')+'</span>':'<span class="ric gy">'+SF.clock+'</span>')
-      +'<div class="row-m"><div class="row-t gm-glt">'+esc(String(p.text||'Goal').replace(/\s*\(\d+\)/,'').split(/,? assist/i)[0])+'</div>'
-      +'<div class="row-s">'+esc(pt)+(/assist/i.test(p.text||'')?' &middot; '+esc(String(p.text).replace(/^.*?assists?:?\s*/i,'').replace(/\s*\(\d+\)/g,'').replace(/^Assists?:\s*/i,'')):' &middot; Unassisted')+'</div></div>'+(chips?'<span class="gm-gch">'+chips+'</span>':'')+'</div>';
+      +'<div class="row-m"><div class="row-t gm-glt">'+esc(g.who)+'</div>'
+      +'<div class="row-s">'+esc([pt,g.how].filter(Boolean).join(' · '))+'</div>'
+      +(g.ast?'<div class="row-s gm-gla">'+esc(g.ast)+'</div>':'')+'</div>'+(chips?'<span class="gm-gch">'+chips+'</span>':'')+'</div>';
   }).join('');
   return '<div class="sec" data-k="goals"><div class="sec-h"><span>Goals</span></div><div class="grp">'+rows+'</div></div>';
 }
