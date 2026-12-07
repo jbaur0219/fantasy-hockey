@@ -274,12 +274,16 @@ function rdFixes(i,S){
   var fits={F:['F','UTIL'],D:['D','UTIL'],G:['G']};
   var bench=mine.filter(function(p){var s=rdState(p,i,S);return p.grp!=='G'&&rdSl(p,i,S)==='BN'&&s.g&&!s.np&&s.st==='up';}).sort(function(a,b){return (b.out||0)-(a.out||0);});
   bench.forEach(function(b){
+    /* an open spot first; else bench the LOWEST-projected starter who isn't playing that day, across every spot he
+       fits (user, 2026-12-06 10:13 PM: it was benching Robertson and his best players, because it took the first
+       idle starter in roster order) */
     var ok=fits[b.grp]||[],cand=null;
     ok.forEach(function(sl){
-      if(cand)return;
+      if(cand&&cand.empty)return;
       var have=mine.filter(function(p){return rdSl(p,i,S)===sl;});
       if(have.length<(L[sl]||0)){cand={empty:sl};return;}
-      have.forEach(function(a){var s=rdState(a,i,S);if(!cand&&!used[a.id]&&(!s.g||s.np)&&(s.st==='up'||!s.g))cand={a:a,s:s};});
+      have.forEach(function(a){var s=rdState(a,i,S);
+        if(!used[a.id]&&(!s.g||s.np)&&(s.st==='up'||!s.g)&&(!cand||(a.out||0)<(cand.a.out||0)))cand={a:a,s:s};});
     });
     if(!cand)return;
     if(cand.a)used[cand.a.id]=1;
