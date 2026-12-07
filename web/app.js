@@ -1781,14 +1781,15 @@ var LEGACY={overview:'today',gameplan:'moves/plan',streams:'moves/streams',plann
 var ESPN_RS='https://a.espncdn.com/combiner/i?img=';
 window.avErr=avErr;                      /* used by the pictures' onerror, which runs outside this script's scope */
 function avErr(i){
+  if(i._os==null)i._os=i.getAttribute('src');    /* the picture as written: a live repaint compares against this, not the fallback */
   var f=i.getAttribute('data-full');
   if(f){i.removeAttribute('data-full');i.src=f;return;}
   if(i.className==='tl')i.style.display='none';else i.parentNode.className+=' nf';
 }
 function avHtml(id,tm){
   var lp='/i/teamlogos/nhl/500/'+String(tm||'').toLowerCase()+'.png',hp='/i/headshots/nhl/players/full/'+id+'.png';
-  var logo=(tm&&/^[A-Za-z]{2,4}$/.test(tm)&&tm!=='FA')?'<img class="tl" src="'+ESPN_RS+lp+'&w=60&h=60&scale=crop" data-full="https://a.espncdn.com'+lp+'" loading="lazy" decoding="async" alt="" onerror="avErr(this)">':'';
-  return '<span class="av"><img src="'+ESPN_RS+hp+'&w=300&h=218&scale=crop" data-full="https://a.espncdn.com'+hp+'" loading="lazy" decoding="async" alt="" onerror="avErr(this)">'+logo+'</span>';
+  var logo=(tm&&/^[A-Za-z]{2,4}$/.test(tm)&&tm!=='FA')?'<img class="tl" src="'+ESPN_RS+lp+'&w=60&h=60&scale=crop" data-full="https://a.espncdn.com'+lp+'" loading="lazy" alt="" onerror="avErr(this)">':'';
+  return '<span class="av"><img src="'+ESPN_RS+hp+'&w=300&h=218&scale=crop" data-full="https://a.espncdn.com'+hp+'" loading="lazy" alt="" onerror="avErr(this)">'+logo+'</span>';
 }
 var decQ=false;
 function shortName(n){var s=String(n||'').trim().split(/\s+/);return s.length<2?n:s[0].charAt(0)+'. '+s.slice(1).join(' ');}
@@ -3497,6 +3498,14 @@ function sheetShow(h){
   var mx=$('#mx');if(mx)mx.addEventListener('click',closeModal);
   return m.querySelector('.box');
 }
+/* Pictures in a sheet load right away, not lazily (2026-12-06, game page: pictures went blank after scrolling to the bottom).
+   Safari decides "lazy" by the page's viewport, not the sheet's own scroll box, and a sheet is only a few dozen small
+   pictures, so there is nothing to save. */
+function shEager(root){if(root&&root.querySelectorAll)[].forEach.call(root.querySelectorAll('img[loading="lazy"]'),function(i){i.loading='eager';});}
+/* every way content gets into a sheet (open, swipe, tab, live repaint) goes through one watcher */
+(function(){var m=document.getElementById('modal');if(!m||!window.MutationObserver)return;shEager(m);
+  new MutationObserver(function(ms){for(var i=0;i<ms.length;i++)for(var j=0;j<ms[i].addedNodes.length;j++){var n=ms[i].addedNodes[j];
+    if(n.nodeType===1){if(n.tagName==='IMG'&&n.loading==='lazy')n.loading='eager';else shEager(n);}}}).observe(m,{childList:true,subtree:true});})();
 
 /* ---------- game logs: recent games, loaded from gamelog.json only when a card or Compare needs them ---------- */
 var GLG={d:null,p:null};
@@ -4450,7 +4459,7 @@ function updStart(){
    are never touched unless the picture itself changed. A split bar whose value moved slides from where it was. */
 var MO_NOFLIP=0;   /* set while an expand engine (xpRun) moves the rows instead */
 function moAtom(n){return n.nodeType===1&&(n.tagName==='PICTURE'||n.classList.contains('av'));}
-function moKey(n){var i=n.querySelector('img');return i?(i.getAttribute('src')||''):'';}
+function moKey(n){var i=n.querySelector('img');return i?((i._os!=null?i._os:i.getAttribute('src'))||''):'';}
 function moBar(o,st){
   var a=/--w:\s*([\d.]+)%/.exec(o.getAttribute('style')||''),b=/--w:\s*([\d.]+)%/.exec(st||'');
   if(!a||!b||RM)return;var d=+b[1]-+a[1];if(Math.abs(d)<.3||!o.animate)return;
@@ -4466,8 +4475,11 @@ function moAttrs(o,n){
 }
 function moNode(o,n){
   if(o.nodeType!==1){if(o.nodeValue!==n.nodeValue)o.nodeValue=n.nodeValue;return;}
+  /* a picture whose file fell back (avErr / lgErr) keeps its fallback: same picture = leave it alone, including the
+     .nf class that shows initials (2026-12-06: a repaint used to reset it to the file that had failed, and it went blank) */
+  var nf=moAtom(o)&&o.classList.contains('nf');
   moAttrs(o,n);
-  if(moAtom(o)){var k=moKey(n);if(o._ak==null)o._ak=moKey(o);if(k!==o._ak){o._ak=k;o.innerHTML=n.innerHTML;}return;}
+  if(moAtom(o)){var k=moKey(n);if(o._ak==null)o._ak=moKey(o);if(k!==o._ak){o._ak=k;o.innerHTML=n.innerHTML;}else if(nf)o.classList.add('nf');return;}
   moKids(o,n);
 }
 function moMark(x){if(x.nodeType!==1)return;if(moAtom(x))x._ak=moKey(x);[].forEach.call(x.querySelectorAll('picture,.av'),function(a){a._ak=moKey(a);});}
@@ -4623,12 +4635,13 @@ function lvPlays(p){return p.slot!=='BN'&&p.slot!=='IR'&&!lvOut(p);}
 function lvLogo(t){
   if(!t.lg)return '<span class="tn-lg nl"></span>';
   var lp=String(t.lg).replace(/^https?:\/\/a\.espncdn\.com/,''),rs=function(x){return ESPN_RS+x+'&w=72&h=72&scale=crop';};
-  if(lp===t.lg)return '<img class="tn-lg" src="'+esc(t.lg)+'" alt="" decoding="async" onerror="this.style.visibility=\'hidden\'">';
+  if(lp===t.lg)return '<img class="tn-lg" src="'+esc(t.lg)+'" alt="" onerror="this.style.visibility=\'hidden\'">';
   var dk=lp.replace('/500/','/500-dark/');
   return '<picture class="tn-lgw">'+(dk!==lp?'<source media="(prefers-color-scheme: dark)" srcset="'+rs(dk)+'">':'')
-    +'<img class="tn-lg" src="'+rs(lp)+'" data-full="'+esc(t.lg)+'" alt="" decoding="async" onerror="lgErr(this)"></picture>';
+    +'<img class="tn-lg" src="'+rs(lp)+'" data-full="'+esc(t.lg)+'" alt="" onerror="lgErr(this)"></picture>';
 }
 window.lgErr=function(i){           /* dark logo missing -> light one -> the original file -> nothing (the abbreviation stays) */
+  if(i._os==null)i._os=i.getAttribute('src');
   var s=i.parentNode&&i.parentNode.querySelector('source');
   if(s){s.parentNode.removeChild(s);i.src=i.src;return;}
   var f=i.getAttribute('data-full');if(f){i.removeAttribute('data-full');i.src=f;return;}
@@ -4824,7 +4837,7 @@ function gmOutlook(e){
     var g=by[t.ab];if(!g)return;
     var nm=psNorm(g.name),p=null;Object.keys(ALL).some(function(id){var q=ALL[id];if(q&&q.grp==='G'&&psNorm(q.n)===nm){p=q;return true;}return false;});
     var conf=/confirm/i.test(g.status),tag=p&&mineIds[p.id]?'<i class="gm-tag me">Yours</i>':(p&&theirIds[p.id]?'<i class="gm-tag th">Theirs</i>':'');
-    rows+='<div class="row" data-k="n'+t.ab+'"'+(p?' data-gp="'+p.id+'" role="button" tabindex="0"':'')+'>'+(p?glAv(p):'<span class="rav">'+lvLogo(t).replace(/tn-lg/g,'gm-sl')+'</span>')+'<div class="row-m"><div class="row-t">'+esc(g.name)+'</div><div class="row-s">'+esc(t.ab)+' in net'+tag+'</div></div>'
+    rows+='<div class="row" data-k="n'+t.ab+'"'+(p?' data-gp="'+p.id+'" role="button" tabindex="0"':'')+'>'+(p?glAv(p):'<span class="rav">'+lvLogo(t).replace(/\btn-lg\b/g,'gm-sl')+'</span>')+'<div class="row-m"><div class="row-t">'+esc(g.name)+'</div><div class="row-s">'+esc(t.ab)+' in net'+tag+'</div></div>'
       +'<span class="badge '+(conf?'b-start':'b-optional')+'">'+(conf?'Confirmed':esc(/likely|expected/i.test(g.status)?'Likely':'Expected'))+'</span></div>';
   });
   var pc=GM.sm&&GM.sm.pickcenter&&GM.sm.pickcenter[0],odds='';
@@ -4948,7 +4961,7 @@ function gmGoals(e){
     var per=p.period&&p.period.number,pt=(per?(per<=3?'P'+per:(per===4?'OT':'SO')):'')+(p.clock&&p.clock.displayValue?' '+p.clock.displayValue:'');
     var chips=(me?'<i class="gm-tag me">+'+f(me,1)+' you</i>':'')+(th?'<i class="gm-tag th">+'+f(th,1)+' them</i>':'');
     var g=gmGoalText(p.text,so);
-    return '<div class="row gm-gl" data-k="g'+(per||0)+'-'+esc(p.clock&&p.clock.displayValue)+'-'+(pa[0]||0)+'">'+(t?'<span class="rav gm-glg">'+lvLogo(t).replace(/tn-lg/g,'gm-sl')+'</span>':'<span class="ric gy">'+SF.clock+'</span>')
+    return '<div class="row gm-gl" data-k="g'+(per||0)+'-'+esc(p.clock&&p.clock.displayValue)+'-'+(pa[0]||0)+'">'+(t?'<span class="rav gm-glg">'+lvLogo(t).replace(/\btn-lg\b/g,'gm-sl')+'</span>':'<span class="ric gy">'+SF.clock+'</span>')
       +'<div class="row-m"><div class="row-t gm-glt">'+esc(g.who)+'</div>'
       +'<div class="row-s">'+esc([pt,g.how].filter(Boolean).join(' · '))+'</div>'
       +(g.ast?'<div class="row-s gm-gla">'+esc(g.ast)+'</div>':'')+'</div>'+(chips?'<span class="gm-gch">'+chips+'</span>':'')+'</div>';
@@ -4971,7 +4984,7 @@ function gmStats(e){
       +'<div class="wp-bar gm-stb" style="'+wpVars(Math.max(3,Math.min(97,pa*100)))+';--c1:'+ca+';--c2:'+ch+'"><i class="a"></i><i class="b"></i></div></div>';
   });
   if(!rows)return '';
-  return '<div class="sec" data-k="stats"><div class="sec-h"><span>Team stats</span></div><div class="grp gm-sts"><div class="gm-sth"><span>'+lvLogo(e.a).replace(/tn-lg/g,'gm-sl')+esc(e.a.ab)+'</span><span>'+esc(e.h.ab)+lvLogo(e.h).replace(/tn-lg/g,'gm-sl')+'</span></div>'+rows+'</div></div>';
+  return '<div class="sec" data-k="stats"><div class="sec-h"><span>Team stats</span></div><div class="grp gm-sts"><div class="gm-sth"><span>'+lvLogo(e.a).replace(/\btn-lg\b/g,'gm-sl')+esc(e.a.ab)+'</span><span>'+esc(e.h.ab)+lvLogo(e.h).replace(/\btn-lg\b/g,'gm-sl')+'</span></div>'+rows+'</div></div>';
 }
 function gmHtml(e){
   return gmHero(e)+gmStake(e)+gmOutlook(e)+gmPlayers(e)+gmGoals(e)+gmStats(e)

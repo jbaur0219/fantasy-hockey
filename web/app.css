@@ -114,14 +114,14 @@ transform:rotate(45deg);margin:-4px 4px 0 0;flex:none;transition:transform .15s}
 body.nophoto .av{display:none}
 /* player popup: sits above the bottom nav, fits the visible screen, scrolls on its own */
 #modal{z-index:60;overscroll-behavior:contain;touch-action:none}
-#modal .box{max-height:calc(100vh - 28px);max-height:calc(100dvh - 28px);overflow-y:auto;overscroll-behavior:contain;-webkit-overflow-scrolling:touch;touch-action:pan-y;padding-bottom:calc(16px + env(safe-area-inset-bottom))}
+#modal .box{max-height:calc(100vh - 28px);max-height:calc(100dvh - 28px);overflow-y:auto;overscroll-behavior:contain;touch-action:pan-y;padding-bottom:calc(16px + env(safe-area-inset-bottom))}
 #modal .mhead{position:sticky;top:-16px;background:var(--card);z-index:2;padding:12px 0 8px;margin:-16px 0 10px;align-items:center}
 #modal .mhead .x{margin-left:auto;font-size:26px;line-height:1;padding:4px 12px}
 body.mlock{overflow:hidden;position:fixed;left:0;right:0;width:100%}
 td a.pl{white-space:nowrap}
 
 /* tables: keep the player name pinned while the rest scrolls */
-.scroll{margin:0 -4px;-webkit-overflow-scrolling:touch}
+.scroll{margin:0 -4px}
 .scroll td:first-child,.scroll th:first-child{position:sticky;left:0;background:var(--card);z-index:1;box-shadow:1px 0 0 var(--line)}
 .scroll td,.scroll th{padding:9px 8px}
 td,th{white-space:nowrap}
@@ -129,7 +129,7 @@ td:last-child{white-space:normal;min-width:120px}
 th{color:var(--muted)}
 
 /* streams + playbook */
-.stchips{display:flex;gap:6px;overflow-x:auto;padding:2px 0 6px;-webkit-overflow-scrolling:touch}
+.stchips{display:flex;gap:6px;overflow-x:auto;padding:2px 0 6px}
 .stchips .chip-btn{white-space:nowrap;flex:none}
 table.edge{width:100%;border-collapse:collapse;font-size:13px}table.edge th,table.edge td{padding:6px 5px;border-bottom:1px solid var(--line,#ddd);text-align:left;white-space:nowrap}table.edge td:last-child{white-space:nowrap;min-width:0}
 .sgh{font-weight:700;font-size:13px;margin:14px 0 2px;color:var(--text)}
@@ -147,7 +147,7 @@ table.edge{width:100%;border-collapse:collapse;font-size:13px}table.edge th,tabl
 .cb input{flex:1;min-width:0;width:100%}
 .cb .cbx{border:1px solid var(--line);background:var(--card);color:var(--muted);border-radius:8px;width:40px;font-size:20px;cursor:pointer}
 .cbl{position:absolute;left:0;right:0;top:100%;margin-top:4px;z-index:40;background:var(--card);border:1px solid var(--line);border-radius:10px;
-max-height:min(48vh,380px);overflow:auto;box-shadow:0 8px 24px rgba(16,24,40,.25);-webkit-overflow-scrolling:touch}
+max-height:min(48vh,380px);overflow:auto;box-shadow:0 8px 24px rgba(16,24,40,.25)}
 .cbl .gh2{position:sticky;top:0;z-index:5;background:linear-gradient(var(--soft),var(--soft)),var(--card);color:var(--text);font-size:12px;font-weight:700;letter-spacing:.04em;text-transform:uppercase;padding:6px 10px}
 .cbl .opt2{display:flex;align-items:center;gap:8px;padding:8px 10px;border-top:1px solid var(--line);cursor:pointer;font-size:14px}
 .cbl .opt2.act,.cbl .opt2:hover{background:var(--soft)}
@@ -380,8 +380,10 @@ svg .k{fill:none;stroke:#fff;stroke-width:2.4;stroke-linecap:round;stroke-linejo
 @property --sp{syntax:'<number>';inherits:false;initial-value:0}
 /* The black behind the stepped-back page is the html background, NOT a fixed full-screen layer: iOS 26 samples fixed layers at the top edge to tint the status-bar area and kept a dark strip after a sheet closed (2026-11-24). */
 html.sheet-on{background:#000}
+/* Only about one screen of the page behind an open sheet is drawn (2026-12-06): the rest is hidden under the sheet anyway, and on
+   iPhone a page-tall layer behind the sheet competes for memory with the sheet's own pictures. 200px spare for the pull-down. */
 html.sheet-on .wrap{transform:translateY(calc(var(--sp,0) * (var(--sat) + 10px))) scale(calc(1 - var(--sp,0) * .075));
-  clip-path:inset(var(--clipy,0px) 0 0 0 round 14px);overflow:hidden;will-change:transform}
+  clip-path:inset(var(--clipy,0px) 0 max(0px,calc(100% - var(--clipy,0px) - 100lvh - 200px)) 0 round 14px);overflow:hidden;will-change:transform}
 html.sh-anim .wrap{transition:transform .5s var(--soft-spring)}
 html.sheet-on #rfbar{opacity:0;pointer-events:none}
 /* Tab bar and nav bar follow the sheet (2026-11-30, user: after swiping a sheet down the tab bar "doesn't appear for a split second
@@ -402,7 +404,7 @@ html.sheet-on:not(.sh-anim) #bnav,html.sheet-on:not(.sh-anim) #gnav{transition:n
 #modal:before{content:'';position:fixed;inset:0;background:#000;opacity:calc(var(--spm,0) * .22);transition:opacity .5s var(--soft-spring)}
 #modal.open{display:flex}
 #modal .box{position:relative;width:100%;max-width:720px;height:calc(100dvh - var(--sat) - 10px);max-height:none!important;margin:0 auto;border-radius:38px 38px 0 0;
-  background:var(--card);padding:0 20px calc(34px + var(--sab));overflow-y:auto;overscroll-behavior:contain;-webkit-overflow-scrolling:touch;
+  background:var(--card);padding:0 20px calc(34px + var(--sab));overflow-y:auto;overscroll-behavior:contain;
   transition:transform .5s var(--soft-spring);box-shadow:0 -1px 0 rgba(255,255,255,.04),0 -8px 40px rgba(0,0,0,.18);animation:none}
 #modal .box:before{display:none}
 #modal .grab{position:sticky;top:0;z-index:5;height:20px;margin:0 -20px;background:var(--card)}
@@ -1290,7 +1292,7 @@ a.pl:after{content:'';position:absolute;inset:-7px -3px}
 .tn .tn-r b{color:var(--label);font-weight:600;font-variant-numeric:tabular-nums}
 .tn .tn-r .sb-live{margin-right:2px}
 .tn-car{display:flex;gap:10px;overflow-x:auto;overflow-y:hidden;margin:0 -16px;padding:0 16px;scroll-padding:0 16px;scroll-snap-type:x mandatory;
-  scrollbar-width:none;-webkit-overflow-scrolling:touch;overscroll-behavior-x:contain;touch-action:pan-x pan-y}
+  scrollbar-width:none;overscroll-behavior-x:contain;touch-action:pan-x pan-y}
 .tn-car::-webkit-scrollbar{display:none}
 .tn-g{flex:0 0 174px;min-width:0;scroll-snap-align:start;display:flex;flex-direction:column;padding:13px 14px 13px;border:0;border-radius:24px;
   background:var(--card);color:var(--label);font:inherit;text-align:left;cursor:pointer;transition:transform .45s var(--spring)}
@@ -1484,7 +1486,7 @@ a.pl:after{content:'';position:absolute;inset:-7px -3px}
 .ew-allb{display:flex;align-items:center;justify-content:center;width:100%;min-height:46px;border:0;border-radius:100px;font:inherit;font-size:16px;
   font-weight:600;letter-spacing:-.02em;color:#fff;background:var(--tint);cursor:pointer;transition:transform .3s cubic-bezier(.32,.72,0,1),opacity .2s}
 .ew-allb:active{transform:scale(.97);opacity:.75;transition-duration:.08s}
-.ew-card .ew-list{max-height:42vh;overflow-y:auto;-webkit-overflow-scrolling:touch}
+.ew-card .ew-list{max-height:42vh;overflow-y:auto}
 /* Set lineup for the week: the same capsule, with a quiet line under it saying how many changes and which days */
 .ew-sub{margin-top:7px;font-size:13px;line-height:17px;color:var(--label2);text-align:center}
 .rd-body>.ew-wk{padding:2px 0 12px}
