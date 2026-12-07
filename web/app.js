@@ -727,13 +727,25 @@ function ewOpenAll(keys,op){
   var note=(tm&&adds?'Today’s games have started, so ESPN makes the adds for tomorrow. ':'')
     +(adds&&!G.unlimited&&G.moves_left!=null?'Uses '+adds+' of your '+G.moves_left+' moves left this week. ':'')
     +'ESPN makes them one at a time, in this order. If one doesn’t go through, the rest aren’t sent.';
-  EW.k='*all';EW.all=keys;
+  EW.k='*all';EW.all=keys;EW.wk=!!(op&&op.week);
   if(op&&op.note)note=op.note;
   EW.q['*all']={title:(op&&op.title)||'Make all '+keys.length+' changes in ESPN?',note:note,
     rows:[].concat.apply([],os.map(function(o){return o.rows;})),
     warn:drops.length?ewList(drops)+(drops.length>1?' go':' goes')+' to waivers. A drop can’t be undone.':'',
     danger:drops.length>0,go:(op&&op.go)||'Do all '+keys.length};
   ewOpen('*all');EW.k='*all';
+}
+/* Set lineup for the week, day by day (user, 2026-12-07 10:56 AM: "I have pressed set lineup for the week like 4
+   times now... now it's back again"). ESPN copies a day's new lineup onto every later day: Wednesday's change put
+   Robertson and Rantanen (no game Thursday) back into Thursday's lineup, so Thursday needed changes again after every
+   press. After each day goes in, the server reads ESPN's lineup for that day and the later ones (j.fl); the page takes
+   it as the truth and plans the remaining days again on it before sending them. */
+function ewWeekReplan(keys,i,sp,fl){
+  var S=D.sb;if(!S||S.sp0==null)return keys;
+  S.fl=S.fl||{};
+  Object.keys(fl).forEach(function(d){var si=+d-S.sp0;if(si>=0&&si<S.dates.length)S.fl[String(si)]=fl[d];});
+  var rest=ewWeekKeys(true).filter(function(k){return EW.q[k].req.sp>sp;});
+  var out=keys.slice(0,i+1).concat(rest);EW.all=out;return out;
 }
 function ewGoAll(){
   var keys=(EW.all||[]).slice(),el=document.getElementById('ew');if(!keys.length||EW.busy)return;
@@ -762,7 +774,9 @@ function ewGoAll(){
     var k=keys[i],o=EW.q[k];
     gl.textContent='Saving '+(i+1)+' of '+keys.length+' in ESPN…';
     post(o).then(function(j){
-      if(j&&j.ok){ewMark(k,o);if(o.req.kind==='add')ewWeekLater();done.push(o.go);if(!j.verified)unv++;i++;next();return;}
+      if(j&&j.ok){ewMark(k,o);if(o.req.kind==='add')ewWeekLater();done.push(o.go);if(!j.verified)unv++;
+        if(EW.wk&&o.req.kind==='day'&&j.fl)keys=ewWeekReplan(keys,i,o.req.sp,j.fl);
+        i++;next();return;}
       /* one day's lineup failing doesn't stop the other days (lineup changes are independent and free) */
       if(o.req.kind==='day'&&!(j&&j.signin)){miss.push(String(o.rows[0]&&o.rows[0].d||'A day')+': '+((j&&j.error)||'ESPN didn’t take it.'));i++;next();return;}
       EW.busy=false;
@@ -802,7 +816,7 @@ function ewWeekDays(){
   return out;
 }
 function ewDayWord(si,S){var t=rdT(S);if(si===t&&S.dates[si]===etToday())return 'Today';return String(S.labels[si]||'').split(' ')[0];}
-function ewWeekKeys(){
+function ewWeekKeys(all){
   var S=D.sb;
   return ewWeekDays().map(function(d){
     var si=d.si,nm={},st=[],bn=[];
@@ -813,11 +827,11 @@ function ewWeekKeys(){
     var idle=rdMine().filter(function(p){var sl=rdSl(p,si,S);if(['F','D','UTIL','G'].indexOf(sl)<0)return false;
       var s=rdState(p,si,S);return !s.g||(s.np&&s.st==='up');}).sort(function(a,b){return (a.out||0)-(b.out||0);})
       .map(function(p){return p.id;});
-    var req={kind:'day',sp:S.sp0+si,moves:mv,names:nm,idle:idle},k='wk@'+req.sp+':'+mv.map(function(m){return m.start+'-'+(m.bench||m.spot);}).join(','),w=ewDayWord(si,S);
+    var req={kind:'day',sp:S.sp0+si,upto:S.sp0+S.dates.length-1,moves:mv,names:nm,idle:idle},k='wk@'+req.sp+':'+mv.map(function(m){return m.start+'-'+(m.bench||m.spot);}).join(','),w=ewDayWord(si,S);
     EW.q[k]={req:req,tdks:d.fx.map(function(x){return tdKey(x,si,S);}),go:w+': '+d.fx.length+' change'+(d.fx.length>1?'s':''),
       rows:[{d:w,t:'Start '+ewList(st)+(bn.length?' · Bench '+ewList(bn):'')}]};
     return k;
-  }).filter(function(k){return !ewDone(k);});
+  }).filter(function(k){return all||!ewDone(k);});
 }
 /* the button: Roster > Lineup (every day page from today on) and Today (when a later day needs changes too) */
 function ewWeekBtn(onlyIfLater){
@@ -830,7 +844,7 @@ function ewWeekBtn(onlyIfLater){
 function ewOpenWeek(){
   var keys=ewWeekKeys();if(!keys.length)return;
   ewOpenAll(keys,{title:'Set your lineup for the week?',go:'Set '+keys.length+' day'+(keys.length>1?'s':''),
-    note:'Your best lineup for each day, the same changes the Roster tab shows. Only players whose games haven’t started are moved, and you can change any of it in ESPN until each game starts.'});
+    note:'Your best lineup for each day, the same changes the Roster tab shows. Only players whose games haven’t started are moved, and you can change any of it in ESPN until each game starts.',week:1});
 }
 function ewWeekLater(){try{localStorage.setItem('fh_ewwk',String(Date.now()));}catch(e){}}
 /* called after every draw: once data newer than the add is in, offer the week's lineup (once) */
