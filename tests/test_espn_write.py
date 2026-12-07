@@ -532,6 +532,19 @@ class IrSwapTest(unittest.TestCase):
             W.check_request({"kind": "activate", "back": 30, "swap": 4, "drop": 5})
 
 
+class OpenSpotTest(unittest.TestCase):
+    def test_out_of_ir_to_bench_no_drop(self):
+        E = FakeESPN({67: _r(30, (8, "Zach Benson", FWD))}, now=67)
+        r = W.run(CFG, {"kind": "activate", "back": 30, "open": True, "names": {"back": "Zach Benson"}},
+                  E.get, E.post, nosleep)
+        self.assertTrue(r["ok"] and r["verified"], r)
+        self.assertEqual((E.sent[0]["type"], E.sent[0]["items"]), ("ROSTER", [
+            {"playerId": 30, "type": "LINEUP", "fromLineupSlotId": 8, "toLineupSlotId": 7}]))
+        for bad in ({"open": True, "drop": 9}, {"open": True, "swap": 4}, {}):
+            with self.assertRaises(W.WriteError):
+                W.check_request(dict(bad, kind="activate", back=30))
+
+
 class DropShapeTest(unittest.TestCase):
     def test_falls_back_when_espn_refuses_and_remembers(self):
         import tempfile, os

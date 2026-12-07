@@ -521,6 +521,10 @@ function ewBack(a){
     return ewBtn({req:{kind:'activate',back:a.back,swap:a.swap,names:{back:a.bn,swap:a.sn}},
       title:'Swap '+w1+' and '+w2+'?',rows:[[B1,'add','up','Move '+a.bn+' out of IR'],[H,'drop','dn','Move '+a.sn+' to IR']],
       note:w1+' takes '+w2+'\u2019s spot. Nobody is dropped, and it doesn\u2019t use any of your moves.',go:'Swap them'});}
+  if(a&&a.back&&a.open){var wo=lastName(a.bn),BO=ALL[a.back]||{id:a.back,n:a.bn};
+    return ewBtn({req:{kind:'activate',back:a.back,open:true,names:{back:a.bn}},
+      title:'Bring '+wo+' back?',rows:[[BO,'add','up','Move '+a.bn+' out of IR']],
+      note:'He goes to your bench, into your open roster spot. Nobody is dropped, and it doesn\u2019t use any of your moves.',go:'Activate '+wo});}
   if(!a||!a.back||!a.drop)return '';
   var wb=lastName(a.bn),wd=lastName(a.dn),B=ALL[a.back]||{id:a.back,n:a.bn},X=ALL[a.drop]||{id:a.drop,n:a.dn};
   var alt=dvAlt(X,[a.back]);
@@ -663,14 +667,18 @@ function ewApplyActivate(req){
   var to=function(sl){return (sl&&sl!=='BN'&&sl!=='IR'&&sl!=='NA'&&(sl==='UTIL'?B.grp!=='G':(O&&O.grp===B.grp)))?sl:'BN';};
   var cur=O?(S&&S.fl&&S.fl[String(t)]?S.fl[String(t)][String(out)]:O.slot):null;
   B.slot=to(cur);
-  if(req.swap!=null){if(O)O.slot='IR';}
+  if(req.open){}
+  else if(req.swap!=null){if(O)O.slot='IR';}
   else{D.mine=mine.filter(function(p){return p.id!==out;});EW.left[out]=Date.now();}
   if(S&&S.fl)Object.keys(S.fl).forEach(function(k){
     if(+k<t)return;var d=S.fl[k];if(!d)return;
-    var was=d[String(out)];d[String(req.back)]=to(was);
+    var was=out!=null?d[String(out)]:null;d[String(req.back)]=to(was);
+    if(out==null)return;
     if(req.swap!=null)d[String(out)]='IR';else delete d[String(out)];
   });
   D.alerts=(D.alerts||[]).filter(function(a){return a.back!==req.back;});
+  /* the game plan's "First: back from IR" row for him goes too (2026-12-07) */
+  if(D.gameplan&&D.gameplan.activate)D.gameplan.activate=D.gameplan.activate.filter(function(a){return !(a.back&&a.back.id===req.back);});
   return true;
 }
 function ewGoneOK(id){var g=EW.gone[id];return g&&Date.now()-g.t<1800000;}
@@ -687,6 +695,7 @@ function ewMark(k,o){
   var ch=o.req&&(ewApplyLocal(o.req)||ewApplyAdd(o.req)||ewApplyActivate(o.req));
   if(ch){
     EW.wipe=(EW.wipe||[]).concat((o.tdks||(o.tdk?[o.tdk]:[])).map(function(tk){return '.row:has([data-chk="'+tk+'"])';}));
+    if(o.req.kind==='activate')EW.wipe.push('[data-act="'+o.req.back+'"]');
     if(o.req.kind==='add')EW.wipe.push('[data-exp="mv'+o.req.add+'-'+(o.req.ir!=null?o.req.ir:o.req.drop)+'"]');
     EW.pend=true;
     var sh=document.getElementById('ew');if(!sh||!sh.classList.contains('open'))ewFlush();
@@ -2125,12 +2134,20 @@ function gpRow(m,o){
 }
 /* players back from injury but still in an IR spot (core.room_plan): ESPN blocks every add until they're out, so this
    comes before any move, and the drop that makes room doesn't use one of the week's moves (user, 2026-12-06). */
-function gpActRows(A,head){
+function gpActRows(A,head,btn){
   A=(A||[]).filter(function(a){return a.back||a.out;});
   if(!A.length)return '';
-  return '<div class="gp-day"><div class="gp-dh"><span>'+esc(head||'First: back from IR')+'</span></div><div class="grp">'+A.map(gpActRow).join('')+'</div></div>';
+  return '<div class="gp-day"><div class="gp-dh"><span>'+esc(head||'First: back from IR')+'</span></div><div class="grp">'+A.map(function(a){return gpActRow(a,btn);}).join('')+'</div></div>';
 }
-function gpActRow(a){
+/* this week's "Bring back X" rows can be done from the app (user, 2026-12-07: "the app has necas and stone in the game
+   plan to return to my roster but i want the app to be able to do that in espn as well"): the same activate request the
+   Today alert sends (drop / IR swap), or straight to the bench when a roster spot is open. Next week's preview gets none. */
+function gpActBtn(a){
+  if(!a.back)return '';var o=a.out,b={back:a.back.id,bn:a.back.n};
+  if(!o){b.open=true;}else if(a.how==='ir'){b.swap=o.id;b.sn=o.n;}else{b.drop=o.id;b.dn=o.n;}
+  return ewBack(b);
+}
+function gpActRow(a,btn){
   var o=a.out,lo=o?esc(o.n.split(' ').slice(-1)[0]):'',t,d,w;
   if(!a.back){t='Drop <a class="pl" data-noav="1" data-id="'+o.id+'">'+esc(o.n)+'</a>';d='From your IR spot';
     w='He\u2019s off injury but the weakest way to make room. Doesn\u2019t use one of your moves.';}
@@ -2141,8 +2158,8 @@ function gpActRow(a){
       +(o&&a.how==='drop'?' '+lo+' is the cheapest drop: '+(a.pts>0.05?'\u2212'+f(a.pts,1)+' pts this week':'his games would sit on your bench')+'.':'')
       +(o&&a.how==='ir'?' '+lo+' is out, so he takes the IR spot and nobody is dropped.':'');
   }
-  return '<div class="row mvr"><span class="mvr-av">'+(a.back?glAv(a.back,'add'):'')+(o?glAv(o,'drop'):'')+'</span><div class="row-m">'
-    +'<div class="row-t">'+t+'</div><div class="gpr-d">'+d+'</div><div class="gpr-w">'+esc(w)+'</div></div></div>';
+  return '<div class="row mvr"'+(a.back?' data-act="'+a.back.id+'"':'')+'><span class="mvr-av">'+(a.back?glAv(a.back,'add'):'')+(o?glAv(o,'drop'):'')+'</span><div class="row-m">'
+    +'<div class="row-t">'+t+'</div><div class="gpr-d">'+d+'</div><div class="gpr-w">'+esc(w)+'</div>'+(btn?gpActBtn(a):'')+'</div></div>';
 }
 function gpClaimRow(m,day){
   var ck=day?'cl'+m.add.id+'@'+day:'',on=ck&&TD.on(ck);
@@ -2187,7 +2204,7 @@ function uiGamePlan(){
   if(WP.saved===false)warns.push('Some data was missing in this update. Double-check a move before you make it; the next good update replaces this plan.');
   var pr=gpPendingRows(P);
   if(pr)h+='<div class="grp gp-gap">'+pr+'</div>';
-  h+=gpActRows(P.activate);
+  h+=gpActRows(P.activate,null,true);
   if(warns.length)h+='<div class="grp gp-gap">'+warns.map(function(w){return '<div class="row"><span class="ric wn">'+SF.warn+'</span><div class="row-m"><div class="row-s" style="color:var(--label)">'+esc(w)+'</div></div></div>';}).join('')+'</div>';
   /* the moves, day by day, each with the deadline to make it */
   var any=false;

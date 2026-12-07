@@ -558,6 +558,8 @@ def do_activate(cfg, req, get=None, post=None, sleep=time.sleep):
     _check_names(req, P)
     if req.get("swap"):
         return _swap_ir(cfg, now, P, back, req["swap"], post or _post, get, sleep)
+    if req.get("open"):
+        return _out_of_ir(cfg, now, P, back, post or _post, get, sleep)
     b, d = P.get(back), P.get(drop)
     if not b or not d:
         raise WriteError("One of those players isn't on your roster in ESPN any more. Refresh and try again.")
@@ -599,6 +601,21 @@ def do_activate(cfg, req, get=None, post=None, sleep=time.sleep):
     ok = _verify(landed, sleep=sleep)
     where = "in your lineup" if to != BENCH else "on your bench"
     return {"ok": True, "verified": ok, "msg": f"{b['name']} is {where} and {d['name']} is dropped." if ok else
+            "ESPN took it, but it didn't show up when the app read it back. Check ESPN before puck drop."}
+
+
+def _out_of_ir(cfg, now, P, back, post, get, sleep):
+    """A returning player and an open roster spot (game plan "Into an open bench spot", 2026-12-07): one ROSTER
+    transaction moves him from IR to the bench. Nobody is dropped. ESPN refuses it if the roster is full."""
+    b = P.get(back)
+    if not b:
+        raise WriteError("That player isn't on your roster in ESPN any more. Refresh and try again.")
+    if _name(b["slot"]) != "IR":
+        raise WriteError(f"ESPN already has {b['name']} out of IR. Nothing was changed.")
+    _send(cfg, body(cfg, "ROSTER", now, [{"playerId": back, "type": "LINEUP", "fromLineupSlotId": b["slot"],
+                                          "toLineupSlotId": BENCH}]), post)
+    ok = _verify(lambda: roster_day(cfg, now, get)["players"].get(back, {}).get("slot") == BENCH, sleep=sleep)
+    return {"ok": True, "verified": ok, "msg": f"{b['name']} is out of IR, on your bench." if ok else
             "ESPN took it, but it didn't show up when the app read it back. Check ESPN before puck drop."}
 
 
@@ -670,8 +687,12 @@ def check_request(req):
         return {"kind": kind, "sp": pid("sp"), "moves": out_m, "idle": idle,
                 "names": {str(k)[:12]: str(v)[:80] for k, v in list(n.items())[:40] if v}}
     if kind == "activate":
-        out = {"kind": kind, "back": pid("back"), "drop": pid("drop", False), "swap": pid("swap", False), "names": names()}
-        if (out["drop"] is None) == (out["swap"] is None) or out["back"] in (out["drop"], out["swap"]):
+        out = {"kind": kind, "back": pid("back"), "drop": pid("drop", False), "swap": pid("swap", False), "names": names(),
+               "open": req.get("open") is True}
+        if out["open"]:                                  # an open roster spot: nobody is dropped or swapped
+            if out["drop"] is not None or out["swap"] is not None:
+                raise WriteError("Bad request.")
+        elif (out["drop"] is None) == (out["swap"] is None) or out["back"] in (out["drop"], out["swap"]):
             raise WriteError("Bad request.")
         return out
     if kind in ("add", "claim"):
