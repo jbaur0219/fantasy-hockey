@@ -2667,21 +2667,22 @@ function uiToday(){
   var age=C.built?(Date.now()-C.built)/3600000:0,H=D.health||{};
   /* scoreboard */
   if(M){
-    var pw=Math.round(M.p_win*100),me=D.me,op=M.opp_name||'Opponent',ph=pairHues(todayTeam(true),todayTeam(false,M)),h1=ph[0],h2=ph[1];
-    var mp=D.gameplan&&D.gameplan.mp,lead=M.me_now>=M.opp_now,mi=muMine();
+    var N=muNowMine()||{me:M.me_now,opp:M.opp_now,pm:M.proj_me,po:M.proj_opp,pw:M.p_win};
+    var pw=Math.round(N.pw*100),me=D.me,op=M.opp_name||'Opponent',ph=pairHues(todayTeam(true),todayTeam(false,M)),h1=ph[0],h2=ph[1];
+    var mp=D.gameplan&&D.gameplan.mp,lead=N.me>=N.opp,mi=muMine();
     /* tap the scoreboard for the full head-to-head sheet (same one as League > Matchups) */
     h+='<section class="sb'+(mi>=0?' tap':'')+'" style="--h1:'+h1+';--h2:'+h2+'"'
-      +(mi>=0?' data-mu="'+mi+'" role="button" tabindex="0" aria-label="Open your matchup: '+esc(me)+' '+f(M.me_now,1)+', '+esc(op)+' '+f(M.opp_now,1)+'"':'')+'>'
+      +(mi>=0?' data-mu="'+mi+'" role="button" tabindex="0" aria-label="Open your matchup: '+esc(me)+' '+f(N.me,1)+', '+esc(op)+' '+f(N.opp,1)+'"':'')+'>'
       +'<div class="sb-top"><span class="sb-live"></span>'+(mp?'Week '+mp+' &middot; ':'')+M.days_left+' day'+(M.days_left===1?'':'s')+' left</div>'
       +'<div class="sb-row">'
       +'<div class="sb-tm"><div class="mono" style="--h:'+h1+'">'+esc(initials(me))+muImg(todayTeam(true))+'</div><div class="sb-n">'+esc(me)+'</div><div class="sb-r">'+esc(D.rec)+'</div></div>'
-      +'<div class="sb-sc"><span class="num'+(lead?'':' dim')+'" data-cu="'+M.me_now+'" data-dec="1">'+f(M.me_now,1)+'</span><span class="sb-d"></span><span class="num'+(lead?' dim':'')+'" data-cu="'+M.opp_now+'" data-dec="1">'+f(M.opp_now,1)+'</span></div>'
+      +'<div class="sb-sc"><span class="num'+(lead?'':' dim')+'" data-cu="'+N.me+'" data-dec="1">'+f(N.me,1)+'</span><span class="sb-d"></span><span class="num'+(lead?' dim':'')+'" data-cu="'+N.opp+'" data-dec="1">'+f(N.opp,1)+'</span></div>'
       +'<div class="sb-tm"><div class="mono" style="--h:'+h2+'">'+esc(initials(op))+muImg(todayTeam(false,M))+'</div><div class="sb-n">'+esc(op)+'</div><div class="sb-r">'+esc(M.opp_rec||'')+'</div></div>'
       +'</div>'
       +'<div class="wp"><div class="wp-h"><span>Win probability</span></div>'
-      +'<div class="wp-bar" style="'+wpVars(pw)+'"><i class="a"></i><i class="b"></i></div>'
+      +'<div class="wp-bar" data-pw="'+pw+'" style="'+wpVars(pw)+'"><i class="a"></i><i class="b"></i></div>'
       +'<div class="wp-l"><span><b data-cu="'+pw+'" data-suf="%">'+pw+'%</b></span><span><b>'+(100-pw)+'%</b></span></div></div>'
-      +'<div class="sb-ft"><span>Projected</span><b>'+Math.round(M.proj_me)+'</b><span>&ndash;</span><b>'+Math.round(M.proj_opp)+'</b>'+(mi>=0?'<span class="sb-go" aria-hidden="true">'+SF.chev+'</span>':'')+'</div>'
+      +'<div class="sb-ft"><span>Projected</span><b>'+Math.round(N.pm)+'</b><span>&ndash;</span><b>'+Math.round(N.po)+'</b>'+(mi>=0?'<span class="sb-go" aria-hidden="true">'+SF.chev+'</span>':'')+'</div>'
       +'</section>';
   }
   h+='<div id="livebox">'+lvHtml()+'</div>';
@@ -3884,9 +3885,56 @@ function muMe(g){var me=null;D.teams.forEach(function(t){if(t.me)me=t.id;});retu
 function muDayTxt(S){var n=S.dates.length,i=Math.min(S.today,n-1);return S.done?'Final':'Day '+(i+1)+' of '+n;}
 /* your own matchup uses the same win chance as the Today card (the league scoreboard's figure can differ by a point) */
 function muWin(g){var a=Math.round(g.pa*100),M=D.matchup;
-  if(M&&M.p_win!=null&&!(D.sb&&D.sb.done)&&muMe(g)){var me=Math.round(M.p_win*100),mi=null;D.teams.forEach(function(t){if(t.me)mi=t.id;});a=g.a===mi?me:100-me;}
+  if(M&&M.p_win!=null&&!(D.sb&&D.sb.done)&&muMe(g)){var Nw=muNowMine(),me=Math.round((Nw?Nw.pw:M.p_win)*100),mi=null;D.teams.forEach(function(t){if(t.me)mi=t.id;});a=g.a===mi?me:100-me;}
   return {a:a,b:100-a};}
+/* Your matchup as it stands RIGHT NOW (2026-12-07: Today's scoreboard said 0.2 while Tonight and ESPN said 0.8). The score,
+   projected final and win chance were the last build's, so a live game moved Tonight and the matchup sheet but not the big
+   numbers. Score = the build's score plus how far today's live count (muG, the same sum the sheet and Tonight use) has moved
+   since. Projected final moves with it for games that had started before the build (their points were already in the score,
+   not the projection); a game that started after the build was projected whole, so it is left alone. Win chance is redrawn
+   from the moved projection with the build's spread. No live movement = the build's exact numbers. */
+function muNowMine(){
+  var M=D.matchup;if(!M)return null;
+  var r={me:M.me_now,opp:M.opp_now,pm:M.proj_me,po:M.proj_opp,pw:M.p_win};
+  var S=D.sb,mi=(S&&S.games)?muMine():-1;if(mi<0||S.done)return r;
+  var g0=S.games[mi],g=muG(g0,S);if(g===g0)return r;
+  var me=null;D.teams.forEach(function(t){if(t.me)me=t.id;});
+  var A=g0.a===me,dMe=(A?g.as-g0.as:g.bs-g0.bs)||0,dOp=(A?g.bs-g0.bs:g.as-g0.as)||0;
+  var b=(D.clock&&D.clock.built)||0,t=Math.min(S.today,S.dates.length-1);
+  function dp(T){var s=0;try{muPl(T,S).forEach(function(p){
+    if(['F','D','G','UTIL'].indexOf(muSl(T,p,S))<0)return;var st=muStatus(p,S);if(!st.on||st.up)return;
+    var L=lvGet(p.id);if(!L)return;var e=null;LIVE.ev.forEach(function(x){if(x.id===L.g)e=x;});
+    if(!e||e.start>=b)return;s+=Math.round(L.p*10)/10-(S.pt&&S.pt[p.id]!=null?+S.pt[p.id]:0);});}catch(x){}return s;}
+  var pMe=dp(muTeam(me)),pOp=dp(muTeam(A?g0.b:g0.a));
+  r.me=Math.round((M.me_now+dMe)*10)/10;r.opp=Math.round((M.opp_now+dOp)*10)/10;
+  r.pm=M.proj_me+pMe;r.po=M.proj_opp+pOp;
+  if(M.sd&&(Math.abs(pMe)>=0.05||Math.abs(pOp)>=0.05))r.pw=Math.max(0.01,Math.min(0.99,ncdf((r.pm-r.po)/M.sd)));
+  r.mi=mi;r.t=t;return r;
+}
+function ncdf(z){var t=1/(1+0.2316419*Math.abs(z)),d=0.3989423*Math.exp(-z*z/2),p=d*t*(0.3193815+t*(-0.3565638+t*(1.781478+t*(-1.821256+t*1.330274))));return z>0?1-p:p;}
+/* Today's scoreboard follows the live count between builds, patched in place (numbers, who leads, win bar, projected) */
+function sbLive(){
+  var el=document.querySelector('section.sb'),N=muNowMine();if(!el||!N)return;
+  var nm=el.querySelectorAll('.sb-sc .num'),pw=Math.round(N.pw*100),lead=N.me>=N.opp;
+  if(nm.length===2){[N.me,N.opp].forEach(function(v,i){var s=f(v,1);if(nm[i].textContent!==s){nm[i].textContent=s;nm[i].setAttribute('data-cu',v);}});
+    nm[0].classList.toggle('dim',!lead);nm[1].classList.toggle('dim',lead);}
+  var bar=el.querySelector('.wp-bar'),wl=el.querySelectorAll('.wp-l b'),ft=el.querySelectorAll('.sb-ft b');
+  if(bar&&bar.getAttribute('data-pw')!==String(pw)){bar.setAttribute('style',wpVars(pw));bar.setAttribute('data-pw',pw);}
+  if(wl.length===2){wl[0].textContent=pw+'%';wl[0].setAttribute('data-cu',pw);wl[1].textContent=(100-pw)+'%';}
+  if(ft.length===2){ft[0].textContent=Math.round(N.pm);ft[1].textContent=Math.round(N.po);}
+}
+/* League > Matchups tiles show the same live score as the sheet */
+function muTilesLive(){
+  var S=D.sb;if(!S||!S.games)return;
+  $$('.mu-tile[data-mu]').forEach(function(el){
+    var i=+el.getAttribute('data-mu'),g=S.games[i];if(!g)return;g=muG(g,S);
+    var s=el.querySelectorAll('.mu-s'),r=el.querySelectorAll('.mu-r');if(s.length!==2)return;
+    s[0].textContent=f(g.as,1);s[1].textContent=f(g.bs,1);
+    if(r.length===2){r[0].classList.toggle('lead',g.as>g.bs);r[1].classList.toggle('lead',g.bs>g.as);}
+  });
+}
 function muTile(g,i,S){
+  g=muG(g,S);
   var A=muTeam(g.a),B=muTeam(g.b),w=muWin(g),lead=g.as===g.bs?0:(g.as>g.bs?1:-1),mine=muMe(g);
   function row(t,sc,pr,on,left){
     return '<div class="mu-r'+(on?' lead':'')+'">'+muMono(t,'mu-mono')+'<div class="mu-n"><b>'+esc(t.name)+(t.me?' <i class="mu-you">You</i>':'')+'</b><span>'+esc(t.rec)+' &middot; '+left+' games left &middot; proj '+f(pr,0)+'</span></div><div class="mu-s">'+f(sc,1)+'</div></div>';}
@@ -4754,6 +4802,8 @@ function lvHtml(){
 function lvPaint(){
   var el=document.getElementById('livebox');if(!el)return;
   uiMorph(el,lvHtml());                                   /* patched in place: no flash, scroll and taps survive */
+  try{sbLive();}catch(e){}
+  try{muTilesLive();}catch(e){}
   try{rdLive();}catch(e){}
   try{muLive();}catch(e){}
   try{gmPaint();}catch(e){}
