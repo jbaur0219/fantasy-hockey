@@ -609,6 +609,9 @@ def _main():
                   f"pictures: {', '.join(_r.get('img') or {}) or 'none'}")
     except Exception as e:                                  # an extra: never fail the build over it
         print(f"  recap skipped ({type(e).__name__}: {e})")
+    site_data["moment"] = RCP.moment_now(site_data.get("recap"), site_data.get("sb"))   # the pop-up after a week ends
+    if site_data["moment"]:
+        print(f"  week moment: {site_data['moment']['story']}: {site_data['moment']['title']}")
     site_data["df"] = dict(S.STATE.get("by_team") or {})   # today's starting goalies (Daily Faceoff), for the game page
     gamelog = None
     try:

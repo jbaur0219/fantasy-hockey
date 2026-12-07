@@ -3077,6 +3077,139 @@ document.addEventListener('click',function(e){
   rcPrep().then(function(b){t.classList.remove('busy');rcShareNow(b);},function(err){t.classList.remove('busy');kpToast('Couldn\'t make the picture: '+(err&&err.message||err));});
 });
 
+/* ---------- Week result moment: the first time you open the app after a week ends ----------
+   (user, 2026-12-06: "something fun celebratory should pop up... and the opposite when you loose. And it should be
+   dynamic and personalized.") D.moment comes from recap.moment(): the ONE best story of the week (first place, a win
+   streak, a comeback, payback, a heartbreaker, a score that beat most of the league...), a title with personality and
+   a line of real numbers. Full screen in both teams' colors; confetti on a win, calm on a loss; the score counts up.
+   Shown once per week on this phone (localStorage), Sunday night through Tuesday. ?moment shows it every time. */
+var WM_IC={
+  crown:'<path d="M3 8l4.5 4L12 5l4.5 7L21 8l-2 11H5z"/>',
+  flame:'<path d="M12 3c1 3.5 5 5.5 5 10a5 5 0 0 1-10 0c0-2.2 1-3.6 2.2-4.8.3 1.6 1 2.6 2.1 3C11 8.6 11.3 5.6 12 3z"/>',
+  rise:'<path d="M3 17l6-6 4 4 8-8"/><path d="M15 7h6v6"/>',
+  target:'<circle cx="12" cy="12" r="8.5"/><circle cx="12" cy="12" r="4.5"/><circle cx="12" cy="12" r=".9"/>',
+  bolt:'<path d="M13 2L4.5 13.5H11L10 22l8.5-11.5H12z"/>',
+  trophy:'<path d="M7 4h10v5a5 5 0 0 1-10 0z"/><path d="M7 6H4v1.5A3.5 3.5 0 0 0 7.5 11M17 6h3v1.5A3.5 3.5 0 0 1 16.5 11M12 14v4M8 21h8M9.5 18h5"/>',
+  swap:'<path d="M4 8h14M14 4l4 4-4 4"/><path d="M20 16H6M10 12l-4 4 4 4"/>',
+  check:'<path d="M5 12.5l4.5 4.5L19 7"/>',
+  heart:'<path d="M12 20s-7.5-4.6-7.5-10A4.3 4.3 0 0 1 12 7.4 4.3 4.3 0 0 1 19.5 10c0 5.4-7.5 10-7.5 10z"/>',
+  dice:'<rect x="4" y="4" width="16" height="16" rx="4"/><circle cx="9" cy="9" r=".9"/><circle cx="15" cy="15" r=".9"/><circle cx="15" cy="9" r=".9"/><circle cx="9" cy="15" r=".9"/>',
+  rain:'<path d="M7 15a4 4 0 0 1-.4-8 5.5 5.5 0 0 1 10.6 1.4A3.3 3.3 0 0 1 17 15z"/><path d="M9 18l-1 2.5M13 18l-1 2.5M17 18l-1 2.5"/>',
+  scale:'<path d="M12 4v16M6 20h12M4 8h16M6.5 8L4 14a3 3 0 0 0 5 0zM17.5 8L15 14a3 3 0 0 0 5 0z"/>'
+};
+var WM={open:false,raf:0};
+function wmKey(M){return 'fh-wm-'+M.mp;}
+function wmSeen(M){try{return localStorage.getItem(wmKey(M))==='1';}catch(e){return WM.shown===M.mp;}}
+function wmMark(M){WM.shown=M.mp;try{localStorage.setItem(wmKey(M),'1');}catch(e){}}
+function wmMaybe(){
+  var M=D.moment,force=/[?&]moment\b/.test(location.search);
+  if(!M||!M.title||WM.open||(!force&&wmSeen(M)))return;
+  setTimeout(function(){
+    if(WM.open)return;
+    var mo=document.getElementById('modal');
+    if(mo&&getComputedStyle(mo).display!=='none'){setTimeout(wmMaybe,1500);return;}   /* never on top of a sheet */
+    wmShow(M);
+  },450);
+}
+function wmNext(M){
+  var nx=M.nx,MU=D.matchup,s='';
+  if(!nx||!nx.name)return '';
+  s='Next up: <b>'+esc(nx.name)+'</b>'+(nx.rec?' <span>('+esc(nx.rec)+')</span>':'');
+  if(MU&&D.gameplan&&D.gameplan.mp===M.mp+1&&MU.p_win!=null)s+='. You’re '+Math.round(MU.p_win*100)+'% to win it.';
+  else{var PV=D.weekplan&&D.weekplan.preview,n=PV&&PV.moves?PV.moves.length:0;s+=n?'. Your plan already has '+n+' move'+(n===1?'':'s')+' lined up.':'.';}
+  return s;
+}
+function wmShow(M){
+  var R=D.recap&&D.recap.mp===M.mp?D.recap:null,won=M.res==='W',lost=M.res==='L';
+  var ta=M.me!=null?rcTeam(M.me):{name:D.me,me:1},tb=M.op!=null?rcTeam(M.op):{name:'Opponent'},ph=pairHues(ta,tb);
+  var a=M.a,b=M.b;
+  var el=document.createElement('div');el.id='wm';el.className='wm '+(won?'win':lost?'loss':'tie');
+  el.setAttribute('role','dialog');el.setAttribute('aria-modal','true');el.setAttribute('aria-label',M.title);
+  el.style.cssText='--h1:'+ph[0]+';--h2:'+ph[1];
+  var h='<canvas class="wm-fx" aria-hidden="true"></canvas><div class="wm-in">'
+    +'<button type="button" class="wm-x" data-wmx="1" aria-label="Close"><svg viewBox="0 0 24 24"><path d="M6 6l12 12M18 6L6 18"/></svg></button>'
+    +'<div class="wm-k">'+esc(M.kick||'')+'</div>'
+    +'<div class="wm-ic"><svg viewBox="0 0 24 24">'+(WM_IC[M.ic]||WM_IC.check)+'</svg></div>'
+    +'<h1 class="wm-t">'+esc(M.title)+'</h1>';
+  if(a!=null&&b!=null){
+    h+='<div class="wm-sc"><div class="wm-tm"><div class="mono" style="--h:'+ph[0]+'">'+esc(initials(ta.name))+muImg(ta)+'</div></div>'
+      +'<div class="wm-n"><span class="'+(lost?'dim':'')+'" data-wmc="'+a+'">0.0</span><i></i><span class="'+(won?'dim':'')+'" data-wmc="'+b+'">0.0</span></div>'
+      +'<div class="wm-tm"><div class="mono" style="--h:'+ph[1]+'">'+esc(initials(tb.name))+muImg(tb)+'</div></div></div>';
+  }
+  h+='<p class="wm-l">'+esc(M.line||'')+'</p>';
+  if(M.chips&&M.chips.length)h+='<div class="wm-c">'+M.chips.map(function(c){return '<span>'+esc(c)+'</span>';}).join('')+'</div>';
+  var nx=wmNext(M);
+  h+='<div class="wm-b">'+(nx?'<p class="wm-nx">'+nx+'</p>':'')
+    +'<button type="button" class="wm-ok" data-wmx="1">'+(won?'Let\u2019s go':lost?'On to next week':'Got it')+'</button>'
+    +(R?'<button type="button" class="wm-go" data-wmgo="1">See the full recap</button>':'')+'</div></div>';
+  el.innerHTML=h;
+  document.body.appendChild(el);
+  WM.open=true;wmMark(M);
+  document.documentElement.classList.add('wm-on');
+  requestAnimationFrame(function(){requestAnimationFrame(function(){el.classList.add('in');});});
+  setTimeout(function(){wmCount(el);},380);
+  if(won&&!RM)setTimeout(function(){wmConfetti(el.querySelector('.wm-fx'),ph);},300);
+  wmDrag(el);
+}
+function wmCount(el){
+  var ns=el.querySelectorAll('[data-wmc]'),t0=0,dur=RM?1:1100;
+  function step(t){
+    if(!t0)t0=t;var p=Math.min(1,(t-t0)/dur),e=1-Math.pow(1-p,3);
+    ns.forEach(function(n){n.textContent=f(+n.getAttribute('data-wmc')*e,1);});
+    if(p<1&&WM.open)requestAnimationFrame(step);
+  }
+  requestAnimationFrame(step);
+}
+function wmConfetti(cv,ph){
+  if(!cv)return;
+  var dpr=Math.min(2,window.devicePixelRatio||1),W=innerWidth,H=innerHeight,x=cv.getContext('2d');
+  cv.width=W*dpr;cv.height=H*dpr;x.scale(dpr,dpr);
+  var cols=['hsl('+ph[0]+' 85% 60%)','hsl('+((ph[0]+25)%360)+' 90% 68%)','hsl(45 100% 62%)','#fff','hsl(140 70% 55%)'],P=[],t0=0;
+  for(var i=0;i<130;i++){
+    var left=i%2===0,ang=(left?-68:-112)+(Math.random()*36-18),sp=14+Math.random()*10;
+    P.push({x:left?-10:W+10,y:H*.9,vx:Math.cos(ang*Math.PI/180)*sp,vy:Math.sin(ang*Math.PI/180)*sp,
+      r:Math.random()*6.28,vr:(Math.random()-.5)*.35,w:5+Math.random()*5,h:8+Math.random()*7,c:cols[i%cols.length],d:Math.random()*220,flip:Math.random()*6.28});
+  }
+  function frame(t){
+    if(!t0)t0=t;var el=t-t0;x.clearRect(0,0,W,H);var live=0;
+    P.forEach(function(p){
+      if(el<p.d)return;
+      p.vy+=.36;p.vx*=.985;p.vy*=.985;p.x+=p.vx;p.y+=p.vy;p.r+=p.vr;p.flip+=.18;
+      var a=Math.max(0,Math.min(1,(3200-el)/700));if(p.y<H+20&&a>0)live++;
+      x.save();x.globalAlpha=a;x.translate(p.x,p.y);x.rotate(p.r);x.scale(1,Math.cos(p.flip));x.fillStyle=p.c;
+      x.beginPath();if(x.roundRect)x.roundRect(-p.w/2,-p.h/2,p.w,p.h,1.5);else x.rect(-p.w/2,-p.h/2,p.w,p.h);x.fill();x.restore();
+    });
+    if((live||el<400)&&WM.open)WM.raf=requestAnimationFrame(frame);else x.clearRect(0,0,W,H);
+  }
+  WM.raf=requestAnimationFrame(frame);
+}
+function wmClose(then){
+  var el=document.getElementById('wm');if(!el)return;
+  WM.open=false;cancelAnimationFrame(WM.raf);
+  el.classList.remove('in');el.classList.add('out');
+  document.documentElement.classList.remove('wm-on');
+  setTimeout(function(){el.remove();if(then)then();},RM?10:420);
+}
+/* pull the moment down to dismiss it, like any iOS card; it follows the finger and springs back if not far enough */
+function wmDrag(el){
+  var inr=el.querySelector('.wm-in'),y0=null,dy=0;
+  el.addEventListener('touchstart',function(e){if(e.target.closest('button'))return;y0=e.touches[0].clientY;dy=0;inr.style.transition='none';},{passive:true});
+  el.addEventListener('touchmove',function(e){if(y0==null)return;dy=Math.max(0,e.touches[0].clientY-y0);inr.style.transform='translateY('+dy+'px)';el.style.setProperty('--wp',Math.max(0,1-dy/500));},{passive:true});
+  el.addEventListener('touchend',function(){
+    if(y0==null)return;y0=null;inr.style.transition='';
+    if(dy>110){inr.style.transform='translateY('+(innerHeight)+'px)';wmClose();}
+    else{inr.style.transform='';el.style.removeProperty('--wp');}
+  });
+}
+document.addEventListener('click',function(e){
+  var t=e.target&&e.target.closest;if(!t)return;
+  if(e.target.closest('[data-wmx]')){wmClose();return;}
+  if(e.target.closest('[data-wmgo]'))wmClose(function(){
+    try{showTab('today');}catch(x){}
+    var c=document.querySelector('.card[data-ut="Week recap"]');if(c)c.scrollIntoView({behavior:RM?'auto':'smooth',block:'start'});
+  });
+});
+
 /* ---------- Help: plain-English terms + what data this update had ---------- */
 function uiHelp(){
   var T=[['Projected pts/game','What we expect a player to score per game from here on: his season, recent form, line and power-play role, and luck all blended. Goalies are per start.'],
@@ -4995,5 +5128,6 @@ bootSafe(appStart,'appStart');
 bootSafe(uiStart,'uiStart');bootSafe(psInit,'psInit');bootSafe(function(){showTab((location.hash||'').slice(1));},'showTab');
 bootSafe(ewResume,'ewResume');
 bootSafe(updStart,'updStart');bootSafe(lvStart,'lvStart');
+bootSafe(wmMaybe,'wmMaybe');
 window.FH_UP=1;try{sessionStorage.removeItem('fh_boot');}catch(e){}   /* the loader's watchdog: the app has drawn */
 })();

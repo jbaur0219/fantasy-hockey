@@ -260,11 +260,37 @@ def _season(league, mp, me, op):
             break
         n += 1
     out["streak"] = [res[-1], n] if res else None
-    h2h = [0, 0]
+    h2h, h2h_before = [0, 0], [0, 0]
     for k, h, a, hs, as_, w in games:
         if {h, a} == {me, op} and w != "TIE":
-            h2h[0 if (w == "HOME") == (h == me) else 1] += 1
+            i = 0 if (w == "HOME") == (h == me) else 1
+            h2h[i] += 1
+            if k < mp:
+                h2h_before[i] += 1
     out["h2h"] = h2h
+    out["h2h0"] = h2h_before
+    # for the week-result moment: what came before this week, for you and for them, and the league's other streaks
+    seqs = {}
+    for k, h, a, hs, as_, w in sorted(games):
+        for tid, won in ((h, w == "HOME"), (a, w == "AWAY")):
+            seqs.setdefault(tid, []).append((k, "T" if w == "TIE" else "W" if won else "L"))
+    def streak(seq):
+        if not seq:
+            return None
+        n = 0
+        for r in reversed(seq):
+            if r != seq[-1]:
+                break
+            n += 1
+        return [seq[-1], n]
+    mine_before = [r for k, r in seqs.get(me, []) if k < mp]
+    out["prev"] = mine_before[-1] if mine_before else None
+    out["pstreak"] = streak(mine_before)
+    out["ostreak"] = streak([r for k, r in seqs.get(op, []) if k < mp])
+    others = [streak([r for k, r in s]) for tid, s in seqs.items() if tid != me]
+    out["lead_w"] = max([s[1] for s in others if s and s[0] == "W"] or [0])
+    mine_pts = [(hs if h == me else as_) for k, h, a, hs, as_, w in games if me in (h, a) and k < mp]
+    out["hi0"] = _r1(max(mine_pts)) if mine_pts else None
     return out
 
 
@@ -277,8 +303,24 @@ def _week_rank(league, mp, me):
     scores.sort(key=lambda x: -x[0])
     for i, (p, tid) in enumerate(scores):
         if tid == me:
-            return {"rank": i + 1, "of": len(scores), "hi": _r1(scores[0][0]), "hi_t": scores[0][1]}
+            return {"rank": i + 1, "of": len(scores), "hi": _r1(scores[0][0]), "hi_t": scores[0][1],
+                    "beat": sum(1 for q, t in scores if t != me and q < p)}   # teams your score would have beaten
     return None
+
+
+def _next_opp(league, mp, me, names):
+    """Who you play in matchup mp + 1, with their record, or None."""
+    got = _mine(league, mp + 1, me)
+    if not got:
+        return None
+    op = got[1].get("teamId")
+    rec = None
+    for t in league.get("teams") or []:
+        if t.get("id") == op:
+            o = ((t.get("record") or {}).get("overall") or {})
+            if o.get("wins") is not None:
+                rec = f"{o.get('wins', 0)}-{o.get('losses', 0)}-{o.get('ties', 0)}"
+    return {"id": op, "name": names.get(op), "rec": rec}
 
 
 def _ord(n):
@@ -371,6 +413,138 @@ def voice(rc):
     return {"hl": hl, "story": story, "facts": facts[:4]}
 
 
+NUM = {2: "Two", 3: "Three", 4: "Four", 5: "Five", 6: "Six", 7: "Seven", 8: "Eight", 9: "Nine", 10: "Ten"}
+
+
+def moment(rc):
+    """The full-screen moment the app shows the first time you open it after a week ends (user, 2026-12-06: "something
+    fun celebratory should pop up... and the opposite when you lose. And it should be dynamic and personalized").
+
+    It picks the ONE best story of your week, in order of how rare it is: a move into first place, a win streak, a
+    comeback, payback on a team that beat you, ending their streak, a bounce back, a photo finish, a season high... and
+    for a loss: a heartbreaker, a score that beat most of the league, a streak ending, a losing skid. The title has
+    personality; the line under it is always real numbers from the week (who, how many, which day). Nothing invented,
+    no jokes at your expense. The wording for each story rotates by week so it doesn't read the same twice.
+      {"mp", "res", "story", "ic", "kick", "title", "line", "chips": [...], "nx": next opponent | None}"""
+    op = rc["op"].get("name") or "your opponent"
+    a, b = rc["me"]["pts"], rc["op"]["pts"]
+    m = round(abs(a - b), 1)
+    res, fl, ss, wk = rc["res"], rc.get("flow") or {}, rc.get("season") or {}, rc.get("wk") or {}
+    top, otop, mv = rc.get("top") or [], rc.get("otop"), rc.get("mv")
+    pl, was, st, ps, os_ = ss.get("place"), ss.get("was"), ss.get("streak"), ss.get("pstreak"), ss.get("ostreak")
+    seed = int(rc.get("mp") or 0)
+    pick = lambda *o: _pick(o, seed)
+    mvp = top[0] if top else None
+    led = f"{_last(mvp['n'])} led you with {mvp['pts']}." if mvp else ""
+    h0 = ss.get("h2h0") or [0, 0]
+    story = ic = title = line = None
+
+    if res == "W":
+        n = st[1] if st and st[0] == "W" else 1
+        if pl == 1 and was and was > 1:
+            story, ic = "first", "crown"
+            title = pick("First place.", "Top of the league.", "Nobody above you.")
+            line = f"The {_mg(m)}-point win over {op} moves you from {_ord(was)} to 1st at {ss.get('rec')}."
+        elif n >= 3:
+            story, ic = "streak", "flame"
+            title = pick(f"{NUM.get(n, n)} straight.", f"{NUM.get(n, n)} in a row.", f"Win number {n} in a row.")
+            if n > (ss.get("lead_w") or 0):
+                line = f"The longest win streak going in the league. This week: {a} to {b} over {op}."
+            else:
+                line = f"{n} straight wins, the latest {a} to {b} over {op}. {led}".strip()
+        elif fl.get("down", 0) >= 8 and fl.get("down_d"):
+            story, ic = "comeback", "rise"
+            title = pick("Comeback complete.", "Down, not out.", "What a turnaround.")
+            line = f"You were down {fl['down']} after {fl['down_d']} and won by {m}."
+            if fl.get("best_d") and fl.get("best") is not None:
+                line += f" Your best day was {fl['best_d']} ({fl['best']})."
+        elif h0[1] > h0[0]:
+            story, ic = "payback", "target"
+            title = pick("Payback.", "Revenge, served.", "Got 'em back.")
+            line = (f"{op} beat you earlier this season. This time you won by {m}." if h0[1] == 1 else
+                    f"{op} had beaten you {h0[1]} times. This time you won by {m}.")
+        elif os_ and os_[0] == "W" and os_[1] >= 3:
+            story, ic = "breaker", "bolt"
+            title = pick("Streak snapped.", "Their run is over.", "You stopped them.")
+            line = f"{op} came in on a {os_[1]}-game win streak. You ended it, {a} to {b}."
+        elif ss.get("prev") == "L":
+            story, ic = "bounce", "rise"
+            title = pick("Right back at it.", "Bounced back.", "That's more like it.")
+            line = f"One week after a loss, a {_mg(m)}-point win over {op}. {led}".strip()
+        elif m < 2:
+            story, ic = "close", "target"
+            title = pick("By a hair.", "Photo finish.", "Every point mattered.")
+            line = f"Won by {m}."
+            if mv and mv.get("won"):
+                line += f" {_last(mv['add']['n'])}'s {mv['pts']} off the wire was more than that."
+            elif mvp:
+                line += f" {_last(mvp['n'])}'s {mvp['pts']} made the difference."
+        elif ss.get("hi0") is not None and a > ss["hi0"] and seed > 2:
+            story, ic = "best", "trophy"
+            title = pick("Best week yet.", "New season high.", "Your biggest week.")
+            line = f"{a} is your highest score this season" + (", and the most in the league this week." if wk.get("rank") == 1 else ".")
+        elif wk.get("rank") == 1 and (wk.get("of") or 0) > 2:
+            story, ic = "league", "trophy"
+            title = pick("Top score in the league.", "Best in the league.", "Nobody scored more.")
+            line = f"{a} beat every team this week. {led}".strip()
+        elif m >= 30:
+            story, ic = "blowout", "bolt"
+            title = pick("Statement week.", "Not close.", "Total control.")
+            line = f"A {_mg(m)}-point win over {op}. {led}".strip()
+        elif mv and mv.get("won"):
+            story, ic = "pickup", "swap"
+            title = pick("The pickup paid off.", "Smart move.", "Waiver wire win.")
+            line = f"{_last(mv['add']['n'])} scored {mv['pts']} for you, more than the {m}-point margin."
+        else:
+            story, ic = "win", "check"
+            title = pick("Win secured.", "Another W.", "Job done.")
+            line = (f"{_last(mvp['n'])}'s {mvp['pts']} led a {_mg(m)}-point win over {op}." if mvp
+                    else f"A {_mg(m)}-point win over {op}.")
+    elif res == "L":
+        n = st[1] if st and st[0] == "L" else 1
+        beat, of = wk.get("beat"), wk.get("of") or 0
+        if m < 2:
+            story, ic = "heartbreak", "heart"
+            title = pick("So close.", "That one stings.", "Inches away.")
+            line = f"Lost by {m}." + (f" {_last(otop['n'])}'s {otop['pts']} for {op} was the difference." if otop else "")
+        elif beat and of > 3 and beat >= (of - 1) * 0.6:
+            story, ic = "unlucky", "dice"
+            title = pick("Wrong week to draw them.", "Bad luck draw.", "Unlucky matchup.")
+            line = f"Your {a} would have beaten {beat} of the other {of - 1} teams this week. {op} put up {b}."
+        elif ps and ps[0] == "W" and ps[1] >= 2:
+            story, ic = "ended", "flame"
+            title = pick(f"The run stops at {ps[1]}.", f"{NUM.get(ps[1], ps[1])} straight, then this.", "Streak over.")
+            line = f"{op} won {b} to {a}." + (f" You're still {_ord(pl)} at {ss.get('rec')}." if pl else "")
+        elif n >= 2:
+            story, ic = "skid", "rise"
+            title = pick("Time to flip it.", "Turn the page.", "Reset week.")
+            line = f"{NUM.get(n, n)} straight losses, {ss.get('rec')} now." + (f" Still {_ord(pl)}." if pl else "")
+        elif otop and otop.get("pts", 0) >= 20:
+            story, ic = "hot", "flame"
+            title = pick("They caught fire.", "Ran into a hot one.", "Tip your cap.")
+            line = f"{otop['n']} scored {otop['pts']} for {op}, who won {b} to {a}."
+        else:
+            story, ic = "loss", "rain"
+            title = pick("Not this week.", "Shake it off.", "On to the next.")
+            line = f"Lost to {op} by {m}. {led}".strip()
+    else:
+        story, ic = "tie", "scale"
+        title = pick("Dead even.", "All square.", "Nobody blinked.")
+        line = f"{a} apiece with {op}."
+
+    chips = []
+    if ss.get("rec"):
+        chips.append(f"{ss['rec']} · {_ord(pl)}" + (f" {'▲' if pl < was else '▼'}{abs(was - pl)}" if pl and was and pl != was else "")
+                     if pl else ss["rec"])
+    if st and st[1] >= 2 and st[0] == "W" and story != "streak":
+        chips.append(f"{st[1]} straight wins")
+    if mvp and story not in ("win",):
+        chips.append(f"MVP {_last(mvp['n'])} {mvp['pts']}")
+    return {"mp": rc.get("mp"), "res": res, "me": rc["me"].get("id"), "op": rc["op"].get("id"), "a": a, "b": b,
+            "story": story, "ic": ic, "kick": f"Week {rc.get('mp')} final",
+            "title": title, "line": line, "chips": chips[:3], "nx": rc.get("nx")}
+
+
 def _pic(url, size, get=None):
     """A small copy of a picture as a data: URL (SVG logos are passed through as they are), or None."""
     if not url:
@@ -418,7 +592,7 @@ def make(league, mp, me, season, abbr, games, now_ms, rows, logos, final, get=No
            "mvp": top[0] if top else None, "top": top, "otop": otop[0] if otop else None,
            "mv": mv, "mvn": n, "mvt": tot, "cnt": cnt, "og": list(_goalies(theirs, season)) if cnt is not None else None,
            "flow": _flow(mine, theirs, start, end, days), "season": _season(league, mp, me, op),
-           "wk": _week_rank(league, mp, me)}
+           "wk": _week_rank(league, mp, me), "nx": _next_opp(league, mp, me, names)}
     out.update(voice(out))
     img = {}
     for k, tid in (("me", me), ("op", theirs.get("teamId"))):
@@ -431,6 +605,24 @@ def make(league, mp, me, season, abbr, games, now_ms, rows, logos, final, get=No
             img["mvp"] = p
     out["img"] = img
     return out
+
+
+MOMENT_DAYS = 2                                  # the week-result moment: Sunday night through Tuesday
+
+
+def moment_now(rc, sb):
+    """The week-result moment to offer right now, or None. It rides on the recap while that shows (Sunday night and
+    Monday) and on the saved copy of last week's recap on Tuesday, so opening the app for the first time on Tuesday
+    still gets it. The phone shows it once per week (it remembers which week it showed)."""
+    try:
+        if not rc and sb and sb.get("mp") and sb["mp"] > 1 and not sb.get("done") and sb.get("today", 99) < MOMENT_DAYS:
+            rc = _load().get(str(sb["mp"] - 1))
+            if rc:
+                rc = dict(rc, **voice(rc))
+        return moment(rc) if rc and rc.get("me") and rc.get("op") else None
+    except Exception as e:
+        print(f"  week moment skipped ({type(e).__name__}: {e})")
+        return None
 
 
 def build(cfg, league, sb, data, now_ms, rows, teams, fetch=None, get=None, write=True):

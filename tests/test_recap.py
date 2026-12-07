@@ -199,3 +199,70 @@ def test_monday_reread_without_team_names_keeps_them(tmp_path, monkeypatch):
                   fetch=lambda *a, **k: _league(), get=lambda *a, **k: None)
     assert r["me"]["name"] == "Your Moms Aho" and r["op"]["name"] == "NinoNeedToRideHer"
     assert "NinoNeedToRideHer" in r["hl"] + r["story"]
+
+
+# ---------- the week-result moment (the pop-up the first time you open the app after a week ends) ----------
+def _rc(**kw):
+    rc = {"mp": 9, "res": "W", "me": {"id": 1, "pts": 112.4}, "op": {"id": 3, "pts": 98.1, "name": "Nino"},
+          "top": [{"id": 10, "n": "Jason Robertson", "pts": 18.6}], "otop": {"n": "Them Star", "pts": 12.0}, "mv": None,
+          "flow": {"down": 0}, "wk": {"rank": 3, "of": 10, "beat": 7},
+          "season": {"rec": "6-3-0", "place": 2, "was": 2, "streak": ["W", 1], "prev": "W", "h2h0": [0, 0], "lead_w": 2, "hi0": 130}}
+    for k, v in kw.items():
+        if isinstance(v, dict) and isinstance(rc.get(k), dict):
+            rc[k] = dict(rc[k], **v)
+        else:
+            rc[k] = v
+    return RCP.moment(rc)
+
+
+def test_moment_picks_the_rarest_story():
+    assert _rc(season={"place": 1, "was": 3})["story"] == "first"
+    assert _rc(season={"streak": ["W", 4]})["story"] == "streak"
+    assert _rc(flow={"down": 11.0, "down_d": "Wednesday"})["story"] == "comeback"
+    assert _rc(season={"h2h0": [0, 1]})["story"] == "payback"
+    assert _rc(season={"ostreak": ["W", 3]})["story"] == "breaker"
+    assert _rc(season={"prev": "L"})["story"] == "bounce"
+    assert _rc(me={"id": 1, "pts": 99.0})["story"] == "close"
+    assert _rc(me={"id": 1, "pts": 140.0})["story"] == "best"
+
+
+def test_moment_lines_use_real_numbers():
+    m = _rc(flow={"down": 11.3, "down_d": "Wednesday"})
+    assert "down 11.3 after Wednesday" in m["line"] and "14.3" in m["line"]
+    m = _rc(season={"streak": ["W", 3], "lead_w": 5})
+    assert m["title"].startswith("Three") and "112.4 to 98.1" in m["line"]
+    m = _rc(season={"streak": ["W", 4], "lead_w": 2})
+    assert "longest win streak" in m["line"]
+
+
+def test_moment_losses():
+    lose = {"res": "L", "me": {"id": 1, "pts": 80.0}}
+    assert _rc(**lose, wk={"beat": 2})["story"] == "loss"
+    assert _rc(res="L", me={"id": 1, "pts": 97.5})["story"] == "heartbreak"
+    m = _rc(**lose, wk={"beat": 8, "of": 10})
+    assert m["story"] == "unlucky" and "8 of the other 9" in m["line"]
+    assert _rc(**lose, wk={"beat": 2}, season={"pstreak": ["W", 3], "streak": ["L", 1]})["title"] in (
+        "The run stops at 3.", "Three straight, then this.", "Streak over.")
+    assert _rc(**lose, wk={"beat": 2}, season={"streak": ["L", 2]})["story"] == "skid"
+
+
+def test_moment_carries_score_and_teams():
+    m = _rc()
+    assert (m["me"], m["op"], m["a"], m["b"], m["res"]) == (1, 3, 112.4, 98.1, "W")
+
+
+def test_moment_window_uses_saved_recap_on_tuesday(tmp_path, monkeypatch):
+    monkeypatch.setattr(RCP, "FILE", tmp_path / "recaps.json")
+    r = _make(_league())
+    (tmp_path / "recaps.json").write_text(json.dumps({"9": r}))
+    assert RCP.moment_now(None, {"mp": 10, "today": 1, "done": False})["mp"] == 9      # Tuesday
+    assert RCP.moment_now(None, {"mp": 10, "today": 2, "done": False}) is None         # Wednesday: gone
+
+
+def test_season_knows_what_came_before():
+    lg = _league()
+    lg["schedule"].insert(0, {"matchupPeriodId": 8, "home": {"teamId": 3, "totalPoints": 90}, "away": {"teamId": 1, "totalPoints": 80},
+                              "winner": "HOME"})
+    s = _make(lg)["season"]
+    assert s["prev"] == "L" and s["h2h0"] == [0, 1] and s["h2h"] == [1, 1] and s["hi0"] == 80
+    assert s["pstreak"] == ["L", 1]
