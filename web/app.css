@@ -1540,8 +1540,9 @@ a.pl:after{content:'';position:absolute;inset:-7px -3px}
 .gp-day>.grp:has(>.row.gpr:active){transform:scale(.975);transition:transform .18s var(--ease)}
 .gp-day>.grp>.row.gpr:active{background:none}
 .gp-day>.grp>.row.gpr{padding-top:16px;padding-bottom:16px}
-.gpr-w{display:-webkit-box;-webkit-box-orient:vertical;-webkit-line-clamp:2;overflow:hidden}
-.gpr.open .gpr-w{display:block;-webkit-line-clamp:unset}
+/* only a row that opens (data-exp, with a chevron) may cut its reason short; any other row shows all of it (user,
+   2026-12-07: the "Bring back Mark Stone" reason ended in "D..." with no way to read the rest) */
+.gpr[data-exp]:not(.open) .gpr-w{display:-webkit-box;-webkit-box-orient:vertical;-webkit-line-clamp:2;overflow:hidden}
 @media (prefers-reduced-motion:reduce){.gp-day>.grp,.gp-day>.grp:has(>.row.gpr:active){transform:none;transition:none}}
 
 /* Do it in ESPN: a finished row wipes away (2026-12-01) */

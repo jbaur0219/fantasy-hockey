@@ -2168,7 +2168,7 @@ function gpActRow(a,btn){
   else{
     t='Bring back <a class="pl" data-noav="1" data-id="'+a.back.id+'">'+esc(a.back.n)+'</a>';
     d=o?(a.how==='ir'?'Move <a class="pl" data-noav="1" data-id="'+o.id+'">'+esc(o.n)+'</a> to IR':'Drop <a class="pl" data-noav="1" data-id="'+o.id+'">'+esc(o.n)+'</a>'):'Into an open bench spot';
-    w='He\u2019s off injury but still in an IR spot, and ESPN blocks every add until he\u2019s out of it. Do this before the moves below. Doesn\u2019t use one of your moves.'
+    w='Healthy but still in an IR spot, so ESPN blocks every add until he\u2019s out. Do this first; it doesn\u2019t use a move.'
       +(o&&a.how==='drop'?' '+lo+' is the cheapest drop: '+(a.pts>0.05?'\u2212'+f(a.pts,1)+' pts this week':'his games would sit on your bench')+'.':'')
       +(o&&a.how==='ir'?' '+lo+' is out, so he takes the IR spot and nobody is dropped.':'');
   }
