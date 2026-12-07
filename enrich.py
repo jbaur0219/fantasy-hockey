@@ -204,6 +204,7 @@ def _finish(p):
     else:
         w = PRIOR_GAMES[g]
         p["outlook"] = (gp * base + w * PRIORS[g]) / (gp + w) if base is not None else PRIORS[g]
+    A.cap_no_games(p)
     flags = A.make_flags(p)
     if g == "G":
         gsax = p.get("gsax")

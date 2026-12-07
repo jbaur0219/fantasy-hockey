@@ -219,8 +219,20 @@ def parse_player(pl, season, slot=None, status=None):
     else:
         p["outlook"] = 0.0
 
+    cap_no_games(p)
     p["flags"] = make_flags(p)
     return p
+
+
+NO_GAMES_CAP = {"F": 1.45, "D": 1.5}   # same as streams.REPLACEMENT: what a typical free agent gives per game
+
+
+def cap_no_games(p):
+    """A skater with no games this season (just signed, just called up) is valued at no more than a typical free
+    agent: his number is only ESPN's preseason guess. (User, 2026-12-07: the app called Tarasenko, signed Dec 5 with
+    0 games, "the better player per game" than Barron, who was scoring 2.1 a game lately.)"""
+    if p.get("group") != "G" and not p.get("gp") and p.get("outlook"):
+        p["outlook"] = min(p["outlook"], NO_GAMES_CAP.get(p.get("group"), 1.45))
 
 
 def make_flags(p):
