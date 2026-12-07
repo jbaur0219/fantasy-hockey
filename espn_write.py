@@ -452,8 +452,25 @@ def do_day(cfg, req, get=None, post=None, sleep=time.sleep):
     ok = _verify(landed, sleep=sleep)
     n, k = len(made), len(skipped)
     msg = f"{n} change{'s' if n != 1 else ''} made" + (f", {k} no longer needed or possible" if k else "")
-    return {"ok": True, "verified": ok, "made": n, "skipped": k,
+    return {"ok": True, "verified": ok, "made": n, "skipped": k, "fl": later_lineups(cfg, sp, req.get("upto"), get),
             "msg": msg + "." if ok else msg + ", but it didn't all show up when the app read it back. Check ESPN."}
+
+
+def later_lineups(cfg, sp, upto, get=None):
+    """ESPN's lineup on day sp and every later day up to `upto`, {sp: {player id: "F" | "D" | "UTIL" | "G" | "BN" |
+    "IR"}}, read right after a day was set. ESPN copies a day's new lineup onto the later days (seen live 2026-12-07:
+    Wednesday's change put Robertson and Rantanen back in Thursday's lineup, where they have no game), so "Set lineup
+    for the week" re-plans each later day on this before sending it. A day that can't be read is left out."""
+    out = {}
+    if not isinstance(upto, int):
+        return out
+    for d in range(sp, min(upto, sp + 14) + 1):
+        try:
+            P = roster_day(cfg, d, get)["players"]
+        except Exception:
+            continue
+        out[str(d)] = {str(pid): _name(p["slot"]) for pid, p in P.items() if p.get("slot") is not None}
+    return out
 
 
 def do_add(cfg, req, get=None, post=None, sleep=time.sleep):
