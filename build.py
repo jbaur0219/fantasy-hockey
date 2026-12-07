@@ -476,6 +476,10 @@ def _main():
     site_data["rules"] = L.page_data()                      # the league settings the model used
     _ab, _gm = D.schedule_maps(data["schedules"])
     site_data["g28"] = C.team_games(_gm, _ab, data["roster"].get("scoringPeriodId", 1), 28)   # trade values: next 4 weeks
+    _sp0 = data["roster"].get("scoringPeriodId", 1)                # trade values: the rest of the regular season, so one
+    _spn = max([int(k) for g in _gm.values() for k in g] or [_sp0])   # busy or light month can't make a star look like a streamer
+    site_data["gros"] = C.team_games(_gm, _ab, _sp0, max(1, _spn - _sp0 + 1))
+    site_data["grosw"] = round(max(1, _spn - _sp0 + 1) / 7, 2)
     try:                                                # Feb 1 to the playoffs: drops also count the playoff weeks
         import longterm as LTM
         LTM.set_playoffs(PO.window_days(league, _gm, now_ms, cfg.get("season"), data["roster"].get("scoringPeriodId")))

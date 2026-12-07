@@ -50,7 +50,7 @@ function injBox(p,cls,st){
    per week over the next 4 weeks. Trades are then judged on both (poTrade). */
 var VMODE='';
 function poWk(tm){var P=D.playoffs,g=P&&P.teams&&P.teams[tm];return g?g.reduce(function(a,b){return a+b;},0)/g.length:0;}
-function val(p){var g=VMODE==='po'?poWk(p.tm):(D.g28&&D.g28[p.tm]!=null)?D.g28[p.tm]/4:p.g7;return p.grp==='G'?(p.out||0)*g*(p.sp||0.5):(p.out||0)*g;}
+function val(p){var g=VMODE==='po'?poWk(p.tm):(VMODE==='ros'&&D.gros&&D.gros[p.tm]!=null)?D.gros[p.tm]/(D.grosw||1):(D.g28&&D.g28[p.tm]!=null)?D.g28[p.tm]/4:p.g7;return p.grp==='G'?(p.out||0)*g*(p.sp||0.5):(p.out||0)*g;}
 function lineup(players){
   var a=players.filter(function(p){return p.slot!=='IR'&&!isInj(p);});
   function by(g){return a.filter(function(p){return p.grp===g;}).sort(function(x,y){return val(y)-val(x);});}
@@ -1066,7 +1066,8 @@ function tlNames(ids,list){
   var n=ids.map(function(id){var p=list.filter(function(x){return x.id===id;})[0];return p?shortName(p.n):'';}).filter(Boolean);
   return n.length?esc(n.join(', ')):'<span class="muted">nobody yet</span>';
 }
-function runTrade(){
+function runTrade(){withROS(runTradeIn);}
+function runTradeIn(){
   var t=theTeam(),out=$('#tradeOut');
   var give=checked('#giveList'),get=checked('#getList');
   tlCount();
@@ -1078,7 +1079,7 @@ function runTrade(){
   var d1=a1-b1,d2=a2-b2,v,vc;
   /* playoffs window: judge on the next 4 weeks plus the playoff weeks (poTrade) */
   var po=poOn()?withPO(function(){return [lineupWithFA(myAfter,1+Math.max(0,give.length-get.length))-lineupWithFA(mine,1),lineupWithFA(thAfter,1+Math.max(0,get.length-give.length))-lineupWithFA(theirs,1)];}):null;
-  var c1=po?d1+po[0]:d1,c2=po?d2+po[1]:d2,k=po?1:0.5,u=po?'pts/week (next 4 weeks and playoffs together)':'pts/week';
+  var c1=po?d1+po[0]:d1,c2=po?d2+po[1]:d2,k=po?1:0.5,u=po?'pts/week (rest of the season and playoffs together)':'pts/week';
   if(c1>k&&c2>k){v='Win-win: it helps both lineups, so they might accept.';vc='ok';}
   else if(c1>k&&c2<=-3*k){v='Lopsided in your favor: they would lose about '+f(-c2,1)+' '+u+'. Expect a no unless they badly need what you send.';vc='wn';}
   else if(c1>k&&c2>=-k){v='Helps you and is about even for them, so they might accept.';vc='ok';}
@@ -1093,10 +1094,10 @@ function runTrade(){
     +(po?'<div class="tl-po"><span>In your playoffs</span>You '+delta(po[0])+' &middot; '+esc(t.name)+' '+delta(po[1])+' <span class="muted">pts/wk</span></div>':'')
     +'<div class="tl-verdict v-'+vc+'">'+esc(v)+'</div>'
     +'<div class="tl-sum"><div><span>You give</span>'+tlNames(give,mine)+'</div><div><span>You get</span>'+tlNames(get,theirs)+'</div></div>'+note
-    +'<details class="tl-how"><summary>How this is calculated</summary><div class="muted">Points per week over the next 4 weeks: each player\'s projected points per game times his team\'s games, using each team\'s best lineup (9 F, 5 D, 1 UTIL, 2 G). Goalies count only the share of games they are expected to start. A roster spot a trade opens is filled with a typical free agent, not the best one. It does not know what a manager actually needs, so treat it as a starting point.</div></details>';
+    +'<details class="tl-how"><summary>How this is calculated</summary><div class="muted">Points per week over the rest of the season: each player\'s projected points per game times his team\'s games, using each team\'s best lineup (9 F, 5 D, 1 UTIL, 2 G). Goalies count only the share of games they are expected to start. A roster spot a trade opens is filled with a typical free agent, not the best one. It does not know what a manager actually needs, so treat it as a starting point.</div></details>';
 }
 /* ---------- trading block + trade finder ---------- */
-var TF={id:null,q:''};
+var TF={id:null,q:'',team:''};
 function pl2(p){return '<a class="pl" data-id="'+p.id+'">'+esc(p.n)+'</a> <span class="muted">'+esc(p.pos)+'</span>';}
 function blockRender(){
   var h='',n=0;
@@ -1132,12 +1133,14 @@ function repFA(){
 /* best lineup after picking up to k free agents (one for a normal add/drop, more when a trade frees roster spots).
    Both sides of every comparison get the same first pickup, so a trade never gets credit for a pickup you could make
    anyway. Every extra spot a trade empties is filled at replacement level (repFA), so a 4-for-1 can't be backfilled
-   with the four best free agents for free (user, 2026-12-07: Kaprizov + 3 starters for Vasilevskiy showed as -0.9). */
+   with the four best free agents for free (user, 2026-12-07: Kaprizov + 3 starters for Vasilevskiy showed as -0.9).
+   No goalie is picked up while a team still has a goalie for each G spot: "I probably wouldnt pick up another goalie". */
 function lineupWithFA(ps,k){
   var cur=ps.slice(),best=lineup(cur),used={};
   for(var n=0;n<k;n++){
     var top=null,tv=best;
-    (n?repFA():topFA()).forEach(function(f){if(used[f.id])return;var v=lineup(cur.concat([f]));if(v>tv+0.01){tv=v;top=f;}});
+    var gN=cur.filter(function(p){return p.grp==='G'&&okP(p);}).length;
+    (n?repFA():topFA()).forEach(function(f){if(used[f.id]||(f.grp==='G'&&gN>=2))return;var v=lineup(cur.concat([f]));if(v>tv+0.01){tv=v;top=f;}});
     if(!top)break;used[top.id]=1;cur.push(top);best=tv;
   }
   return best;
@@ -1152,7 +1155,10 @@ function swapEval(give,thTeam,get){
     d2:lineupWithFA(thAfter,1+Math.max(0,get.length-give.length))-lineupBase('t'+thTeam.id,theirs)};
 }
 var BCP={};
-function withPO(fn){var b=BC;BC=BCP;VMODE='po';try{return fn();}finally{VMODE='';BC=b;}}
+function withPO(fn){var b=BC,m=VMODE;BC=BCP;VMODE='po';try{return fn();}finally{VMODE=m;BC=b;}}
+/* trades are judged on the rest of the regular season (D.gros), not the next 4 weeks: a deal lasts all year */
+var BCR={};
+function withROS(fn){if(!D.gros)return fn();var b=BC,m=VMODE;BC=BCR;VMODE='ros';try{return fn();}finally{VMODE=m;BC=b;}}
 function poOn(){return typeof poShow==='function'&&poShow(D.playoffs);}
 /* in the playoffs window a deal counts its playoff weeks as much as the next 4 weeks: c = weekly + playoff-week change */
 function poTrade(r){
@@ -1162,15 +1168,17 @@ function poTrade(r){
 }
 function topN(ps,n){return ps.filter(okP).sort(function(a,b){return val(b)-val(a);}).slice(0,n);}
 function pairs(ps){var o=[];for(var i=0;i<ps.length;i++)for(var j=i+1;j<ps.length;j++)o.push([ps[i],ps[j]]);return o;}
-function suggestFor(p){
+function suggestFor(p,tid){return withROS(function(){return suggestForIn(p,tid);});}
+function suggestForIn(p,tid){
   var ot=ownerTeam(p.id);if(!ot)return null;
   var rows=[],myOk=D.mine.filter(okP);
+  var extra=myOk.filter(function(m){return m.cls!=='core'&&!((m.ppg||0)>=2.2&&(m.gp||0)>=10);});   /* never throw in a core or producing player */
   if(ot.me){
     D.teams.forEach(function(t){
-      if(t.me)return;
+      if(t.me||(tid&&String(t.id)!==String(tid)))return;
       var cand=topN(t.players,10);
       t.players.forEach(function(q){if(okP(q))rows.push(swapEval([p],t,[q]));});            /* 1-for-1 */
-      cand.forEach(function(q){myOk.forEach(function(m){if(m.id!==p.id)rows.push(swapEval([p,m],t,[q]));});});   /* you give 2, get 1 */
+      cand.forEach(function(q){extra.forEach(function(m){if(m.id!==p.id)rows.push(swapEval([p,m],t,[q]));});});   /* you give 2, get 1 */
       pairs(cand).forEach(function(c){rows.push(swapEval([p],t,c));});                       /* you give 1, get 2 */
     });
   }else{
@@ -1213,13 +1221,14 @@ function finderRender(){
   res.innerHTML=h;
   var p=TF.id?ALL[TF.id]:null;
   if(!p||!ownerTeam(p.id)){out.innerHTML='<div class="muted">Search for a player on your team (to see who could take him and what you could ask for) or on another team (to see what you could offer for him).</div>';return;}
-  var S=suggestFor(p),t='';
+  var S=suggestFor(p,ownerTeam(p.id)&&ownerTeam(p.id).me?TF.team:''),t='';
   t+='<div class="verdict">'+(S.mine?'Where could you move ':'What could you offer for ')+esc(p.n)+'?'+(onBlock(p)?' <span class="tag">on '+esc(S.owner.name)+'\'s block</span>':'')+'</div>';
+  if(S.mine)t+='<div class="controls"><select id="tfTeam"><option value="">From any team</option>'+D.teams.filter(function(x){return !x.me;}).map(function(x){return '<option value="'+x.id+'"'+(String(x.id)===String(TF.team)?' selected':'')+'>From '+esc(x.name)+'</option>';}).join('')+'</select></div>';
   if(S.wins.length){t+='<div class="tfh">Win-win swaps (help both lineups)</div>'+S.wins.map(sugRow).join('');}
   else t+='<div class="muted" style="margin-top:8px">No trade I tried helps both lineups right now.</div>';
   if(S.tilt.length)t+='<div class="tfh">Helps you more (they may want a sweetener)</div>'+S.tilt.map(sugRow).join('');
-  if(poOn())t+='<div class="muted" style="margin-top:8px">Until the trade deadline, a deal\'s playoff weeks count as much as its next 4 weeks: the second line is the change per playoff week.</div>';
-  t+='<div class="muted" style="margin-top:8px">Includes 1-for-1, 2-for-1 and 1-for-2 deals, using the same estimate as the Trade lab below: points per week over the next 4 weeks, not just this week (a freed roster spot is filled with a typical free agent; a 2-for-1 must help you by at least 1 point a week). Players on a manager\'s block are ranked higher. Open in lab to tweak a deal.</div>';
+  if(poOn())t+='<div class="muted" style="margin-top:8px">Until the trade deadline, a deal\'s playoff weeks count as much as its regular-season weeks: the second line is the change per playoff week.</div>';
+  t+='<div class="muted" style="margin-top:8px">Includes 1-for-1, 2-for-1 and 1-for-2 deals, using the same estimate as the Trade lab below: points per week over the rest of the season, not just this week (a freed roster spot is filled with a typical free agent; a 2-for-1 must help you by at least 1 point a week). Players on a manager\'s block are ranked higher. Open in lab to tweak a deal.</div>';
   out.innerHTML=t;
 }
 function openInLab(give,get,tid){
@@ -1252,6 +1261,7 @@ function tradeInit(){
   tradeTeam();
   blockRender();finderRender();
   $('#finderQ').addEventListener('input',function(){TF.q=this.value;finderRender();});
+  $('#finderOut').addEventListener('change',function(e){if(e.target&&e.target.id==='tfTeam'){TF.team=e.target.value;finderRender();}});
   document.addEventListener('click',function(e){
     var b=e.target.closest?e.target.closest('[data-tf],[data-open]'):null;if(!b)return;
     if(b.hasAttribute('data-tf')){TF.id=+b.getAttribute('data-tf');TF.q='';$('#finderQ').value='';finderRender();
