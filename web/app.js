@@ -3140,8 +3140,7 @@ function wmShow(M){
   if(M.chips&&M.chips.length)h+='<div class="wm-c">'+M.chips.map(function(c){return '<span>'+esc(c)+'</span>';}).join('')+'</div>';
   var nx=wmNext(M);
   h+='<div class="wm-b">'+(nx?'<p class="wm-nx">'+nx+'</p>':'')
-    +'<button type="button" class="wm-ok" data-wmx="1">'+(won?'Let\u2019s go':lost?'On to next week':'Got it')+'</button>'
-    +(R?'<button type="button" class="wm-go" data-wmgo="1">See the full recap</button>':'')+'</div></div>';
+    +'<button type="button" class="wm-ok" data-wmx="1">'+(R?(won?'See the recap':lost?'See what happened':'See the recap'):(won?'Let\u2019s go':lost?'On to next week':'Got it'))+'</button></div></div>';
   el.innerHTML=h;
   document.body.appendChild(el);
   WM.open=true;wmMark(M);
@@ -3183,12 +3182,43 @@ function wmConfetti(cv,ph){
   }
   WM.raf=requestAnimationFrame(frame);
 }
-function wmClose(then){
-  var el=document.getElementById('wm');if(!el)return;
+/* Closing always lands on the recap: Today opens behind the moment with the recap card in view, the moment's content
+   fades, and the full-screen panel shrinks (clip-path, GPU only) onto the recap card's scoreboard, which is drawn in the
+   same colors, so the moment becomes the card. With no recap card (Tuesday) it just fades. */
+function wmRecapEl(){
+  var c=document.querySelector('.card[data-ut="Week recap"]');
+  return c&&(c.querySelector('.sb.rc')||c);
+}
+function wmClose(){
+  var el=document.getElementById('wm');if(!el||el.classList.contains('out'))return;
   WM.open=false;cancelAnimationFrame(WM.raf);
-  el.classList.remove('in');el.classList.add('out');
+  var M=D.moment,hasRc=D.recap&&M&&D.recap.mp===M.mp,tgt=null;
+  if(hasRc){
+    try{showTab('today');}catch(x){}
+    tgt=wmRecapEl();
+    if(tgt){try{tgt.scrollIntoView({block:'center'});}catch(x){tgt.scrollIntoView();}}
+  }
   document.documentElement.classList.remove('wm-on');
-  setTimeout(function(){el.remove();if(then)then();},RM?10:420);
+  var fx=el.querySelector('.wm-fx');if(fx)fx.style.opacity='0';
+  if(!tgt||RM){
+    el.classList.remove('in');el.classList.add('out');
+    setTimeout(function(){el.remove();},RM?10:420);
+    return;
+  }
+  requestAnimationFrame(function(){
+    var r=tgt.getBoundingClientRect(),W=innerWidth,H=innerHeight,rad=getComputedStyle(tgt).borderTopLeftRadius||'30px';
+    el.style.cssText+=';--rl:'+r.left+'px;--rr:'+r.right+'px;--rt:'+r.top+'px;--rw:'+(r.width*1.1)+'px;--rh:'+(r.height*.95)+'px';
+    el.classList.add('morph');
+    el.style.clipPath='inset(0px 0px 0px 0px round 0px)';
+    requestAnimationFrame(function(){
+      el.style.clipPath='inset('+Math.max(0,r.top)+'px '+Math.max(0,W-r.right)+'px '+Math.max(0,H-r.bottom)+'px '+Math.max(0,r.left)+'px round '+rad+')';
+      setTimeout(function(){
+        el.classList.add('out');
+        setTimeout(function(){el.remove();},300);
+        tgt.classList.add('wm-land');setTimeout(function(){tgt.classList.remove('wm-land');},900);
+      },560);
+    });
+  });
 }
 /* pull the moment down to dismiss it, like any iOS card; it follows the finger and springs back if not far enough */
 function wmDrag(el){
@@ -3197,17 +3227,13 @@ function wmDrag(el){
   el.addEventListener('touchmove',function(e){if(y0==null)return;dy=Math.max(0,e.touches[0].clientY-y0);inr.style.transform='translateY('+dy+'px)';el.style.setProperty('--wp',Math.max(0,1-dy/500));},{passive:true});
   el.addEventListener('touchend',function(){
     if(y0==null)return;y0=null;inr.style.transition='';
-    if(dy>110){inr.style.transform='translateY('+(innerHeight)+'px)';wmClose();}
+    if(dy>110){inr.style.transform='';wmClose();}
     else{inr.style.transform='';el.style.removeProperty('--wp');}
   });
 }
 document.addEventListener('click',function(e){
   var t=e.target&&e.target.closest;if(!t)return;
-  if(e.target.closest('[data-wmx]')){wmClose();return;}
-  if(e.target.closest('[data-wmgo]'))wmClose(function(){
-    try{showTab('today');}catch(x){}
-    var c=document.querySelector('.card[data-ut="Week recap"]');if(c)c.scrollIntoView({behavior:RM?'auto':'smooth',block:'start'});
-  });
+  if(e.target.closest('[data-wmx]'))wmClose();
 });
 
 /* ---------- Help: plain-English terms + what data this update had ---------- */
