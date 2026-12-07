@@ -338,11 +338,76 @@ def day_items(day, counts, moves):
     return items
 
 
+def _fits(p, sid):
+    return sid in p["elig"] and _name(sid) in LINEUP_NAMES
+
+
+def day_resolve(day, counts, moves, idle=()):
+    """One day's changes worked out on ESPN's roster for that day AS IT IS NOW (user, 2026-12-07: "Set your lineup for
+    the week" stopped at Wednesday with "ESPN has no open UTIL spot for Jason Robertson"). The app plans every day from
+    the lineups it read earlier, but the days before change ESPN's later days as they are sent, so a planned open spot
+    or bench partner can be gone. For each change, in order:
+      1. he isn't on the roster that day -> skipped; he's already in a lineup spot -> already done (nothing sent);
+      2. the planned swap, if the player to bench is still in a spot he can play;
+      3. an open spot he can play (the planned kind first);
+      4. in place of the first player in `idle` (not playing that day, lowest projection first, sent by the app) who
+         sits in a spot he can play.
+    Returns (items, done, skipped): LINEUP items to send, changes that are in place after them, changes that can't be."""
+    sim = {pid: dict(p) for pid, p in day["players"].items()}
+    items, done, skipped, moved = [], [], [], set()
+    used = {}
+    for p in sim.values():
+        used[p["slot"]] = used.get(p["slot"], 0) + 1
+
+    def put(pid, to):
+        frm = sim[pid]["slot"]
+        items.append({"playerId": pid, "type": "LINEUP", "fromLineupSlotId": frm, "toLineupSlotId": to})
+        used[frm] = used.get(frm, 1) - 1
+        used[to] = used.get(to, 0) + 1
+        sim[pid]["slot"] = to
+        moved.add(pid)
+
+    for m in moves:
+        b = sim.get(m["start"])
+        if not b or m["start"] in moved and b["slot"] == BENCH:
+            skipped.append(m)
+            continue
+        if b["slot"] != BENCH:
+            if _name(b["slot"]) in LINEUP_NAMES:
+                done.append(m)
+            else:
+                skipped.append(m)                      # in IR: not this request's job
+            continue
+        a = sim.get(m.get("bench")) if m.get("bench") is not None else None
+        if a and m["bench"] not in moved and _fits(b, a["slot"]):
+            to = a["slot"]
+            put(m["bench"], BENCH)
+            put(m["start"], to)
+            done.append(m)
+            continue
+        want = m.get("spot")
+        opens = [sid for sid in sorted(counts) if _fits(b, sid) and used.get(sid, 0) < counts[sid]]
+        opens.sort(key=lambda sid: (_name(sid) != want, _name(sid) == "UTIL"))
+        if opens:
+            put(m["start"], opens[0])
+            done.append(m)
+            continue
+        out = next((q for q in idle if q in sim and q not in moved and q != m["start"] and _fits(b, sim[q]["slot"])), None)
+        if out is None:
+            skipped.append(m)
+            continue
+        to = sim[out]["slot"]
+        put(out, BENCH)
+        put(m["start"], to)
+        done.append(m)
+    return items, done, skipped
+
+
 def do_day(cfg, req, get=None, post=None, sleep=time.sleep):
     """Set one day's lineup ("Set lineup for the week" sends one of these per day): every change the app shows for that
-    day, checked against ESPN's roster that day, sent as one transaction and read back. If ESPN turns the combined
-    change down, each swap is tried on its own so one bad swap doesn't block the rest."""
-    sp, moves = req["sp"], req["moves"]
+    day, worked out on ESPN's roster that day as it is now (day_resolve), sent as one transaction and read back. If ESPN
+    turns the combined change down, each change is tried on its own so one bad swap doesn't block the rest."""
+    sp, moves, idle = req["sp"], req["moves"], req.get("idle") or []
     now = current_sp(cfg, get)
     if sp < now:
         raise WriteError("That day is over in ESPN. Nothing was changed.")
@@ -360,30 +425,35 @@ def do_day(cfg, req, get=None, post=None, sleep=time.sleep):
                                  "Refresh and try again.")
     counts = slot_counts(cfg, get)
     post = post or _post
-    try:
-        items = day_items(day, counts, moves)
-        _send(cfg, body(cfg, lineup_kind(sp, now), sp, items), post)
-        made = moves
-    except WriteError:
-        made = []
-        for m in moves:                              # one swap at a time, each on ESPN's fresh roster
-            try:
-                its = lineup_items(roster_day(cfg, sp, get), counts, m["start"], m.get("bench"), m.get("spot"))
-                _send(cfg, body(cfg, lineup_kind(sp, now), sp, its), post)
-                made.append(m)
-            except WriteError:
-                continue
-        if not made:
-            raise
+    kind = lineup_kind(sp, now)
+    items, made, skipped = day_resolve(day, counts, moves, idle)
+    err = None
+    if items:
+        try:
+            _send(cfg, body(cfg, kind, sp, items), post)
+        except WriteError as e:
+            err, made, skipped = e, [], []
+            for m in moves:                          # one change at a time, each on ESPN's fresh roster
+                try:
+                    its, dn, sk = day_resolve(roster_day(cfg, sp, get), counts, [m], idle)
+                    if its:
+                        _send(cfg, body(cfg, kind, sp, its), post)
+                    (made if dn else skipped).append(m)
+                except WriteError as e2:
+                    err = e2
+                    skipped.append(m)
+    if not made:
+        raise err or WriteError("ESPN's lineup for that day has no spot for these players any more. Nothing was changed.")
+
     def landed():
         P = roster_day(cfg, sp, get)["players"]
-        return all(P.get(m["start"], {}).get("slot") not in (None, BENCH) and
-                   (m.get("bench") is None or P.get(m["bench"], {}).get("slot") == BENCH) for m in made)
+        return all(P.get(m["start"], {}).get("slot") not in (None, BENCH) and _name(P[m["start"]]["slot"]) in LINEUP_NAMES
+                   for m in made)
     ok = _verify(landed, sleep=sleep)
-    skipped = len(moves) - len(made)
-    msg = f"{len(made)} change{'s' if len(made) != 1 else ''} made" + (f", {skipped} ESPN wouldn't take" if skipped else "")
-    return {"ok": True, "verified": ok and not skipped, "msg": msg + "." if ok else
-            msg + ", but it didn't all show up when the app read it back. Check ESPN."}
+    n, k = len(made), len(skipped)
+    msg = f"{n} change{'s' if n != 1 else ''} made" + (f", {k} no longer needed or possible" if k else "")
+    return {"ok": True, "verified": ok, "made": n, "skipped": k,
+            "msg": msg + "." if ok else msg + ", but it didn't all show up when the app read it back. Check ESPN."}
 
 
 def do_add(cfg, req, get=None, post=None, sleep=time.sleep):
@@ -595,7 +665,9 @@ def check_request(req):
                                  "bench": m.get("bench"), "spot": m.get("spot")})
             out_m.append({"start": one["start"], "bench": one["bench"], "spot": one["spot"]})
         n = req.get("names") if isinstance(req.get("names"), dict) else {}
-        return {"kind": kind, "sp": pid("sp"), "moves": out_m,
+        idle = req.get("idle") if isinstance(req.get("idle"), list) else []
+        idle = [i for i in idle[:40] if isinstance(i, int) and not isinstance(i, bool) and i > 0]
+        return {"kind": kind, "sp": pid("sp"), "moves": out_m, "idle": idle,
                 "names": {str(k)[:12]: str(v)[:80] for k, v in list(n.items())[:40] if v}}
     if kind == "activate":
         out = {"kind": kind, "back": pid("back"), "drop": pid("drop", False), "swap": pid("swap", False), "names": names()}

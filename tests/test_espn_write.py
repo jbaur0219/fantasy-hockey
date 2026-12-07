@@ -321,8 +321,9 @@ class WeekLineupTest(unittest.TestCase):
         r = W.run(CFG, {"kind": "day", "sp": 64, "moves": [{"start": 20, "bench": 11}, {"start": 22, "bench": 11}]},
                   E.get, E.post, nosleep)
         self.assertEqual(len(E.sent), 1)                 # the first swap only; the second can't happen
-        self.assertFalse(r["verified"])
-        self.assertIn("1 ESPN wouldn't take", r["msg"])
+        self.assertEqual(len(E.sent[0]["items"]), 2)
+        self.assertEqual((r["made"], r["skipped"]), (1, 1))
+        self.assertIn("1 no longer needed or possible", r["msg"])
 
     def test_espn_refuses_combined_falls_back(self):
         r0 = roster(); r0[23] = (7, "Kulich", FWD)
@@ -337,6 +338,38 @@ class WeekLineupTest(unittest.TestCase):
         r = W.run(CFG, {"kind": "day", "sp": 64, "moves": [{"start": 20, "bench": 11}, {"start": 23, "bench": 1}]},
                   E.get, post, nosleep)
         self.assertEqual(len(E.sent), 3)
+        self.assertTrue(r["verified"])
+
+    def test_spot_filled_by_an_earlier_day_uses_an_idle_starter(self):
+        """2026-12-07: Wednesday's plan put Robertson in the open UTIL, but Tuesday's changes (sent first) had already
+        filled it in ESPN: "ESPN has no open UTIL spot for Jason Robertson that day". Now he goes in for a starter
+        who isn't playing that day, and Pesce, already in by then, counts as done."""
+        r0 = roster(); r0[23] = (7, "Jason Robertson", FWD); r0[24] = (4, "Pesce", DEF)
+        r0[15] = (7, "D15", DEF)                         # D spots full: Pesce took one
+        E = FakeESPN({65: r0})
+        r = W.run(CFG, {"kind": "day", "sp": 65, "moves": [{"start": 23, "spot": "UTIL"}, {"start": 24, "spot": "D"}],
+                        "idle": [5, 2], "names": {"23": "Jason Robertson", "24": "Pesce"}}, E.get, E.post, nosleep)
+        self.assertTrue(r["ok"] and r["verified"])
+        self.assertEqual((r["made"], r["skipped"]), (2, 0))
+        self.assertEqual(E.days[65][23][0], 3)            # into F5's forward spot
+        self.assertEqual(E.days[65][5][0], 7)
+        self.assertEqual(len(E.sent), 1)
+
+    def test_nothing_open_and_nobody_idle_is_refused_cleanly(self):
+        r0 = roster(); r0[23] = (7, "Jason Robertson", FWD)
+        E = FakeESPN({65: r0})
+        with self.assertRaises(W.WriteError):
+            W.run(CFG, {"kind": "day", "sp": 65, "moves": [{"start": 23, "spot": "UTIL"}]}, E.get, E.post, nosleep)
+        self.assertEqual(E.sent, [])
+
+    def test_idle_never_benches_a_player_in_a_spot_he_cannot_play(self):
+        r0 = roster(); r0[23] = (7, "Jason Robertson", FWD)
+        E = FakeESPN({65: r0})
+        r = W.run(CFG, {"kind": "day", "sp": 65, "moves": [{"start": 23, "spot": "UTIL"}], "idle": [17, 11, 3]},
+                  E.get, E.post, nosleep)
+        self.assertEqual(E.days[65][17][0], 5)            # goalie: wrong spot for a forward
+        self.assertEqual(E.days[65][11][0], 4)            # D spot: a forward can't play it
+        self.assertEqual(E.days[65][3][0], 7)
         self.assertTrue(r["verified"])
 
     def test_past_day_refused(self):

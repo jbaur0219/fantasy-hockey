@@ -269,7 +269,7 @@ function rdRow(p,s,i,S,pts,bench){
 function rdEmpty(lab){return '<div class="row rd-r rd-e"><span class="rd-ei">+</span><div class="row-m"><div class="row-t">Empty</div><div class="row-s">Open '+lab+' spot</div></div></div>';}
 /* lineup fixes for a day that has not started: a healthy bench player has a game and someone in a spot he can fill does not */
 function rdFixes(i,S){
-  var t=rdT(S),mine=rdMine(),L=rdLineup(),out=[],used={};
+  var t=rdT(S),mine=rdMine(),L=rdLineup(),out=[],used={},took={};
   if(i<t||!rdKnown(i,S))return out;
   var fits={F:['F','UTIL'],D:['D','UTIL'],G:['G']};
   var bench=mine.filter(function(p){var s=rdState(p,i,S);return p.grp!=='G'&&rdSl(p,i,S)==='BN'&&s.g&&!s.np&&s.st==='up';}).sort(function(a,b){return (b.out||0)-(a.out||0);});
@@ -281,12 +281,14 @@ function rdFixes(i,S){
     ok.forEach(function(sl){
       if(cand&&cand.empty)return;
       var have=mine.filter(function(p){return rdSl(p,i,S)===sl;});
-      if(have.length<(L[sl]||0)){cand={empty:sl};return;}
+      /* an open spot counts once: two bench players can't both be put in the one empty UTIL (2026-12-07) */
+      if(have.length+(took[sl]||0)<(L[sl]||0)){cand={empty:sl};return;}
       have.forEach(function(a){var s=rdState(a,i,S);
         if(!used[a.id]&&(!s.g||s.np)&&(s.st==='up'||!s.g)&&(!cand||(a.out||0)<(cand.a.out||0)))cand={a:a,s:s};});
     });
     if(!cand)return;
     if(cand.a)used[cand.a.id]=1;
+    if(cand.empty)took[cand.empty]=(took[cand.empty]||0)+1;
     out.push({b:b,a:cand.a,why:cand.a?(cand.s.np?(BAD.indexOf(cand.a.inj)>=0?injLabel(cand.a.inj).toLowerCase():'not starting'):'no game'):'',empty:cand.empty});
   });
   return out;
@@ -727,7 +729,7 @@ function ewOpenAll(keys,op){
 function ewGoAll(){
   var keys=(EW.all||[]).slice(),el=document.getElementById('ew');if(!keys.length||EW.busy)return;
   EW.busy=true;el.classList.add('busy');
-  var gl=el.querySelector('.ew-gl'),done=[],unv=0,i=0;
+  var gl=el.querySelector('.ew-gl'),done=[],unv=0,i=0,miss=[];
   function post(o){
     return fetch('/api/espn',{method:'POST',credentials:'same-origin',headers:{'Content-Type':'application/json'},body:JSON.stringify(o.req)})
       .then(function(r){return r.json().catch(function(){return {ok:false,error:'The server didn’t answer properly (error '+r.status+').'};});})
@@ -736,6 +738,12 @@ function ewGoAll(){
   function next(){
     if(i>=keys.length){
       EW.busy=false;
+      if(miss.length){   /* a day's lineup ESPN wouldn't take: the other days still went in (2026-12-07) */
+        ewState('err',SF.warn,done.length+' of '+keys.length+' days set',
+          (done.length?'Set: '+done.join(', ')+'. ':'')+miss.join(' '));
+        if(navigator.vibrate)try{navigator.vibrate(12);}catch(e){}
+        return;
+      }
       ewState(unv?'err':'ok',unv?SF.warn:SF.check,unv?'Check ESPN':'All '+keys.length+' done in ESPN',
         unv?'ESPN took all '+keys.length+', but '+unv+' didn’t show up when the app read it back.':done.join(' · '));
       if(navigator.vibrate)try{navigator.vibrate(unv?12:[8,40,8]);}catch(e){}
@@ -746,6 +754,8 @@ function ewGoAll(){
     gl.textContent='Saving '+(i+1)+' of '+keys.length+' in ESPN…';
     post(o).then(function(j){
       if(j&&j.ok){ewMark(k,o);if(o.req.kind==='add')ewWeekLater();done.push(o.go);if(!j.verified)unv++;i++;next();return;}
+      /* one day's lineup failing doesn't stop the other days (lineup changes are independent and free) */
+      if(o.req.kind==='day'&&!(j&&j.signin)){miss.push(String(o.rows[0]&&o.rows[0].d||'A day')+': '+((j&&j.error)||'ESPN didn’t take it.'));i++;next();return;}
       EW.busy=false;
       if(j&&j.signin&&j.owner===false){ewState('err',SF.warn,'Set up your sign-in first','Only you can change your team, so the app needs your owner account. Add OWNER_USER and OWNER_PASSWORD in Railway (Variables), then sign in here once.');return;}
       if(j&&j.signin&&!done.length){ewState('err',SF.warn,'Sign in first','Only you can change your team. Sign in once on this phone and it stays signed in.',
@@ -789,7 +799,12 @@ function ewWeekKeys(){
     var si=d.si,nm={},st=[],bn=[];
     var mv=d.fx.map(function(x){nm[x.b.id]=x.b.n;st.push(lastName(x.b.n));if(x.a){nm[x.a.id]=x.a.n;bn.push(lastName(x.a.n));}
       return {start:x.b.id,bench:x.a?x.a.id:null,spot:x.a?null:x.empty};});
-    var req={kind:'day',sp:S.sp0+si,moves:mv,names:nm},k='wk@'+req.sp+':'+mv.map(function(m){return m.start+'-'+(m.bench||m.spot);}).join(','),w=ewDayWord(si,S);
+    /* players in a lineup spot that day who won't play, lowest projection first: if an earlier day's change already
+       filled the spot this day's plan counted on in ESPN, the server benches one of these instead (do_day) */
+    var idle=rdMine().filter(function(p){var sl=rdSl(p,si,S);if(['F','D','UTIL','G'].indexOf(sl)<0)return false;
+      var s=rdState(p,si,S);return !s.g||(s.np&&s.st==='up');}).sort(function(a,b){return (a.out||0)-(b.out||0);})
+      .map(function(p){return p.id;});
+    var req={kind:'day',sp:S.sp0+si,moves:mv,names:nm,idle:idle},k='wk@'+req.sp+':'+mv.map(function(m){return m.start+'-'+(m.bench||m.spot);}).join(','),w=ewDayWord(si,S);
     EW.q[k]={req:req,tdks:d.fx.map(function(x){return tdKey(x,si,S);}),go:w+': '+d.fx.length+' change'+(d.fx.length>1?'s':''),
       rows:[{d:w,t:'Start '+ewList(st)+(bn.length?' · Bench '+ewList(bn):'')}]};
     return k;
