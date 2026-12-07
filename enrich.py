@@ -116,7 +116,8 @@ def load(season):
                                                                      "positionCode": "pos"})
     _merge(sk, nhl_report("skater/timeonice", sid), "skaterFullName", {"ppTimeOnIcePerGame": "pp"})
     _merge(sk, nhl_report("skater/realtime", sid), "skaterFullName", {"hitsPer60": "h60", "blockedShotsPer60": "b60"})
-    _merge(gk, nhl_report("goalie/summary", sid), "goalieFullName", {"gamesStarted": "gs", "gamesPlayed": "gp"})
+    _merge(gk, nhl_report("goalie/summary", sid), "goalieFullName", {"gamesStarted": "gs", "gamesPlayed": "gp",
+                                                                     "goalsAgainstAverage": "gaa"})
     _merge(gk, nhl_report("goalie/advanced", sid), "goalieFullName", {"qualityStartsPct": "qs"})
     for row in moneypuck("skaters", season - 1):
         d = sk.get(int(float(row["playerId"])))
@@ -185,6 +186,9 @@ def _enrich_goalie(p, c, pl, season):
     qs = fnum(c.get("qs"))
     p["qs"] = qs
     p["gsax"] = c.get("gsax")
+    gaa = fnum(c.get("gaa"))
+    if gaa is not None and 0 <= gaa < 15:
+        p["gaa"] = gaa                                           # NHL.com goals-against average (per 60 min)
     if sa > 0 and p["gp"] > 0 and p["ppg"] is not None:
         sv_reg = (sv + SV_PRIOR_SHOTS * LEAGUE_SV) / (sa + SV_PRIOR_SHOTS)
         extra_saves = (sv_reg - sv / sa) * (sa / p["gp"])        # per start

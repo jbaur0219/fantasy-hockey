@@ -129,7 +129,7 @@ function overview(){
   if(!D.goalies.length)h+='<div class="muted">No goalies on your roster.</div>';
   D.goalies.forEach(function(g){
     var p=g.p;
-    h+='<div class="g"><div class="gh"><b>'+plink(p)+'</b><span class="muted">'+f(p.out)+' projected pts per start'+(p.svp?' &middot; save % '+f(p.svp,3):'')+'</span></div>';
+    h+='<div class="g"><div class="gh"><b>'+plink(p)+'</b><span class="muted">'+f(p.out)+' projected pts per start'+(p.gaa!=null?' &middot; '+f(p.gaa,2)+' GAA':'')+(p.svp?' &middot; '+svTxt(p.svp)+' save %':'')+'</span></div>';
     if(!g.rows.length)h+='<div class="muted">No games in the next few days.</div>';
     else{h+='<div class="chips">';
       g.rows.forEach(function(r){var C=D.clock,i=C?C.labels.indexOf(r.day):-1;r=i>=0?gCallRow(gDay(i),p,r):r;
@@ -1224,7 +1224,7 @@ function modal(p){
   function cell(k,v){return '<div class="cell"><div class="k">'+k+'</div><div class="v">'+v+'</div></div>';}
   var h='<div class="mhead">'+avHtml(p.id,p.tm)+'<b>'+esc(p.n)+'</b><span class="muted">'+esc(p.pos)+' &middot; '+esc(p.tm)+' &middot; '+esc(p.slot==='FA'?(p.st||'Free agent'):p.slot)+'</span><button class="x" id="mx">&times;</button></div><div class="grid">';
   h+=cell('Projected pts/game',f(p.out))+cell('Points per game',f(p.ppg))+cell('Luck-adjusted',f(p.exp))+cell('ESPN projection',f(p.proj))+cell('Last 15 days',f(p.rec))+cell('Games (7d)',p.g7)+cell('Games played',p.gp)+(p.rl?cell('Line / PP role',esc(p.rl)):'')+(p.tr!=null?cell('Ice time, last 5 vs season',sgn(p.tr,1)+' min'):'')+(p.toi!=null?cell('Ice time/gm',f(p.toi,1)+' min'):'')+(p.pp!=null?cell('PP time/gm',f(p.pp,1)+' min'):'')+(p.ixg!=null?cell('Expected goals',f(p.ixg,1)):'')+(p.gx!=null?cell('Goals vs xG',sgn(p.gx,1)):'')+(p.gsax!=null?cell('Goals saved vs exp.',sgn(p.gsax,1)):'')+(p.qs!=null?cell('Quality starts',f(p.qs*100,0)+'%'):'')+cell('Rostered',p.own==null?'-':f(p.own,0)+'%');
-  if(p.grp==='G')h+=cell('Wins',p.w)+cell('Goals against',p.ga)+cell('Save %',p.svp==null?'-':f(p.svp,3))+cell('Start chance',p.sp==null?'-':Math.round(p.sp*100)+'%');
+  if(p.grp==='G')h+=cell('Wins',p.w)+cell('Goals against',p.ga)+cell('GAA',p.gaa==null?'-':f(p.gaa,2))+cell('Save %',p.svp==null?'-':svTxt(p.svp))+cell('Start chance',p.sp==null?'-':Math.round(p.sp*100)+'%');
   else h+=cell('Goals',p.g)+cell('Assists',p.a)+cell('PP points',p.ppp)+cell('Shots',p.sog)+cell('Shooting %',p.shp==null?'-':f(p.shp*100,0)+'%')+cell('Hits',p.hit)+cell('Blocks',p.blk);
   h+='</div>';
   if(p.slot==='FA')h+='<div style="margin-top:10px">Versus your weakest '+p.grp+': <b class="'+(up(p)>=0.2?'good':(up(p)<0?'bad':''))+'">'+sgn(up(p))+'</b> pts/game</div>';
@@ -3396,6 +3396,7 @@ function pcToday(p){
   try{s=new Intl.DateTimeFormat('en-US',{timeZone:'America/New_York',hour:'numeric',minute:'2-digit'}).format(new Date(t));}catch(e){s='';}
   return now>=t?tile2('Started','Today'):tile2(s,'Game tonight (ET)');
 }
+function svTxt(v){return f(v,3).replace(/^0(?=\.)/,'');}   /* .912, the way hockey writes save % */
 function tile2(v,k){return '<div class="pc-t"><div class="pc-tv">'+v+'</div><div class="pc-tk">'+k+'</div></div>';}
 function modal(p){
   var isG=p.grp==='G',unit=isG?'pts/start':'pts/game';
@@ -3425,7 +3426,7 @@ function modal(p){
   var t='';
   if(p.gl!=null)t+=tile(p.gl,'Games left this week');else if(p.g7!=null)t+=tile(p.g7,'Games, next 7 days');
   if(p.rl&&p.rl!=='Not listed')t+=tile(esc(rlTxt(p.rl)),'Line / power play');
-  if(isG){if(p.sp!=null)t+=tile(Math.round(p.sp*100)+'%','Start chance');}
+  if(isG){t+=tile(p.gaa==null?'-':f(p.gaa,2),'GAA')+tile(p.svp==null?'-':svTxt(p.svp),'Save %');if(p.sp!=null)t+=tile(Math.round(p.sp*100)+'%','Start chance');}
   else if(p.toi!=null)t+=tile(f(p.toi,1)+' min','Ice time / game');
   t+=pcToday(p);
   if(t)h+='<div class="pc-tiles">'+t+'</div>';
@@ -3449,7 +3450,7 @@ function modal(p){
   /* season */
   h+='<div class="pc-h">Season &middot; '+(p.gp==null?'-':p.gp)+' games</div><div class="pc-grid6">';
   if(isG){
-    h+=tile(p.w==null?'-':p.w,'Wins')+tile(p.ga==null?'-':p.ga,'Goals against')+tile(p.svp==null?'-':f(p.svp,3),'Save %');
+    h+=tile(p.gaa==null?'-':f(p.gaa,2),'GAA')+tile(p.svp==null?'-':svTxt(p.svp),'Save %')+tile(p.w==null?'-':p.w,'Wins')+tile(p.ga==null?'-':p.ga,'Goals against');
     if(p.qs!=null)h+=tile(f(p.qs*100,0)+'%','Quality starts');
   }else{
     h+=tile(p.g,'Goals')+tile(p.a,'Assists')+tile(p.ppp,'PP points')+tile(p.sog,'Shots')+tile(p.hit,'Hits')+tile(p.blk,'Blocks');
@@ -3649,6 +3650,7 @@ function cmpRows(a,b){
   L.push(['Last 15 days',a.rec,b.rec,2]);
   if(G){
     L.push(['Start chance',a.sp!=null?a.sp*100:null,b.sp!=null?b.sp*100:null,0,null,'%']);
+    L.push(['GAA',a.gaa,b.gaa,2,'Goals against per 60 min, lower is better',null,1]);
     L.push(['Save %',a.svp,b.svp,3]);
     if(a.gsax!=null||b.gsax!=null)L.push(['Goals saved vs expected',a.gsax,b.gsax,1]);
   }else{
@@ -3663,7 +3665,7 @@ function cmpRows(a,b){
 }
 function cmpRow(r){
   var k=r[0],x=r[1],y=r[2],d=r[3],suf=r[5]||'',ok=x!=null&&y!=null&&!isNaN(x)&&!isNaN(y);
-  var wa=ok&&x>y+1e-9,wb=ok&&y>x+1e-9,mx=ok?Math.max(Math.abs(x),Math.abs(y),1e-9):1;
+  var lo=!!r[6],wa=ok&&(lo?x<y-1e-9:x>y+1e-9),wb=ok&&(lo?y<x-1e-9:y>x+1e-9),mx=ok?Math.max(Math.abs(x),Math.abs(y),1e-9):1;
   var fa=x==null||isNaN(x)?'-':f(x,d)+suf,fb=y==null||isNaN(y)?'-':f(y,d)+suf;
   var pa=ok&&x>0?Math.round(100*x/mx):0,pb=ok&&y>0?Math.round(100*y/mx):0;
   return '<div class="cm-r"><div class="cm-v'+(wa?' w':'')+'">'+fa+'</div><div class="cm-k">'+esc(k)+(r[4]?'<span>'+esc(r[4])+'</span>':'')+'</div><div class="cm-v r'+(wb?' w':'')+'">'+fb+'</div>'

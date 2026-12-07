@@ -25,7 +25,7 @@ def slim(p, standings):
          "out": r3(p["outlook"]), "rec": r3(p.get("recent_ppg")), "rgp": int(p.get("recent_gp") or 0), "g7": p.get("g7", 0),
          "own": r3(p.get("own")), "own_chg": r3(p.get("own_chg")), "pst": r3(p.get("start")), "inj": p["injury"], "fl": p["flags"], "st": p.get("status")}
     if p["group"] == "G":
-        d.update({"svp": r3(p.get("svp")), "w": int(p.get("wins", 0)), "ga": int(p.get("ga", 0)),
+        d.update({"svp": r3(p.get("svp")), "gaa": r3(p.get("gaa")), "w": int(p.get("wins", 0)), "ga": int(p.get("ga", 0)),
                   "sp": r3(D.start_prob(p, standings))})
     else:
         d.update({"g": int(p.get("g", 0)), "a": int(p.get("a", 0)), "sog": int(p.get("sog", 0)),

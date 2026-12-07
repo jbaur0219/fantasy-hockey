@@ -30,7 +30,7 @@ BAD_INJURY = {"OUT", "INJURY_RESERVE", "SUSPENSION"}
 
 # ESPN stat ids (verified against real data)
 S_G, S_A, S_PPP, S_GWG, S_SOG, S_HIT, S_BLK, S_GP = 13, 14, 37, 22, 29, 31, 32, 30
-S_GW, S_GA, S_SA, S_SV = 1, 4, 3, 6
+S_GW, S_GA, S_SA, S_SV, S_GAA = 1, 4, 3, 6, 10
 
 
 # ----------------------------------------------------------------------------
@@ -190,6 +190,9 @@ def parse_player(pl, season, slot=None, status=None):
         sa, sv = num(cs, S_SA), num(cs, S_SV)
         p.update({"wins": num(cs, S_GW), "ga": num(cs, S_GA),
                   "svp": (sv / sa) if sa else None, "exp_ppg": ppg})
+        gaa = num(cs, S_GAA)                     # ESPN GAA; NHL.com's value replaces it in enrich when available
+        if p["gp"] and 0 < gaa < 15:
+            p["gaa"] = gaa
         prior = GAMES_PRIOR_GOALIE
     else:
         g, sog = num(cs, S_G), num(cs, S_SOG)
