@@ -111,8 +111,12 @@ def game_index(schedules):
     return gi, abbr, by_tp
 
 
-def parse_player(pl, gi, abbr, by_tp, season=None, now_ms=None):
-    """Rows for one ESPN player record, newest first (only games he actually played this season)."""
+def parse_player(pl, gi, abbr, by_tp, season=None, now_ms=None, live=None):
+    """Rows for one ESPN player record, newest first (only games he actually played this season).
+    live = start times (ms) of games still being played: those rows are left out, because a build that runs during a
+    game (the lock build at first puck) would otherwise save a half-played game as if it were final (2026-12-06:
+    Barron's 12/6 row said 0.0, 0 G, 0:51 TOI while the game page showed his goal). The page fills tonight's games in
+    from the live box score instead."""
     goalie = pl.get("defaultPositionId") == 5
     rows = {}
     for s in pl.get("stats") or []:
@@ -130,6 +134,8 @@ def parse_player(pl, gi, abbr, by_tp, season=None, now_ms=None):
             continue
         date, home, away = g
         if now_ms is not None and date > now_ms:          # never match a played game to a future date
+            continue
+        if live and any(abs(date - t) <= LIVE_TOL for t in live):     # still being played: not a final line yet
             continue
         is_home = 1 if home == tid else 0
         opp = abbr.get(away if is_home else home, "?")
@@ -161,6 +167,43 @@ def next_games(schedules, now_ms):
     return nx
 
 
+LIVE_TOL = 10 * 60 * 1000      # an ESPN game date and the NHL's start time agree within this
+LIVE_FALLBACK = 4 * 3600 * 1000  # if the NHL can't be read, a game that started this recently counts as not final
+NOT_OVER = {"FUT", "PRE", "LIVE", "CRIT"}
+
+
+def live_starts(now_ms, get_day=None):
+    """Start times (ms) of games that have begun but aren't over (today and yesterday, Eastern), from the NHL's
+    score feed (the same one scheduler.py uses). None when it can't be read."""
+    from datetime import datetime, timedelta, timezone
+    if get_day is None:
+        def get_day(day):
+            r = requests.get(f"https://api-web.nhle.com/v1/score/{day}", timeout=15,
+                             headers={"User-Agent": "fantasy-hockey-gamelog"})
+            r.raise_for_status()
+            return r.json()
+    et = datetime.fromtimestamp(now_ms / 1000, timezone(timedelta(hours=-5)))
+    out = []
+    try:
+        for d in (et.date(), et.date() - timedelta(days=1)):
+            for g in (get_day(d.isoformat()) or {}).get("games", []):
+                st = datetime.fromisoformat(str(g["startTimeUTC"]).replace("Z", "+00:00"))
+                ms = int(st.timestamp() * 1000)
+                if ms <= now_ms and str(g.get("gameState", "")).upper() in NOT_OVER:
+                    out.append(ms)
+    except Exception as e:
+        print(f"  game logs: couldn't read NHL game states ({type(e).__name__}); recent games treated as not final")
+        return None
+    return out
+
+
+def _live_or_guess(gi, now_ms, get_day=None):
+    lv = live_starts(now_ms, get_day)
+    if lv is None:                               # be safe: anything that started in the last 4 h waits for the next build
+        lv = sorted({d for d, _, _ in gi.values() if d and now_ms - LIVE_FALLBACK < d <= now_ms})
+    return lv
+
+
 LAST_RAW = []
 
 
@@ -173,10 +216,11 @@ def build(cfg, data, site_data, now_ms, players=None):
         players = fetch(cfg, ids)
     LAST_RAW[:] = players or []           # build.py reads ESPN's expected return dates from these (analyze.attach_returns)
     gi, abbr, by_tp = game_index(data["schedules"])
+    live = _live_or_guess(gi, now_ms)
     logs = {}
     for pl in players:
         try:
-            rows = parse_player(pl, gi, abbr, by_tp, cfg.get("season"), now_ms)
+            rows = parse_player(pl, gi, abbr, by_tp, cfg.get("season"), now_ms, live)
         except Exception:
             continue
         if rows and pl.get("id") is not None:
@@ -226,6 +270,7 @@ def on_demand(cfg, ids, now_s=None, get=None, fetch_players=None):
         if not need:
             return out
         gi, abbr, by_tp = game_index(_schedules(cfg, now_s, get))
+        live = _live_or_guess(gi, int(now_s * 1000))
         raw = (fetch_players or fetch)(cfg, need) or []
         if not raw:
             raise RuntimeError("ESPN didn't return the player")
@@ -233,7 +278,7 @@ def on_demand(cfg, ids, now_s=None, get=None, fetch_players=None):
             pid = pl.get("id")
             if pid is None or int(pid) not in need:
                 continue
-            rows = parse_player(pl, gi, abbr, by_tp, cfg.get("season"), int(now_s * 1000))
+            rows = parse_player(pl, gi, abbr, by_tp, cfg.get("season"), int(now_s * 1000), live)
             _OD["rows"][int(pid)] = (now_s, rows)
             out[str(pid)] = rows
         if len(_OD["rows"]) > 3000:                 # keep the cache small

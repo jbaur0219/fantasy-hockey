@@ -18,8 +18,9 @@ def player(pid, gp=1):
 
 
 @pytest.fixture(autouse=True)
-def fresh():
+def fresh(monkeypatch):
     GL._OD.update({"sched": (0.0, None), "rows": {}})
+    monkeypatch.setattr(GL, "live_starts", lambda now_ms, get_day=None: [])    # no network in tests
 
 
 def test_returns_rows_for_unfetched_player():

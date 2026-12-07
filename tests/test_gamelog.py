@@ -24,6 +24,17 @@ GOALIE = {"id": 2, "defaultPositionId": 5, "proTeamId": 20, "stats": [
      "stats": {"1": 1.0, "3": 27.0, "4": 2.0, "6": 25.0, "7": 0.0, "8": 3600.0, "30": 1.0}}]}
 
 
+_REAL_LIVE = GL.live_starts
+
+
+def setUpModule():
+    GL.live_starts = lambda now_ms, get_day=None: [] if get_day is None else _REAL_LIVE(now_ms, get_day)
+
+
+def tearDownModule():
+    GL.live_starts = _REAL_LIVE
+
+
 class GameLog(unittest.TestCase):
     def setUp(self):
         self.gi, self.abbr, self.by_tp = GL.game_index(SCHED)
@@ -51,6 +62,35 @@ class GameLog(unittest.TestCase):
         self.assertEqual(nx["DAL"], [3000, "CHI", 0])
         self.assertEqual(nx["CHI"], [3000, "DAL", 1])
         self.assertNotIn("TB", nx)
+
+    def test_game_still_being_played_is_left_out(self):
+        # 2026-12-06: the lock build ran at puck drop and saved Barron's game as 0.0 / 0:51 TOI while he went on to score
+        tol, GL.LIVE_TOL = GL.LIVE_TOL, 500             # test dates are only 2 s apart
+        try:
+            rows = GL.parse_player(SKATER, self.gi, self.abbr, self.by_tp, now_ms=3500, live=[3000])
+        finally:
+            GL.LIVE_TOL = tol
+        self.assertEqual([r[0] for r in rows], [1000])
+        rows = GL.parse_player(SKATER, self.gi, self.abbr, self.by_tp, now_ms=3500, live=[])
+        self.assertEqual([r[0] for r in rows], [3000, 1000])
+
+    def test_live_starts_reads_nhl_states(self):
+        now = 1796086800000                                 # 2026-12-01 01:00 UTC
+        def day(d):
+            return {"games": [{"startTimeUTC": "2026-12-01T00:00:00Z", "gameState": "LIVE"},
+                              {"startTimeUTC": "2026-12-01T00:00:00Z", "gameState": "OFF"}]}
+        lv = GL.live_starts(now, day)
+        self.assertEqual(len(lv), 2)                         # LIVE counted once per day asked (today + yesterday)
+        self.assertEqual(GL.live_starts(now, lambda d: 1 / 0), None)
+
+    def test_nhl_unreadable_guesses_recent_games(self):
+        orig = GL.live_starts
+        GL.live_starts = lambda now_ms, get_day=None: None
+        try:
+            self.assertEqual(GL._live_or_guess(self.gi, 3500), [1000, 3000])
+            self.assertEqual(GL._live_or_guess(self.gi, 3500 + GL.LIVE_FALLBACK), [9000])   # only the last 4 h
+        finally:
+            GL.live_starts = orig
 
     def test_build_survives_espn_failure(self):
         GL_fetch = GL.fetch

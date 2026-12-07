@@ -1640,3 +1640,6 @@ html.wm-on,html.wm-on body{overflow:hidden}
 .wm-ok{background:#fff;color:#000}.wm-go{background:rgba(255,255,255,.14);color:#fff}
 @media (max-height:700px){.wm-ic{width:70px;height:70px;margin:18px 0 16px}.wm-ic svg{width:34px;height:34px}.wm-t{font-size:34px}.wm-k{padding-top:44px}.wm-sc{margin-top:18px}}
 @media (prefers-reduced-motion:reduce){.wm-in>*,.wm.in .wm-ic{animation:none!important;transition:opacity .2s!important;transform:none!important}}
+/* game log: tonight's game while it's being played (2026-12-06) */
+.gl-lv{color:var(--red);font-weight:700}
+.glp.live{background:color-mix(in srgb,var(--red) 14%,transparent);color:var(--red)}

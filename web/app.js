@@ -3526,6 +3526,28 @@ function glNeed(ids,cb){
     });
   return true;
 }
+/* Tonight's game comes from the live box score, never from the build: a build that ran mid-game saved a half-played
+   line (2026-12-06: Barron's 12/6 row said 0.0, 0 G, 0:51 TOI while the game page showed his goal). The server now
+   leaves unfinished games out; here, any game the live feed has for this player replaces that day's row, with
+   ESPN's own points (lvGet) and a Live tag until it's final. Averages, chart and "best" only use finished games. */
+function glWithLive(p){
+  var rows=glRows(p.id),L=LIVE.pts[p.id];if(!L||!L.c)return rows;
+  var e=null;for(var i=0;i<LIVE.ev.length;i++)if(LIVE.ev[i].id===L.g)e=LIVE.ev[i];
+  if(!e||e.st==='pre'||!e.start)return rows;
+  var tm=lvAb(p.tm),home=e.h.ab===tm?1:0,opp=home?e.a.ab:e.h.ab;
+  if(e.h.ab!==tm&&e.a.ab!==tm)return rows;
+  var G=lvGet(p.id)||L,c=L.c,day=muEtd(e.start),r;
+  if(L.gk){var won=e.st==='post'&&(home?e.h.w:e.a.w);r=[e.start,opp,home,G.p,won?1:0,c.ga,c.sv,c.sa,0,c.toi];}
+  else r=[e.start,opp,home,G.p,c.g,c.a,c.sog,c.hit,c.blk,c.toi,0];
+  if(e.st!=='post')r.lv=1;
+  return [r].concat(rows.filter(function(x){return muEtd(x[0])!==day;})).sort(function(a,b){return b[0]-a[0];});
+}
+function glDone(rows){return rows.filter(function(r){return !r.lv;});}
+function glLivePaint(){
+  var g=document.getElementById('pcGl');if(!g||g.hidden)return;
+  var p=ALL[g.getAttribute('data-id')];if(!p||!LIVE.pts[p.id])return;
+  uiMorph(g,glPane(p,!!g._all));
+}
 function glAvg(rows,n){var r=rows.slice(0,n);if(!r.length)return null;return r.reduce(function(s,x){return s+x[3];},0)/r.length;}
 function glFmt(ms,o){try{return new Intl.DateTimeFormat('en-US',Object.assign({timeZone:'America/New_York'},o)).format(new Date(ms));}catch(e){return '';}}
 function glToi(s){if(!s)return '-';var m=Math.floor(s/60),x=s%60;return m+':'+(x<10?'0':'')+x;}
@@ -3559,7 +3581,8 @@ function glTable(p,rows,all){
   h+='<div class="glt-w"><table class="glt"><colgroup>'+cw.map(function(w){return '<col style="width:'+w+'%">';}).join('')+'</colgroup><thead><tr>'+hd.map(function(x){return '<th>'+x+'</th>';}).join('')+'</tr></thead><tbody>';
   show.forEach(function(r){
     var c=r[3]<0?'neg':(p.out!=null&&r[3]>=p.out?'hi':'');
-    h+='<tr><td>'+esc(glFmt(r[0],{month:'numeric',day:'numeric'}))+'</td><td>'+glOpp(r)+'</td><td><span class="glp '+c+'">'+glPts(r[3])+'</span></td>';
+    if(r.lv)c='live';
+    h+='<tr><td>'+(r.lv?'<span class="gl-lv">Live</span>':esc(glFmt(r[0],{month:'numeric',day:'numeric'})))+'</td><td>'+glOpp(r)+'</td><td><span class="glp '+c+'">'+glPts(r[3])+'</span></td>';
     if(isG)h+='<td>'+(r[4]?'<b class="good">W</b>':'<span class="muted">-</span>')+(r[8]?' <span class="muted">SO</span>':'')+'</td><td>'+r[5]+'</td><td>'+r[6]+'</td><td>'+(r[7]?f(r[6]/r[7],3).replace(/^0/,''):'-')+'</td>';
     else h+='<td>'+r[4]+'</td><td>'+r[5]+'</td><td>'+r[6]+'</td><td>'+r[7]+'</td><td>'+r[8]+'</td><td>'+glToi(r[9])+'</td>';
     h+='</tr>';
@@ -3574,13 +3597,14 @@ function glPane(p,all){
     if(GLG.p&&!GLG.done)return '<div class="gl-wait"><span class="spin"></span>Loading recent games&hellip;</div>';
     return '<div class="gl-none">The game log isn’t here yet. It shows up with the next update, usually within 20 minutes.</div>';
   }
-  var rows=glRows(p.id),gx=GLG.x[String(p.id)];
-  if(!rows.length){
+  var all_=glWithLive(p),rows=glDone(all_),gx=GLG.x[String(p.id)];
+  if(!all_.length){
     if(gx==='w')return '<div class="gl-wait"><span class="spin"></span>Loading recent games&hellip;</div>';
     if(gx==='f')return '<div class="gl-none">Couldn’t load his recent games from ESPN. Try again in a minute.</div>';
     if(gx!=='y')return '<div class="gl-wait"><span class="spin"></span>Loading recent games&hellip;</div>';
     return '<div class="gl-none">No games played in the last few weeks.</div>';
   }
+  if(!rows.length)return '<div class="pc-h">Game log</div>'+glTable(p,all_,all);     /* only tonight's game so far */
   var a5=glAvg(rows,5),a10=glAvg(rows,10),best=rows.reduce(function(b,r){return r[3]>b[3]?r:b;},rows[0]);
   var d=p.out!=null&&a5!=null?a5-p.out:null;
   var h='<div class="pc-tiles">'+tile2(f(a5,1),'Last '+Math.min(5,rows.length)+' games ('+unit+')')+tile2(f(a10,1),'Last '+Math.min(10,rows.length)+' games')
@@ -3590,7 +3614,7 @@ function glPane(p,all){
   h+='<div class="gl-say">'+say
     +' '+hot+' of his last '+n5+' '+(isG?'appearances':'games')+' were at or above it. Best: '+glPts(best[3])+' '+glOpp(best)+' on '+esc(glFmt(best[0],{month:'short',day:'numeric'}))+'.</div>';
   h+='<div class="pc-h">Fantasy points, last '+Math.min(10,rows.length)+' '+(isG?'appearances':'games')+'</div><div class="glc-w">'+glChart(rows,p.out,10)+'<div class="glc-lg"><span><i class="sw-hi"></i>At or above projection</span><span><i class="sw-pj"></i>Projected '+f(p.out,1)+'</span></div></div>';
-  h+='<div class="pc-h">Game log</div>'+glTable(p,rows,all);
+  h+='<div class="pc-h">Game log</div>'+glTable(p,all_,all);
   return h;
 }
 function pcTabSet(t){
@@ -4486,6 +4510,8 @@ var LV_URL='https://site.api.espn.com/apis/site/v2/sports/hockey/nhl/';
 var LV_AL={LA:'LAK',NJ:'NJD',SJ:'SJS',TB:'TBL',UTAH:'UTA',WAS:'WSH',MON:'MTL',CLB:'CBJ',CLS:'CBJ',NAS:'NSH',NSH:'NSH',VEG:'VGK',WIN:'WPG'};
 var LV_SK={goals:'13',assists:'14',shotsTotal:'29',hits:'31',blockedShots:'32'};
 var LV_LB={goals:'Goals',assists:'Assists',shotsTotal:'Shots on goal',hits:'Hits',blockedShots:'Blocked shots'};
+/* time on ice from a box score row ("16:56") in seconds; 0 when ESPN leaves it out */
+function lvToi(k,st){var i=k.indexOf('timeOnIce');if(i<0)return 0;var m=String(st[i]||'').match(/^(\d+):(\d\d)$/);return m?(+m[1])*60+(+m[2]):0;}
 function lvAb(a){a=String(a||'').toUpperCase();return LV_AL[a]||a;}
 function lvDay(ms){try{return new Intl.DateTimeFormat('en-CA',{timeZone:'America/New_York',year:'numeric',month:'2-digit',day:'2-digit'}).format(new Date(ms)).replace(/-/g,'');}catch(e){return '';}}
 function lvStarters(list){return (list||[]).filter(function(p){return p.slot!=='BN'&&p.slot!=='IR';});}
@@ -4514,12 +4540,13 @@ function lvBox(e,sm){
           var ga=val('goalsAgainst'),sv=k.indexOf('saves')>=0?val('saves'):Math.max(0,val('shotsAgainst')-ga);
           var o={id:id,ga:ga,sv:sv,f:sv+ga};gks.push(o);
           var gl=[];if(sv&&lvW('6'))gl.push({l:'Saves',n:sv,pts:sv*lvW('6')});if(ga&&lvW('4'))gl.push({l:'Goals against',n:ga,pts:ga*lvW('4')});
-          LIVE.pts[id]={p:sv*lvW('6')+ga*lvW('4'),s:sv+' saves, '+ga+' GA',g:e.id,ln:gl,gk:1};
+          LIVE.pts[id]={p:sv*lvW('6')+ga*lvW('4'),s:sv+' saves, '+ga+' GA',g:e.id,ln:gl,gk:1,c:{ga:ga,sv:sv,sa:sv+ga,toi:lvToi(k,st)}};
         }else{
           var p=0,bits=[],ln=[];
           for(var n in LV_SK){var x=val(n),w=lvW(LV_SK[n]);p+=x*w;if(x&&w)ln.push({l:LV_LB[n],n:x,pts:x*w});if(x&&(n==='goals'||n==='assists'))bits.push(x+(n==='goals'?'G':'A'));}
           var sog=val('shotsTotal');if(sog)bits.push(sog+' SOG');
-          LIVE.pts[id]={p:p,s:bits.join(' ')||'no points yet',g:e.id,ln:ln};
+          LIVE.pts[id]={p:p,s:bits.join(' ')||'no points yet',g:e.id,ln:ln,
+            c:{g:val('goals'),a:val('assists'),sog:sog,hit:val('hits'),blk:val('blockedShots'),toi:lvToi(k,st)}};
         }
       });
     });
@@ -4667,6 +4694,7 @@ function lvPaint(){
   try{rdLive();}catch(e){}
   try{muLive();}catch(e){}
   try{gmPaint();}catch(e){}
+  try{glLivePaint();}catch(e){}
 }
 /* ---------- Game page (2026-11-25): tap a Tonight tile ----------
    One NHL game through your matchup's eyes. Top to bottom: the game (logos in team colors, score or puck drop, period line
