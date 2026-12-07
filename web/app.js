@@ -1200,7 +1200,13 @@ function suggestForIn(p,tid){
   var ok2=po?1:0.5,lo2=po?-3:-1.5;
   var wins=pick(rows.filter(function(r){return r.c1>=need(r)&&r.c2>=ok2;}),7);
   var tilt=pick(rows.filter(function(r){return r.c1>=need(r)&&r.c2<ok2&&r.c2>lo2;}),5);
-  return {mine:!!ot.me,owner:ot,wins:wins,tilt:tilt};
+  /* nothing clears the bars: still answer "who should I ask for?" with the deals closest to fair (user, 2026-12-07:
+     "it just says no trade that's not very helpful"). Fair = the side that comes out worse loses as little as possible. */
+  var near=[];
+  if(!wins.length&&!tilt.length){
+    near=rows.slice().sort(function(a,b){return (Math.min(b.c1,b.c2)+0.25*b.c1)-(Math.min(a.c1,a.c2)+0.25*a.c1);}).slice(0,3);
+  }
+  return {mine:!!ot.me,owner:ot,wins:wins,tilt:tilt,near:near};
 }
 function plist(ps){return ps.map(pl2).join(' + ');}
 function tfSide(ps){return ps.map(function(p){return '<a class="pl tf-p" data-av="1" data-id="'+p.id+'"><span class="tl-av">'+avHtml(p.id,p.tm)+'</span><span class="tf-pn"><b>'+esc(shortName(p.n))+'</b><span>'+esc(p.pos)+' &middot; '+esc(p.tm)+'</span></span></a>';}).join('');}
@@ -1229,7 +1235,11 @@ function finderRender(){
   t+='<div class="tf-sel"><span class="tl-av">'+avHtml(p.id,p.tm)+'</span><div class="tf-st"><span>'+(S.mine?'Offers for':'Get')+'</span><b>'+esc(p.n)+'</b><span>'+esc(p.pos)+' &middot; '+esc(p.tm)+' &middot; '+(S.mine?'your team':esc(S.owner.name))+(onBlock(p)?' &middot; on the block':'')+'</span></div></div>';
   if(S.mine)t+='<div class="tl-partner"><label for="tfTeam">Trade partner</label><select id="tfTeam"><option value="">Any team</option>'+D.teams.filter(function(x){return !x.me;}).map(function(x){return '<option value="'+x.id+'"'+(String(x.id)===String(TF.team)?' selected':'')+'>'+esc(x.name)+'</option>';}).join('')+'</select></div>';
   if(S.wins.length){t+='<div class="tfh">Win-win swaps (help both lineups)</div>'+S.wins.map(sugRow).join('');}
-  else t+='<div class="tf-none">No trade helps both lineups right now.</div>';
+  else if(!S.near.length)t+='<div class="tf-none">No trade helps both lineups right now.</div>';
+  if(S.near.length){
+    var who=(S.mine&&TF.team)?esc((D.teams.filter(function(x){return String(x.id)===String(TF.team);})[0]||{}).name||''):'';
+    t+='<div class="tfh">Closest to a fair deal'+(who?' with '+who:'')+'</div><div class="tf-sub">Nothing helps both lineups, so these are the deals where the side that comes out worse loses the least. Ask for the first one.</div>'+S.near.map(sugRow).join('');
+  }
   if(S.tilt.length)t+='<div class="tfh">Better for you</div><div class="tf-sub">They may want a sweetener.</div>'+S.tilt.map(sugRow).join('');
   var how='';
   if(poOn())how+='<div class="muted" style="margin-top:8px">Until the trade deadline, a deal\'s playoff weeks count as much as its regular-season weeks: the playoff line is the change per playoff week.</div>';
