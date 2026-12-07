@@ -2103,6 +2103,27 @@ function gpRow(m,o){
     +'<div class="rx-act">'+keepBtn(m.drop)+cmpBtn(m.add,m.drop)+(o.week?'<button type="button" class="gbtn2" data-go="moves/plan">Whole week</button>':'')+'</div>'
     +'</div></div>';
 }
+/* players back from injury but still in an IR spot (core.room_plan): ESPN blocks every add until they're out, so this
+   comes before any move, and the drop that makes room doesn't use one of the week's moves (user, 2026-12-06). */
+function gpActRows(A,head){
+  A=(A||[]).filter(function(a){return a.back||a.out;});
+  if(!A.length)return '';
+  return '<div class="gp-day"><div class="gp-dh"><span>'+esc(head||'First: back from IR')+'</span></div><div class="grp">'+A.map(gpActRow).join('')+'</div></div>';
+}
+function gpActRow(a){
+  var o=a.out,lo=o?esc(o.n.split(' ').slice(-1)[0]):'',t,d,w;
+  if(!a.back){t='Drop <a class="pl" data-noav="1" data-id="'+o.id+'">'+esc(o.n)+'</a>';d='From your IR spot';
+    w='He\u2019s off injury but the weakest way to make room. Doesn\u2019t use one of your moves.';}
+  else{
+    t='Bring back <a class="pl" data-noav="1" data-id="'+a.back.id+'">'+esc(a.back.n)+'</a>';
+    d=o?(a.how==='ir'?'Move <a class="pl" data-noav="1" data-id="'+o.id+'">'+esc(o.n)+'</a> to IR':'Drop <a class="pl" data-noav="1" data-id="'+o.id+'">'+esc(o.n)+'</a>'):'Into an open bench spot';
+    w='He\u2019s off injury but still in an IR spot, and ESPN blocks every add until he\u2019s out of it. Do this before the moves below. Doesn\u2019t use one of your moves.'
+      +(o&&a.how==='drop'?' '+lo+' is the cheapest drop: '+(a.pts>0.05?'\u2212'+f(a.pts,1)+' pts this week':'his games would sit on your bench')+'.':'')
+      +(o&&a.how==='ir'?' '+lo+' is out, so he takes the IR spot and nobody is dropped.':'');
+  }
+  return '<div class="row mvr"><span class="mvr-av">'+(a.back?glAv(a.back,'add'):'')+(o?glAv(o,'drop'):'')+'</span><div class="row-m">'
+    +'<div class="row-t">'+t+'</div><div class="gpr-d">'+d+'</div><div class="gpr-w">'+esc(w)+'</div></div></div>';
+}
 function gpClaimRow(m,day){
   var ck=day?'cl'+m.add.id+'@'+day:'',on=ck&&TD.on(ck);
   return '<div class="row'+(ck?' chk'+(on?' done':''):'')+'">'+(ck?tdBox(ck,on):'<span class="ric">'+SF.clock+'</span>')+'<div class="row-m"><div class="row-t">Claim <a class="pl" data-noav="1" data-id="'+m.add.id+'">'+esc(m.add.n)+'</a></div>'
@@ -2146,6 +2167,7 @@ function uiGamePlan(){
   if(WP.saved===false)warns.push('Some data was missing in this update. Double-check a move before you make it; the next good update replaces this plan.');
   var pr=gpPendingRows(P);
   if(pr)h+='<div class="grp gp-gap">'+pr+'</div>';
+  h+=gpActRows(P.activate);
   if(warns.length)h+='<div class="grp gp-gap">'+warns.map(function(w){return '<div class="row"><span class="ric wn">'+SF.warn+'</span><div class="row-m"><div class="row-s" style="color:var(--label)">'+esc(w)+'</div></div></div>';}).join('')+'</div>';
   /* the moves, day by day, each with the deadline to make it */
   var any=false;
@@ -2210,6 +2232,7 @@ function uiPlaybook(){
   var WP=D.weekplan||{},PV=WP&&WP.preview;
   if(PV){
     var g='<div class="muted" style="margin-bottom:6px">Draft for the week starting <b>'+esc(PV.first_day||'')+'</b>: +'+f(PV.gain,1)+' projected points ('+f(PV.base,0)+' &rarr; '+f(PV.total,0)+'). Built from your roster and the real schedule as of now. It becomes the plan on the first update of the new week, with fresher news.</div>';
+    g+=gpActRows(PV.activate,'First, before any add');
     var byDay={},order=[];
     PV.moves.forEach(function(m){if(!byDay[m.day]){byDay[m.day]=[];order.push(m.day);}byDay[m.day].push(m);});
     if(!order.length)g+='<div class="muted">No move clearly adds points next week yet.</div>';

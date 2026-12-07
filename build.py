@@ -276,14 +276,21 @@ def extra_alerts(site_data, now_ms):
     pv = wp.get("preview")
     if pv and wp.get("mp") is not None:
         mv = pv.get("moves") or []
+        act = [a for a in pv.get("activate") or [] if a.get("back")]
+        first = ""
+        if act:
+            first = "First, before any add: " + "; ".join(
+                f"bring {a['back']['n']} back from IR" + (f" (drop {a['out']['n']})" if a.get("how") == "drop" and a.get("out")
+                                                          else f" ({a['out']['n']} to IR)" if a.get("out") else "")
+                for a in act) + ". "
         if mv:
             parts = [f"{x['day'].split()[0]}: add {x['add']['n']} ({x['add']['tm']}), drop {x['drop']['n']} "
                      f"(+{x['gain']:.1f})" for x in mv[:3]]
             more = f" and {len(mv) - 3} more" if len(mv) > 3 else ""
-            body = (f"Next week starts tomorrow. Your plan has {len(mv)} move{'s' if len(mv) != 1 else ''}"
+            body = (f"Next week starts tomorrow. {first}Your plan has {len(mv)} move{'s' if len(mv) != 1 else ''}"
                     f" (+{pv['gain']:.1f} pts): " + "; ".join(parts) + more + ".")
         else:
-            body = "Next week starts tomorrow. No move is worth making yet; check again Monday morning."
+            body = f"Next week starts tomorrow. {first}No move is worth making yet; check again Monday morning."
         out["lookahead"] = {"mp": wp["mp"], "title": "Fantasy Hockey \u00b7 Next week's plan", "body": body}
     out["playoffs"] = playoff_alert(site_data, now_ms)
     return out
@@ -324,12 +331,38 @@ def playoff_alert(site_data, now_ms):
                     f"{_short_day(W[-1]['d1'])}).{when} {tip} More in League > Trade lab."}
 
 
+def _room_alerts(site_data, gp):
+    """The "X is healthy but still in an IR spot. Drop Y" alert follows the game plan's pick for him (core.room_plan:
+    fewest points lost this week and long term, an injured player to IR first, no drop when a roster spot is open), so
+    Today, the plan and the button agree."""
+    pick = {a["back"]["id"]: a for a in gp.get("activate") or [] if a.get("back")}
+    if not pick:
+        return
+    import re
+    pat = r"Drop .*? and move him into your lineup\."
+    out = []
+    for a in site_data.get("alerts") or []:
+        pk = pick.get(a.get("back"))
+        if pk and not a.get("swap") and re.search(pat, a.get("t") or ""):
+            o = pk.get("out")
+            if not o:
+                a = {k: v for k, v in a.items() if k not in ("drop", "dn")}
+                a["t"] = re.sub(pat, "You have an open roster spot: move him into your lineup. Nobody is dropped.", a["t"])
+            elif pk.get("how") == "drop" and a.get("drop") != o["id"]:
+                a = dict(a, drop=o["id"], dn=o["n"],
+                         t=re.sub(pat, f"Drop {o['n']} (the game plan's pick: costs the fewest points) and move him "
+                                       f"into your lineup.", a["t"]))
+        out.append(a)
+    site_data["alerts"] = out
+
+
 def reconcile_alerts(site_data):
     """Today's lineup alerts are built from the roster as it is now, before the game plan exists. When a move planned for
     today drops the goalie an alert says to swap in (seen 2026-11-27: "drop Adin Hill" next to "Swap in Adin Hill, who
     is listed to start"), rewrite that alert so the app and the push agree with the plan. The plan itself already counts
     the dropped player as gone from the move's day on, so nothing in the plan changes."""
     gp = site_data.get("gameplan") or {}
+    _room_alerts(site_data, gp)
     today = {m["drop"]["n"]: m for m in gp.get("moves") or [] if m.get("t") == 0 and m.get("drop")}
     if not today:
         return

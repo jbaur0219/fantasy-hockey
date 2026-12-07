@@ -199,7 +199,8 @@ def next_week(cfg, data, league, standings, now_ms, site_data):
     fut = LT.future_games(games, abbr, sp + ndays)
     # a claim in with ESPN processes tomorrow, which is the start of next week: it is on your roster for all of it
     pend = [{**c, "t": 0} for c in site_data.get("pending") or [] if c.get("add") is not None]
-    plan = C.plan(site_data["mine"], site_data["fas"], game, ndays, days, standings, {}, PL.MOVE_LIMIT, fut, pending=pend)
-    return {"base": plan["base"], "total": plan["total"], "gain": plan["gain"],
+    plan = C.plan(site_data["mine"], site_data["fas"], game, ndays, days, standings, {}, PL.MOVE_LIMIT, fut, pending=pend,
+                  ir_free=D.ir_free(league, site_data["mine"]))
+    return {"base": plan["base"], "total": plan["total"], "gain": plan["gain"], "activate": plan.get("activate") or [],
             "moves": [{**{k: mv.get(k) for k in KEEP}, "why": (mv.get("why_add") or [])[:1]} for mv in plan["moves"]],
             "first_day": days[0] if days else ""}
