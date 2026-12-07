@@ -1080,7 +1080,10 @@ function runTrade(){
   var po=poOn()?withPO(function(){return [lineupWithFA(myAfter,1+Math.max(0,give.length-get.length))-lineupWithFA(mine,1),lineupWithFA(thAfter,1+Math.max(0,get.length-give.length))-lineupWithFA(theirs,1)];}):null;
   var c1=po?d1+po[0]:d1,c2=po?d2+po[1]:d2,k=po?1:0.5,u=po?'pts/week (next 4 weeks and playoffs together)':'pts/week';
   if(c1>k&&c2>k){v='Win-win: it helps both lineups, so they might accept.';vc='ok';}
-  else if(c1>k&&c2<=k){v='Helps you but costs them about '+f(-c2,1)+' '+u+', so they may decline.';vc='wn';}
+  else if(c1>k&&c2<=-3*k){v='Lopsided in your favor: they would lose about '+f(-c2,1)+' '+u+'. Expect a no unless they badly need what you send.';vc='wn';}
+  else if(c1>k&&c2>=-k){v='Helps you and is about even for them, so they might accept.';vc='ok';}
+  else if(c1>k){v='Helps you but costs them about '+f(-c2,1)+' '+u+', so they may decline.';vc='wn';}
+  else if(c1<=-3*k&&c2>k){v='Lopsided against you: you would lose about '+f(-c1,1)+' '+u+'. Don\'t do this one.';vc='bd';}
   else if(c1<=k&&c2>k){v='Helps them more than you. You would lose about '+f(Math.max(0,-c1),1)+' '+u+'.';vc='bd';}
   else{v='Little change for either side.';vc='gy';}
   var size=myAfter.length,note='';
@@ -1090,7 +1093,7 @@ function runTrade(){
     +(po?'<div class="tl-po"><span>In your playoffs</span>You '+delta(po[0])+' &middot; '+esc(t.name)+' '+delta(po[1])+' <span class="muted">pts/wk</span></div>':'')
     +'<div class="tl-verdict v-'+vc+'">'+esc(v)+'</div>'
     +'<div class="tl-sum"><div><span>You give</span>'+tlNames(give,mine)+'</div><div><span>You get</span>'+tlNames(get,theirs)+'</div></div>'+note
-    +'<details class="tl-how"><summary>How this is calculated</summary><div class="muted">Points per week over the next 4 weeks: each player\'s projected points per game times his team\'s games, using each team\'s best lineup (9 F, 5 D, 1 UTIL, 2 G). It does not know what a manager actually needs, so treat it as a starting point.</div></details>';
+    +'<details class="tl-how"><summary>How this is calculated</summary><div class="muted">Points per week over the next 4 weeks: each player\'s projected points per game times his team\'s games, using each team\'s best lineup (9 F, 5 D, 1 UTIL, 2 G). Goalies count only the share of games they are expected to start. A roster spot a trade opens is filled with a typical free agent, not the best one. It does not know what a manager actually needs, so treat it as a starting point.</div></details>';
 }
 /* ---------- trading block + trade finder ---------- */
 var TF={id:null,q:''};
@@ -1119,13 +1122,22 @@ function topFA(){
   ['F','D','G'].forEach(function(g){o=o.concat(D.fas.filter(function(p){return p.grp===g&&!isInj(p);}).sort(function(a,b){return val(b)-val(a);}).slice(0,4));});
   return BC.fa=o;
 }
+/* what a team can really put in a roster spot a trade empties: a mid-pack free agent (ranks 6-9 at each position),
+   not the very best one again. The best free agent is the one pickup both sides already get. */
+function repFA(){
+  if(BC.rep)return BC.rep;var o=[];
+  ['F','D','G'].forEach(function(g){o=o.concat(D.fas.filter(function(p){return p.grp===g&&!isInj(p);}).sort(function(a,b){return val(b)-val(a);}).slice(5,9));});
+  return BC.rep=o;
+}
 /* best lineup after picking up to k free agents (one for a normal add/drop, more when a trade frees roster spots).
-   Both sides of every comparison get the same chance, so a trade never gets credit for a pickup you could make anyway. */
+   Both sides of every comparison get the same first pickup, so a trade never gets credit for a pickup you could make
+   anyway. Every extra spot a trade empties is filled at replacement level (repFA), so a 4-for-1 can't be backfilled
+   with the four best free agents for free (user, 2026-12-07: Kaprizov + 3 starters for Vasilevskiy showed as -0.9). */
 function lineupWithFA(ps,k){
   var cur=ps.slice(),best=lineup(cur),used={};
   for(var n=0;n<k;n++){
     var top=null,tv=best;
-    topFA().forEach(function(f){if(used[f.id])return;var v=lineup(cur.concat([f]));if(v>tv+0.01){tv=v;top=f;}});
+    (n?repFA():topFA()).forEach(function(f){if(used[f.id])return;var v=lineup(cur.concat([f]));if(v>tv+0.01){tv=v;top=f;}});
     if(!top)break;used[top.id]=1;cur.push(top);best=tv;
   }
   return best;
@@ -1184,7 +1196,7 @@ function suggestFor(p){
 }
 function plist(ps){return ps.map(pl2).join(' + ');}
 function sugRow(r){
-  var net=r.get.length-r.give.length,note=net>0?' &middot; <span class="muted">you would need to drop '+net+'</span>':(net<0?' &middot; <span class="muted">frees a roster spot (filled with the best free agent)</span>':'');
+  var net=r.get.length-r.give.length,note=net>0?' &middot; <span class="muted">you would need to drop '+net+'</span>':(net<0?' &middot; <span class="muted">frees a roster spot (filled with a typical free agent)</span>':'');
   return '<div class="tfr"><div class="sm"><span class="tag" style="background:var(--accent)">'+r.kind+'</span> <b>Give</b> '+plist(r.give)+' <b>for</b> '+plist(r.get)+'<div class="muted">'+esc(r.team.name)+(r.blk?' &middot; <span class="tag">on block</span>':'')+note+'</div></div>'
     +'<div class="sr"><span>You '+delta(r.d1)+' <span class="muted">/ them</span> '+delta(r.d2)+' <span class="muted">pts/wk</span>'
     +(r.p1!=null?'<br><span class="muted">Playoffs</span> '+delta(r.p1)+' <span class="muted">/</span> '+delta(r.p2)+' <span class="muted">pts/wk</span>':'')+'</span>'
@@ -1207,7 +1219,7 @@ function finderRender(){
   else t+='<div class="muted" style="margin-top:8px">No trade I tried helps both lineups right now.</div>';
   if(S.tilt.length)t+='<div class="tfh">Helps you more (they may want a sweetener)</div>'+S.tilt.map(sugRow).join('');
   if(poOn())t+='<div class="muted" style="margin-top:8px">Until the trade deadline, a deal\'s playoff weeks count as much as its next 4 weeks: the second line is the change per playoff week.</div>';
-  t+='<div class="muted" style="margin-top:8px">Includes 1-for-1, 2-for-1 and 1-for-2 deals, using the same estimate as the Trade lab below: points per week over the next 4 weeks, not just this week (a freed roster spot is filled with the best free agent; a 2-for-1 must help you by at least 1 point a week). Players on a manager\'s block are ranked higher. Open in lab to tweak a deal.</div>';
+  t+='<div class="muted" style="margin-top:8px">Includes 1-for-1, 2-for-1 and 1-for-2 deals, using the same estimate as the Trade lab below: points per week over the next 4 weeks, not just this week (a freed roster spot is filled with a typical free agent; a 2-for-1 must help you by at least 1 point a week). Players on a manager\'s block are ranked higher. Open in lab to tweak a deal.</div>';
   out.innerHTML=t;
 }
 function openInLab(give,get,tid){
