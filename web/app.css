@@ -1646,3 +1646,38 @@ html.wm-on,html.wm-on body{overflow:hidden}
 /* game log: tonight's game while it's being played (2026-12-06) */
 .gl-lv{color:var(--red);font-weight:700}
 .glp.live{background:color-mix(in srgb,var(--red) 14%,transparent);color:var(--red)}
+
+/* trade finder (2026-12-07: "Everything is too crammed here make this all look way better") */
+#finderRes{display:block;margin:10px 0 0}
+.tf-hits{margin:0!important}
+.tl-list .tf-hit{width:100%;background:none;border:0;color:var(--label);text-align:left;font:inherit;cursor:pointer}
+.tf-hit:active{background:var(--fill4)}
+.tf-chev{flex:none;width:8px;height:8px;border-right:2px solid var(--label3,var(--label2));border-top:2px solid var(--label3,var(--label2));transform:rotate(45deg);opacity:.6;margin-right:4px}
+.tf-none{color:var(--label2);font-size:15px;padding:12px 2px}
+.tf-sel{display:flex;align-items:center;gap:14px;margin:16px 0 14px}
+.tf-sel .tl-av .av{width:56px;height:56px}
+.tf-st{display:flex;flex-direction:column;min-width:0}
+.tf-st span:first-child{font-size:13px;font-weight:600;text-transform:uppercase;letter-spacing:.02em;color:var(--label2)}
+.tf-st b{font-size:22px;font-weight:700;letter-spacing:-.01em;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.tf-st span:last-child{font-size:14px;color:var(--label2)}
+.tf-card{background:var(--fill4);border-radius:18px;padding:14px;margin:10px 0}
+.tf-top{display:flex;align-items:center;gap:8px;margin-bottom:12px;min-width:0}
+.tf-kind{flex:none;font-size:12px;font-weight:700;padding:2px 8px;border-radius:999px;background:var(--tint);color:#fff}
+.tf-tm{font-size:15px;font-weight:600;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;min-width:0}
+.tf-top .tag{flex:none;font-style:normal}
+.tf-cols{display:grid;grid-template-columns:1fr 1fr;gap:12px}
+.tf-cols>div{min-width:0}
+.tf-lb{font-size:12px;font-weight:600;text-transform:uppercase;letter-spacing:.02em;color:var(--label2);margin-bottom:6px}
+a.tf-p{display:flex;align-items:center;gap:8px;margin:0 0 8px;min-width:0;color:var(--label)}
+a.tf-p .av{width:34px;height:34px}
+.tf-pn{display:flex;flex-direction:column;min-width:0}
+.tf-pn b{font-size:15px;font-weight:600;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.tf-pn span{font-size:12px;color:var(--label2)}
+.tf-bot{display:flex;align-items:center;justify-content:space-between;gap:10px;border-top:.5px solid var(--sep);padding-top:10px;margin-top:4px}
+.tf-nums{flex:1;display:flex;flex-direction:column;gap:3px;font-size:15px;font-weight:600;font-variant-numeric:tabular-nums;min-width:0}
+.tf-nums .muted{font-weight:400;font-size:13px}.tf-nums div div,.tf-nums>div.muted{white-space:normal}
+.tf-sep{color:var(--label3);font-weight:400;margin:0 2px}
+a.tf-p .av{margin:0}
+.tf-open{flex:none;font-size:14px!important}
+.tf-nums>div:first-child{white-space:nowrap}
+.tf-sub{font-size:13px;color:var(--label2);margin:-4px 0 4px}

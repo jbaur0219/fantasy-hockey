@@ -1203,12 +1203,15 @@ function suggestForIn(p,tid){
   return {mine:!!ot.me,owner:ot,wins:wins,tilt:tilt};
 }
 function plist(ps){return ps.map(pl2).join(' + ');}
+function tfSide(ps){return ps.map(function(p){return '<a class="pl tf-p" data-av="1" data-id="'+p.id+'"><span class="tl-av">'+avHtml(p.id,p.tm)+'</span><span class="tf-pn"><b>'+esc(shortName(p.n))+'</b><span>'+esc(p.pos)+' &middot; '+esc(p.tm)+'</span></span></a>';}).join('');}
 function sugRow(r){
-  var net=r.get.length-r.give.length,note=net>0?' &middot; <span class="muted">you would need to drop '+net+'</span>':(net<0?' &middot; <span class="muted">frees a roster spot (filled with a typical free agent)</span>':'');
-  return '<div class="tfr"><div class="sm"><span class="tag" style="background:var(--accent)">'+r.kind+'</span> <b>Give</b> '+plist(r.give)+' <b>for</b> '+plist(r.get)+'<div class="muted">'+esc(r.team.name)+(r.blk?' &middot; <span class="tag">on block</span>':'')+note+'</div></div>'
-    +'<div class="sr"><span>You '+delta(r.d1)+' <span class="muted">/ them</span> '+delta(r.d2)+' <span class="muted">pts/wk</span>'
-    +(r.p1!=null?'<br><span class="muted">Playoffs</span> '+delta(r.p1)+' <span class="muted">/</span> '+delta(r.p2)+' <span class="muted">pts/wk</span>':'')+'</span>'
-    +'<button type="button" class="chip-btn" data-open="'+r.give.map(function(p){return p.id;}).join('+')+','+r.get.map(function(p){return p.id;}).join('+')+','+r.team.id+'">Open in lab</button></div></div>';
+  var net=r.get.length-r.give.length,note=net>0?'You would need to drop '+net:(net<0?'Opens a roster spot':'');
+  return '<div class="tf-card"><div class="tf-top"><span class="tf-kind">'+r.kind+'</span><span class="tf-tm">'+esc(r.team.name)+'</span>'+(r.blk?'<i class="tag">on block</i>':'')+'</div>'
+    +'<div class="tf-cols"><div><div class="tf-lb">You give</div>'+tfSide(r.give)+'</div><div><div class="tf-lb">You get</div>'+tfSide(r.get)+'</div></div>'
+    +'<div class="tf-bot"><div class="tf-nums"><div>You '+delta(r.d1)+' <span class="tf-sep">&middot;</span> Them '+delta(r.d2)+'</div>'
+    +'<div class="muted">Points a week'+(note?' &middot; '+note:'')+'</div>'
+    +(r.p1!=null?'<div class="muted">Playoffs: you '+sgn(r.p1,1)+', them '+sgn(r.p2,1)+'</div>':'')+'</div>'
+    +'<button type="button" class="chip-btn tf-open" data-open="'+r.give.map(function(p){return p.id;}).join('+')+','+r.get.map(function(p){return p.id;}).join('+')+','+r.team.id+'">Open in lab</button></div></div>';
 }
 function finderRender(){
   var res=$('#finderRes'),out=$('#finderOut'),q=TF.q.trim().toLowerCase(),h='';
@@ -1216,19 +1219,21 @@ function finderRender(){
     var hits=[];
     D.teams.forEach(function(t){t.players.forEach(function(p){if(p.n.toLowerCase().indexOf(q)>=0)hits.push({p:p,t:t});});});
     hits=hits.slice(0,8);
-    h=hits.length?hits.map(function(x){return '<button type="button" class="chip-btn" data-tf="'+x.p.id+'">'+esc(x.p.n)+' <span class="muted">'+esc(x.p.pos)+' &middot; '+(x.t.me?'your team':esc(x.t.name))+'</span></button>';}).join(''):'<span class="muted">No players found.</span>';
+    h=hits.length?'<div class="listbox tl-list tf-hits">'+hits.map(function(x){return '<button type="button" class="tl-row tf-hit" data-tf="'+x.p.id+'"><span class="tl-av">'+avHtml(x.p.id,x.p.tm)+'</span><span class="tl-nm"><b>'+esc(x.p.n)+'</b><span>'+esc(x.p.pos)+' &middot; '+esc(x.p.tm)+' &middot; '+(x.t.me?'Your team':esc(x.t.name))+'</span></span><span class="tf-chev"></span></button>';}).join('')+'</div>':'<div class="tf-none">No players found.</div>';
   }
   res.innerHTML=h;
+  out.hidden=q.length>=2;
   var p=TF.id?ALL[TF.id]:null;
   if(!p||!ownerTeam(p.id)){out.innerHTML='<div class="muted">Search for a player on your team (to see who could take him and what you could ask for) or on another team (to see what you could offer for him).</div>';return;}
   var S=suggestFor(p,ownerTeam(p.id)&&ownerTeam(p.id).me?TF.team:''),t='';
-  t+='<div class="verdict">'+(S.mine?'Where could you move ':'What could you offer for ')+esc(p.n)+'?'+(onBlock(p)?' <span class="tag">on '+esc(S.owner.name)+'\'s block</span>':'')+'</div>';
-  if(S.mine)t+='<div class="controls"><select id="tfTeam"><option value="">From any team</option>'+D.teams.filter(function(x){return !x.me;}).map(function(x){return '<option value="'+x.id+'"'+(String(x.id)===String(TF.team)?' selected':'')+'>From '+esc(x.name)+'</option>';}).join('')+'</select></div>';
+  t+='<div class="tf-sel"><span class="tl-av">'+avHtml(p.id,p.tm)+'</span><div class="tf-st"><span>'+(S.mine?'Offers for':'Get')+'</span><b>'+esc(p.n)+'</b><span>'+esc(p.pos)+' &middot; '+esc(p.tm)+' &middot; '+(S.mine?'your team':esc(S.owner.name))+(onBlock(p)?' &middot; on the block':'')+'</span></div></div>';
+  if(S.mine)t+='<div class="tl-partner"><label for="tfTeam">Trade partner</label><select id="tfTeam"><option value="">Any team</option>'+D.teams.filter(function(x){return !x.me;}).map(function(x){return '<option value="'+x.id+'"'+(String(x.id)===String(TF.team)?' selected':'')+'>'+esc(x.name)+'</option>';}).join('')+'</select></div>';
   if(S.wins.length){t+='<div class="tfh">Win-win swaps (help both lineups)</div>'+S.wins.map(sugRow).join('');}
-  else t+='<div class="muted" style="margin-top:8px">No trade I tried helps both lineups right now.</div>';
-  if(S.tilt.length)t+='<div class="tfh">Helps you more (they may want a sweetener)</div>'+S.tilt.map(sugRow).join('');
-  if(poOn())t+='<div class="muted" style="margin-top:8px">Until the trade deadline, a deal\'s playoff weeks count as much as its regular-season weeks: the second line is the change per playoff week.</div>';
-  t+='<div class="muted" style="margin-top:8px">Includes 1-for-1, 2-for-1 and 1-for-2 deals, using the same estimate as the Trade lab below: points per week over the rest of the season, not just this week (a freed roster spot is filled with a typical free agent; a 2-for-1 must help you by at least 1 point a week). Players on a manager\'s block are ranked higher. Open in lab to tweak a deal.</div>';
+  else t+='<div class="tf-none">No trade helps both lineups right now.</div>';
+  if(S.tilt.length)t+='<div class="tfh">Better for you</div><div class="tf-sub">They may want a sweetener.</div>'+S.tilt.map(sugRow).join('');
+  var how='';
+  if(poOn())how+='<div class="muted" style="margin-top:8px">Until the trade deadline, a deal\'s playoff weeks count as much as its regular-season weeks: the playoff line is the change per playoff week.</div>';
+  t+='<details class="tl-how"><summary>How these are picked</summary>'+how+'<div class="muted">Includes 1-for-1, 2-for-1 and 1-for-2 deals, using the same estimate as the Trade lab below: points per week over the rest of the season, not just this week (a freed roster spot is filled with a typical free agent; a 2-for-1 must help you by at least 1 point a week). Players on a manager\'s block are ranked higher. Open in lab to tweak a deal.</div></details>';
   out.innerHTML=t;
 }
 function openInLab(give,get,tid){
