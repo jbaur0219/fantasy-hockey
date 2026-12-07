@@ -129,7 +129,8 @@ def build(cfg, data, league, standings, now_ms, site_data, prev=None):
         # one projection model for the whole site: same daily-lineup values as the plan, for both teams
         opp = next((t for t in site_data.get("teams", []) if t["id"] == m.get("opp_id")), None)
         try:
-            pr = C.matchup_projection(site_data["mine"], opp["players"] if opp else [], game, ndays, standings, starters,
+            sgame = STR.make_game_fn(abbr, games, sp, now_ms, scoring=True)   # tonight's unstarted games still score
+            pr = C.matchup_projection(site_data["mine"], opp["players"] if opp else [], sgame, ndays, standings, starters,
                                       m["me_now"], m["opp_now"], pending=pend, fas=site_data["fas"], room_out=room_out)
             m.update({"proj_me": pr["proj_me"], "proj_opp": pr["proj_opp"], "p_win": pr["p_win"], "sd": pr["sd"]})
         except Exception as e:

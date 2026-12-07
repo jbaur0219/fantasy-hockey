@@ -63,12 +63,17 @@ def _mult(me, opp, home, standings):
     return D.clamp(m, 0.85, 1.15), tag
 
 
-def make_game_fn(abbr, games, sp, now_ms):
+def make_game_fn(abbr, games, sp, now_ms, scoring=False):
+    """game(tm, i): team tm's game on day i of the plan, or None. For adds (default) a day is gone once its first puck
+    drops. With scoring=True (projecting the score of players already on a roster) a started day still counts every
+    game that hasn't begun yet (2026-12-06: "Projected 120" equalled the score at 7:31 PM with WPG-ANA still to play)."""
     tid_of = {ab: tid for tid, ab in abbr.items()}
     locked = {}
 
     def day_locked(i):
         """No adds once the first game of the day (any NHL game) has started, so the whole day is off the table."""
+        if scoring:
+            return False
         if i not in locked:
             starts = [g.get("date") for gl in games.values() for g in gl.get(str(sp + i), []) if g.get("date")]
             locked[i] = bool(starts) and now_ms >= min(starts)
@@ -79,6 +84,8 @@ def make_game_fn(abbr, games, sp, now_ms):
             return None                                  # the day has started: nobody can be added for it
         tid = tid_of.get(tm)
         gl = games.get(tid, {}).get(str(sp + i), [])
+        if scoring:
+            gl = [g for g in gl if (g.get("date") or 0) > now_ms]     # already started: its points are in the score
         if not gl:
             return None
         g = gl[0]
@@ -92,6 +99,8 @@ def make_game_fn(abbr, games, sp, now_ms):
             return None
         tid = tid_of.get(tm)
         gl = games.get(tid, {}).get(str(sp + i), [])
+        if scoring:
+            gl = [g for g in gl if (g.get("date") or 0) > now_ms]
         if not gl:
             return None
         g = gl[0]
