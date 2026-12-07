@@ -826,6 +826,9 @@ def headline(mv, xp, yp):
     out = who + " " + why
     if day_to_day(xp):
         out += f" {a} is day-to-day: check he's playing before you add him."
+    elif xp["grp"] != "G" and xp.get("gp") == 0:
+        out += (f" {a} hasn't played a game this season, so he's counted as a typical free agent until he does: "
+                f"check he's in the lineup before you add him.")
     return out
 
 
