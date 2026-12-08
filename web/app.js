@@ -3540,9 +3540,11 @@ function modal(p){
   /* quick tiles */
   var t='';
   if(p.gl!=null)t+=tile(p.gl,'Games left this week');else if(p.g7!=null)t+=tile(p.g7,'Games, next 7 days');
-  if(p.rl&&p.rl!=='Not listed')t+=tile(esc(rlTxt(p.rl)),'Line / power play');
-  if(isG){t+=tile(p.gaa==null?'-':f(p.gaa,2),'GAA')+tile(p.svp==null?'-':svTxt(p.svp),'Save %');if(p.sp!=null)t+=tile(Math.round(p.sp*100)+'%','Start chance');}
-  else if(p.toi!=null)t+=tile(f(p.toi,1)+' min','Ice time / game');
+  /* goalies: this row is only about this week (games, start chance, today); GAA / save % live once, in Season.
+     His role is the start chance; the "Starter/Backup" word only shows when there is no start chance. */
+  if(isG){if(p.sp!=null)t+=tile(Math.round(p.sp*100)+'%','Start chance');else if(p.rl&&p.rl!=='Not listed')t+=tile(esc(rlTxt(p.rl)),'Role');}
+  else if(p.rl&&p.rl!=='Not listed')t+=tile(esc(rlTxt(p.rl)),'Line / power play');
+  if(!isG&&p.toi!=null)t+=tile(f(p.toi,1)+' min','Ice time / game');
   t+=pcToday(p);
   if(t)h+='<div class="pc-tiles">'+t+'</div>';
   h+='<div class="pc-acts">'+cmpBtn(p,null,'Compare with…')+'</div>';
@@ -3563,10 +3565,10 @@ function modal(p){
   if(u)h+='<div class="pc-h">Usage</div>'+u;
 
   /* season */
-  h+='<div class="pc-h">Season &middot; '+(p.gp==null?'-':p.gp)+' games</div><div class="pc-grid6">';
-  if(isG){
-    h+=tile(p.gaa==null?'-':f(p.gaa,2),'GAA')+tile(p.svp==null?'-':svTxt(p.svp),'Save %')+tile(p.w==null?'-':p.w,'Wins')+tile(p.ga==null?'-':p.ga,'Goals against');
-    if(p.qs!=null)h+=tile(f(p.qs*100,0)+'%','Quality starts');
+  h+='<div class="pc-h">Season &middot; '+(p.gp==null?'-':p.gp)+' games</div><div class="pc-grid6'+(isG?' g4':'')+'">';
+  if(isG){   /* 2x2, no empty cell; goals against is left out (it is GAA x games) */
+    h+=tile(p.gaa==null?'-':f(p.gaa,2),'GAA')+tile(p.svp==null?'-':svTxt(p.svp),'Save %')+tile(p.w==null?'-':p.w,'Wins')
+      +tile(p.qs!=null?f(p.qs*100,0)+'%':(p.ga==null?'-':p.ga),p.qs!=null?'Quality starts':'Goals against');
   }else{
     h+=tile(p.g,'Goals')+tile(p.a,'Assists')+tile(p.ppp,'PP points')+tile(p.sog,'Shots')+tile(p.hit,'Hits')+tile(p.blk,'Blocks');
   }
