@@ -36,6 +36,7 @@ import planner as PL
 import playercard as PC
 import pool as POOL
 import pwa
+import ranks as RK
 import record as RC
 import recap as RCP
 import playoffs as PO
@@ -638,6 +639,10 @@ def _main():
         print(f"  player search: {pool['n']} more players")
     except Exception as e:                                  # search falls back to the players already in the page
         print(f"  player search list skipped ({type(e).__name__}: {e})")
+    try:                                                    # one clear rank per player (player card, Compare)
+        print(f"  player ranks: {RK.attach(site_data, pool)} players ranked")
+    except Exception as e:                                  # an extra: never fail the build over it
+        print(f"  player ranks skipped ({type(e).__name__}: {e})")
     site_data["moves"] = []                      # the Game plan owns the move suggestions
     if not site_data["mine"]:
         sys.exit("Couldn't find your team. Check LEAGUE_ID and TEAM_ID.")

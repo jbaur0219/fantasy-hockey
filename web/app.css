@@ -640,6 +640,21 @@ td{border-bottom:.5px solid var(--sep)!important}tr:last-child td{border-bottom:
 .pc-down{color:var(--orange);background:color-mix(in srgb,var(--orange) 15%,transparent)}
 .pc-tiles{gap:10px}.pc-t{padding:12px 8px}.pc-tv{font-size:20px;font-weight:700;font-family:ui-rounded,-apple-system,system-ui,sans-serif}
 .pc-inj{border-radius:14px}
+/* player rank (rkHtml): big number on the left, what it means on the right */
+.rk{display:flex;align-items:center;gap:14px;margin:16px 0 0;padding:14px 16px;border-radius:16px;background:var(--fill4,var(--soft))}
+.rk-n{flex:0 0 auto;min-width:64px;text-align:center}
+.rk-big{font-size:34px;font-weight:700;line-height:1;letter-spacing:-.02em;font-family:ui-rounded,-apple-system,system-ui,sans-serif}
+.rk-of{font-size:12px;color:var(--label2);margin-top:3px}
+.rk-b{flex:1 1 auto;min-width:0}
+.rk-h{font-size:15px;font-weight:600;display:flex;align-items:center;gap:8px;flex-wrap:wrap}
+.rk-t{font-size:12px;font-weight:600;padding:2px 8px;border-radius:8px}
+.rk-t.t0{color:var(--tint);background:color-mix(in srgb,var(--tint) 16%,transparent)}
+.rk-t.t1,.rk-t.t2{color:var(--green);background:color-mix(in srgb,var(--green) 15%,transparent)}
+.rk-t.t3{color:var(--orange);background:color-mix(in srgb,var(--orange) 15%,transparent)}
+.rk-t.t4{color:var(--label2);background:var(--fill3,var(--soft))}
+.rk-l{font-size:13px;color:var(--label2);margin-top:3px}
+.rk-w{font-size:13px;margin-top:6px;line-height:1.35}
+.rk-ft{font-size:11px;color:var(--label3,var(--muted));margin:6px 4px 0;line-height:1.35}
 
 /* ---------- toast, footer, banners ---------- */
 #kptoast{top:calc(var(--sat) + 10px)!important;bottom:auto!important;left:50%;transform:translate(-50%,-80px) scale(.92)!important;border-radius:100px!important;

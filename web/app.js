@@ -3485,6 +3485,31 @@ function pcToday(p){
   try{s=new Intl.DateTimeFormat('en-US',{timeZone:'America/New_York',hour:'numeric',minute:'2-digit'}).format(new Date(t));}catch(e){s='';}
   return now>=t?tile2('Started','Today'):tile2(s,'Game tonight (ET)');
 }
+/* Player rank (ranks.py): where he stands among every NHL forward / defenseman / goalie, by projected points a game
+   in this league's scoring. One plain number, his position rank under it, a tier and how he's ranked so far. */
+var RK_T=['Elite','Strong starter','Starter','Streamer','Replaceable'];
+var RK_G={F:['forward','forwards'],D:['defenseman','defensemen'],G:['goalie','goalies']};
+var RK_P={C:'centers',LW:'left wings',RW:'right wings',D:'defensemen',G:'goalies'};
+function rkOrd(n){var v=n%100,s=(v>=11&&v<=13)?'th':({1:'st',2:'nd',3:'rd'}[n%10]||'th');return n+s;}
+function rkTeams(){return Math.max(1,(D.teams||[]).length||10);}
+function rkWhy(p,r){
+  var T=rkTeams(),g=RK_G[p.grp]||['player','players'];
+  return ['One of the top '+T+' '+g[1]+'. Every team would build around him.',
+    'A '+g[0]+' every team in a '+T+'-team league would start every week.',
+    'Good enough to start in a '+T+'-team league.',
+    'Just outside the starters. Worth a spot on a week his team plays a lot.',
+    'Below what a '+T+'-team league starts. A free agent could give you about the same.'][r.t];
+}
+function rkHtml(p){
+  var r=p.rk;if(!r)return '';
+  var g=RK_G[p.grp]||['player','players'],same=(p.pos==='D'||p.pos==='G');
+  var sub=same?'':'<div class="rk-l">'+rkOrd(r.p)+' of '+r.pn+' '+(RK_P[p.pos]||esc(p.pos))+'</div>';
+  var sz=r.s===r.g?'':'<div class="rk-l">'+rkOrd(r.s)+' in total points so far'+(r.s>r.g+5?' (projects higher from here)':(r.s<r.g-5?' (projects lower from here)':''))+'</div>';
+  return '<div class="rk"><div class="rk-n"><div class="rk-big">#'+r.g+'</div><div class="rk-of">of '+r.gn+'</div></div>'
+    +'<div class="rk-b"><div class="rk-h">'+(g[1].charAt(0).toUpperCase()+g[1].slice(1))+' <span class="rk-t t'+r.t+'">'+RK_T[r.t]+'</span></div>'
+    +sub+sz+'<div class="rk-w">'+esc(rkWhy(p,r))+'</div></div></div>'
+    +'<div class="rk-ft">Ranked by projected '+(p.grp==='G'?'points a start times his share of starts':'points a game')+' in your league\'s scoring, among every NHL '+g[0]+'.</div>';
+}
 function svTxt(v){return f(v,3).replace(/^0(?=\.)/,'');}   /* .912, the way hockey writes save % */
 function tile2(v,k){return '<div class="pc-t"><div class="pc-tv">'+v+'</div><div class="pc-tk">'+k+'</div></div>';}
 function modal(p){
@@ -3510,6 +3535,7 @@ function modal(p){
   h+='<div class="pc-hero"><div class="pc-k">Projected '+unit+'</div><div class="pc-big">'+f(p.out)+'</div>'
     +'<div class="pc-sub">Averaging '+f(p.ppg)+' this season'+(p.rec!=null?' &middot; '+f(p.rec)+' over the last 15 days':'')+'</div>'
     +'<span class="pc-chip '+vc+'">'+vt+'</span></div>';
+  h+=rkHtml(p);
 
   /* quick tiles */
   var t='';
@@ -3781,6 +3807,7 @@ function cmpRows(a,b){
     L.push(['Hits / game',per(a,'hit'),per(b,'hit'),1]);
     L.push(['Blocks / game',per(a,'blk'),per(b,'blk'),1]);
   }
+  if(a.rk&&b.rk&&a.grp===b.grp)L.push(['Rank among '+(RK_G[a.grp]||['','players'])[1],a.rk.g,b.rk.g,0,'Lower is better',null,1]);
   L.push(['Rostered in ESPN leagues',a.own,b.own,0,null,'%']);
   return L;
 }
