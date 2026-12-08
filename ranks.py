@@ -13,7 +13,7 @@ Plus his rank at his own position (C / LW / RW / D / G), his rank in total point
 in plain English based on how many players at his group start in a league this size.
 
   p["rk"] = {"g": group rank, "gn": players ranked in the group, "p": position rank, "pn": players at the position,
-             "s": season-points rank in the group, "t": tier 0-4}
+             "s": season-points rank in the group, "t": tier 0-4, goalies also "sh": share of team starts}
 Tiers: 0 Elite (top one-per-team), 1 Strong starter (top half of the league's starters), 2 Starter (inside the
 league's starters), 3 Streamer (just outside: worth a spot on the right week), 4 Replaceable (a free agent
 could give about the same).
@@ -95,6 +95,8 @@ def attach(site_data, pool=None, slots=None, n_teams=None):
             pos_seen[p.get("pos")] = pos_seen.get(p.get("pos"), 0) + 1
             rk[p["id"]] = {"g": i + 1, "gn": len(val), "p": pos_seen[p.get("pos")], "pn": pos_n[p.get("pos")],
                            "s": srank[p["id"]], "t": tier(i + 1, n_teams, starters[g])}
+            if g == "G":
+                rk[p["id"]]["sh"] = round(share.get(p["id"], 0), 2)     # share of his team's starts, for the list
     for pid, r in rk.items():
         for p in copies.get(pid, []):
             p["rk"] = r

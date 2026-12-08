@@ -28,6 +28,7 @@ def test_goalie_backup_ranks_below_starter():
     sd = {"mine": [], "fas": [starter, backup], "teams": []}
     RK.attach(sd, slots=SLOTS, n_teams=10)
     assert starter["rk"]["g"] == 1 and backup["rk"]["g"] == 2
+    assert starter["rk"]["sh"] > backup["rk"]["sh"]
 
 
 def test_pool_players_and_unrankable():

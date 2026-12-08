@@ -1842,7 +1842,7 @@ var VIEWS=[
  {id:'roster',label:'Roster',subs:[
    {id:'team',label:'My team',cards:[['My roster']]},
    {id:'week',label:'Schedule',cards:[['Schedule advantage'],['Your week at a glance']]}]},
- {id:'players',label:'Players',subs:[{id:'main',label:'Players',cards:[['Free agents and waivers']]}]},
+ {id:'players',label:'Players',subs:[{id:'main',label:'Players',cards:[['Free agents and waivers']]},{id:'rank',label:'Rankings',cards:[]}]},
  {id:'league',label:'League',subs:[
    {id:'games',label:'Matchups',cards:[['Matchups']]},
    {id:'table',label:'Standings',cards:[['Standings and power rankings']]},
@@ -2385,7 +2385,7 @@ function glBuild(){
   var cap=VIEWS.filter(function(v){return v.id!=='players';});
   tb.innerHTML='<div class="gn-edge bot"></div><div class="tbcap glass" id="tbcap"><div class="lens" id="lens"></div>'
     +cap.map(function(v){return '<button type="button" data-go="'+v.id+'" id="bn-'+v.id+'" aria-label="'+v.label+'">'+SF[v.id]+'<span>'+v.label+'</span></button>';}).join('')
-    +'</div><button type="button" class="tbmini glass" id="tbmini" aria-label="Show tabs" tabindex="-1"></button><button type="button" class="tbsearch glass" data-go="players" id="bn-players" aria-label="Search players">'+SF.players+'</button>';
+    +'</div><button type="button" class="tbmini glass" id="tbmini" aria-label="Show tabs" tabindex="-1"></button><button type="button" class="tbsearch glass" data-go="players/main" id="bn-players" aria-label="Search players">'+SF.players+'</button>';
   document.body.appendChild(tb);
   (function(){var mi=document.getElementById('tbmini'),v=UI.view;if(mi&&v&&v!=='players'&&SF[v]){mi._v=v;mi.innerHTML=SF[v];}})();
   glTabDrag(tb.querySelector('#tbcap'));
@@ -3505,9 +3505,9 @@ function rkHtml(p){
   var g=RK_G[p.grp]||['player','players'],same=(p.pos==='D'||p.pos==='G');
   var sub=same?'':'<div class="rk-l">'+rkOrd(r.p)+' of '+r.pn+' '+(RK_P[p.pos]||esc(p.pos))+'</div>';
   var sz=r.s===r.g?'':'<div class="rk-l">'+rkOrd(r.s)+' in total points so far'+(r.s>r.g+5?' (projects higher from here)':(r.s<r.g-5?' (projects lower from here)':''))+'</div>';
-  return '<div class="rk"><div class="rk-n"><div class="rk-big">#'+r.g+'</div><div class="rk-of">of '+r.gn+'</div></div>'
+  return '<button type="button" class="rk" id="rkGo" data-rkgo="'+p.id+'"><div class="rk-n"><div class="rk-big">#'+r.g+'</div><div class="rk-of">of '+r.gn+'</div></div>'
     +'<div class="rk-b"><div class="rk-h">'+(g[1].charAt(0).toUpperCase()+g[1].slice(1))+' <span class="rk-t t'+r.t+'">'+RK_T[r.t]+'</span></div>'
-    +sub+sz+'<div class="rk-w">'+esc(rkWhy(p,r))+'</div></div></div>'
+    +sub+sz+'<div class="rk-w">'+esc(rkWhy(p,r))+'</div><div class="rk-go">See all '+esc(rkPosName(p))+'<svg viewBox="0 0 8 14"><path d="M1.5 1.5L6.5 7l-5 5.5"/></svg></div></div></button>'
     +'<div class="rk-ft">Ranked by projected '+(p.grp==='G'?'points a start times his share of starts':'points a game')+' in your league\'s scoring, among every NHL '+g[0]+'.</div>';
 }
 function svTxt(v){return f(v,3).replace(/^0(?=\.)/,'');}   /* .912, the way hockey writes save % */
@@ -3586,6 +3586,8 @@ function modal(p){
   h+='</div><div id="pcGl" data-id="'+p.id+'"'+(pct==='gl'?'':' hidden')+'></div>';
   sheetShow(h);
   if(pct==='gl')pcTabSet('gl');
+  var rg=$('#rkGo');
+  if(rg)rg.addEventListener('click',function(){rkvOpen(p);});
   var sw=$('#pcSwap');
   if(sw&&wk)sw.addEventListener('click',function(){
     sheetCloseNow();
@@ -5333,6 +5335,102 @@ function psInit(){
   psCount();
 }
 
+/* =====================================================================================================
+   RANKINGS (Players > Rankings): every NHL player in order, from ranks.py. Forwards / Defense / Goalies; forwards can
+   narrow to C, LW or RW; Everyone / Free agents / Your team. Tier headers split the list (Elite, Strong starters...).
+   The rank box on a player card opens this at his position with his row highlighted.
+   ===================================================================================================== */
+var RKV={g:'F',pos:'all',who:'all',n:60,hl:null};
+function rkPosName(p){return p.grp==='F'?(RK_P[p.pos]||'forwards'):(RK_G[p.grp]||['','players'])[1];}
+function rkvAll(){
+  var seen={},L=[];
+  function add(p){if(p&&p.rk&&!seen[p.id]){seen[p.id]=1;L.push(p);}}
+  (D.mine||[]).forEach(add);(D.teams||[]).forEach(function(t){t.players.forEach(add);});(D.fas||[]).forEach(add);(PS.pool||[]).forEach(add);
+  return L;
+}
+function rkvList(){
+  var own=psOwn(),byPos=RKV.g==='F'&&RKV.pos!=='all';
+  var L=rkvAll().filter(function(p){return p.grp===RKV.g&&(!byPos||p.pos===RKV.pos);});
+  L=L.map(function(p){return {p:p,s:psStat(p,own),r:byPos?p.rk.p:p.rk.g};});
+  if(RKV.who==='fa')L=L.filter(function(e){return e.s.k==='fa'||e.s.k==='wv';});
+  else if(RKV.who==='me')L=L.filter(function(e){return e.s.k==='me';});
+  L.sort(function(a,b){return a.r-b.r;});
+  return L;
+}
+var RKV_TH=['Elite','Strong starters','Starters','Streamers','Replaceable'];
+function rkvTierNote(t){
+  var T=rkTeams(),g=(RK_G[RKV.g]||['','players'])[1];
+  return ['The top '+T+' '+g,'Start every week','Good enough to start','Worth a spot on a big week','A free agent gives about the same'][t];
+}
+function rkvRow(e){
+  var p=e.p,s=e.s,inj=(p.inj&&p.inj!=='ACTIVE')?'<i class="ps-tg inj">'+esc(injShort(p.inj))+'</i>':'';
+  var v=p.grp==='G'?'<b>'+f(p.out,2)+'</b><span>per start</span>':'<b>'+f(p.out,2)+'</b><span>per game</span>';
+  var sh=p.grp==='G'&&p.rk.sh!=null?' &middot; starts '+Math.round(p.rk.sh*100)+'%':'';
+  return '<button type="button" class="rkv-r'+(s.k==='me'?' me':'')+(String(RKV.hl)===String(p.id)?' hl':'')+'" data-rkvid="'+p.id+'">'
+    +'<span class="rkv-n">'+e.r+'</span>'+avHtml(p.id,p.tm)
+    +'<span class="ps-m"><span class="ps-n">'+esc(p.n)+'</span>'
+    +'<span class="ps-s"><span class="ps-st ps-k'+s.k+'">'+esc(s.t)+'</span>'+inj+'</span>'
+    +'<span class="ps-d">'+esc(p.pos)+' &middot; '+esc(p.tm)+sh+'</span></span>'
+    +'<span class="ps-v">'+v+'</span></button>';
+}
+function rkvSeg(items,cur,attr){
+  return '<div class="rkv-seg" role="tablist">'+items.map(function(x){return '<button type="button" role="tab" '+attr+'="'+x[0]+'"'+(cur===x[0]?' class="on"':'')+'>'+x[1]+'</button>';}).join('')+'</div>';
+}
+function rkvRender(){
+  var box=document.getElementById('s-players-rank');if(!box)return;
+  if(!rkvAll().length){box.innerHTML='<div class="rkv"><div class="ps-empty">Player rankings show up after the next data refresh.</div></div>';return;}
+  var L=rkvList(),gN=(RK_G[RKV.g]||['','players'])[1],byPos=RKV.g==='F'&&RKV.pos!=='all';
+  var what=byPos?RK_P[RKV.pos]:gN;
+  var h='<div class="rkv">'
+    +'<div class="rkv-ctl">'+rkvSeg([['F','Forwards'],['D','Defense'],['G','Goalies']],RKV.g,'data-rkg')
+    +(RKV.g==='F'?rkvSeg([['all','All'],['C','C'],['LW','LW'],['RW','RW']],RKV.pos,'data-rkp'):'')
+    +'<div class="rkv-who">'+[['all','Everyone'],['fa','Free agents'],['me','Your team']].map(function(x){return '<button type="button" class="ps-c'+(RKV.who===x[0]?' on':'')+'" data-rkw="'+x[0]+'">'+x[1]+'</button>';}).join('')+'</div></div>'
+    +'<div class="rkv-hd">Every NHL '+esc(byPos?{C:'center',LW:'left wing',RW:'right wing'}[RKV.pos]:(RK_G[RKV.g]||['player'])[0])+', ranked by projected '+(RKV.g==='G'?'points a start and share of starts':'points a game')+' in your league\'s scoring.'
+    +(RKV.who!=='all'?' Numbers are their rank among all '+esc(what)+'.':'')+'</div>';
+  if(!L.length)h+='<div class="ps-empty">'+(RKV.who==='me'?'None of your players are '+esc(what)+'.':'No players here.')+'</div>';
+  else{
+    var hi=-1;if(RKV.hl!=null)L.forEach(function(e,i){if(String(e.p.id)===String(RKV.hl))hi=i;});
+    var n=Math.max(RKV.n,hi+20),lt=-1;
+    h+='<div class="rkv-list">';
+    L.slice(0,n).forEach(function(e){
+      if(e.p.rk.t!==lt){if(lt!==-1)h+='</div></div>';lt=e.p.rk.t;h+='<div class="rkv-tier"><div class="rkv-th"><b class="rk-t t'+lt+'">'+RKV_TH[lt]+'</b><span>'+esc(rkvTierNote(lt))+'</span></div><div class="rkv-g">';}
+      h+=rkvRow(e);
+    });
+    h+='</div></div></div>';
+    if(L.length>n)h+='<button type="button" class="ps-more" data-rkmore="1">Show more ('+(L.length-n)+' left)</button>';
+  }
+  if(PS.pp&&!PS.pool&&D.pool&&D.pool.n)h+='<div class="ps-foot"><span class="spin"></span>Adding the rest of the free agents</div>';
+  h+='</div>';
+  box.innerHTML=h;
+}
+function rkvLoad(){var pr=psLoad();if(pr&&pr.then)pr.then(function(){rkvRender();});}
+/* from a player card: his position's list, scrolled to him, his row flashing once */
+function rkvOpen(p){
+  RKV.g=p.grp;RKV.pos=p.grp==='F'&&RK_P[p.pos]?p.pos:'all';RKV.who='all';RKV.n=60;RKV.hl=p.id;
+  sheetCloseNow();
+  showTab('players/rank');rkvRender();rkvLoad();
+  setTimeout(function(){
+    var r=document.querySelector('#s-players-rank .rkv-r.hl');
+    if(r&&r.scrollIntoView){try{r.scrollIntoView({block:'center',behavior:'smooth'});}catch(e){r.scrollIntoView();}}
+    if(typeof glReset==='function')glReset();
+  },140);
+  setTimeout(function(){var r=document.querySelector('#s-players-rank .rkv-r.hl');if(r)r.classList.add('hl-off');},2600);
+}
+function rkvInit(){
+  rkvRender();
+  document.addEventListener('click',function(e){
+    var t=e.target;if(!t||!t.closest||!t.closest('#s-players-rank, #snav, #bnav, #gnav'))return;
+    if(t.closest('[data-go="players/rank"]')){rkvRender();rkvLoad();return;}
+    if(!t.closest('#s-players-rank'))return;
+    var b=t.closest('[data-rkg]');if(b){RKV.g=b.getAttribute('data-rkg');RKV.pos='all';RKV.n=60;RKV.hl=null;rkvRender();return;}
+    b=t.closest('[data-rkp]');if(b){RKV.pos=b.getAttribute('data-rkp');RKV.n=60;RKV.hl=null;rkvRender();return;}
+    b=t.closest('[data-rkw]');if(b){RKV.who=b.getAttribute('data-rkw');RKV.n=60;RKV.hl=null;rkvRender();return;}
+    if(t.closest('[data-rkmore]')){RKV.n+=100;rkvRender();return;}
+    b=t.closest('[data-rkvid]');if(b){var p=ALL[b.getAttribute('data-rkvid')];if(p)modal(p);}
+  });
+  if(UI._ps==='rank')rkvLoad();
+}
+
 /* Boot: first draw of every tab. It runs here, after every top-level variable above has its value (2026-11-28: it used
    to run in the middle of the file, before LIVE existed, so opening the app while a game was on crashed with "LIVE.pts").
    Each draw is guarded on its own: one section that throws must never stop the rest of the app from starting. */
@@ -5358,7 +5456,7 @@ LK.start();
   document.addEventListener('contextmenu',function(e){if(!(e.target.closest&&e.target.closest('input,textarea')))e.preventDefault();});
 })();
 bootSafe(appStart,'appStart');
-bootSafe(uiStart,'uiStart');bootSafe(psInit,'psInit');bootSafe(function(){showTab((location.hash||'').slice(1));},'showTab');
+bootSafe(uiStart,'uiStart');bootSafe(psInit,'psInit');bootSafe(function(){showTab((location.hash||'').slice(1));},'showTab');bootSafe(rkvInit,'rkvInit');
 bootSafe(ewResume,'ewResume');
 bootSafe(updStart,'updStart');bootSafe(lvStart,'lvStart');
 bootSafe(wmMaybe,'wmMaybe');

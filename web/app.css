@@ -1696,3 +1696,34 @@ a.tf-p .av{margin:0}
 .tf-open{flex:none;font-size:14px!important}
 .tf-nums>div:first-child{white-space:nowrap}
 .tf-sub{font-size:13px;color:var(--label2);margin:-4px 0 4px}
+
+/* ---------- rank box on the card is a button; Players > Rankings ---------- */
+button.rk{width:100%;border:0;color:var(--label);text-align:left;font:inherit;cursor:pointer;-webkit-tap-highlight-color:transparent;transition:background .15s}
+button.rk:active{background:var(--fill3);transition:none}
+.rk-go{display:flex;align-items:center;gap:5px;margin-top:8px;font-size:14px;font-weight:600;color:var(--tint)}
+.rk-go svg{width:7px;height:12px;fill:none;stroke:currentColor;stroke-width:2;stroke-linecap:round;stroke-linejoin:round}
+.rkv{padding:4px 0 8px}
+.rkv-ctl{display:flex;flex-direction:column;gap:10px;margin:6px 0 4px}
+.rkv-seg{display:flex;gap:2px;padding:2px;border-radius:10px;background:var(--fill3)}
+.rkv-seg button{flex:1;height:32px;border:0;border-radius:8px;background:none;color:var(--label);font:500 14px -apple-system,system-ui,sans-serif;cursor:pointer;-webkit-tap-highlight-color:transparent;transition:background .2s var(--ease),box-shadow .2s var(--ease)}
+.rkv-seg button.on{background:var(--card);font-weight:600;box-shadow:0 3px 8px rgba(0,0,0,.12),0 1px 1px rgba(0,0,0,.04)}
+.rkv-who{display:flex;gap:8px;overflow-x:auto;scrollbar-width:none}
+.rkv-who::-webkit-scrollbar{display:none}
+.rkv-hd{font-size:13px;color:var(--label2);margin:10px 4px 2px;line-height:1.35}
+.rkv-tier{margin-top:18px}
+.rkv-th{display:flex;align-items:baseline;gap:8px;padding:0 4px 8px;min-width:0}
+.rkv-th span{font-size:13px;color:var(--label2);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.rkv-g{background:var(--card);border-radius:18px;overflow:hidden}
+.rkv-r{display:flex;align-items:center;gap:10px;width:100%;min-height:62px;padding:8px 16px 8px 6px;border:0;background:none;color:var(--label);text-align:left;font:inherit;cursor:pointer;position:relative;-webkit-tap-highlight-color:transparent;transition:background .6s var(--ease)}
+.rkv-r:active{background:var(--fill4);transition:none}
+.rkv-r+.rkv-r:before{content:'';position:absolute;left:96px;right:0;top:0;border-top:.5px solid var(--sep)}
+body.nophoto .rkv-r+.rkv-r:before{left:44px}
+.rkv-r .av{width:40px!important;height:40px!important;margin:0!important;background:var(--fill3)}
+.rkv-r .av .tl{width:17px;height:17px}
+.rkv-n{flex:none;width:34px;text-align:right;font:600 15px/1 ui-rounded,"SF Pro Rounded",-apple-system,system-ui,sans-serif;font-variant-numeric:tabular-nums;color:var(--label2)}
+.rkv-r.me .rkv-n{color:var(--tint)}
+.rkv-r.me:after{content:'';position:absolute;left:0;top:10px;bottom:10px;width:3px;border-radius:0 3px 3px 0;background:var(--tint)}
+.rkv-r.hl{background:color-mix(in srgb,var(--tint) 14%,transparent)}
+.rkv-r.hl.hl-off{background:none}
+.rkv-r .ps-v b{font-size:17px}
+@media (prefers-color-scheme:dark){.rkv-seg button.on{background:#5a5a5e;box-shadow:0 3px 8px rgba(0,0,0,.3)}}
