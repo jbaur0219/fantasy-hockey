@@ -19,6 +19,10 @@ If any data source fails, the tool carries on with what it has.
 """
 import csv
 import io
+import json
+import os
+import time
+from pathlib import Path
 import re
 import unicodedata
 
@@ -35,7 +39,7 @@ PRIORS = {"F": 1.45, "D": 1.5, "G": 1.0}        # replacement-level points per g
 PRIOR_GAMES = {"F": 12, "D": 12, "G": 6}        # how strongly that prior counts when there is no ESPN projection
 SUFFIXES = {"jr", "sr", "ii", "iii", "iv"}
 
-STATE = {"idx": {"sk": {}, "gk": {}}, "abbr": {}, "matched": 0, "missed": [], "errors": 0}
+STATE = {"idx": {"sk": {}, "gk": {}}, "abbr": {}, "matched": 0, "missed": [], "errors": 0, "mp": {}}
 _orig_parse = A.parse_player
 _orig_start_prob = D.start_prob
 
@@ -90,11 +94,44 @@ def nhl_report(report, season_id):
     return rows
 
 
+MP_KEEP = ("playerId", "situation", "I_F_xGoals", "onIce_xGoalsPercentage", "xGoals", "goals")
+MP_STALE_H = 72             # a saved MoneyPuck copy older than this is flagged in the data check
+
+
+def _mp_path(kind, year):
+    base = Path(os.environ.get("DATA_DIR") or Path(__file__).with_name("data"))
+    return base / f"moneypuck_{kind}_{year}.json"
+
+
 def moneypuck(kind, year):
-    r = _get(f"https://moneypuck.com/moneypuck/playerData/seasonSummary/{year}/regular/{kind}.csv")
-    if not r:
+    """MoneyPuck's season xG rows. A failed download (2026-12-09: one build couldn't reach it and Today showed "Check
+    the data") tries once more, then uses the last good copy saved on the volume. Season xG moves slowly, so a copy
+    from the last few days is as good as live; only a missing or old copy is reported (STATE["mp"])."""
+    url = f"https://moneypuck.com/moneypuck/playerData/seasonSummary/{year}/regular/{kind}.csv"
+    r = _get(url) or _get(url)
+    path = _mp_path(kind, year)
+    if r:
+        rows = [{k: row.get(k) for k in MP_KEEP} for row in csv.DictReader(io.StringIO(r.text))
+                if row.get("situation") == "all"]
+        if rows:
+            STATE["mp"][kind] = 0.0
+            try:
+                import netcache
+                if netcache.STATE["mode"] != "replay":
+                    path.parent.mkdir(parents=True, exist_ok=True)
+                    path.write_text(json.dumps({"t": time.time(), "rows": rows}))
+            except Exception as e:
+                print(f"  (could not save MoneyPuck copy: {e})")
+            return rows
+    try:
+        saved = json.loads(path.read_text())
+        age = (time.time() - saved["t"]) / 3600
+        STATE["mp"][kind] = age
+        print(f"  MoneyPuck {kind}: using the copy saved {age:.0f} h ago")
+        return saved["rows"]
+    except Exception:
+        STATE["mp"][kind] = None
         return []
-    return [row for row in csv.DictReader(io.StringIO(r.text)) if row.get("situation") == "all"]
 
 
 def _merge(store, rows, name_key, fields):

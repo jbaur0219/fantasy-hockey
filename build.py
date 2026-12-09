@@ -94,6 +94,9 @@ def health_report(site_data, nhl_counts):
     elif not xg:
         level = "warn" if level == "ok" else level
         items.append("MoneyPuck expected goals could not be loaded.")
+    elif (E.STATE.get("mp", {}).get("skaters") or 0) > E.MP_STALE_H:
+        level = "warn" if level == "ok" else level
+        items.append(f"MoneyPuck expected goals are {E.STATE['mp']['skaters'] / 24:.0f} days old (it couldn't be reached since).")
     if not site_data.get("matchup"):
         items.append("This week's matchup was not found.")
     if not L.STATE["known"]:
