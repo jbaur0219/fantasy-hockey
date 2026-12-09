@@ -56,7 +56,31 @@ STATE = {"watch": {}, "ref": 0}
 # ---------------------------------------------------------------------------
 # Schedule, opponents and per-day values
 # ---------------------------------------------------------------------------
+STAND_PRIOR = 30         # games of .500 hockey blended into each team's points % before it judges an opponent
+
+
+def _steady(standings):
+    """Standings with each team's points % pulled toward the league average by STAND_PRIOR games, so a hot or cold
+    start doesn't swing a player's value. Projection check (docs/projection-check-2026-12-09.md, 12,219 skater games
+    this season, standings as they stood each Monday): the raw factor made per-game predictions worse than no factor
+    at all (early-season standings are mostly noise); this version beat both."""
+    if not standings:
+        return standings
+    key = id(standings)
+    hit = _STEADY.get("k")
+    if hit and hit[0] == key:
+        return hit[1]
+    mean = sum(v["pct"] for v in standings.values()) / len(standings)
+    out = {k: {**v, "pct": mean + (v["pct"] - mean) * v["gp"] / (v["gp"] + STAND_PRIOR)} for k, v in standings.items()}
+    _STEADY["k"] = (key, out, standings)
+    return out
+
+
+_STEADY = {}
+
+
 def _mult(me, opp, home, standings):
+    standings = _steady(standings)
     s_me, s_opp = D.team_strength(me, standings), D.team_strength(opp, standings)
     m = 1 + 0.6 * (0.5 - s_opp) + 0.4 * (s_me - 0.5) + (0.02 if home else -0.02)
     tag = "weak" if s_opp <= 0.46 else ("strong" if s_opp >= 0.54 else "avg")
