@@ -212,8 +212,6 @@ max-height:min(48vh,380px);overflow:auto;box-shadow:0 8px 24px rgba(16,24,40,.25
 .pc-det{margin-top:18px;border-top:1px solid var(--line)}
 .pc-det>summary{cursor:pointer;list-style:none;padding:14px 0 6px;font-size:13px;font-weight:700;color:var(--accent);display:flex;align-items:center;gap:6px}
 .pc-det>summary::-webkit-details-marker{display:none}
-.pc-det>summary:before{content:'\25B8';font-size:12px;transition:transform .15s}
-.pc-det[open]>summary:before{transform:rotate(90deg)}
 .pc-vs{margin-top:14px;padding:10px 12px;border-radius:12px;background:var(--soft);font-size:14px}
 .pc-vs{display:flex;align-items:center;justify-content:space-between;gap:10px}
 .pc-vs .pc-swap{flex:none;border:1px solid var(--accent);background:transparent;color:var(--accent);border-radius:999px;padding:6px 12px;font-size:13px;font-weight:700;cursor:pointer}
@@ -586,13 +584,15 @@ input[type=text]:focus{outline:none;box-shadow:0 0 0 2px color-mix(in srgb,var(-
 select{-webkit-appearance:none;appearance:none;height:36px;border:0!important;border-radius:100px;background:var(--fill3) no-repeat right 11px center/11px 14px;
   background-image:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 11 14'%3E%3Cpath d='M2 5l3.5-3L9 5M2 9l3.5 3L9 9' fill='none' stroke='%238e8e93' stroke-width='1.8' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E");
   padding:0 30px 0 14px!important;font:500 15px -apple-system,system-ui,sans-serif;color:var(--label)}
-input[type=checkbox]{-webkit-appearance:none;appearance:none;position:relative;width:51px;height:31px;border-radius:16px;background:var(--fill);vertical-align:middle;margin:0 8px 0 0;
+/* switch, iOS 26: a wide capsule track with a capsule (not round) knob that stretches while pressed (user, 2026-12-08:
+   "The Apple one is more oval shaped"). 63 x 28 track, 39 x 24 knob, 2 px inset. */
+input[type=checkbox]{-webkit-appearance:none;appearance:none;position:relative;width:63px;height:28px;border-radius:14px;background:var(--fill);vertical-align:middle;margin:0 8px 0 0;
   cursor:pointer;transition:background .3s var(--ease);flex:none}
-input[type=checkbox]:before{content:'';position:absolute;top:2px;left:2px;width:27px;height:27px;border-radius:14px;background:#fff;
-  box-shadow:0 3px 8px rgba(0,0,0,.15),0 3px 1px rgba(0,0,0,.06);transition:transform .45s var(--spring),width .3s var(--spring)}
+input[type=checkbox]:before{content:'';position:absolute;top:2px;left:2px;width:39px;height:24px;border-radius:12px;background:#fff;
+  box-shadow:0 1px 2px rgba(0,0,0,.08),0 2px 6px rgba(0,0,0,.12);transition:transform .45s var(--spring),width .3s var(--spring),left .3s var(--spring)}
 input[type=checkbox]:checked{background:var(--green)}
 input[type=checkbox]:checked:before{transform:translateX(20px)}
-input[type=checkbox]:active:before{width:33px}input[type=checkbox]:checked:active:before{transform:translateX(14px)}
+input[type=checkbox]:active:before{width:45px}input[type=checkbox]:checked:active:before{transform:translateX(14px)}
 .controls{display:flex;flex-wrap:wrap;gap:10px;align-items:center;margin:2px 0 12px}
 .controls label{display:inline-flex;align-items:center;font-size:15px;color:var(--label)}
 .controls input[type=text]{flex:1 1 100%}
@@ -1164,7 +1164,7 @@ table.edge i.b2b{display:inline-block;width:5px;height:5px;border-radius:50%;bac
 .rx>.rxi.nest{padding-bottom:0}
 .rx.open>.rxi{display:block}
 /* drop-downs: the chevron turns as soon as you tap, even though the content keeps its space until it has slid shut */
-.pc-det.xp-shut>summary:before{transform:none}
+.pc-det.xp-shut>summary:after,.tl-how.xp-shut>summary:after,.mu-bn.xp-shut>summary:after{transform:none}
 /* keep small animated pieces from re-laying-out the page around them */
 #bnav{contain:layout style}
 .tbcap{contain:layout style}
@@ -1747,3 +1747,11 @@ body.nophoto .rkv-r+.rkv-r:before{left:44px}
 .tf-only{display:flex;align-items:center;justify-content:space-between;gap:12px;font-size:16px;padding:6px 2px 10px}
 .tf-only input{flex:none;margin:0!important}
 .tf-top .tf-ndt{flex:none;font-style:normal;color:var(--orange,#ff9500);background:color-mix(in srgb,var(--orange,#ff9500) 14%,transparent)}
+/* drop-downs: an SF-style chevron after the label that turns down when open (replaces the old ▸ triangle) */
+.pc-det>summary,.tl-how>summary,.mu-bn>summary{display:flex;align-items:center;gap:6px}
+.pc-det>summary:after,.tl-how>summary:after,.mu-bn>summary:after{content:'';flex:none;width:7px;height:12px;background:currentColor;
+  -webkit-mask:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 7 12'%3E%3Cpath d='M1.2 1.2L5.8 6l-4.6 4.8' fill='none' stroke='%23000' stroke-width='1.9' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E") center/contain no-repeat;
+  mask:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 7 12'%3E%3Cpath d='M1.2 1.2L5.8 6l-4.6 4.8' fill='none' stroke='%23000' stroke-width='1.9' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E") center/contain no-repeat;
+  transition:transform .4s var(--spring)}
+.pc-det[open]>summary:after,.tl-how[open]>summary:after,.mu-bn[open]>summary:after{transform:rotate(90deg)}
+.pc-det.xp-shut>summary:after,.tl-how.xp-shut>summary:after,.mu-bn.xp-shut>summary:after{transform:none}
