@@ -54,8 +54,21 @@ def main(out="proj_data.json.gz"):
             print(f"  batch {k}: {view} {per} -> HTTP {r.status_code} {r.text[:150]!r}")
     n5 = sum(1 for p in players for s in p.get("stats") or [] if s.get("statSplitTypeId") == 5)
     print(f"fetched {len(players)} players, {n5} per-game entries")
+    # NHL standings as they stood each Monday, so the opponent factor can be tested without hindsight
+    from datetime import date, timedelta
+    standings, d = {}, date(2026, 10, 12)
+    while d <= date.today():
+        try:
+            r = requests.get(f"https://api-web.nhle.com/v1/standings/{d.isoformat()}", timeout=30)
+            rows = r.json().get("standings", []) if r.status_code < 400 else []
+            standings[d.isoformat()] = {(s.get("teamAbbrev") or {}).get("default"): {
+                "pct": s.get("pointPctg"), "gp": s.get("gamesPlayed")} for s in rows}
+        except Exception as e:
+            print(f"  standings {d}: {e}")
+        d += timedelta(days=7)
+    print(f"standings: {len(standings)} Mondays")
     with gzip.open(out, "wt") as f:
-        json.dump({"season": season, "schedules": sched, "players": players, "own": own}, f)
+        json.dump({"season": season, "schedules": sched, "players": players, "own": own, "standings": standings}, f)
 
 
 if __name__ == "__main__":
