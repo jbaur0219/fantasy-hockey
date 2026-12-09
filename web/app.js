@@ -1212,7 +1212,7 @@ function plist(ps){return ps.map(pl2).join(' + ');}
 function tfSide(ps){return ps.map(function(p){return '<a class="pl tf-p" data-av="1" data-id="'+p.id+'"><span class="tl-av">'+avHtml(p.id,p.tm)+'</span><span class="tf-pn"><b>'+esc(shortName(p.n))+'</b><span>'+esc(p.pos)+' &middot; '+esc(p.tm)+'</span></span></a>';}).join('');}
 function sugRow(r){
   var net=r.get.length-r.give.length,note=net>0?'You would need to drop '+net:(net<0?'Opens a roster spot':'');
-  return '<div class="tf-card"><div class="tf-top"><span class="tf-kind">'+r.kind+'</span><span class="tf-tm">'+esc(r.team.name)+'</span>'+(r.blk?'<i class="tag">on block</i>':'')+'</div>'
+  return '<div class="tf-card"><div class="tf-top"><span class="tf-kind">'+r.kind+'</span><span class="tf-tm">'+esc(r.team.name)+'</span>'+(r.blk?'<i class="tag">on block</i>':'')+(needHelp(r)?'<i class="tag tf-ndt">Helps your '+NEED_W[teamNeeds().weak]+'</i>':'')+'</div>'
     +'<div class="tf-cols"><div><div class="tf-lb">You give</div>'+tfSide(r.give)+'</div><div><div class="tf-lb">You get</div>'+tfSide(r.get)+'</div></div>'
     +'<div class="tf-bot"><div class="tf-nums"><div>You '+delta(r.d1)+' <span class="tf-sep">&middot;</span> Them '+delta(r.d2)+'</div>'
     +'<div class="muted">Points a week'+(note?' &middot; '+note:'')+'</div>'
@@ -1276,27 +1276,74 @@ function teamDealsIn(t){
      can look fine for both lineups but nobody would trust it) */
   function mx(ps){return Math.max.apply(null,ps.map(val));}
   var good=rows.filter(function(r){return r.c1>=need(r)&&r.c1>r.c2&&r.c2>=lo&&mx(r.give)<=mx(r.get)*1.1;}).sort(function(a,b){return b.sc-a.sc;});
-  /* variety: a player shows in at most 2 deals, at most 3 deals of one kind, so the list isn't one ask six ways */
+  return {good:good,rows:rows};
+}
+/* variety: a player shows in at most 2 deals, at most 3 deals of one kind, so the list isn't one ask six ways.
+   only = keep only deals that strengthen your weakest position group */
+function tfPick(S,only){
   var use={},kinds={},yes=[],lean=[];
-  good.forEach(function(r){
+  S.good.forEach(function(r){
+    if(only&&!needHelp(r))return;
     var bucket=r.c2>=0?yes:lean;if(bucket.length>=4||(kinds[r.kind]||0)>=3)return;
     var ps=r.give.concat(r.get);if(ps.some(function(p){return (use[p.id]||0)>=2;}))return;
     ps.forEach(function(p){use[p.id]=(use[p.id]||0)+1;});kinds[r.kind]=(kinds[r.kind]||0)+1;bucket.push(r);
   });
   var near=[];
-  if(!yes.length&&!lean.length)near=rows.slice().sort(function(a,b){return (Math.min(b.c1,b.c2)+0.25*b.c1)-(Math.min(a.c1,a.c2)+0.25*a.c1);}).slice(0,3);
+  if(!yes.length&&!lean.length)near=S.rows.filter(function(r){return !only||needHelp(r);}).sort(function(a,b){return (Math.min(b.c1,b.c2)+0.25*b.c1)-(Math.min(a.c1,a.c2)+0.25*a.c1);}).slice(0,3);
   return {yes:yes,lean:lean,near:near};
+}
+/* ---------- where your team is thin (user, 2026-12-08: "address areas of my team that are lacking. Like D").
+   Each team's starters per group (top 9 F, 5 D, 2 G by rest-of-season points a week, healthy only), ranked across the
+   league. Your weakest group = the one ranked lowest, and only if it's in the bottom half. Display only: it tags deals
+   that make that group better and can filter to them; it never changes how a deal is valued. */
+var NEED_N={F:9,D:5,G:2},NEED_W={F:'forwards',D:'defense',G:'goalies'},NEEDC=null;
+function grpSum(ps,g){return ps.filter(function(p){return p.grp===g&&okP(p);}).map(val).sort(function(a,b){return b-a;}).slice(0,NEED_N[g]).reduce(function(a,v){return a+v;},0);}
+function teamNeeds(){
+  if(NEEDC)return NEEDC;
+  return NEEDC=withROS(function(){
+    var o={g:{},weak:null};
+    ['F','D','G'].forEach(function(g){
+      var rows=D.teams.map(function(t){return {id:t.id,me:t.me,v:grpSum(t.players,g)};}).sort(function(a,b){return b.v-a.v;});
+      var vs=rows.map(function(r){return r.v;}).sort(function(a,b){return a-b;}),m=vs.length,med=m%2?vs[(m-1)/2]:(vs[m/2-1]+vs[m/2])/2;
+      var i=rows.findIndex(function(r){return r.me;});if(i<0)return;
+      var rk={};rows.forEach(function(r,j){rk[r.id]=j+1;});
+      o.g[g]={rank:i+1,n:m,v:rows[i].v,gap:rows[i].v-med,rk:rk};
+    });
+    var w=null;
+    ['F','D','G'].forEach(function(g){var x=o.g[g];if(!x||x.rank<=x.n/2)return;
+      if(!w||x.rank/x.n>o.g[w].rank/o.g[w].n||(x.rank/x.n===o.g[w].rank/o.g[w].n&&x.gap/NEED_N[g]<o.g[w].gap/NEED_N[w]))w=g;});
+    o.weak=w;return o;
+  });
+}
+function needHelp(r){
+  var N=teamNeeds();if(!N.weak)return false;
+  if(r.nd!=null)return r.nd;
+  var gi=r.give.map(function(p){return p.id;});
+  var after=D.mine.filter(function(p){return gi.indexOf(p.id)<0;}).concat(r.get);
+  return r.nd=withROS(function(){return grpSum(after,N.weak)-grpSum(D.mine,N.weak);})>=0.5;
+}
+function needsHtml(tid){
+  var N=teamNeeds(),h='<div class="tf-needs">';
+  ['F','D','G'].forEach(function(g){var x=N.g[g];if(!x)return;
+    h+='<div class="tf-nd'+(N.weak===g?' weak':'')+'"><div class="tf-ndk">'+NEED_W[g].charAt(0).toUpperCase()+NEED_W[g].slice(1)+'</div><div class="tf-ndv">'+pcOrd(x.rank)+'</div><div class="tf-ndn">of '+x.n+'</div></div>';});
+  h+='</div>';
+  var w=N.weak,x=w&&N.g[w],t=tid&&D.teams.filter(function(q){return String(q.id)===String(tid);})[0];
+  if(w)h+='<div class="tf-ndl">Your '+NEED_W[w]+' is your thinnest spot ('+pcOrd(x.rank)+' of '+x.n+')'+(-x.gap>=1?': '+f(-x.gap,1)+' points a week behind the middle of the league.':', though only about level with the middle of the league.')
+    +(t&&x.rk[t.id]?' '+esc(t.name)+(x.rk[t.id]<=3?' is '+pcOrd(x.rk[t.id])+' in '+NEED_W[w]+', so they have depth to trade.':' is '+pcOrd(x.rk[t.id])+' in '+NEED_W[w]+'.'):'')+'</div>';
+  else h+='<div class="tf-ndl">No clear hole: every part of your lineup is in the top half of the league.</div>';
+  return h;
 }
 function tfTeamRender(){
   var out=$('#tfTeamOut'),id=$('#tfTeamPick').value;
-  if(!id){out.innerHTML='<div class="muted">Pick a team to see the best trades you could ask them for: fair enough that they could say yes, but better for you.</div>';return;}
+  if(!id){out.innerHTML=needsHtml('')+'<div class="muted">Pick a team to see the best trades you could ask them for: fair enough that they could say yes, but better for you.</div>';return;}
   var t=D.teams.filter(function(x){return String(x.id)===id;})[0];if(!t)return;
   var k=String(t.id)+(poOn()?'p':'');
   if(!TFC[k]){out.innerHTML='<div class="tf-none">Looking for deals with '+esc(t.name)+'…</div>';setTimeout(function(){if($('#tfTeamPick').value===id){teamDeals(t);tfTeamRender();}},30);return;}
-  var S=TFC[k],h='';
+  var N=teamNeeds(),only=!!(TF.only&&N.weak),S=tfPick(TFC[k],only),h=needsHtml(t.id);
+  if(N.weak)h+='<label class="tf-only"><span>Only deals that help your '+NEED_W[N.weak]+'</span><input type="checkbox" id="tfOnly"'+(only?' checked':'')+'></label>';
   if(S.yes.length)h+='<div class="tfh">They\'d likely say yes</div><div class="tf-sub">Better for you, and it doesn\'t cost them.</div>'+S.yes.map(sugRow).join('');
   if(S.lean.length)h+='<div class="tfh">Leans your way</div><div class="tf-sub">Costs them a little, so they may want a small sweetener.</div>'+S.lean.map(sugRow).join('');
-  if(S.near.length)h+='<div class="tfh">Closest to a fair deal</div><div class="tf-sub">Nothing with '+esc(t.name)+' clearly helps you without hurting them, so these are the deals where the side that comes out worse loses the least.</div>'+S.near.map(sugRow).join('');
+  if(S.near.length)h+='<div class="tfh">Closest to a fair deal</div><div class="tf-sub">Nothing with '+esc(t.name)+' clearly helps you'+(only?' at '+NEED_W[N.weak]:'')+' without hurting them, so these are the deals where the side that comes out worse loses the least.</div>'+S.near.map(sugRow).join('');
   h+='<details class="tl-how"><summary>How these are picked</summary><div class="muted">Every 1-for-1, 2-for-1 and 1-for-2 between your roster and theirs, using the same estimate as the Trade lab: points per week over the rest of the season (a freed roster spot is filled with a typical free agent). A deal shows when it helps you by at least 0.5 a week (1.0 for an uneven deal), helps you more than them, and costs them no more than about 1 point a week. The best player in a deal is never one you give away for less, and your core players are never thrown in as extras. Open in lab to tweak a deal.</div></details>';
   out.innerHTML=h;
 }
@@ -1339,7 +1386,10 @@ function tradeInit(){
   $('#finderQ').addEventListener('input',function(){TF.q=this.value;finderRender();});
   var tp=$('#tfTeamPick');
   tp.innerHTML='<option value="">Choose a team</option>'+D.teams.filter(function(x){return !x.me;}).map(function(x){return '<option value="'+x.id+'">'+esc(x.name)+'</option>';}).join('');
+  var NN=teamNeeds();
+  if(NN.weak)$$('option',tp).forEach(function(o){var r=o.value&&NN.g[NN.weak].rk[o.value];if(r&&r<=3)o.textContent+=' · deep at '+NEED_W[NN.weak];});
   tp.addEventListener('change',tfTeamRender);
+  $('#tfTeamOut').addEventListener('change',function(e){if(e.target&&e.target.id==='tfOnly'){TF.only=e.target.checked;tfTeamRender();}});
   $('#tfSeg').addEventListener('click',function(e){var b=e.target.closest?e.target.closest('[data-tfm]'):null;if(b)tfMode(b.getAttribute('data-tfm'));});
   $('#finderOut').addEventListener('change',function(e){if(e.target&&e.target.id==='tfTeam'){TF.team=e.target.value;finderRender();}});
   document.addEventListener('click',function(e){
