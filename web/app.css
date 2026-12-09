@@ -1734,3 +1734,5 @@ body.nophoto .rkv-r+.rkv-r:before{left:44px}
 .rkv-r .ps-v b{font-size:17px}
 @media (prefers-color-scheme:dark){.rkv-seg button.on{background:#5a5a5e;box-shadow:0 3px 8px rgba(0,0,0,.3)}}
 #tfSearch[hidden]{display:none}
+.tf-seg{margin:2px 0 14px}
+#tfTeamBox[hidden],#tfTeamOut[hidden],#finderRes[hidden],#finderOut[hidden]{display:none}

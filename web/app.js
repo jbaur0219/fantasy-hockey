@@ -1097,7 +1097,7 @@ function runTradeIn(){
     +'<details class="tl-how"><summary>How this is calculated</summary><div class="muted">Points per week over the rest of the season: each player\'s projected points per game times his team\'s games, using each team\'s best lineup (9 F, 5 D, 1 UTIL, 2 G). Goalies count only the share of games they are expected to start. A roster spot a trade opens is filled with a typical free agent, not the best one. It does not know what a manager actually needs, so treat it as a starting point.</div></details>';
 }
 /* ---------- trading block + trade finder ---------- */
-var TF={id:null,q:'',team:''};
+var TF={id:null,q:'',team:'',mode:'p'};
 function pl2(p){return '<a class="pl" data-id="'+p.id+'">'+esc(p.n)+'</a> <span class="muted">'+esc(p.pos)+'</span>';}
 function blockRender(){
   var h='',n=0;
@@ -1231,7 +1231,7 @@ function finderRender(){
   out.hidden=q.length>=2;
   var p=TF.id?ALL[TF.id]:null;
   /* a chosen player replaces the search box; "Change" brings it back (user, 2026-12-08: removing him has to be obvious) */
-  var sb=$('#tfSearch');if(sb)sb.hidden=!!(p&&ownerTeam(p.id)&&q.length<2);
+  var sb=$('#tfSearch');if(sb)sb.hidden=TF.mode==='t'||!!(p&&ownerTeam(p.id)&&q.length<2);
   if(!p||!ownerTeam(p.id)){out.innerHTML='<div class="muted">Search for a player on your team (to see who could take him and what you could ask for) or on another team (to see what you could offer for him).</div>';return;}
   var S=suggestFor(p,ownerTeam(p.id)&&ownerTeam(p.id).me?TF.team:''),t='';
   t+='<div class="tf-sel"><span class="tl-av">'+avHtml(p.id,p.tm)+'</span><div class="tf-st"><span>'+(S.mine?'Offers for':'Get')+'</span><b>'+esc(p.n)+'</b><span>'+esc(p.pos)+' &middot; '+esc(p.tm)+' &middot; '+(S.mine?'your team':esc(S.owner.name))+(onBlock(p)?' &middot; on the block':'')+'</span></div>'
@@ -1248,6 +1248,64 @@ function finderRender(){
   if(poOn())how+='<div class="muted" style="margin-top:8px">Until the trade deadline, a deal\'s playoff weeks count as much as its regular-season weeks: the playoff line is the change per playoff week.</div>';
   t+='<details class="tl-how"><summary>How these are picked</summary>'+how+'<div class="muted">Includes 1-for-1, 2-for-1 and 1-for-2 deals, using the same estimate as the Trade lab below: points per week over the rest of the season, not just this week (a freed roster spot is filled with a typical free agent; a 2-for-1 must help you by at least 1 point a week). Players on a manager\'s block are ranked higher. Open in lab to tweak a deal.</div></details>';
   out.innerHTML=t;
+}
+/* ---------- trade finder by team: "pick a team, find the best trades that are fair but work out in my favor"
+   (user, 2026-12-08). Same estimate and bars as the player finder: rest-of-season points a week, a freed spot is a
+   typical free agent, no goalie pickup while you have one per G spot, never a core or producing player as a throw-in.
+   A deal shows when it clearly helps you (1-for-1: +0.5 a week, uneven: +1.0), helps you more than them, and costs
+   them at most about 1 point a week. "They'd likely say yes" = it doesn't cost them; "Leans your way" = small cost. */
+var TFC={};
+function teamDeals(t){var k=String(t.id)+(poOn()?'p':'');if(!TFC[k])TFC[k]=withROS(function(){return teamDealsIn(t);});return TFC[k];}
+function teamDealsIn(t){
+  var rows=[],seen={},myOk=D.mine.filter(okP);
+  var extra=myOk.filter(function(m){return m.cls!=='core'&&!((m.ppg||0)>=2.2&&(m.gp||0)>=10);});
+  var cand=topN(t.players,10),mo=topN(D.mine,12);
+  function add(give,get){
+    var k=give.map(function(p){return p.id;}).sort().join('+')+'/'+get.map(function(p){return p.id;}).sort().join('+');
+    if(seen[k])return;seen[k]=1;rows.push(swapEval(give,t,get));
+  }
+  myOk.forEach(function(m){t.players.forEach(function(q){if(okP(q))add([m],[q]);});});                 /* 1-for-1 */
+  cand.forEach(function(q){mo.forEach(function(m){extra.forEach(function(x){if(x.id!==m.id)add([m,x],[q]);});});});   /* 2-for-1 */
+  mo.forEach(function(m){pairs(cand).forEach(function(c){add([m],c);});});                              /* 1-for-2 */
+  var po=poOn();
+  rows.forEach(function(r){poTrade(r);r.blk=r.give.concat(r.get).some(onBlock);r.kind=r.give.length+'-for-'+r.get.length;
+    r.sc=r.c1+(r.blk?0.5:0)-(r.give.length+r.get.length>2?0.3:0);});
+  function need(r){return (r.give.length+r.get.length>2?1.0:0.5)*(po?2:1);}
+  var lo=po?-2:-1;
+  /* smell test: the best player in the deal is never one you give away for less (a surplus Hellebuyck for Sergachev
+     can look fine for both lineups but nobody would trust it) */
+  function mx(ps){return Math.max.apply(null,ps.map(val));}
+  var good=rows.filter(function(r){return r.c1>=need(r)&&r.c1>r.c2&&r.c2>=lo&&mx(r.give)<=mx(r.get)*1.1;}).sort(function(a,b){return b.sc-a.sc;});
+  /* variety: a player shows in at most 2 deals, at most 3 deals of one kind, so the list isn't one ask six ways */
+  var use={},kinds={},yes=[],lean=[];
+  good.forEach(function(r){
+    var bucket=r.c2>=0?yes:lean;if(bucket.length>=4||(kinds[r.kind]||0)>=3)return;
+    var ps=r.give.concat(r.get);if(ps.some(function(p){return (use[p.id]||0)>=2;}))return;
+    ps.forEach(function(p){use[p.id]=(use[p.id]||0)+1;});kinds[r.kind]=(kinds[r.kind]||0)+1;bucket.push(r);
+  });
+  var near=[];
+  if(!yes.length&&!lean.length)near=rows.slice().sort(function(a,b){return (Math.min(b.c1,b.c2)+0.25*b.c1)-(Math.min(a.c1,a.c2)+0.25*a.c1);}).slice(0,3);
+  return {yes:yes,lean:lean,near:near};
+}
+function tfTeamRender(){
+  var out=$('#tfTeamOut'),id=$('#tfTeamPick').value;
+  if(!id){out.innerHTML='<div class="muted">Pick a team to see the best trades you could ask them for: fair enough that they could say yes, but better for you.</div>';return;}
+  var t=D.teams.filter(function(x){return String(x.id)===id;})[0];if(!t)return;
+  var k=String(t.id)+(poOn()?'p':'');
+  if(!TFC[k]){out.innerHTML='<div class="tf-none">Looking for deals with '+esc(t.name)+'…</div>';setTimeout(function(){if($('#tfTeamPick').value===id){teamDeals(t);tfTeamRender();}},30);return;}
+  var S=TFC[k],h='';
+  if(S.yes.length)h+='<div class="tfh">They\'d likely say yes</div><div class="tf-sub">Better for you, and it doesn\'t cost them.</div>'+S.yes.map(sugRow).join('');
+  if(S.lean.length)h+='<div class="tfh">Leans your way</div><div class="tf-sub">Costs them a little, so they may want a small sweetener.</div>'+S.lean.map(sugRow).join('');
+  if(S.near.length)h+='<div class="tfh">Closest to a fair deal</div><div class="tf-sub">Nothing with '+esc(t.name)+' clearly helps you without hurting them, so these are the deals where the side that comes out worse loses the least.</div>'+S.near.map(sugRow).join('');
+  h+='<details class="tl-how"><summary>How these are picked</summary><div class="muted">Every 1-for-1, 2-for-1 and 1-for-2 between your roster and theirs, using the same estimate as the Trade lab: points per week over the rest of the season (a freed roster spot is filled with a typical free agent). A deal shows when it helps you by at least 0.5 a week (1.0 for an uneven deal), helps you more than them, and costs them no more than about 1 point a week. The best player in a deal is never one you give away for less, and your core players are never thrown in as extras. Open in lab to tweak a deal.</div></details>';
+  out.innerHTML=h;
+}
+function tfMode(m){
+  TF.mode=m;var seg=$('#tfSeg');
+  if(seg){seg.classList.toggle('two',m==='t');$$('button',seg).forEach(function(x){x.classList.toggle('on',x.getAttribute('data-tfm')===m);});}
+  $('#tfTeamBox').hidden=$('#tfTeamOut').hidden=(m!=='t');
+  $('#finderRes').hidden=$('#finderOut').hidden=(m==='t');
+  if(m==='t'){$('#tfSearch').hidden=true;tfTeamRender();}else finderRender();
 }
 function openInLab(give,get,tid){
   give=[].concat(give);get=[].concat(get);
@@ -1279,12 +1337,16 @@ function tradeInit(){
   tradeTeam();
   blockRender();finderRender();
   $('#finderQ').addEventListener('input',function(){TF.q=this.value;finderRender();});
+  var tp=$('#tfTeamPick');
+  tp.innerHTML='<option value="">Choose a team</option>'+D.teams.filter(function(x){return !x.me;}).map(function(x){return '<option value="'+x.id+'">'+esc(x.name)+'</option>';}).join('');
+  tp.addEventListener('change',tfTeamRender);
+  $('#tfSeg').addEventListener('click',function(e){var b=e.target.closest?e.target.closest('[data-tfm]'):null;if(b)tfMode(b.getAttribute('data-tfm'));});
   $('#finderOut').addEventListener('change',function(e){if(e.target&&e.target.id==='tfTeam'){TF.team=e.target.value;finderRender();}});
   document.addEventListener('click',function(e){
     var cl=e.target.closest?e.target.closest('[data-tfclear]'):null;
     if(cl){TF.id=null;TF.q='';TF.team='';var qi=$('#finderQ');qi.value='';finderRender();try{qi.focus({preventScroll:true});}catch(x){qi.focus();}return;}
     var b=e.target.closest?e.target.closest('[data-tf],[data-open]'):null;if(!b)return;
-    if(b.hasAttribute('data-tf')){TF.id=+b.getAttribute('data-tf');TF.q='';$('#finderQ').value='';finderRender();
+    if(b.hasAttribute('data-tf')){TF.id=+b.getAttribute('data-tf');TF.q='';$('#finderQ').value='';if(TF.mode==='t')tfMode('p');else finderRender();
       var c=$('#finderOut');if(c&&c.scrollIntoView)c.scrollIntoView({behavior:'smooth',block:'start'});}
     else{var pr=b.getAttribute('data-open').split(',');openInLab(pr[0].split('+').map(Number),pr[1].split('+').map(Number),+pr[2]);}
   });
