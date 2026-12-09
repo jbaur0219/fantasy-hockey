@@ -1230,9 +1230,12 @@ function finderRender(){
   res.innerHTML=h;
   out.hidden=q.length>=2;
   var p=TF.id?ALL[TF.id]:null;
+  /* a chosen player replaces the search box; "Change" brings it back (user, 2026-12-08: removing him has to be obvious) */
+  var sb=$('#tfSearch');if(sb)sb.hidden=!!(p&&ownerTeam(p.id)&&q.length<2);
   if(!p||!ownerTeam(p.id)){out.innerHTML='<div class="muted">Search for a player on your team (to see who could take him and what you could ask for) or on another team (to see what you could offer for him).</div>';return;}
   var S=suggestFor(p,ownerTeam(p.id)&&ownerTeam(p.id).me?TF.team:''),t='';
-  t+='<div class="tf-sel"><span class="tl-av">'+avHtml(p.id,p.tm)+'</span><div class="tf-st"><span>'+(S.mine?'Offers for':'Get')+'</span><b>'+esc(p.n)+'</b><span>'+esc(p.pos)+' &middot; '+esc(p.tm)+' &middot; '+(S.mine?'your team':esc(S.owner.name))+(onBlock(p)?' &middot; on the block':'')+'</span></div></div>';
+  t+='<div class="tf-sel"><span class="tl-av">'+avHtml(p.id,p.tm)+'</span><div class="tf-st"><span>'+(S.mine?'Offers for':'Get')+'</span><b>'+esc(p.n)+'</b><span>'+esc(p.pos)+' &middot; '+esc(p.tm)+' &middot; '+(S.mine?'your team':esc(S.owner.name))+(onBlock(p)?' &middot; on the block':'')+'</span></div>'
+    +'<button type="button" class="tf-chg" data-tfclear="1">Change</button></div>';
   if(S.mine)t+='<div class="tl-partner"><label for="tfTeam">Trade partner</label><select id="tfTeam"><option value="">Any team</option>'+D.teams.filter(function(x){return !x.me;}).map(function(x){return '<option value="'+x.id+'"'+(String(x.id)===String(TF.team)?' selected':'')+'>'+esc(x.name)+'</option>';}).join('')+'</select></div>';
   if(S.wins.length){t+='<div class="tfh">Win-win swaps (help both lineups)</div>'+S.wins.map(sugRow).join('');}
   else if(!S.near.length)t+='<div class="tf-none">No trade helps both lineups right now.</div>';
@@ -1278,6 +1281,8 @@ function tradeInit(){
   $('#finderQ').addEventListener('input',function(){TF.q=this.value;finderRender();});
   $('#finderOut').addEventListener('change',function(e){if(e.target&&e.target.id==='tfTeam'){TF.team=e.target.value;finderRender();}});
   document.addEventListener('click',function(e){
+    var cl=e.target.closest?e.target.closest('[data-tfclear]'):null;
+    if(cl){TF.id=null;TF.q='';TF.team='';var qi=$('#finderQ');qi.value='';finderRender();try{qi.focus({preventScroll:true});}catch(x){qi.focus();}return;}
     var b=e.target.closest?e.target.closest('[data-tf],[data-open]'):null;if(!b)return;
     if(b.hasAttribute('data-tf')){TF.id=+b.getAttribute('data-tf');TF.q='';$('#finderQ').value='';finderRender();
       var c=$('#finderOut');if(c&&c.scrollIntoView)c.scrollIntoView({behavior:'smooth',block:'start'});}
@@ -3510,6 +3515,29 @@ function rkHtml(p){
     +sub+sz+'<div class="rk-w">'+esc(rkWhy(p,r))+'</div><div class="rk-go">See all '+esc(rkPosName(p))+'<svg viewBox="0 0 8 14"><path d="M1.5 1.5L6.5 7l-5 5.5"/></svg></div></div></button>'
     +'<div class="rk-ft">Ranked by projected '+(p.grp==='G'?'points a start times his share of starts':'points a game')+' in your league\'s scoring, among every NHL '+g[0]+'.</div>';
 }
+/* season fantasy points + where he went in the draft and how his team got him (user, 2026-12-08) */
+function pcOrd(n){var v=n%100;return n+((v>10&&v<14)?'th':({1:'st',2:'nd',3:'rd'}[n%10]||'th'));}
+function pcDay(ms){var d=new Date(ms);return RET_MO[d.getMonth()]+' '+d.getDate();}
+function pcTeamName(id){var t=(D.teams||[]).filter(function(x){return String(x.id)===String(id);})[0];return t?(t.me?'you':t.name):'';}
+function pcSeason(p){
+  var tot=p.tot!=null?p.tot:((p.ppg||0)*(p.gp||0));
+  var h='<div class="pc-ss"><div class="pc-t"><div class="pc-tv">'+f(tot,1)+'</div><div class="pc-tk">Fantasy points</div></div>';
+  var dr=D.draft&&D.draft[p.id],ac=D.acq&&D.acq[p.id],own=p.slot!=='FA'?ownerTeam(p.id):null,dv=null,dk=null;
+  if(dr&&dr[1]){
+    var by=pcTeamName(dr[3]);
+    dv='Round '+dr[1]+(dr[2]?', pick '+dr[2]:'');
+    dk=(dr[0]?pcOrd(dr[0])+' overall':'Drafted')+(by?(by==='you'?' by you':' by '+esc(by)):'')+(dr[4]?' &middot; keeper':'');
+  }else if(ac&&ac[0]==='DRAFT'&&own){dv='Drafted';dk=own.me?'by you':'by '+esc(own.name);}
+  else if(D.draft&&Object.keys(D.draft).length){dv='Undrafted';dk='Nobody took him in your draft';}
+  if(dv)h+='<div class="pc-t"><div class="pc-tv">'+dv+'</div><div class="pc-tk">'+dk+'</div></div>';
+  h+='</div>';
+  /* how his current team got him, only when it isn't the draft pick already shown */
+  if(own&&ac&&ac[1]&&ac[0]!=='DRAFT'){
+    var who=own.me?'You':esc(own.name),how=ac[0]==='TRADE'?' traded for him ':' picked him up ';
+    h+='<div class="pc-acq">'+who+how+pcDay(ac[1])+'</div>';
+  }
+  return h;
+}
 function svTxt(v){return f(v,3).replace(/^0(?=\.)/,'');}   /* .912, the way hockey writes save % */
 function tile2(v,k){return '<div class="pc-t"><div class="pc-tv">'+v+'</div><div class="pc-tk">'+k+'</div></div>';}
 function modal(p){
@@ -3565,7 +3593,7 @@ function modal(p){
   if(u)h+='<div class="pc-h">Usage</div>'+u;
 
   /* season */
-  h+='<div class="pc-h">Season &middot; '+(p.gp==null?'-':p.gp)+' games</div><div class="pc-grid6'+(isG?' g4':'')+'">';
+  h+='<div class="pc-h">Season &middot; '+(p.gp==null?'-':p.gp)+' games</div>'+pcSeason(p)+'<div class="pc-grid6'+(isG?' g4':'')+'">';
   if(isG){   /* 2x2, no empty cell; goals against is left out (it is GAA x games) */
     h+=tile(p.gaa==null?'-':f(p.gaa,2),'GAA')+tile(p.svp==null?'-':svTxt(p.svp),'Save %')+tile(p.w==null?'-':p.w,'Wins')
       +tile(p.qs!=null?f(p.qs*100,0)+'%':(p.ga==null?'-':p.ga),p.qs!=null?'Quality starts':'Goals against');

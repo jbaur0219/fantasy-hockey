@@ -206,6 +206,9 @@ max-height:min(48vh,380px);overflow:auto;box-shadow:0 8px 24px rgba(16,24,40,.25
 .pc-n{font-size:12px;color:var(--muted);margin-top:2px;font-weight:400}
 .pc-grid6{display:grid;grid-template-columns:repeat(3,1fr);gap:8px}
 .pc-grid6.g4{grid-template-columns:repeat(2,1fr)}
+.pc-ss{display:grid;grid-auto-flow:column;grid-auto-columns:minmax(0,1fr);gap:8px;margin-bottom:8px}
+.pc-ss .pc-tv{font-size:20px}
+.pc-acq{font-size:13px;color:var(--muted);margin:-2px 2px 8px}
 .pc-det{margin-top:18px;border-top:1px solid var(--line)}
 .pc-det>summary{cursor:pointer;list-style:none;padding:14px 0 6px;font-size:13px;font-weight:700;color:var(--accent);display:flex;align-items:center;gap:6px}
 .pc-det>summary::-webkit-details-marker{display:none}
@@ -1672,9 +1675,11 @@ html.wm-on,html.wm-on body{overflow:hidden}
 .tf-none{color:var(--label2);font-size:15px;padding:12px 2px}
 .tf-sel{display:flex;align-items:center;gap:14px;margin:16px 0 14px}
 .tf-sel .tl-av .av{width:56px;height:56px}
-.tf-st{display:flex;flex-direction:column;min-width:0}
+.tf-st{display:flex;flex-direction:column;min-width:0;flex:1}
+.tf-chg{flex:none;align-self:center;border:0;background:var(--fill3);color:var(--tint);font:600 15px/1 -apple-system,system-ui,sans-serif;padding:9px 14px;border-radius:999px;cursor:pointer;min-height:36px}
+.tf-chg:active{opacity:.55;transition:none}
 .tf-st span:first-child{font-size:13px;font-weight:600;text-transform:uppercase;letter-spacing:.02em;color:var(--label2)}
-.tf-st b{font-size:22px;font-weight:700;letter-spacing:-.01em;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.tf-st b{font-size:22px;font-weight:700;letter-spacing:-.01em;line-height:1.15;overflow-wrap:anywhere}
 .tf-st span:last-child{font-size:14px;color:var(--label2)}
 .tf-card{background:var(--fill4);border-radius:18px;padding:14px;margin:10px 0}
 .tf-top{display:flex;align-items:center;gap:8px;margin-bottom:12px;min-width:0}
@@ -1728,3 +1733,4 @@ body.nophoto .rkv-r+.rkv-r:before{left:44px}
 .rkv-r.hl.hl-off{background:none}
 .rkv-r .ps-v b{font-size:17px}
 @media (prefers-color-scheme:dark){.rkv-seg button.on{background:#5a5a5e;box-shadow:0 3px 8px rgba(0,0,0,.3)}}
+#tfSearch[hidden]{display:none}
