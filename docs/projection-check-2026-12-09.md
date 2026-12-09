@@ -22,7 +22,7 @@ that leans harder on it looks a bit better here than it would live.
 | **Opponent factor** | **Made predictions worse than no factor at all** (+0.4% error). Early-season standings are mostly noise, so a team that started 5-1 got treated as elite. Factor at full strength is right only once standings are pulled toward .500 by games played | **fixed: `streams.STAND_PRIOR = 30`** |
 | Home ice | home 1.023 vs away 0.999: matches the app's ±2% | keep |
 | Back-to-back (2nd night) | 0.97 vs 1.02, but no help once the opponent factor is in | no change |
-| Spread | Top projections run high (2.5+/g: -0.23), low ones run low (<1/g: +0.15); shrinking 10% toward the F/D average is better in 8 of 9 weeks | **not changed yet**: it would shrink every move's gain ~10%, so the move bars (SHOW_NET etc.) must be re-checked with it. Revisit with the move backtest. |
+| Spread | Top projections run high (2.5+/g: -0.23), low ones run low (<1/g: +0.15); shrinking 10% toward the F/D average is better in 8 of 9 weeks | **fixed: `streams.SPREAD = 0.9`** after checking the bars: move gains didn't shrink and no move fell under a bar (`docs/spread-and-bars-2026-12-09.md`) |
 
 **Opponent fix, tested:** with standings pulled toward .500 by 30 games, per-game error goes from +0.0078 (raw
 factor, worse than none) to -0.0024 (better than none), beating the raw factor in 6 of 9 weeks; full strength is now
