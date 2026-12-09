@@ -1,0 +1,29 @@
+name: Projection check data
+run-name: Projection check data
+
+# Manual only. Saves this season's per-game points (read-only ESPN reads) as a downloadable file for
+# tools/proj_check.py, which tests how well the app's projections predicted real scoring. Never publishes anything.
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  fetch:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - run: pip install -r requirements.txt
+      - run: python tools/proj_fetch.py proj_data.json.gz
+        env:
+          ESPN_S2: ${{ secrets.ESPN_2 }}
+          SWID: ${{ secrets.SWID }}
+      - uses: actions/upload-artifact@v4
+        with:
+          name: proj-data
+          path: proj_data.json.gz
+          retention-days: 7
