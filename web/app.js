@@ -2904,7 +2904,9 @@ function uiToday(){
     uiPut('Today',h,{v:'today',s:'main',c:0});glCount(document.getElementById('s-today-main'));return;
   }
   var lk=C.lock[fi],S=D.sb,si=S&&S.dates?S.dates.indexOf(C.dates[fi]):-1,dk=C.dates[fi];
-  var all=P?P.moves.filter(function(m){return m.t===fi;}):[];
+  /* a move whose add is already on your roster is made, whatever the plan says (user 2026-12-09, Wennberg) */
+  var onR={};(D.mine||[]).forEach(function(p){onR[p.id]=1;});
+  var all=P?P.moves.filter(function(m){return m.t===fi&&!onR[m.add.id];}):[];
   var cl=P?P.moves.filter(function(m){return m.waiver&&m.t-1===fi;}):[];
   /* lineup changes for the same day (same list as Roster > Lineup); a move today that drops a player wins over starting him */
   var dropT={};all.forEach(function(m){dropT[m.drop.id]=1;});

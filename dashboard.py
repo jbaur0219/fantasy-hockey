@@ -438,6 +438,13 @@ def build_context(cfg, data, league, standings, now_ms):
     abbr, games = schedule_maps(data["schedules"])
     sp = data["roster"].get("scoringPeriodId", 1)
     mine, fas = A.build_players(data, cfg)
+    # ESPN's free-agent list can lag its rosters for a moment after an add (user 2026-12-09: Wennberg stayed on To do
+    # after he was added). A player on any team's roster is never a free agent, so never suggested as an add.
+    held = {e.get("playerId") for t in data["roster"].get("teams", []) for e in (t.get("roster") or {}).get("entries", [])}
+    held |= {p["id"] for p in mine}
+    if any(p["id"] in held for p in fas):
+        print(f"  free agents: left out {sum(1 for p in fas if p['id'] in held)} already on a roster (ESPN lag)")
+        fas = [p for p in fas if p["id"] not in held]
     moves = []                                   # move suggestions come from core.py (Game plan)
 
     teams = {t.get("id"): t for t in league.get("teams", [])}
