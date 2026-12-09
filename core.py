@@ -44,6 +44,14 @@ LEAN_NET = 1.5            # below this a move is Optional, whatever its tier
 SHOW_NET = 1.0            # smallest net gain a move needs to be on the plan you see
 LATE_NET = 0.5            # ...in the last LATE_DAYS days of the matchup: unused moves expire, so any real gain counts
 LATE_DAYS = 3
+# Next week counts too (user, 2026-12-08: "someone playing on Saturday or Sunday and then playing 4 games next week would
+# be a good add"). The roster you end this matchup with is the roster you start the next one with, so the plan also
+# scores each move's effect on next week's best daily lineups (NEXT_DAYS days, the same lineup-fit math as this week),
+# weighted by NEXT_W because next week brings fresh moves that could fix part of it. With it on, the long-term cost of
+# a drop (longterm.py) starts after next week, so next week is never counted twice. NEXT_W from the simulation in
+# docs/next-week-credit-2026-12-08.md.
+NEXT_W = 0.15
+NEXT_DAYS = 7
 HOLD_SLACK = 0.5          # a move already on the plan stays until it falls this far below the bar (no flip-flop)
 # Reading the matchup (user, 2026-11-27: "If I am up a lot and have a good chance to win, I don't need to pick up a
 # goalie and make a risky move like that"). When you are this likely to win already, a goalie add has to do one of two
@@ -104,6 +112,9 @@ class Model:
         self.per_day = per_day                  # league limit on adds per day (None: only the weekly limit)
         self.base, self.pool, self.ndays = base, pool, ndays
         self.cost, self._loss = {}, {}
+        # next week's per-day values (vt), when the caller asked for them (core.plan(tail=True)); none in old callers
+        self.nt = min((len(r.get("vt") or []) for r in list(base) + list(pool)), default=0) if NEXT_W > 0 else 0
+        self._t0 = None
         for xi, x in enumerate(pool):
             for yi, b in enumerate(base):
                 if b["ok"]:
@@ -164,10 +175,34 @@ class Model:
             total += v
         return total, days
 
+    def tail_total(self, moves):
+        """Next week's lineup points (NEXT_DAYS days) for the roster this plan ends the matchup with."""
+        if not self.nt:
+            return 0.0
+        gone = {yi for _, _, yi in moves if yi >= 0}
+        xout = {-1 - yi for _, _, yi in moves if yi < 0}
+        rows = [b for i, b in enumerate(self.base) if i not in gone] + \
+               [self.pool[xi] for xi, _, _ in moves if xi not in xout]
+        tot = 0.0
+        for d in range(self.nt):
+            F, Dn, G = [], [], []
+            for r in rows:
+                (F if r["g"] == "F" else Dn if r["g"] == "D" else G).append(r["vt"][d])
+            tot += day_value(F, Dn, G)
+        return tot
+
+    def nxt(self, moves):
+        """What `moves` add to next week's lineup, weighted (NEXT_W); 0 when next week isn't part of this plan."""
+        if not self.nt:
+            return 0.0
+        if self._t0 is None:
+            self._t0 = self.tail_total([])
+        return NEXT_W * (self.tail_total(moves) - self._t0)
+
     def score(self, moves):
         if not self.valid(moves):
             return float("-inf")
-        return self.lineup_total(moves)[0] - sum(self.c(xi, yi) for xi, _, yi in moves)
+        return self.lineup_total(moves)[0] - sum(self.c(xi, yi) for xi, _, yi in moves) + self.nxt(moves)
 
     def loss(self, yi, t):
         """Lineup points lost from day t on by dropping roster player yi alone. Games he would spend on your bench (his
@@ -186,6 +221,28 @@ class Model:
             self._loss[k] = tot
         return self._loss[k]
 
+    def tail_loss(self, yi):
+        """Next week's lineup points lost by dropping roster player yi alone (weighted, NEXT_W)."""
+        if not self.nt:
+            return 0.0
+        if not hasattr(self, "_tl"):
+            self._tl = {}
+        if yi not in self._tl:
+            self._tl[yi] = self._tail_without(yi)
+        return self._tl[yi]
+
+    def _tail_without(self, yi):
+        if self._t0 is None:
+            self._t0 = self.tail_total([])
+        rows = [b for i, b in enumerate(self.base) if i != yi]
+        tot = 0.0
+        for d in range(self.nt):
+            F, Dn, G = [], [], []
+            for r in rows:
+                (F if r["g"] == "F" else Dn if r["g"] == "D" else G).append(r["vt"][d])
+            tot += day_value(F, Dn, G)
+        return NEXT_W * (self._t0 - tot)
+
     def drop_options(self, xi, t, used_y, moves=()):
         x = self.pool[xi]
         out = []
@@ -201,7 +258,8 @@ class Model:
                 continue                    # a goalie add can take any skater's roster spot (a bench spot is a spot)
             if not b.get("ir") and x["g"] != "G" and b["g"] not in ("F", "D"):
                 continue                    # (moving an injured player to IR frees a spot for anyone)
-            out.append((self.loss(i, t) + self.cost[(xi, i)], sum(b["v"][t:]) + self.cost[(xi, i)], i))
+            tl = self.tail_loss(i)
+            out.append((self.loss(i, t) + self.cost[(xi, i)] + tl, sum(b["v"][t:]) + self.cost[(xi, i)] + tl, i))
         # Try the cheapest drops by lineup points lost (a player whose games sit on your bench costs nothing) AND by his
         # own points. Lineup loss alone is measured one drop at a time, so it can hide drops that are cheap together;
         # the union never searches less than the old list did.
@@ -438,7 +496,20 @@ def room_out_ids(mine, fas, game, ndays, standings, starters, nxt_games, ir_free
     return {a["out"]["id"] for a in act if a.get("out")}
 
 
-def build_inputs(mine, fas, game, ndays, standings, starters, pending=None):
+def tail_values(p, game, ndays, standings, starters, lineup_goalie=False):
+    """Expected points on each of the NEXT_DAYS days after this matchup (next week), same model as this week's values.
+    An injured player counts his healthy value times the share of it you are likely to get back (longterm.back_share),
+    so dropping an injured star never looks free next week."""
+    q = STR._with_eff(p)
+    share = 1.0
+    if q.get("inj") in A.BAD_INJURY:
+        share = LT.back_share(q)
+        q = {**q, "inj": "ACTIVE"}
+    full = STR._base_values(q, game, ndays + NEXT_DAYS, standings, starters, lineup_goalie=lineup_goalie)
+    return [round(x * share, 3) for x in full[ndays:]]
+
+
+def build_inputs(mine, fas, game, ndays, standings, starters, pending=None, tail=False):
     back_ids = {p["id"] for p in returning(mine)}
     entries = [{"p": p, "v": STR.values(p, game, ndays, standings, starters,
                                         lineup_goalie=(p["grp"] == "G" and p["slot"] == "G")),
@@ -463,7 +534,17 @@ def build_inputs(mine, fas, game, ndays, standings, starters, pending=None):
             ok = False                                       # a claim in flight: not a drop candidate
         base.append({"g": e["grp"], "v": v, "ok": ok, "bar": bar or STR.MIN_GAIN, "p": e["p"], "e": e, "claimed": claimed,
                      "ret": e.get("ret", False)})
-    return entries, base, [{"g": x["grp"], "v": x["v"], "waiver": x["waiver"], "p": x["p"], "x": x} for x in pool]
+    rows = [{"g": x["grp"], "v": x["v"], "waiver": x["waiver"], "p": x["p"], "x": x} for x in pool]
+    if tail and NEXT_W > 0:
+        for b in base:
+            if b["e"]["leave"] >= INF:                       # (a pending claim's dropped player is gone by then)
+                b["vt"] = tail_values(b["p"], game, ndays, standings, starters,
+                                      lineup_goalie=(b["g"] == "G" and b["p"].get("slot") == "G"))
+            else:
+                b["vt"] = [0.0] * NEXT_DAYS
+        for r in rows:
+            r["vt"] = tail_values(r["p"], game, ndays, standings, starters)
+    return entries, base, rows
 
 
 def show_bar(t, ndays):
@@ -472,13 +553,14 @@ def show_bar(t, ndays):
 
 
 def plan(mine, fas, game, ndays, days, standings, starters, moves_left, nxt_games, prev=None, reasons=True, only_prev=False,
-         keep_ids=(), healthy=True, ir_free=0, per_day=None, pending=None, risk=None):
+         keep_ids=(), healthy=True, ir_free=0, per_day=None, pending=None, risk=None, tail=False):
     """The plan. prev = [(add_id, day_label, drop_id), ...] from the previous build (kept unless clearly beaten).
     keep_ids: players you chose to keep this week (never suggested as drops). healthy: data was complete enough to call
     a move Strong. nxt_games: {team: games} over the long-term horizon after this matchup (longterm.HORIZON_DAYS).
     risk: {"lead", "sd", "p"} from matchup_projection before any move (see SAFE_WIN); None skips the check."""
     t0 = time.time()
-    entries, base, pool = build_inputs(mine, fas, game, ndays, standings, starters, pending=pending)
+    entries, base, pool = (build_inputs(mine, fas, game, ndays, standings, starters, pending=pending, tail=True) if tail
+                           else build_inputs(mine, fas, game, ndays, standings, starters, pending=pending))
     keep_ids = set(keep_ids or ())
     for b in base:
         if b["p"]["id"] in keep_ids:
@@ -559,7 +641,11 @@ def plan(mine, fas, game, ndays, days, standings, starters, moves_left, nxt_game
         by_p = {e["p"]["id"]: e for e in ents}
         days_now = [STR.day_value(STR._active(ents, d)) for d in range(ndays)]
         out = []
+        cum = []
         for (xi, t, yi), marg, tier in order:
+            nx0 = M.nxt(cum)
+            cum.append((xi, t, yi))
+            nx = round(M.nxt(cum) - nx0, 2)      # what this move adds to next week's lineup (weighted, NEXT_W)
             x = pool[xi]["x"]
             yid = M.who(yi)["p"]["id"]
             y = next((e for e in reversed(ents) if e["p"]["id"] == yid), None) or by_p[yid]
@@ -578,7 +664,8 @@ def plan(mine, fas, game, ndays, days, standings, starters, moves_left, nxt_game
                     cd += 1
                     cdd.append(d)
             mv = {"t": t, "day": days[t], "add": STR._brief(x["p"]), "drop": STR._brief(y["p"]),
-                  "gain": round(gain, 2), "cost": c, "net": round(gain - c, 2), "marg": marg, "need": M.who(yi)["bar"],
+                  "gain": round(gain, 2), "cost": c, "nxt": nx, "net": round(gain - c + nx, 2), "marg": marg,
+                  "need": M.who(yi)["bar"],
                   "games": sum(1 for i in range(t, ndays) if x["v"][i] > 0), "waiver": x["waiver"], "tier": tier,
                   "kept": (xi, t, yi) in keep}
             mv["ga"] = mv["games"]
@@ -593,12 +680,20 @@ def plan(mine, fas, game, ndays, days, standings, starters, moves_left, nxt_game
             mv.update(nd=ndays, g=x["grp"], dg=y["grp"], bar=show_bar(t, ndays), late=ndays - t <= LATE_DAYS,
                       cda=cda, cdd=cdd, healthy=healthy)
             mv["_xp"], mv["_yp"] = x["p"], y["p"]
+            mv["nxw"] = round(nx / NEXT_W, 1) if NEXT_W > 0 else 0.0    # unweighted: next week's lineup points
+            if M.nt:                              # games next week, for the reason line
+                xv = pool[xi].get("vt") or []
+                yv = M.who(yi).get("vt") or []
+                mv["gan"], mv["gdn"] = sum(1 for v in xv if v > 0), sum(1 for v in yv if v > 0)
             mv["ahead"] = ahead_note(mv, risk, nxt_games)
             mv["conf"] = confidence(mv, y["p"], healthy, x["p"])
             if with_reasons:
                 mv["why1"] = headline(mv, x["p"], y["p"])
                 if mv["ahead"]:
                     mv["why1"] += " " + mv["ahead"]
+                nw = next_note(mv, x["p"], y["p"])
+                if nw:
+                    mv["why1"] += " " + nw
                 hot = hot_note(x, t, ndays, M.pool, {q[0][0] for q in order})
                 if hot:
                     mv["why1"] += " " + hot
@@ -661,6 +756,23 @@ def plan(mine, fas, game, ndays, days, standings, starters, moves_left, nxt_game
     return {"base": round(base_total, 1), "total": round(after_total, 1), "gain": round(after_total - base_total, 1),
             "moves": out, "small": hidden, "before_days": before_days, "after_days": after_days, "ents": ents,
             "activate": activate, "ents0": [e for e in entries if e["leave"] > 0]}
+
+
+NEXT_NOTE = 1.0     # next-week points (weighted) that earn a move its "next week" sentence
+
+
+def next_note(mv, xp, yp):
+    """The sentence a move gets when a real part of its value comes next week (user, 2026-12-08)."""
+    nx = mv.get("nxt") or 0.0
+    if nx < NEXT_NOTE or "gan" not in mv:
+        return ""
+    a, d = _last(xp["n"]), _last(yp["n"])
+    ga, gd = mv["gan"], mv["gdn"]
+    if ga > gd:
+        return (f"It keeps paying next week too: {a} has {_games(ga)} then, {d} " + (f"{gd}." if gd else "none.") +
+                " Making it now saves next week's moves for other streams.")
+    return (f"It keeps paying next week too: {a} is the better player for {_games(ga)} then. "
+            "Making it now saves next week's moves for other streams.")
 
 
 def win_change(mv, risk):
