@@ -1737,7 +1737,35 @@ body.nophoto .rkv-r+.rkv-r:before{left:44px}
 .tf-seg{margin:2px 0 14px}
 #tfTeamBox[hidden],#tfTeamOut[hidden],#finderRes[hidden],#finderOut[hidden]{display:none}
 .tf-needs{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px;margin:0 0 8px}
-.tf-nd{background:var(--fill4);border-radius:14px;padding:10px 8px;text-align:center}
+.tf-nd{position:relative;display:block;width:100%;font:inherit;color:inherit;border:0;margin:0;background:var(--fill4);border-radius:14px;padding:10px 8px 16px;text-align:center;
+  -webkit-tap-highlight-color:transparent;box-shadow:inset 0 0 0 1.5px transparent;transition:box-shadow .3s var(--ease),transform .2s var(--ease)}
+.tf-nd:active{transform:scale(.97);transition:none}
+.tf-nd.on{box-shadow:inset 0 0 0 1.5px var(--tint)}
+.tf-nd.weak.on{box-shadow:inset 0 0 0 1.5px var(--orange,#ff9500)}
+.tf-ndc{position:absolute;left:50%;bottom:4px;width:10px;height:10px;margin-left:-5px;color:var(--label3);transform:rotate(90deg);transition:transform .45s var(--spring)}
+.tf-ndc svg{width:100%;height:100%}.tf-ndc svg .s{stroke-width:3}
+.tf-nd.on .tf-ndc{transform:rotate(-90deg);color:var(--tint)}
+.tf-nd.weak.on .tf-ndc{color:var(--orange,#ff9500)}
+/* every team's rank in the tapped group */
+.tf-lg{display:none;margin:0 0 10px}.tf-lg.open{display:block}
+.tf-lgh{display:flex;justify-content:space-between;font-size:12px;font-weight:600;text-transform:uppercase;letter-spacing:.02em;color:var(--label2);padding:2px 4px 6px}
+.tf-lgl{background:var(--fill4);border-radius:14px;overflow:hidden}
+.tf-lgr{display:flex;align-items:center;gap:10px;width:100%;min-height:44px;padding:6px 12px;border:0;margin:0;background:transparent;font:inherit;color:inherit;text-align:left;
+  -webkit-tap-highlight-color:transparent;transition:background .35s var(--ease)}
+.tf-lgr+.tf-lgr{border-top:.5px solid var(--sep)}
+.tf-lgr[data-ndt]:active{background:var(--fill3,var(--fill));transition:none}
+.tf-lgr.me{background:color-mix(in srgb,var(--tint) 12%,transparent)}
+.tf-lgk{width:18px;flex:none;text-align:right;font-size:13px;font-weight:600;color:var(--label2);font-variant-numeric:tabular-nums}
+.tf-lgm{flex:1;min-width:0;display:flex;flex-direction:column;gap:5px}
+.tf-lgn{font-size:15px;line-height:1.2;overflow-wrap:anywhere}
+.tf-lgr.pk{box-shadow:inset 3px 0 0 var(--tint)}.tf-lgr.pk .tf-lgn{color:var(--tint);font-weight:600}
+.tf-lgn i{font-style:normal;font-size:12px;font-weight:600;color:var(--tint);margin-left:2px}
+.tf-lgr.me .tf-lgn{font-weight:600}
+.tf-lgb{position:relative;height:4px;border-radius:2px;background:var(--fill)}
+.tf-lgb i{position:absolute;inset:0;border-radius:2px;transform-origin:left;background:hsl(var(--h) 70% 52%);transition:transform .45s var(--spring)}
+.tf-lgb b{position:absolute;top:-3px;width:1.5px;height:10px;margin-left:-.75px;border-radius:1px;background:var(--label3)}
+.tf-lgv{flex:none;min-width:34px;text-align:right;font-size:15px;font-weight:600;font-variant-numeric:tabular-nums}
+.tf-lgf{font-size:12px;color:var(--label2);margin:6px 4px 0}
 .tf-ndk{font-size:12px;font-weight:600;text-transform:uppercase;letter-spacing:.02em;color:var(--label2)}
 .tf-ndv{font-size:22px;font-weight:700;font-variant-numeric:tabular-nums;margin-top:2px}
 .tf-ndn{font-size:12px;color:var(--label2)}

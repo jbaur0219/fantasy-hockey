@@ -1307,7 +1307,7 @@ function teamNeeds(){
       var vs=rows.map(function(r){return r.v;}).sort(function(a,b){return a-b;}),m=vs.length,med=m%2?vs[(m-1)/2]:(vs[m/2-1]+vs[m/2])/2;
       var i=rows.findIndex(function(r){return r.me;});if(i<0)return;
       var rk={};rows.forEach(function(r,j){rk[r.id]=j+1;});
-      o.g[g]={rank:i+1,n:m,v:rows[i].v,gap:rows[i].v-med,rk:rk};
+      o.g[g]={rank:i+1,n:m,v:rows[i].v,gap:rows[i].v-med,rk:rk,rows:rows,med:med};
     });
     var w=null;
     ['F','D','G'].forEach(function(g){var x=o.g[g];if(!x||x.rank<=x.n/2)return;
@@ -1322,16 +1322,45 @@ function needHelp(r){
   var after=D.mine.filter(function(p){return gi.indexOf(p.id)<0;}).concat(r.get);
   return r.nd=withROS(function(){return grpSum(after,N.weak)-grpSum(D.mine,N.weak);})>=0.5;
 }
+/* every team's rank in one group (user, 2026-12-08 9:14 PM: "Is there a way to see every teams without making it clunky?").
+   Tapping a tile opens the league list under the tiles with the app's one expand engine; tapping another tile while it's open
+   re-sorts the same rows in place (they slide to their new rank); tapping the open tile again closes it. Tapping a team picks
+   it as the trade partner. */
+function ndLgHtml(g,tid){
+  var x=teamNeeds().g[g];if(!x)return '';
+  var mx=x.rows.reduce(function(a,r){return Math.max(a,r.v);},0)||1,mp=Math.max(0,Math.min(100,x.med/mx*100));
+  var h='<div class="tf-lgh"><span>'+NEED_W[g].charAt(0).toUpperCase()+NEED_W[g].slice(1)+', every team</span><span>Pts / wk</span></div><div class="tf-lgl" data-flip>';
+  x.rows.forEach(function(r,i){
+    var t=D.teams.filter(function(q){return q.id===r.id;})[0]||{id:r.id,name:''},pk=tid&&String(r.id)===String(tid);
+    h+='<button type="button" class="tf-lgr'+(r.me?' me':'')+(pk?' pk':'')+'" data-k="t'+r.id+'"'+(r.me?'':' data-ndt="'+r.id+'"')+' style="--h:'+teamHue(t)+'">'
+      +'<span class="tf-lgk">'+(i+1)+'</span>'+muMono(t,'mono-s')
+      +'<span class="tf-lgm"><span class="tf-lgn">'+esc(t.name)+(r.me?' <i>You</i>':'')+'</span>'
+      +'<span class="tf-lgb"><i style="transform:scaleX('+(r.v/mx).toFixed(3)+')"></i><b style="left:'+mp.toFixed(1)+'%"></b></span></span>'
+      +'<span class="tf-lgv">'+f(r.v,1)+'</span></button>';
+  });
+  return h+'</div><div class="tf-lgf">Best '+NEED_N[g]+' healthy '+(g==='F'?'forwards':g==='D'?'defensemen':'goalies')+' on each roster, rest-of-season points a week. The line marks the middle of the league. Tap a team to look for trades with them.</div>';
+}
 function needsHtml(tid){
-  var N=teamNeeds(),h='<div class="tf-needs">';
+  var N=teamNeeds(),h='<div class="tf-needs">',lg=TF.lg&&N.g[TF.lg]?TF.lg:null;
   ['F','D','G'].forEach(function(g){var x=N.g[g];if(!x)return;
-    h+='<div class="tf-nd'+(N.weak===g?' weak':'')+'"><div class="tf-ndk">'+NEED_W[g].charAt(0).toUpperCase()+NEED_W[g].slice(1)+'</div><div class="tf-ndv">'+pcOrd(x.rank)+'</div><div class="tf-ndn">of '+x.n+'</div></div>';});
-  h+='</div>';
+    h+='<button type="button" class="tf-nd'+(N.weak===g?' weak':'')+(lg===g?' on':'')+'" data-ndg="'+g+'" aria-expanded="'+(lg===g)+'"><div class="tf-ndk">'+NEED_W[g].charAt(0).toUpperCase()+NEED_W[g].slice(1)+'</div><div class="tf-ndv">'+pcOrd(x.rank)+'</div><div class="tf-ndn">of '+x.n+'</div><span class="tf-ndc">'+SF.chev+'</span></button>';});
+  h+='</div><div class="tf-lg'+(lg?' open':'')+'" id="tfLg">'+(lg?ndLgHtml(lg,tid):'')+'</div>';
   var w=N.weak,x=w&&N.g[w],t=tid&&D.teams.filter(function(q){return String(q.id)===String(tid);})[0];
   if(w)h+='<div class="tf-ndl">Your '+NEED_W[w]+' is your thinnest spot ('+pcOrd(x.rank)+' of '+x.n+')'+(-x.gap>=1?': '+f(-x.gap,1)+' points a week behind the middle of the league.':', though only about level with the middle of the league.')
     +(t&&x.rk[t.id]?' '+esc(t.name)+(x.rk[t.id]<=3?' is '+pcOrd(x.rk[t.id])+' in '+NEED_W[w]+', so they have depth to trade.':' is '+pcOrd(x.rk[t.id])+' in '+NEED_W[w]+'.'):'')+'</div>';
   else h+='<div class="tf-ndl">No clear hole: every part of your lineup is in the top half of the league.</div>';
   return h;
+}
+function ndToggle(g){
+  var lg=$('#tfLg');if(!lg)return;
+  var was=TF.lg,open=was!==g,tid=$('#tfTeamPick').value;
+  $$('#tfTeamOut [data-ndg]').forEach(function(b){var on=open&&b.getAttribute('data-ndg')===g;b.classList.toggle('on',on);b.setAttribute('aria-expanded',on);});
+  if(was&&open&&lg.classList.contains('open')&&!lg._xp){TF.lg=g;uiMorph(lg,ndLgHtml(g,tid));return;}   /* switch groups: rows slide to their new rank */
+  TF.lg=open?g:null;
+  var box=xpBox(lg);
+  xpRun({host:lg,body:lg,box:box,rad:box?xpRad(box):'0px',open:open,
+    show:function(){if(open){lg._h=null;uiMorph(lg,ndLgHtml(g,tid));}lg.classList.add('open');},
+    hide:function(){lg.classList.remove('open');lg.innerHTML='';lg._h=null;}});
 }
 function tfTeamRender(){
   var out=$('#tfTeamOut'),id=$('#tfTeamPick').value;
@@ -1390,6 +1419,12 @@ function tradeInit(){
   if(NN.weak)$$('option',tp).forEach(function(o){var r=o.value&&NN.g[NN.weak].rk[o.value];if(r&&r<=3)o.textContent+=' · deep at '+NEED_W[NN.weak];});
   tp.addEventListener('change',tfTeamRender);
   $('#tfTeamOut').addEventListener('change',function(e){if(e.target&&e.target.id==='tfOnly'){TF.only=e.target.checked;tfTeamRender();}});
+  $('#tfTeamOut').addEventListener('click',function(e){
+    var b=e.target.closest?e.target.closest('[data-ndg],[data-ndt]'):null;if(!b)return;
+    if(b.hasAttribute('data-ndt')){var id=b.getAttribute('data-ndt');TF.lg=null;tp.value=id;tfTeamRender();   /* picked: the list steps aside for the deals */
+      var o=$('#tfTeamOut');if(o&&o.scrollIntoView)o.scrollIntoView({behavior:'smooth',block:'start'});return;}
+    ndToggle(b.getAttribute('data-ndg'));
+  });
   $('#tfSeg').addEventListener('click',function(e){var b=e.target.closest?e.target.closest('[data-tfm]'):null;if(b)tfMode(b.getAttribute('data-tfm'));});
   $('#finderOut').addEventListener('change',function(e){if(e.target&&e.target.id==='tfTeam'){TF.team=e.target.value;finderRender();}});
   document.addEventListener('click',function(e){
