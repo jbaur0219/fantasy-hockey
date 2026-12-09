@@ -307,6 +307,11 @@ function tdVal(p,si,S,W){
    chance), and only goalies whose team is at least TD_GW to win (betting line, else the standings guess). Then: start a
    picked goalie who is on the bench, in an open G spot or in place of a G-spot goalie who wasn't picked. */
 var TD_GW=0.5;
+/* "Both play, start the better one" needs a real gap (user, 2026-12-08 11:11 PM: "I have set my lineup probably 6 times this
+   week. And somehow this just popped up" -- Start Kulich 1.6 / Bench Nazar 1.5, +0.1). Projections for later days move a
+   few tenths every build, so a 0.1 bar flipped near-ties back and forth and undid lineups the user had just set. A swap
+   between two players who both play needs TD_SWAP points; no-game, not-starting, injured and open-spot fixes always show. */
+var TD_SWAP=0.5;
 function tdWin(p,si,S,W){
   var C=D.clock,fi=C&&S?C.dates.indexOf(S.dates[si]):-1,w=W&&W[p.id];
   return (w&&w.w&&fi>=0&&w.w[fi]!=null)?w.w[fi]:null;
@@ -332,7 +337,7 @@ function tdGoalies(si,S,W,val){
       x.why=!s.g?'no game':(s.np?(BAD.indexOf(a.inj)>=0?injLabel(a.inj).toLowerCase():'not starting'):'lower');
       x.gain=val(b)-(up(a)?val(a):0);x.vb=val(b);x.va=val(a);
     }else return;
-    if(x.why==='lower'&&x.gain<0.1)return;
+    if(x.why==='lower'&&x.gain<TD_SWAP)return;
     res.push(x);
   });
   return res;
@@ -373,7 +378,7 @@ function tdFixes(si,S){
   bench.forEach(function(b){
     var ok=fits[b.grp]||[],best=null;
     mine.forEach(function(a){if(used[a.id]||ok.indexOf(rdSl(a,si,S))<0||!up(a))return;if(!best||val(a)<val(best))best=a;});
-    if(!best||val(b)-val(best)<0.1)return;
+    if(!best||val(b)-val(best)<TD_SWAP)return;
     used[b.id]=used[best.id]=1;
     out.push({b:b,a:best,why:'lower',gain:val(b)-val(best),vb:val(b),va:val(best)});
   });
