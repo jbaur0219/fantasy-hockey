@@ -210,8 +210,49 @@ def opp_index(players, rs):
             g["oi"] = cache[t0].get(g["opp"], 1.0)
 
 
+STANDINGS = {}
+
+
+def stand_at(t0):
+    """Standings as of the Monday on or before t0."""
+    day = datetime.fromtimestamp(t0 / 1000, ET).date()
+    keys = sorted(k for k in STANDINGS if k <= day.isoformat())
+    return {k: v for k, v in (STANDINGS[keys[-1]] if keys else {}).items() if v.get("pct") is not None and v.get("gp")}
+
+
+def per_game_tests(rs, abbr, standings):
+    import dashboard as D
+    games = []
+    for r in rs:
+        st = stand_at(r["t0"])
+        for g in r["wk"]:
+            m, _ = STR._mult(abbr.get(g["tm"], "?"), abbr.get(g["opp"], "?"), g["home"], st)
+            games.append((g["pts"], r["proj"], m, g["b2b"], g["grp"] if "grp" in g else r["grp"]))
+
+    def mse(fn):
+        return sum((a - fn(p, m, b)) ** 2 for a, p, m, b, _ in games) / len(games)
+
+    base = mse(lambda p, m, b: p)
+    out = [f"- projection alone: {base:.4f}"]
+    for sc in (0.0, 0.25, 0.5, 0.75, 1.0, 1.25):
+        e = mse(lambda p, m, b, sc=sc: p * (1 + sc * (m - 1)))
+        out.append(f"- opponent factor x{sc} (app = x1.0): {e:.4f} ({e - base:+.4f})")
+    for bf in (1.0, 0.97, 0.95, 0.93):
+        e = mse(lambda p, m, b, bf=bf: p * m * (bf if b else 1))
+        out.append(f"- app opponent factor + back-to-back x{bf}: {e:.4f} ({e - base:+.4f})")
+    # shrink toward the group average: is the projection too spread out?
+    mu = {grp: sum(p for _, p, _, _, gg in games if gg == grp) / max(1, sum(1 for *_, gg in games if gg == grp))
+          for grp in "FD"}
+    for k in (1.0, 0.9, 0.85, 0.8, 0.7):
+        e = sum((a - (mu[gg] + k * (p - mu[gg])) * m) ** 2 for a, p, m, b, gg in games) / len(games)
+        out.append(f"- app factor + spread x{k} toward the F/D average (app = 1.0): {e:.4f} ({e - base:+.4f})")
+    return out
+
+
 def main(path):
     players, abbr = load(path)
+    with gzip.open(path, "rt") as f:
+        STANDINGS.update(json.load(f).get("standings") or {})
     b2b(players)
     gv = goal_value(players)
     base = rows(players, gv)
@@ -244,6 +285,8 @@ def main(path):
     for lo, hi in ((0, 0.9), (0.9, 0.97), (0.97, 1.03), (1.03, 1.1), (1.1, 9)):
         (x, nx), _ = game_ratio(base, lambda g, r: lo <= g.get("oi", 1) < hi)
         out.append(f"- opponent allowed {lo}-{hi}x league fantasy pts before that week: {x:.3f} ({nx} games)")
+    out += ["", "## Per-game factors, tested on top of the projection (error per game, lower is better)"]
+    out += per_game_tests(base, abbr, STANDINGS)
     txt = "\n".join(out)
     print(txt)
     return txt
