@@ -424,6 +424,22 @@ function tdToggle(btn){
   TD.set(k,on);
   $$('[data-chk="'+k+'"]').forEach(function(b){b.classList.toggle('on',on);b.setAttribute('aria-checked',on?'true':'false');var r=b.closest('.row');if(r)r.classList.toggle('done',on);});
   if(on&&navigator.vibrate)try{navigator.vibrate(8);}catch(e){}
+  if(on)tdSync();
+}
+/* Checking an item off means a change was just made in ESPN: read ESPN again so the row goes away for real (user,
+   2026-12-09: two moves made a second apart, the update that followed showed only the first). Quietly, at most one
+   ask per 20 s; the server queues it behind a build that is already running. The new data slides in as usual. */
+var TDS={t:0,h:0};
+function tdSync(){
+  clearTimeout(TDS.h);
+  TDS.h=setTimeout(function(){
+    if(Date.now()-TDS.t<20000)return;TDS.t=Date.now();
+    try{fetch('api/refresh',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({reason:'checked-off',force:true})})
+      .then(function(r){return r.ok?r.json():null;}).then(function(j){if(!j||j.state==='fresh'||j.state==='recent')return;var n=0;
+        (function poll(){if(++n>40)return;setTimeout(function(){fetch('api/status',{cache:'no-store'}).then(function(r){return r.json();})
+          .then(function(st){if(st&&st.building)poll();else if(window.FHUpdateNow)window.FHUpdateNow();}).catch(function(){});},4000);})();
+      }).catch(function(){});}catch(e){}
+  },4000);
 }
 /* ---------- Do it in ESPN (2026-11-30; user: "could we get this app to actually make the changes it is suggesting on
    espn?" ... "yep. build this all"). A lineup change, a move due today or a waiver claim gets a "Do it in ESPN" button.

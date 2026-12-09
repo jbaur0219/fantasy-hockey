@@ -643,13 +643,18 @@ def request_refresh(reason, keep, force):
     if keep is not None:                                        # a Keep tap must never be dropped: queue it if needed
         return {"state": request_build(label, keep, settle=False), "age_min": age}
     with LOCK:
-        if ST["building"]:
-            return {"state": "building", "age_min": age}
+        building = ST["building"]
         since = (time.time() - ST["last_start"]) / 60
+    if building:
+        # The running build may have read ESPN before a change you just made (user 2026-12-09: two adds made a second
+        # apart, the update showed only the first). A refresh you asked for queues one more build after it.
+        if force and since > 0.1:
+            request_build(label, settle=False)
+        return {"state": "building", "age_min": age}
     wanted = force or age is None or age >= STALE_MIN
     if not wanted:
         return {"state": "fresh", "age_min": age}
-    if since < (1.0 if force else STALE_MIN / 3) or (ST["login"] and not force and since < 60):
+    if since < (0.33 if force else STALE_MIN / 3) or (ST["login"] and not force and since < 60):
         return {"state": "recent", "age_min": age}              # one was just tried: do not hammer ESPN
     request_build(label)
     return {"state": "started", "age_min": age}
