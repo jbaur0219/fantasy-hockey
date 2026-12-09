@@ -7,7 +7,7 @@ on:
   workflow_dispatch:
 
 permissions:
-  contents: read
+  contents: write
 
 jobs:
   fetch:
@@ -22,8 +22,12 @@ jobs:
         env:
           ESPN_S2: ${{ secrets.ESPN_2 }}
           SWID: ${{ secrets.SWID }}
-      - uses: actions/upload-artifact@v4
-        with:
-          name: proj-data
-          path: proj_data.json.gz
-          retention-days: 7
+      - name: Save the file to the proj-data branch (never main)
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git checkout --orphan proj-data
+          git rm -rq --cached .
+          git add -f proj_data.json.gz
+          git commit -qm "Projection check data"
+          git push -f origin proj-data

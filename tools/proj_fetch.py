@@ -32,20 +32,26 @@ def main(out="proj_data.json.gz"):
            for it in lst.get("players", [])}
     print(f"players: {len(ids)}")
     players = []
-    top = {"value": PERIODS, "additionalValue": [f"00{season}", f"10{season}", f"02{season}"]}
+    tries = [(v, per) for per in (PERIODS, 60, 40) for v in ("kona_playercard", "kona_player_info")]
+    pick = None
     for k in range(0, len(ids), BATCH):
         part = ids[k:k + BATCH]
-        for view in ("kona_playercard", "kona_player_info"):
-            f2 = {"players": {"filterIds": {"value": part}, "limit": len(part),
-                              "filterStatsForTopScoringPeriodIds": top}}
+        for view, per in ([pick] if pick else tries):
+            top = {"value": per, "additionalValue": [f"00{season}", f"10{season}"]}
+            f2 = {"players": {"filterIds": {"value": part}, "filterStatsForTopScoringPeriodIds": top}}
+            if view == "kona_player_info":
+                f2["players"]["limit"] = len(part)
             r = requests.get(lurl, params=[("view", view)], cookies=ck, headers={"x-fantasy-filter": json.dumps(f2)},
                              timeout=60)
             if r.status_code < 400:
                 js = r.json()
                 got = [(it.get("player") if "player" in it else it) for it in (js.get("players") or [])]
                 players += got
+                if pick is None:
+                    print(f"  works: {view}, {per} days")
+                pick = (view, per)
                 break
-            print(f"  batch {k}: {view} -> HTTP {r.status_code}")
+            print(f"  batch {k}: {view} {per} -> HTTP {r.status_code} {r.text[:150]!r}")
     n5 = sum(1 for p in players for s in p.get("stats") or [] if s.get("statSplitTypeId") == 5)
     print(f"fetched {len(players)} players, {n5} per-game entries")
     with gzip.open(out, "wt") as f:
