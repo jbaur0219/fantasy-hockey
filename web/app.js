@@ -2334,7 +2334,7 @@ function gpRow(m,o){
     +'<div class="rx'+(open?' open':'')+'" id="x-'+key+'"><div class="rxi">'
     +(m.swapped?'<div class="rx-n">Instead of dropping '+esc(m.swapped)+', who you chose to keep.</div>':'')
     +(m.waiver?'<div class="rx-n warn">He is on waivers: put the claim in the day before.</div>':'')
-    +'<div class="rx-n">'+sgn(m.gain,1)+' pts is what this move adds to your lineup this week.</div>'
+    +'<div class="rx-n">'+sgn(m.gain,1)+' pts is what this move adds to your lineup this week.'+(m.nxw>=0.5?' He also adds about '+f(m.nxw,1)+' next week while he stays on your roster.':'')+'</div>'
     +((m.lt&&m.lt.lines&&m.lt.lines.length)?'<div class="rx-n gp-lt">Long term: '+esc(m.lt.lines.join(' '))+'</div>':'')
     +(((m.why_add&&m.why_add.length)||(m.why_drop&&m.why_drop.length))?'<details class="pc-det"><summary>Full reasons</summary>'+reasonsHtml(m)+'</details>':'')
     +'<div class="rx-act">'+keepBtn(m.drop)+cmpBtn(m.add,m.drop)+(o.week?'<button type="button" class="gbtn2" data-go="moves/plan">Whole week</button>':'')+'</div>'

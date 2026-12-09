@@ -51,7 +51,8 @@ def build(cfg, data, league, standings, now_ms, site_data, prev=None):
     used, moves_left = bg["used"], bg["left"]
     nxt = C.team_games(games, abbr, sp + ndays, 7)
     import longterm as LT
-    fut = LT.future_games(games, abbr, sp + ndays)     # for the long-term cost of each drop
+    # the long-term cost of each drop starts after next week: next week itself is scored in the plan (core.NEXT_W)
+    fut = LT.future_games(games, abbr, sp + ndays + (C.NEXT_DAYS if C.NEXT_W > 0 else 0))
 
     import keep as KP
     import roles as R
@@ -97,7 +98,7 @@ def build(cfg, data, league, standings, now_ms, site_data, prev=None):
             print(f"  matchup risk check skipped ({type(e).__name__}: {e})")
     res = C.plan(site_data["mine"], site_data["fas"], game, ndays, days, standings, starters, moves_left, fut, prev=prev,
                  only_prev=cautious, keep_ids=kept, healthy=healthy, ir_free=irf,
-                 per_day=bg.get("per_day"), pending=pend, risk=risk)
+                 per_day=bg.get("per_day"), pending=pend, risk=risk, tail=True)
     _, _, pool = C.build_inputs(site_data["mine"], site_data["fas"], game, ndays, standings, starters, pending=pend)
     before_rows = _day_rows(res["ents0"], ndays, days, game)     # the roster after any IR return (no move used)
     after_rows = _day_rows(res["ents"], ndays, days, game)

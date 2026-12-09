@@ -25,9 +25,10 @@ import streams as STR
 STATE_FILE = Path(__file__).with_name("plan_state.json")
 LOG_FILE = Path(__file__).with_name("history") / "moves.jsonl"     # every planned move that was made or missed
 KEEP = ("t", "day", "add", "drop", "gain", "cost", "net", "games", "waiver", "tier", "conf", "why1", "base",
-        "nd", "need", "kept", "ga", "gd", "ca", "cd", "g", "dg", "ir", "late", "bar", "marg", "cda", "cdd", "healthy")
+        "nd", "need", "kept", "ga", "gd", "ca", "cd", "g", "dg", "ir", "late", "bar", "marg", "cda", "cdd", "healthy",
+        "nxt", "nxw", "gan", "gdn")
 LOG_EXTRA = ("t", "nd", "need", "kept", "ga", "gd", "ca", "cd", "g", "dg", "ir", "cost", "late", "bar", "marg",
-             "games", "waiver", "tier", "cda", "cdd", "healthy")      # how the plan saw each move, for backtest.py
+             "games", "waiver", "tier", "cda", "cdd", "healthy", "nxt", "nxw")      # how the plan saw each move, for backtest.py
 
 
 def _load():
@@ -199,6 +200,14 @@ def next_week(cfg, data, league, standings, now_ms, site_data):
     fut = LT.future_games(games, abbr, sp + ndays)
     # a claim in with ESPN processes tomorrow, which is the start of next week: it is on your roster for all of it
     pend = [{**c, "t": 0} for c in site_data.get("pending") or [] if c.get("add") is not None]
+    # this week's last moves (often made for next week's games, core.NEXT_W) count as made: the preview never spends
+    # one of next week's moves on a player today's plan already adds
+    claimed = {c["add"] for c in pend}
+    for mv in (site_data.get("gameplan") or {}).get("moves") or []:
+        a, d = (mv.get("add") or {}).get("id"), (mv.get("drop") or {}).get("id")
+        if a is not None and a not in claimed:
+            pend.append({"add": a, "drop": None if mv.get("ir") else d, "t": 0})
+            claimed.add(a)
     plan = C.plan(site_data["mine"], site_data["fas"], game, ndays, days, standings, {}, PL.MOVE_LIMIT, fut, pending=pend,
                   ir_free=D.ir_free(league, site_data["mine"]))
     return {"base": plan["base"], "total": plan["total"], "gain": plan["gain"], "activate": plan.get("activate") or [],
