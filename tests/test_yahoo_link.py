@@ -67,5 +67,15 @@ class Routes(unittest.TestCase):
             shutil.rmtree(tmp, ignore_errors=True)
 
 
+
+class BuildEnv(unittest.TestCase):
+    def test_build_gets_a_token_and_the_stats_league(self):
+        with mock.patch.object(Y, "linked", lambda n: True), mock.patch.object(Y, "access_token", lambda n: "tok"), \
+                mock.patch.dict(os.environ, {"LEAGUE_ID": "557638258"}):
+            env, why = Y.build_env_for("sam")
+        self.assertEqual(env, {"YAHOO_TOKEN": "tok", "ESPN_POOL_LEAGUE": "557638258"})
+        with mock.patch.object(Y, "linked", lambda n: False):
+            self.assertEqual(Y.build_env_for("sam")[0], None)
+
 if __name__ == "__main__":
     unittest.main()

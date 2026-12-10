@@ -2,8 +2,8 @@
 PLATFORM ADAPTER INTERFACE: what the model needs from any fantasy platform, so ESPN is one adapter among several.
 
 The model (core, streams, goalies, planner...) works on plain player records and a LeagueSettings. An adapter's job is
-to read a platform's league, rosters, free agents and NHL schedule, and translate them. Only ESPN is built today
-(platforms/espn.py); Yahoo and Fantrax are listed so the shape is clear, and raise NotImplementedError.
+to read a platform's league, rosters, free agents and NHL schedule, and translate them. ESPN (platforms/espn.py) and
+Yahoo (platforms/yahoo.py) are built; Fantrax is listed so the shape is clear, and raises NotImplementedError.
 
 Every adapter is READ-ONLY: it never adds, drops, trades or changes anything on the platform.
 """
@@ -77,10 +77,6 @@ class NotBuilt(Platform):
 
     def settings(self, league):
         raise NotImplementedError(f"{self.name} is not supported yet (ESPN only for now)")
-
-
-class Yahoo(NotBuilt):
-    name = "yahoo"          # needs Yahoo Fantasy API OAuth app approval (see claude/railway-setup.md roadmap)
 
 
 class Fantrax(NotBuilt):

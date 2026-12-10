@@ -50,6 +50,8 @@ def load_env(path=".env"):
 def get_config():
     load_env()
     s2, swid = os.environ.get("ESPN_S2", ""), os.environ.get("SWID", "")
+    if (os.environ.get("PLATFORM") or "espn").lower() == "yahoo":
+        return yahoo_config(s2, swid)
     if not s2 or not swid or "paste" in s2.lower() or "paste" in swid.lower():
         sys.exit(
             "Missing login cookies.\n"
@@ -65,7 +67,27 @@ def get_config():
     }
 
 
+def yahoo_config(s2, swid):
+    """A Yahoo team's build (platforms/yahoo.py). Yahoo numbers its seasons by the year they start (2026 = 2026-27);
+    ESPN, whose player stats and NHL schedule the model reads, by the year they end, so the ESPN season is one more.
+    ESPN is read only for player stats, through the operator's league (ESPN_POOL_LEAGUE); nothing league-specific."""
+    ys = int(os.environ.get("SEASON") or "2026")
+    ESPN_GUARD["pool"] = os.environ.get("ESPN_POOL_LEAGUE") or ""
+    ESPN_GUARD["on"] = True
+    return {"platform": "yahoo", "league": os.environ.get("LEAGUE_ID", ""), "team": int(os.environ.get("TEAM_ID", "1")),
+            "season": ys + 1, "yahoo_season": ys, "yahoo_token": os.environ.get("YAHOO_TOKEN", ""),
+            "pool_league": ESPN_GUARD["pool"], "cookies": {"espn_s2": s2, "SWID": swid} if s2 and swid else {}}
+
+
+# A team on another platform has no ESPN league: every ESPN request about one (lineups by day, claims, game logs...)
+# is refused here, so each of those extras skips itself, except the player-stats read through ESPN_POOL_LEAGUE.
+ESPN_GUARD = {"on": False, "pool": ""}
+
+
 def espn_get(url, cookies, params=None, headers=None):
+    if ESPN_GUARD["on"] and "/leagues/" in url and not (ESPN_GUARD["pool"] and url.rstrip("/").endswith(
+            f"/leagues/{ESPN_GUARD['pool']}")):
+        raise ValueError("this team isn't in an ESPN league")
     r = requests.get(url, cookies=cookies, params=params, headers=headers, timeout=30)
     if r.status_code in (401, 403):
         sys.exit(

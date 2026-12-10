@@ -228,7 +228,14 @@ def find_matchup(league, team_id):
 
 
 def matchup_length(league, mp):
-    """Days in matchup mp: 7 per NHL week ESPN maps to it (usually one week, sometimes two around a break)."""
+    """Days in matchup mp: 7 per NHL week ESPN maps to it (usually one week, sometimes two around a break). A league
+    whose weeks aren't whole NHL weeks (Yahoo's first week, platforms/yahoo.py) gives the days itself (matchupPeriodDays)."""
+    try:
+        days = ((league.get("settings") or {}).get("scheduleSettings") or {}).get("matchupPeriodDays") or {}
+        if int(days.get(str(mp)) or 0) > 0:
+            return int(days[str(mp)])
+    except (AttributeError, TypeError, ValueError):
+        pass
     try:
         weeks = ((league.get("settings") or {}).get("scheduleSettings") or {}).get("matchupPeriods", {}).get(str(mp))
         return 7 * max(1, len(weeks or [1]))
