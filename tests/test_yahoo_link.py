@@ -61,7 +61,7 @@ class Routes(unittest.TestCase):
                     Y.finish("someone-else", st, "code", "https://h/connect/yahoo/callback")
             page = S.yahoo_pick_page([{"platform": "yahoo", "league": "465.l.888", "team": "9", "name": "Cat Team",
                                        "league_name": "Work Cats", "supported": False, "why": "Categories league"}])
-            self.assertNotIn(b"<button", page)
+            self.assertNotIn(b"<button class='row'", page)   # no team to pick (the Back bar is a button)
             self.assertIn(b"Categories league", page)
         finally:
             shutil.rmtree(tmp, ignore_errors=True)

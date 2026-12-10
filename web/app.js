@@ -3689,7 +3689,7 @@ document.addEventListener('click',function(e){
       .catch(function(){CFG.ref={err:'No connection.'};refRepaint();});
     return;}
   var go=e.target&&e.target.closest&&e.target.closest('#modal [data-go]');
-  if(go){location.href=go.getAttribute('data-go');return;}
+  if(go){try{sessionStorage.setItem('fh_ret',String(Date.now()));}catch(x){}location.href=go.getAttribute('data-go');return;}
   var tb=e.target&&e.target.closest&&e.target.closest('#modal [data-team]');
   if(tb){var key=tb.getAttribute('data-team'),cur=((CFG.me&&CFG.me.teams)||[]).filter(function(x){return x.active;})[0];
     if((cur&&cur.key===key)||CFG.sw)return;CFG.sw=key;CFG.swErr='';cfgRepaint();
@@ -3716,6 +3716,37 @@ document.addEventListener('click',function(e){
     fetch('api/alerts/test',{method:'POST',headers:{'Content-Type':'application/json'},body:'{}'}).then(function(r){return r.json();}).then(function(j){
       if(m)m.textContent=j.ok?'Sent':'Didn’t arrive';}).catch(function(){if(m)m.textContent='No connection';});}
 });
+
+/* Back from Connect ESPN / Yahoo lands on Settings > Add a team, where you left (user, 2026-12-10: "There is no back button
+   pages like this all need to have intuitive navigation"). Those pages go back with history.back(); when iOS reloads
+   the app instead of restoring it, reopen the page the person tapped from. */
+function cfgReturn(){
+  var t=0,nv=null;try{t=+sessionStorage.getItem('fh_ret')||0;sessionStorage.removeItem('fh_ret');}catch(e){}
+  try{nv=performance.getEntriesByType('navigation')[0];}catch(e){}
+  if(!t||Date.now()-t>36e5||!nv||nv.type!=='back_forward')return;
+  fetch('/api/me',{cache:'no-store',credentials:'same-origin'}).then(function(r){return r.ok?r.json():null;}).catch(function(){return null;})
+    .then(function(j){if(j){CFG.me=j.user||null;CFG.auth=!!j.auth;CFG.connect=j.connect||null;}cfgShow(cfgPage('add'));});
+}
+/* Swipe from the left edge goes back on any sheet page with a Back chevron (Settings pages, a player opened from a game),
+   like iOS: the page follows the finger and goes back past a third of the width or on a flick. */
+(function(){var S=null;
+  function put(x,anim){var b=S&&S.bx;if(!b)return;b.classList.add('edg');b.classList.toggle('edg-a',!!anim);b.style.setProperty('--edx',x+'px');}
+  function clear(bx){bx.classList.remove('edg','edg-a');bx.style.removeProperty('--edx');bx._swx=false;}
+  document.addEventListener('touchstart',function(e){S=null;
+    var m=document.getElementById('modal'),p=e.touches[0];
+    if(!m||!m.classList.contains('open')||e.touches.length!==1||p.clientX>24)return;
+    var bx=m.querySelector('.box'),bk=bx&&bx.querySelector('.gm-back');if(!bk)return;
+    S={bx:bx,bk:bk,x0:p.clientX,y0:p.clientY,dx:0,on:false,t:[[p.clientX,performance.now()]]};},{passive:true,capture:true});
+  document.addEventListener('touchmove',function(e){if(!S)return;var p=e.touches[0],d=p.clientX-S.x0;
+    if(!S.on){if(Math.abs(p.clientY-S.y0)>Math.abs(d)){S=null;return;}e.stopPropagation();if(d<8)return;S.on=true;S.bx._swx=true;}
+    e.stopPropagation();if(e.cancelable)e.preventDefault();
+    S.dx=Math.max(0,d);S.t.push([p.clientX,performance.now()]);if(S.t.length>5)S.t.shift();put(S.dx);},{passive:false,capture:true});
+  function end(){if(!S)return;var s=S;S=null;if(!s.on)return;
+    var a=s.t[0],b=s.t[s.t.length-1],v=(a&&b&&b[1]>a[1])?(b[0]-a[0])/(b[1]-a[1]):0,W=s.bx.offsetWidth||390;S=s;
+    if(s.dx>W/3||(v>0.4&&s.dx>30)){put(W,true);S=null;setTimeout(function(){clear(s.bx);s.bk.click();},RM?0:240);}
+    else{put(0,true);S=null;setTimeout(function(){clear(s.bx);},RM?0:360);}}
+  document.addEventListener('touchend',end,true);document.addEventListener('touchcancel',end,true);
+})();
 
 /* ---------- Schedule edge: per-team games + opponents + best free agents ---------- */
 UI.edgeWin=UI.edgeWin||0;
@@ -5854,6 +5885,6 @@ bootSafe(appStart,'appStart');
 bootSafe(uiStart,'uiStart');bootSafe(psInit,'psInit');bootSafe(function(){showTab((location.hash||'').slice(1));},'showTab');bootSafe(rkvInit,'rkvInit');
 bootSafe(ewResume,'ewResume');bootSafe(espnSync,'espnSync');
 bootSafe(updStart,'updStart');bootSafe(lvStart,'lvStart');
-bootSafe(wmMaybe,'wmMaybe');
+bootSafe(wmMaybe,'wmMaybe');bootSafe(cfgReturn,'cfgReturn');
 window.FH_UP=1;try{sessionStorage.removeItem('fh_boot');}catch(e){}   /* the loader's watchdog: the app has drawn */
 })();

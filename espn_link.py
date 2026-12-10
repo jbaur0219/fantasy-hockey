@@ -269,7 +269,7 @@ CONNECT_PAGE = r"""<!doctype html><html lang="en"><head><meta charset="utf-8">
 @media (prefers-color-scheme:dark){:root{--bg:#000;--card:#1c1c1e;--tx:#fff;--mut:#8e8e93;--sep:rgba(84,84,88,.65);--acc:#0a84ff;--bad:#ff453a;--ok:#30d158}}
 *{box-sizing:border-box;-webkit-tap-highlight-color:transparent}
 html,body{margin:0;background:var(--bg);color:var(--tx);font:17px/1.35 -apple-system,BlinkMacSystemFont,"SF Pro Text",system-ui,sans-serif;-webkit-text-size-adjust:100%}
-main{max-width:430px;margin:0 auto;padding:calc(env(safe-area-inset-top) + 48px) 16px calc(env(safe-area-inset-bottom) + 32px)}
+main{max-width:430px;margin:0 auto;padding:calc(env(safe-area-inset-top) + 52px) 16px calc(env(safe-area-inset-bottom) + 32px)}
 h1{font-size:34px;font-weight:700;letter-spacing:.37px;margin:0 4px 6px}
 p.sub{color:var(--mut);font-size:15px;margin:0 4px 22px}
 .hd{font-size:13px;color:var(--mut);text-transform:uppercase;letter-spacing:-.08px;margin:0 16px 7px}
@@ -292,7 +292,7 @@ a.bm{display:inline-block;padding:0 18px;border-radius:12px;background:var(--acc
 details{margin:0 0 24px}summary{color:var(--acc);list-style:none;margin:0 16px 10px;cursor:pointer}summary::-webkit-details-marker{display:none}
 .grp input{flex:1;min-width:0;border:0;background:transparent;color:var(--tx);font:inherit;outline:none}
 .hide{display:none}
-</style></head><body><main id="app"><h1>Connect ESPN</h1><p class="sub">Loading…</p></main><script>
+__NAVCSS__</style></head><body>__NAV__<main id="app"><h1>Connect ESPN</h1><p class="sub">Loading…</p></main><script>
 (function(){
 var A=document.getElementById('app'),Q=new URLSearchParams(location.search),T=Q.get('t')||'',S={};
 var ios=/iPhone|iPad|iPod/.test(navigator.userAgent)||(navigator.platform==='MacIntel'&&navigator.maxTouchPoints>1);
@@ -372,3 +372,5 @@ if(hs.get('s2')&&hs.get('swid')){var s2=hs.get('s2'),sw=hs.get('swid');history.r
 else api('/api/connect/espn'+(T?'?t='+encodeURIComponent(T):'')).then(function(j){if(j._s===401)return signin();if(j.error){page(head('Connect ESPN',esc(j.error)));return;}S=j;if(j.t)T=j.t;setup();});
 })();
 </script></body></html>"""
+import pagenav as _PN  # noqa: E402  (the Back bar: the Home Screen app has no browser bar)
+CONNECT_PAGE = CONNECT_PAGE.replace("__NAVCSS__", _PN.CSS).replace("__NAV__", _PN.bar("/"))
