@@ -1396,7 +1396,46 @@ def my_teams(me):
 
 def connect_options():
     """Which platforms "Add a team" offers, and where each one starts."""
-    return {"espn": "/connect/espn", "yahoo": "/connect/yahoo" if os.environ.get("YAHOO_CLIENT_ID") else None}
+    import yahoo_link
+    return {"espn": "/connect/espn", "yahoo": "/connect/yahoo" if yahoo_link.configured() else None}
+
+
+YAHOO_FOUND = {}                           # account -> the Yahoo teams its last sign-in found (Add only takes these)
+
+
+def plain_page(title, body_html, script=""):
+    """A small page in the app's colors for the connect steps (no app shell around them)."""
+    return ("<!doctype html><meta charset=utf-8><meta name=viewport content='width=device-width,initial-scale=1'>"
+            "<title>Fantasy Hockey</title><body style='font-family:-apple-system,sans-serif;padding:40px 20px;"
+            "background:#0b1d3a;color:#fff;max-width:520px;margin:auto'><h2>" + title + "</h2>" + body_html
+            + (f"<script>{script}</script>" if script else "")).encode()
+
+
+def yahoo_pick_page(found):
+    from html import escape
+    row = "display:block;margin:10px 0;padding:14px;border-radius:12px;background:#1c2f52;color:#fff;font:inherit;" \
+          "border:0;width:100%;text-align:left"
+    rows = []
+    for t in found:
+        sub = escape(t["league_name"]) + (" &middot; " + escape(t["why"]) if t.get("why") else "")
+        k = escape(f"{t['league']}.t.{t['team']}", True)
+        rows.append(f"<button style='{row}' data-k='{k}'><b>{escape(t['name'])}</b><br><small>{sub}</small></button>"
+                    if t["supported"] else
+                    f"<div style='{row};opacity:.5'><b>{escape(t['name'])}</b><br><small>{sub}</small></div>")
+    if not rows:
+        rows.append("<p>We didn't find a Yahoo hockey team for this season on that Yahoo account.</p>")
+    js = ("document.querySelectorAll('[data-k]').forEach(function(b){b.onclick=function(){b.disabled=true;"
+          "fetch('/api/connect/yahoo/teams',{method:'POST',credentials:'same-origin',headers:{'Content-Type':"
+          "'application/json'},body:JSON.stringify({keys:[b.dataset.k]})}).then(function(r){return r.json();})"
+          ".then(function(j){if(j.ok)location.replace('/');else{b.disabled=false;"
+          "document.getElementById('err').textContent=j.error||'That didn’t work.';}});};});")
+    return plain_page("Pick your Yahoo team", "<p>Tap a team to add it. You can add more later from Settings.</p>"
+                      + "".join(rows) + "<p id='err' style='color:#ff6b6b'></p><p><a style='color:#6cf' href='/'>Back to the app</a></p>", js)
+
+
+def yahoo_redirect(handler):
+    host = handler.headers.get("X-Forwarded-Host") or handler.headers.get("Host") or ""
+    return os.environ.get("YAHOO_REDIRECT_URI") or f"https://{host}/connect/yahoo/callback"
 
 
 def cant_read_page(why, teams):
@@ -1530,6 +1569,33 @@ class Handler(BaseHTTPRequestHandler):
         host = self.headers.get("X-Forwarded-Host") or self.headers.get("Host") or ""
         return urlparse(origin).netloc == host
 
+    def yahoo_get(self, path):
+        """Add a team > Yahoo: send the signed-in person to Yahoo, then list their Yahoo hockey teams to pick from."""
+        import yahoo_link
+        me = self.user()
+        nostore = {"Cache-Control": "no-store"}
+        if not me:
+            return self.send(303, b"", "text/plain", dict(nostore, Location="/login?next=/connect/yahoo"))
+        if not yahoo_link.configured():
+            return self.send(200, plain_page("Yahoo is coming soon", "<p>We're waiting on Yahoo to approve the app. "
+                             "<a style='color:#6cf' href='/'>Back</a></p>"), "text/html; charset=utf-8", nostore)
+        if path == "/connect/yahoo":
+            return self.send(303, b"", "text/plain",
+                             dict(nostore, Location=yahoo_link.start_url(me["name"], yahoo_redirect(self))))
+        q = parse_qs(urlparse(self.path).query)
+        try:
+            if q.get("error"):
+                raise ValueError("Yahoo sign-in was cancelled")
+            yahoo_link.finish(me["name"], q.get("state", [""])[0], q.get("code", [""])[0], yahoo_redirect(self))
+            YAHOO_FOUND[me["name"]] = yahoo_link.my_teams(me["name"])
+        except Exception as e:
+            log(f"yahoo connect failed for {me['name']}: {type(e).__name__}: {e}")
+            from html import escape
+            msg = str(e) if isinstance(e, ValueError) else "Yahoo didn't answer properly"
+            return self.send(200, plain_page("That didn't work", f"<p>{escape(msg)}.</p><p><a style='color:#6cf' "
+                             "href='/connect/yahoo'>Try again</a> &middot; <a style='color:#6cf' href='/'>Back</a></p>"),
+                             "text/html; charset=utf-8", nostore)
+        return self.send(200, yahoo_pick_page(YAHOO_FOUND[me["name"]]), "text/html; charset=utf-8", nostore)
     # ------------------------------------------------------------ Connect ESPN (espn_link.py)
     def connect_who(self, t, me=None):
         """The account connecting: the signed-in one, else the one the connect token names."""
@@ -1612,7 +1678,7 @@ class Handler(BaseHTTPRequestHandler):
         route = urlparse(self.path).path
         if route not in ("/api/refresh", "/api/subscribe", "/api/login", "/api/signup", "/api/logout", "/api/invite",
                          "/api/alerts/test", "/api/espn", "/api/autopilot", "/api/users/remove", "/api/team",
-                         "/api/team/remove", "/api/connect/espn", "/api/connect/espn/teams",
+                         "/api/team/remove", "/api/connect/yahoo/teams", "/api/connect/espn", "/api/connect/espn/teams",
                          "/api/connect/espn/forget"):
             return self.json({"error": "not found"}, 404)
         try:
@@ -1649,6 +1715,16 @@ class Handler(BaseHTTPRequestHandler):
             AU.logout(self.token())
             return self.json({"ok": True}, extra={"Set-Cookie": AUTHM.cookie_header("", self.https(), clear=True)})
         me = self.user()
+        if route == "/api/connect/yahoo/teams":                  # add the Yahoo teams picked after signing in
+            if not me:
+                return self.json({"error": "Sign in first."}, 401)
+            found = {f"{t['league']}.t.{t['team']}": t for t in YAHOO_FOUND.get(me["name"]) or [] if t["supported"]}
+            pick = [found[k] for k in body.get("keys") or [] if k in found]
+            if not pick:
+                return self.json({"error": "Sign in with Yahoo again, then pick a team."}, 400)
+            n = AU.add_teams(me["name"], [{k: v for k, v in t.items() if k not in ("supported", "why")} for t in pick])
+            log(f"yahoo: {me['name']} added {n} team(s)")
+            return self.json({"ok": True, "added": n})
         if route.startswith("/api/connect/espn"):
             return self.connect_post(route, body, me)
         if route in ("/api/team", "/api/team/remove"):          # Settings > Your teams: switch, or take one off
@@ -1737,6 +1813,8 @@ class Handler(BaseHTTPRequestHandler):
             return self.connect_get(path)
         if path in ("/login", "/join"):             # /join?code=...: an invite link opens straight on "Join"
             return self.send(200, AUTHM.LOGIN_PAGE.encode(), "text/html; charset=utf-8", {"Cache-Control": "no-store"})
+        if path in ("/connect/yahoo", "/connect/yahoo/callback"):
+            return self.yahoo_get(path)
         if path == "/api/me":
             me = self.user()
             u = me and {"name": me["name"], "role": me["role"], "operator": me["operator"], "team": me.get("team"),
