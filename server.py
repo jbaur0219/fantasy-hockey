@@ -36,6 +36,8 @@ Settings (environment variables)
                          it a key is made on the volume (DATA_DIR/creds.key).
   TEAM_ID                the owner's team (default 1). A friend signed in with an account tied to another team in the
                          same league gets that team's own app (see "Friends' teams" below).
+  SIGNUP_CAP             most accounts open sign-up may make (default 25). Open sign-up itself is the operator's switch
+                         in Settings (Friends > Open sign-ups), off by default, and only works with AUTH=1.
   AUTH=1                 require sign-in for the app, its data and every API. Off (the default) the app works as
                          before; only the owner pages (/admin/backtest, /admin/lifetime, /admin/selfcheck, /admin/accuracy) need sign-in.
 """
@@ -95,6 +97,7 @@ RUNS = DATA / "runs.json"
 TEAMS = DATA / "teams"
 FRIEND_IDLE_DAYS = 7                        # a friend's team not opened in this long is built only in the morning
 FRIEND_MAX = 15
+SIGNUP_CAP = int(os.environ.get("SIGNUP_CAP") or 25)
 
 LOCK = threading.Lock()
 PUB = threading.RLock()                     # one publish at a time (full builds and quick app-code updates)
@@ -342,6 +345,13 @@ def record_sends(title, results, kind="alert"):
             + ("sent" if r["ok"] else f"FAILED {r['code']} {r['detail']}"))
 
 
+def signups():
+    """Open sign-up (no invite): {"open", "cap", "used"}. The operator's switch in Settings, off until turned on, and
+    never open while sign-in isn't required (AUTH off would show the owner's app to anyone)."""
+    st = read_json(DATA / "signups.json") or {}
+    return {"open": bool(st.get("open")) and AUTH_ON, "cap": SIGNUP_CAP, "used": AU.open_count(), "auth": AUTH_ON}
+
+
 def subs_for(team=None):
     """The phones that get a team's alerts: phones signed in to a friend's team get that team's; every other phone (the
     owner, members with no team, phones linked before sign-in) gets the owner's, as before."""
@@ -350,6 +360,8 @@ def subs_for(team=None):
     except Exception:
         users = {}
     def sees(u):
+        if AUTHM.is_open_signup(u) and not AUTHM.teams_of(u):
+            return "-"                                  # an open sign-up with no team gets no one's alerts
         act = AUTHM.active_ref(u, HOME)
         return okey(act) if act and not is_home(act) else AUTHM.team_of(u, HOME["league"])
     return [s for s in load_subs() if sees(users.get(s.get("user"))) == team]
@@ -1455,6 +1467,36 @@ def cant_read_page(why, teams):
             "body:JSON.stringify({key:b.dataset.k})}).then(function(){location.replace('/');});};});</script>").encode()
 
 
+def onboard_page(connect):
+    """The only page an open sign-up sees until it connects a team: pick ESPN or Yahoo. Same look as the sign-in page."""
+    ya = (f"<a class='row' href='{connect['yahoo']}'><div class='m'><div class='t'>Yahoo</div><div class='s'>Sign in "
+          "with Yahoo. Your hockey teams there show up.</div></div><span class='ch'></span></a>") if connect.get("yahoo") else \
+         ("<div class='row off'><div class='m'><div class='t'>Yahoo</div><div class='s'>Coming soon.</div></div></div>")
+    return ("<!doctype html><html lang=en><head><meta charset=utf-8><meta name=viewport content='width=device-width,"
+            "initial-scale=1,viewport-fit=cover'><meta name=color-scheme content='light dark'><title>Add your team</title><style>"
+            ":root{--bg:#f2f2f7;--card:#fff;--tx:#000;--mut:#8e8e93;--sep:rgba(60,60,67,.29);--acc:#007aff}"
+            "@media (prefers-color-scheme:dark){:root{--bg:#000;--card:#1c1c1e;--tx:#fff;--sep:rgba(84,84,88,.65);--acc:#0a84ff}}"
+            "*{box-sizing:border-box;-webkit-tap-highlight-color:transparent}html,body{margin:0;background:var(--bg);color:var(--tx);"
+            "font:17px/1.3 -apple-system,BlinkMacSystemFont,system-ui,sans-serif;-webkit-text-size-adjust:100%}"
+            "main{max-width:430px;margin:0 auto;padding:calc(env(safe-area-inset-top) + 56px) 16px calc(env(safe-area-inset-bottom) + 24px)}"
+            "h1{font-size:34px;font-weight:700;letter-spacing:.37px;margin:0 4px 6px}p{color:var(--mut);font-size:15px;margin:0 4px 22px}"
+            ".grp{background:var(--card);border-radius:12px;overflow:hidden;margin-bottom:10px}"
+            ".row{display:flex;align-items:center;min-height:60px;padding:10px 16px;color:inherit;text-decoration:none;position:relative}"
+            ".row:active{background:rgba(128,128,128,.15)}.row+.row:before{content:'';position:absolute;top:0;left:16px;right:0;height:.5px;background:var(--sep)}"
+            ".m{flex:1;min-width:0}.t{font-weight:400}.s{color:var(--mut);font-size:13px;margin-top:2px}.off{opacity:.5}"
+            ".ch{width:8px;height:8px;border:solid var(--mut);border-width:2px 2px 0 0;transform:rotate(45deg);margin-left:12px;flex:none}"
+            ".ft{font-size:13px;margin:0 16px 28px}button{display:block;margin:0 auto;border:0;background:none;color:var(--acc);font:inherit;min-height:44px;padding:0 12px}"
+            "</style></head><body><main><h1>Add your team</h1><p>Connect the league you play in. The app reads your team "
+            "with your own sign-in and builds your plan in about a minute.</p><div class=grp>"
+            "<a class='row' href='" + connect.get("espn", "/connect/espn") + "'><div class='m'><div class='t'>ESPN</div>"
+            "<div class='s'>Sign in to ESPN once. Your hockey teams there show up.</div></div><span class='ch'></span></a>"
+            + ya + "</div><p class=ft>Head-to-head points leagues only for now. Every bit of advice is built on points, so "
+            "categories and roto leagues aren’t supported yet.</p><button id=out type=button>Sign out</button></main><script>"
+            "document.getElementById('out').onclick=function(){fetch('/api/logout',{method:'POST',credentials:'same-origin',"
+            "headers:{'Content-Type':'application/json'},body:'{}'}).then(function(){location.replace('/login');});};"
+            "</script></body></html>").encode()
+
+
 def league_teams(include_me=False):
     """[(id, name)] of the other teams in the owner's league, from the live page's data."""
     live = live_dir()
@@ -1665,6 +1707,11 @@ class Handler(BaseHTTPRequestHandler):
         owned = {(t["league"], t["team"]): t for t in res["teams"]}
         want = [owned[k] for k in {(str(x.get("league")), str(x.get("team")))
                                    for x in (body.get("teams") or []) if isinstance(x, dict)} if k in owned]
+        if any(not ELM.supported(t) for t in want):         # only head-to-head points leagues, never half-advised
+            return self.json({"error": "Only head-to-head points leagues work for now. Leave the others unticked."}, 400)
+        if AUTHM.is_open_signup(AU.users().get(name)) and any(is_home(t) for t in want):
+            # the operator's own league stays invite-only (Jack, 2026-12-09: no one else in his league until next season)
+            return self.json({"error": "Teams in that league join by invite for now."}, 400)
         refs = [dict({k: t[k] for k in ("platform", "league", "season", "team", "league_name")}, name=t["team_name"])
                 for t in want]
         n = AU.add_teams(name, refs)
@@ -1679,7 +1726,7 @@ class Handler(BaseHTTPRequestHandler):
         if route not in ("/api/refresh", "/api/subscribe", "/api/login", "/api/signup", "/api/logout", "/api/invite",
                          "/api/alerts/test", "/api/espn", "/api/autopilot", "/api/users/remove", "/api/team",
                          "/api/team/remove", "/api/connect/yahoo/teams", "/api/connect/espn", "/api/connect/espn/teams",
-                         "/api/connect/espn/forget"):
+                         "/api/connect/espn/forget", "/api/signups"):
             return self.json({"error": "not found"}, 404)
         try:
             n = int(self.headers.get("Content-Length") or 0)
@@ -1705,11 +1752,16 @@ class Handler(BaseHTTPRequestHandler):
                 return self.json({"error": msg}, 429 if why == "slow down" else 401)
             return self.json({"ok": True}, extra={"Set-Cookie": AUTHM.cookie_header(tok, self.https())})
         if route == "/api/signup":
-            tok, msg = AU.signup(body.get("code"), str(body.get("name") or "")[:64],
-                                 str(body.get("password") or "")[:200], self.client_ip())
+            name, pw = str(body.get("name") or "")[:64], str(body.get("password") or "")[:200]
+            if str(body.get("code") or "").strip():
+                tok, msg = AU.signup(body.get("code"), name, pw, self.client_ip())
+            elif not signups()["open"]:
+                tok, msg = None, "Joining is by invite for now. Ask someone who uses the app for a link."
+            else:
+                tok, msg = AU.signup_open(name, pw, self.client_ip(), SIGNUP_CAP)
             if not tok:
                 return self.json({"error": msg}, 400)
-            log(f"new account: {AUTHM.norm_name(body.get('name'))}")
+            log(f"new account: {AUTHM.norm_name(name)}{'' if body.get('code') else ' (open sign-up)'}")
             return self.json({"ok": True}, extra={"Set-Cookie": AUTHM.cookie_header(tok, self.https())})
         if route == "/api/logout":
             AU.logout(self.token())
@@ -1740,6 +1792,17 @@ class Handler(BaseHTTPRequestHandler):
             if live_dir(team) is None:                                 # first look: start building it
                 request_refresh("switch", None, True, team)
             return self.json({"ok": True, "teams": my_teams(me)})
+        if route == "/api/signups":                              # operator: open sign-up on or off (Settings)
+            if not me or not AUTHM.is_operator(me):
+                return self.json({"error": "owner only"}, 403)
+            if body.get("open") and not AUTH_ON:
+                return self.json(dict(signups(), error="Turn on required sign-in (AUTH=1) first."), 400)
+            write_atomic(DATA / "signups.json", json.dumps({"open": bool(body.get("open")), "by": me["name"],
+                                                            "at": int(time.time())}))
+            log(f"open sign-up turned {'on' if body.get('open') else 'off'} by {me['name']}")
+            return self.json(dict(signups(), ok=True))
+        if me and me.get("no_team") and route not in ("/api/team", "/api/team/remove"):
+            return self.json({"error": "Add your team first.", "onboard": True}, 403)
         if route == "/api/users/remove":
             if not me or not AUTHM.is_operator(me):
                 return self.json({"error": "owner only"}, 403)
@@ -1821,11 +1884,13 @@ class Handler(BaseHTTPRequestHandler):
                         "teams": my_teams(me)}
             if u and AUTHM.is_operator(me):
                 u["friends"] = sorted(AU.teams())            # teams that already have an account (Refer a friend)
+                u["signups"] = signups()                     # Settings > Friends > Open sign-ups
             if u:
                 u["espn"] = EL.info(me["name"])              # Connect ESPN: linked or not, and since when
             return self.json({"user": u,
                               "auth": AUTH_ON,
-                              "espn": ESPN_WRITES, "owner": AU.has_owner(), "connect": connect_options()})
+                              "espn": ESPN_WRITES, "owner": AU.has_owner(), "connect": connect_options(),
+                              "signup": signups()["open"]})
         if path.startswith("/admin/"):
             me = self.user()
             if not me or not AUTHM.is_operator(me):
@@ -1845,7 +1910,14 @@ class Handler(BaseHTTPRequestHandler):
             if path.startswith("/api/") or not (path.endswith("/") or path.endswith(".html")):
                 return self.json({"error": "sign in"}, 401)
             return self.send(303, b"", "text/plain", {"Location": "/login", "Cache-Control": "no-store"})
-        team = self.team(self.user())
+        me = self.user()
+        if me and me.get("no_team"):                      # open sign-up, no team yet: only the "Add your team" page
+            if path.startswith("/api/"):
+                return self.json({"error": "Add your team first.", "onboard": True}, 403)
+            if path == "/" or path.endswith(".html"):
+                return self.send(200, onboard_page(connect_options()), "text/html; charset=utf-8", {"Cache-Control": "no-store"})
+            return self.send(404, b"Not found", "text/plain")
+        team = self.team(me)
         if path == "/api/autopilot":
             return self.json(autopilot_info(self.user(), team))
         if path == "/api/users":                          # owner: friends' accounts (Settings > Friends)

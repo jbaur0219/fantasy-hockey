@@ -3563,9 +3563,13 @@ function cfgHtml(){
       (ap.can?'Sets today’s lineup before the first game: players who play start, players who don’t sit. Adds and drops always wait for you.':esc(ap.why))
       +(lt?'<br><span id="apLast">Last: '+lt+'</span>':'')+'<span id="apMsg"></span>');
   }
-  if(u&&u.role==='owner')h+=cfgSec('Friends',cfgRow('Friends',CFG.users?'<span class="st-v">'+CFG.users.length+'</span>':'',{tag:'button',attr:' data-set="users"',go:1})
-    +cfgRow('Refer a friend','',{tag:'button',attr:' data-set="refer"',go:1}),
-    'Send a league-mate a sign-up link. Their app shows their own team.');
+  if(u&&u.role==='owner'){var SU=u.signups||{};
+    h+=cfgSec('Friends',cfgRow('Friends',CFG.users?'<span class="st-v">'+CFG.users.length+'</span>':'',{tag:'button',attr:' data-set="users"',go:1})
+    +cfgRow('Refer a friend','',{tag:'button',attr:' data-set="refer"',go:1})
+    +'<label class="row st-r"><div class="row-m"><div class="row-t">Open sign-ups</div></div><input type="checkbox" id="suSw"'+(SU.open?' checked':'')+(SU.auth?'':' disabled')+'></label>',
+    (CFG.suErr?'<span class="st-red">'+esc(CFG.suErr)+'</span> ':'')+(!SU.auth?'Open sign-ups need required sign-in turned on first.':SU.open
+      ?'Anyone can make an account and connect their own ESPN or Yahoo league. '+(SU.used||0)+' of '+(SU.cap||0)+' spots used.'
+      :'Off: only people you send a link can join. On: anyone can make an account and connect their own league (your league stays invite-only).'));}
   var al=cfgAlerts();
   h+=cfgSec('Alerts',cfgRow('Alerts on this phone','<span class="st-v">'+esc(al)+'</span>')
     +(al==='On'?cfgRow('<span class="st-blue">Send a test alert</span>','<span class="st-v" id="stTest"></span>',{tag:'button',attr:' data-set="test"'}):''),
@@ -3593,7 +3597,7 @@ function cfgPage(k){
     var U=CFG.users,tn={};(D.teams||[]).forEach(function(t){tn[t.id]=t.name;});
     h+='<div class="st-t">Friends</div>';
     h+=cfgSec('',U==null?cfgRow('<span class="st-v">Loading…</span>',''):(!U.length?cfgRow('<span class="st-v">No friends have joined yet.</span>',''):
-      U.map(function(m){var sub=[m.team!=null?(tn[m.team]||'Team '+m.team):'Sees your team',m.seen?'Last opened '+cfgWhen(m.seen):'Not opened yet',m.phones?'Alerts on':''].filter(Boolean).map(esc).join(' &middot; ');
+      U.map(function(m){var sub=[m.open?((m.teams||[]).join(', ')||'No team yet'):m.team!=null?(tn[m.team]||'Team '+m.team):'Sees your team',m.seen?'Last opened '+cfgWhen(m.seen):'Not opened yet',m.phones?'Alerts on':''].filter(Boolean).map(esc).join(' &middot; ');
         return cfgRow(esc(m.name),'<button type="button" class="st-rm'+(CFG.rm===m.name?' on':'')+'" data-rm="'+esc(m.name)+'">'+(CFG.rm===m.name?'Confirm':'Remove')+'</button>',{sub:sub});}).join('')),
       CFG.uerr?'<span class="st-red">'+esc(CFG.uerr)+'</span>':'Removing someone signs them out on every device and stops their alerts. Their ESPN team isn’t touched.');
   }else if(k==='refer'){
@@ -3649,6 +3653,12 @@ function cfgWire(){
       .catch(function(){ap.disabled=false;ap.checked=!on;if(m)m.textContent=' No connection.';});
   });}
 
+  var su=document.getElementById('suSw');
+  if(su&&!su._w){su._w=1;su.addEventListener('change',function(){var on=su.checked;su.disabled=true;CFG.suErr='';
+    fetch('/api/signups',{method:'POST',credentials:'same-origin',headers:{'Content-Type':'application/json'},body:JSON.stringify({open:on})})
+      .then(function(r){return r.json().catch(function(){return {error:'The server didn’t answer properly.'};});})
+      .then(function(j){su.disabled=false;if(j&&j.ok&&CFG.me){CFG.me.signups=j;}else{su.checked=!on;CFG.suErr=(j&&j.error)||'Couldn’t change it.';}cfgRepaint();})
+      .catch(function(){su.disabled=false;su.checked=!on;CFG.suErr='No connection.';cfgRepaint();});});}
   var sw=document.getElementById('phSw');
   if(sw&&!sw._w){sw._w=1;sw.addEventListener('change',function(){UI.photos=sw.checked;try{localStorage.setItem('fh_photos',UI.photos?'on':'off');}catch(x){}uiPhotos();});}
 }

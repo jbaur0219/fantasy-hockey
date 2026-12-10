@@ -48,6 +48,7 @@ SCRYPT = {"n": 2 ** 14, "r": 8, "p": 1}
 NAME_RE = re.compile(r"^[a-z0-9][a-z0-9_.-]{2,31}$")
 MIN_PW, MAX_PW = 8, 200
 SEEN_EVERY = 3600                  # write an account's last use at most once an hour
+OPEN_PER_IP = 3                    # open sign-ups (no invite) allowed per address in FAIL_WINDOW
 
 
 def _b(x):
@@ -82,6 +83,16 @@ def norm_name(name):
 def is_operator(u):
     """Runs the app (not a league role). Old accounts said role "owner"."""
     return bool(u) and bool(u.get("operator") if "operator" in u else u.get("role") == "owner")
+
+
+def is_open_signup(u):
+    """Joined without an invite (open sign-up): sees only teams its own login connects, never the operator's."""
+    return bool(u) and bool(u.get("open")) and not is_operator(u)
+
+
+def no_team(u):
+    """An open sign-up that hasn't connected a team yet: it sees the "Add your team" page and nothing else."""
+    return is_open_signup(u) and not teams_of(u)
 
 
 def teams_of(u, home=None):
@@ -195,7 +206,7 @@ class Auth:
         return n
 
     # ------------------------------------------------------------ accounts
-    def add_user(self, name, pw, operator=False, teams=None):
+    def add_user(self, name, pw, operator=False, teams=None, open_=False):
         name = norm_name(name)
         if not NAME_RE.match(name):
             raise ValueError("Names are 3 to 32 letters, numbers, dots, dashes or underscores.")
@@ -207,6 +218,8 @@ class Auth:
                 raise ValueError("That name is taken.")
             us[name] = {"operator": bool(operator), "pw": hash_password(pw), "created": int(self.now()),
                         "teams": list(teams or [])}
+            if open_:
+                us[name]["open"] = True
             self._write("users.json", us)
         return name
 
@@ -235,11 +248,11 @@ class Auth:
         return name
 
     # ------------------------------------------------------------ rate limit
-    def _limited(self, *keys):
+    def _limited(self, *keys, most=MAX_FAILS):
         t = self.now()
         for k in keys:
             self.fails[k] = [x for x in self.fails.get(k, []) if t - x < FAIL_WINDOW]
-            if len(self.fails[k]) >= MAX_FAILS:
+            if len(self.fails[k]) >= most:
                 return True
         return False
 
@@ -302,7 +315,7 @@ class Auth:
         act = active_ref(u, self.home)
         return {"name": s["user"], "operator": op, "role": "owner" if op else "member",
                 "teams": teams_of(u, self.home), "team": team_of(u, self.home.get("league")),
-                "active": act, "active_key": act and ref_key(act)}
+                "active": act, "active_key": act and ref_key(act), "open": is_open_signup(u), "no_team": no_team(u)}
 
     # ------------------------------------------------------------ several teams (Settings > Your teams)
     def set_active(self, name, key):
@@ -393,8 +406,14 @@ class Auth:
     def members(self):
         """Every account but the owner's: name, team (or None), when it was made and when it was last used."""
         return sorted(({"name": n, "team": team_of(u, self.home.get("league")), "created": int(u.get("created") or 0),
-                        "seen": int(u.get("seen") or 0)} for n, u in self.users().items() if not is_operator(u)),
+                        "seen": int(u.get("seen") or 0), "open": is_open_signup(u),
+                        "teams": [str(t.get("name") or f"Team {t['team']}") for t in teams_of(u)] if is_open_signup(u) else []}
+                       for n, u in self.users().items() if not is_operator(u)),
                       key=lambda m: m["name"])
+
+    def open_count(self):
+        """How many accounts joined through open sign-up (the cap counts these)."""
+        return sum(1 for u in self.users().values() if is_open_signup(u))
 
     def remove(self, name):
         """Delete a member's account and sign out every device it is on. The owner can't be removed this way."""
@@ -451,6 +470,22 @@ class Auth:
         return self.login(name, pw, ip)[0], None
 
 
+    def signup_open(self, name, pw, ip="?", cap=0):
+        """Open sign-up, no invite: (token, None) or (None, message). The account starts with no team and sees only
+        the teams its own ESPN or Yahoo login connects. cap = most open accounts allowed (the operator's limit)."""
+        key = "signup:" + str(ip)
+        if self._limited("ip:" + str(ip)) or self._limited(key, most=OPEN_PER_IP):
+            return None, "Too many tries. Wait a few minutes."
+        if self.open_count() >= cap:
+            return None, "We’re full for now. Try again soon."
+        try:
+            self.add_user(name, pw, open_=True)
+        except ValueError as e:
+            return None, str(e)
+        self._fail(key)                              # counts toward this address's sign-ups
+        return self.login(name, pw, ip)[0], None
+
+
 def cookie_header(tok, secure=True, clear=False):
     attrs = ["Path=/", "HttpOnly", "SameSite=Lax"] + (["Secure"] if secure else [])
     if clear:
@@ -502,13 +537,20 @@ button:active{opacity:.6}button[disabled]{opacity:.45}
 </form>
 <button class="alt" id="sw" type="button">Have an invite code?</button>
 </main><script>
-(function(){var f=document.getElementById('f'),m=document.getElementById('m'),go=document.getElementById('go'),su=false;
-document.getElementById('sw').onclick=function(){su=!su;document.body.classList.toggle('su',su);m.textContent='';document.getElementById('t').textContent=su?'Join':'Sign in';go.textContent=su?'Create Account':'Sign In';this.textContent=su?'I already have an account':'Have an invite code?';f.pw.autocomplete=su?'new-password':'current-password';if(su)f.code.focus();};
-var inv=new URLSearchParams(location.search).get('code');
-if(inv){document.getElementById('sw').click();f.code.value=inv;document.getElementById('s').textContent='You\u2019re invited. Pick a name and password.';f.name.focus();}
+(function(){var f=document.getElementById('f'),m=document.getElementById('m'),go=document.getElementById('go'),sw=document.getElementById('sw'),
+t=document.getElementById('t'),s=document.getElementById('s'),Q=new URLSearchParams(location.search),inv=Q.get('code'),su=false,open=false;
+function mode(on){su=on;document.body.classList.toggle('su',su&&(!open||!!inv));m.textContent='';
+t.textContent=su?(open&&!inv?'Create account':'Join'):'Sign in';go.textContent=su?'Create Account':'Sign In';
+s.textContent=su?(inv?'You’re invited. Pick a name and password.':(open?'Pick a name and password. Next, connect your ESPN or Yahoo league.':'Fantasy Hockey')):'Fantasy Hockey';
+sw.textContent=su?'I already have an account':(open?'New here? Create an account':'Have an invite code?');
+f.pw.autocomplete=su?'new-password':'current-password';if(su)(inv||open?f.name:f.code).focus();}
+sw.onclick=function(){mode(!su);};
+if(inv){f.code.value=inv;mode(true);}
+fetch('api/me',{credentials:'same-origin',cache:'no-store'}).then(function(r){return r.json();}).then(function(j){
+if(j&&j.signup&&!inv){open=true;mode(su||Q.get('new')==='1');}}).catch(function(){});
 f.onsubmit=function(e){e.preventDefault();m.textContent='';go.disabled=true;
-var b={name:f.name.value,password:f.pw.value};if(su)b.code=f.code.value;
+var b={name:f.name.value,password:f.pw.value};if(su&&f.code.value)b.code=f.code.value;
 fetch(su?'api/signup':'api/login',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(b),credentials:'same-origin'})
-.then(function(r){return r.json().then(function(j){return [r,j];});}).then(function(x){if(x[0].ok){var n=new URLSearchParams(location.search).get('next')||'';location.replace(/^\/(?!\/)[^\\]*$/.test(n)?n:'./');}else{m.textContent=x[1].error||'That didn’t work.';go.disabled=false;}})
+.then(function(r){return r.json().then(function(j){return [r,j];});}).then(function(x){if(x[0].ok){var n=Q.get('next')||'';location.replace(/^\/(?!\/)[^\\]*$/.test(n)?n:'./');}else{m.textContent=x[1].error||'That didn’t work.';go.disabled=false;}})
 .catch(function(){m.textContent='No connection. Try again.';go.disabled=false;});};})();
 </script></body></html>"""
