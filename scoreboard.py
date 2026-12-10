@@ -183,6 +183,7 @@ def build(cfg, data, league, standings, now_ms):
             n += sum(len(D.games_on(games, p["team_id"], s, now_ms)) for s in left_periods)
         return n
 
+    over = not left_periods or not D.games_remaining(games, left_periods, now_ms)   # no NHL games left: scores are final
     out, pt, pw, pwm, pwt = [], {}, {}, {}, {}
     for m in cur:
         a, b = m["home"], m["away"]
@@ -191,7 +192,7 @@ def build(cfg, data, league, standings, now_ms):
         mu_b, var_b = D.expected_remaining(rosters.get(tb, []), left_periods, games, now_ms, standings)
         sa, sb = D.side_points(a), D.side_points(b)
         sd = math.sqrt(var_a + var_b) or 1.0
-        pa = D.clamp(D.norm_cdf((sa + mu_a - sb - mu_b) / sd), 0.01, 0.99) if left_periods else (1.0 if sa > sb else 0.0 if sb > sa else 0.5)
+        pa = D.clamp(D.norm_cdf((sa + mu_a - sb - mu_b) / sd), 0.01, 0.99) if not over else (1.0 if sa > sb else 0.0 if sb > sa else 0.5)
 
         def daily(side):
             by = side.get("pointsByScoringPeriod") or {}
@@ -239,4 +240,4 @@ def build(cfg, data, league, standings, now_ms):
     xe = {tid: es for tid, es in xe.items() if es}
     tn_sp = start if sp < start else sp           # ESPN's current day can lag past midnight into the new week
     return {"mp": mp, "sp0": start, "dates": clock["dates"], "labels": clock["labels"], "today": today,
-            "games": out, "tn": tonight(data, tn_sp), "ws": week_games(games, abbr, start, end), "pt": pt, "pw": pw, "pwm": pwm, "pwt": pwt, "done": not left_periods, "dp": dp, "fl": fl, "fa": fa, "_xe": xe}
+            "games": out, "tn": tonight(data, tn_sp), "ws": week_games(games, abbr, start, end), "pt": pt, "pw": pw, "pwm": pwm, "pwt": pwt, "done": not left_periods, "over": over, "dp": dp, "fl": fl, "fa": fa, "_xe": xe}

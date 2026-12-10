@@ -1463,11 +1463,12 @@ function leagueRender(){
   var rows=D.teams.map(function(t){return {id:t.id,name:t.name,logo:t.logo,rec:t.rec,w:t.w,pf:t.pf,me:t.me,power:lineup(t.players)};});
   rows.sort(function(a,b){return b.power-a.power;});rows.forEach(function(r,i){r.pr=i+1;});
   rows.sort(function(a,b){return (b.w-a.w)||(b.pf-a.pf);});
-  $('#leagueTbl').innerHTML=mkTable([{h:'Team',v:function(r){return r.name;},r:function(r){return '<span class="tm-c">'+muMono(r,'mono-s')+'<span>'+esc(r.name)+'</span></span>';}},{h:'W-L-T',v:function(r){return r.w;},num:1,r:function(r){return esc(r.rec);}},
-    {h:'PF',v:function(r){return r.pf;},num:1,fmt:function(x){return f(x,1);}},
-    {h:'Strength',v:function(r){return r.power;},num:1,fmt:function(x){return f(x,0);}},
-    {h:'Rank',v:function(r){return r.pr;},num:1}],rows);
-  wireSort($('#leagueTbl'));
+  /* an iOS grouped list, not a table (2026-12-10: long team names broke mid-word in a 31vw column, "DeAngel/os/Desciple/s") */
+  $('#leagueTbl').innerHTML='<div class="st-g">'+rows.map(function(r,i){
+    return '<div class="st-r'+(r.me?' me':'')+'"><span class="st-n">'+(i+1)+'</span>'+muMono(r,'mono-s')
+      +'<span class="st-b"><span class="st-nm">'+esc(r.name)+'</span><span class="st-s">'+f(r.pf,1)+' pts &middot; Power #'+r.pr+'</span></span>'
+      +'<span class="st-rec">'+esc(r.rec)+'</span></div>';}).join('')+'</div>'
+    +'<p class="st-ft">Ordered by record, then points. Power ranks each team by what its best lineup should score a week over the next 4 weeks.</p>';
 }
 
 /* ---------- player card ---------- */
@@ -1856,12 +1857,11 @@ var LK=(function(){
     if(!el||!C)return;
     var n=C.dates.length,k=count(),fi=first();
     if(!k){el.innerHTML='';return;}
-    var staleSince=0;
-    for(var i=0;i<n;i++){if(closed(i)&&C.lock[i]&&C.lock[i]>C.built)staleSince=1;}
+    /* one quiet line, not a warning card (2026-12-10 polish pass: an amber card with a lock emoji showed every evening, and its
+       "this was made before puck drop, it updates itself" sentence was the kind of updating banner the rules rule out) */
     var ti=C.dates.indexOf(etDate(Date.now())),started=ti>=0&&closed(ti);
-    var msg=(started?'<b>Today\'s games have started, so adds are locked.</b> ':'<b>Earlier days in this matchup week are already over.</b> ')+(fi<n?'Everything below is for '+esc(C.labels[fi])+' onward.':'Every game day left in this matchup week has started.');
-    if(staleSince)msg+=' <span class="muted">This was made before puck drop. It updates itself within about 15 minutes of the first game, and the tabs already skip the locked day.</span>';
-    el.innerHTML='<div class="card" style="margin:8px 0;border-left:4px solid var(--amber)">&#128274; '+msg+'</div>';
+    var msg=fi>=n?'Every game day left in this matchup week has started.':(started?'Today\u2019s games have started, so adds are locked. ':'')+'Moves and streams are for '+esc(C.labels[fi])+' onward.';
+    el.innerHTML='<div class="lk-ln">'+msg+'</div>';
   }
   function start(){
     bar();
@@ -2020,7 +2020,7 @@ var VIEWS=[
    {id:'games',label:'Matchups',cards:[['Matchups']]},
    {id:'table',label:'Standings',cards:[['Standings and power rankings']]},
    {id:'trade',label:'Trade lab',cards:[['Playoffs'],['On the trading block'],['Trade finder'],['Trade lab']]},
-   {id:'help',label:'Help',cards:[['What the terms mean'],['Data health']]}]}
+   {id:'help',label:'Help',cards:[['What the terms mean'],['Data health'],['Settings']]}]}
 ];
 var VMAP={},SPEC={};
 VIEWS.forEach(function(v){VMAP[v.id]=v;v.sm={};v.subs.forEach(function(s){v.sm[s.id]=s;s.cards.forEach(function(c){SPEC[c[0]]={v:v.id,s:s.id,c:c[1]||0};});});});
@@ -2065,16 +2065,13 @@ function uiBuild(){
   ui.innerHTML='<div id="snav"></div>'+VIEWS.map(function(v){
     return '<div class="uview" id="v-'+v.id+'">'+v.subs.map(function(s){return '<div class="usub" id="s-'+v.id+'-'+s.id+'"></div>';}).join('')+'</div>';}).join('');
   wrap.insertBefore(ui,last.nextSibling);
-  var ft=document.createElement('div');ft.className='ufoot';
-  ft.innerHTML='<button type="button" class="chip-btn" id="phBtn"></button><span class="muted">Read-only: nothing here changes anything in ESPN.</span>';
-  wrap.insertBefore(ft,ui.nextSibling);
   try{UI.photos=localStorage.getItem('fh_photos')!=='off';}catch(e){}
   uiPhotos();
   glBuild();
 }
 function uiPhotos(){
   document.body.classList.toggle('nophoto',!UI.photos);
-  var b=document.getElementById('phBtn');if(b)b.textContent='Player photos: '+(UI.photos?'on':'off');
+  var b=document.getElementById('phSw');if(b)b.checked=!!UI.photos;
 }
 function uiNext(c){
   var P=(typeof lkPlan==='function'&&D.gameplan)?lkPlan(D.gameplan):null;
@@ -2883,7 +2880,7 @@ function uiToday(){
     /* tap the scoreboard for the full head-to-head sheet (same one as League > Matchups) */
     h+='<section class="sb'+(mi>=0?' tap':'')+'" style="--h1:'+h1+';--h2:'+h2+'"'
       +(mi>=0?' data-mu="'+mi+'" role="button" tabindex="0" aria-label="Open your matchup: '+esc(me)+' '+f(N.me,1)+', '+esc(op)+' '+f(N.opp,1)+'"':'')+'>'
-      +'<div class="sb-top"><span class="sb-live"></span>'+(mp?'Week '+mp+' &middot; ':'')+M.days_left+' day'+(M.days_left===1?'':'s')+' left</div>'
+      +'<div class="sb-top">'+(M.over?'':'<span class="sb-live"></span>')+(mp?'Week '+mp+' &middot; ':'')+(M.over?'No games left':M.days_left+' day'+(M.days_left===1?'':'s')+' left')+'</div>'
       +'<div class="sb-row">'
       +'<div class="sb-tm"><div class="mono" style="--h:'+h1+'">'+esc(initials(me))+muImg(todayTeam(true))+'</div><div class="sb-n">'+esc(me)+'</div><div class="sb-r">'+esc(D.rec)+'</div></div>'
       +'<div class="sb-sc"><span class="num'+(lead?'':' dim')+'" data-cu="'+N.me+'" data-dec="1">'+f(N.me,1)+'</span><span class="sb-d"></span><span class="num'+(lead?' dim':'')+'" data-cu="'+N.opp+'" data-dec="1">'+f(N.opp,1)+'</span></div>'
@@ -3508,10 +3505,12 @@ function uiHelp(){
     ['UTIL','The one lineup spot that takes any forward or defenseman.'],
     ['Moves','Every move on the Game plan is one to make. It is there only when it adds at least 1 point this week after anything it costs you later (0.5 in the last 3 days, since unused moves don\'t carry over). Only games that fit in your lineup count. The plan uses your league\'s own weekly move limit and your open IR spots.'],
     ['Keep','Tap Keep on any suggested drop and that player is never suggested as a drop for the rest of the matchup week. The plan picks the next best drop instead.'],
-    ['Track record','Each suggested move is scored after its games: points the added player scored minus the dropped player, from that day to the end of the week. Moves you skipped are scored too.'],
+    ['Track record','Each suggested move is scored after its games. A move you made counts what the added player scored in your lineup minus what the dropped player scored after he left. A move you skipped shows what the two players scored from that day to the end of the week.'],
     ['Long-term cost','What a stream costs you after this week. It compares the two players per game with hot and cold streaks taken out, over their teams\' games in the next 3 weeks, and counts more when the player you drop is widely rostered (someone will likely claim him). No / Small / Real is shown on every move and in Try a swap. Every move\'s gain already has it taken off.'],
     ['Easy / hard opponent','How good the other NHL team is (from the standings). Easy opponents give a small boost.'],
-    ['Strength (pts/wk)','On the League tab: what each team\'s best lineup should score per week over the next 4 weeks.'],
+    ['Power','On League > Standings: teams ranked by what their best lineup should score a week over the next 4 weeks.'],
+    ['G vs xG','Goals minus expected goals (MoneyPuck.com). Above zero means he is finishing above what his chances deserve and may cool off; below zero means he is due to score more.'],
+    ['Do it in ESPN','Some suggestions have a button that makes the change in ESPN for you, after you confirm. Nothing changes in ESPN without that tap.'],
     ['Win chance','From both teams\' best daily lineups for the rest of the matchup. Hockey is swingy, so treat it as a lean.']];
   uiPut('What the terms mean','<div>'+T.map(function(t){return '<div class="pc-r"><div><b>'+esc(t[0])+'</b><div class="pc-n">'+esc(t[1])+'</div></div></div>';}).join('')+'</div>',{v:'league',s:'help',c:0});
   var H=D.health||{},lv={ok:['good','All data loaded'],warn:['warn','Some data is missing or old'],bad:['bad','Important data is missing']}[H.level||'ok'];
@@ -3519,6 +3518,9 @@ function uiHelp(){
   if(H.items&&H.items.length)x+='<ul class="pbl">'+H.items.map(function(t){return '<li>'+esc(t)+'</li>';}).join('')+'</ul>';
   x+='<div class="muted" style="margin-top:6px">Updated '+esc(D.updated)+LK.age()+'. Sources: ESPN (your league), NHL.com, MoneyPuck.com, DailyFaceoff.com.</div>';
   uiPut('Data health',x,{v:'league',s:'help',c:0});
+  uiPut('Settings','<label class="tf-only"><span>Player photos</span><input type="checkbox" id="phSw"'+(UI.photos?' checked':'')+'></label>',{v:'league',s:'help',c:0});
+  var sw=document.getElementById('phSw');
+  if(sw)sw.addEventListener('change',function(){UI.photos=sw.checked;try{localStorage.setItem('fh_photos',UI.photos?'on':'off');}catch(x){}uiPhotos();});
 }
 
 /* ---------- Schedule edge: per-team games + opponents + best free agents ---------- */
@@ -3618,7 +3620,6 @@ function uiStart(){uiModalWatch();
     if(dsm&&!t.closest('a,button')){e.preventDefault();dtToggle(dsm.parentNode);return;}
     var g=t.closest('[data-go]');
     if(g){showTab(g.getAttribute('data-go'));return;}
-    if(t.closest('#phBtn')){UI.photos=!UI.photos;try{localStorage.setItem('fh_photos',UI.photos?'on':'off');}catch(x){}uiPhotos();return;}
     var b=t.closest('[data-st]');
     if(b){UI.st.sel=b.getAttribute('data-st');uiStreams();return;}
     b=t.closest('[data-stpos]');
