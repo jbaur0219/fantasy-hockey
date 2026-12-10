@@ -1790,3 +1790,25 @@ body.nophoto .rkv-r+.rkv-r:before{left:44px}
 .st-rec{flex:none;font-size:16px;font-weight:600;font-variant-numeric:tabular-nums}
 .st-ft{font-size:12px;color:var(--label2);margin:8px 4px 0;line-height:1.35}
 .lk-ln{font-size:13px;line-height:1.35;color:var(--label2);margin:2px 4px 12px}
+
+/* ---------- Settings sheet: an iOS grouped list (app.js stOpen) ---------- */
+.st{padding:0 0 28px}
+.st-sec{margin-top:22px}.st-sec:first-child{margin-top:8px}
+.st-h{padding:0 16px 7px;font-size:13px;font-weight:400;letter-spacing:.02em;text-transform:uppercase;color:var(--label2)}
+.st-f{padding:7px 16px 0;font-size:13px;line-height:1.35;color:var(--label2)}
+.st-t{padding:4px 4px 0;font-size:28px;font-weight:700;letter-spacing:-.02em}
+.grp>.st-r{min-height:50px;padding:10px 16px;gap:10px}
+.grp>button.st-r{cursor:pointer}
+.grp>.st-r:not(:first-child):before{left:16px}
+.grp>.st-acct{min-height:76px}.grp>.st-acct+.st-r:before{left:16px}
+.st-av{flex:none;width:52px;height:52px;border-radius:50%;display:flex;align-items:center;justify-content:center;font-size:20px;font-weight:600;color:#fff;
+  background:linear-gradient(180deg,#a5abb6,#858a94)}
+.st-acct .row-t{font-size:20px;font-weight:600}
+.st-v{flex:none;font-size:17px;color:var(--label2);letter-spacing:-.022em}
+.st-ch{flex:none;width:14px;height:14px;margin-left:-2px;color:var(--label3)}.st-ch svg{width:100%;height:100%}.st-ch svg .s{stroke-width:3.2}
+.st-blue{color:var(--tint)}.st-red{color:var(--red)}
+.st-r input[type=checkbox]{flex:none;margin:0!important}
+.st-term .row-s{white-space:normal;font-size:15px;line-height:1.35;color:var(--label2);margin-top:2px}
+.st-term .row-t b{font-weight:600}
+#modal .box.st-box{background:var(--bg)}
+#modal .st-box .grab,#modal .st-box .mhead{background:var(--bg)}
