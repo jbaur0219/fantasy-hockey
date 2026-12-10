@@ -10,9 +10,10 @@ FH_KEEP: comma-separated ESPN player ids, or "none" to clear. Empty / unset = le
 """
 import json
 import os
-from pathlib import Path
 
-FILE = Path(__file__).with_name("keep.json")
+import paths
+
+FILE = paths.state("keep.json")
 
 
 def _read():

@@ -23,12 +23,12 @@ counted_score. Skipped moves keep the two-player comparison ("what they would ha
 Never fails the build: any problem just leaves the card out.
 """
 import json
-from pathlib import Path
 
 import analyze as A
+import paths
 
-LOG_FILE = Path(__file__).with_name("history") / "moves.jsonl"
-RESULTS_FILE = Path(__file__).with_name("history") / "results.json"
+LOG_FILE = paths.state("history") / "moves.jsonl"
+RESULTS_FILE = paths.state("history") / "results.json"
 STATE = {"tot": {}, "rows": []}
 
 

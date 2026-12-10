@@ -104,7 +104,7 @@ class ServerAccess(unittest.TestCase):
         import server
         cls.S = importlib.reload(server)
         cls.S.SEND_ALERTS = False
-        cls.S.request_refresh = lambda reason, keep, force: {"ok": True, "reason": reason}
+        cls.S.request_refresh = lambda reason, keep, force, team=None: {"ok": True, "reason": reason}
         site = cls.tmp / "sites" / "1"
         site.mkdir(parents=True)
         (site / "index.html").write_text("<!doctype html>app")
@@ -175,7 +175,7 @@ class ServerAccess(unittest.TestCase):
         self.assertEqual((r.status, b), (200, b'{"team": "secret roster"}'))
         self.assertEqual(self.req("POST", "/api/refresh", {"reason": "x"}, cookie=ck)[0].status, 200)
         r, b = self.req("GET", "/api/me", cookie=ck)
-        self.assertEqual(json.loads(b)["user"], {"name": "jake", "role": "owner"})
+        self.assertEqual(json.loads(b)["user"], {"name": "jake", "role": "owner", "team": None})
         r, _ = self.req("POST", "/api/logout", {}, cookie=ck)
         self.assertIn("Max-Age=0", r.getheader("Set-Cookie"))
         self.assertEqual(self.req("GET", "/data.json", cookie=ck)[0].status, 401)
@@ -206,7 +206,7 @@ class ServerAccess(unittest.TestCase):
         code = self.S.AU.invite("jake")
         r, _ = self.req("POST", "/api/signup", {"code": code, "name": "pal2", "password": "pal password"})
         member = r.getheader("Set-Cookie").split(";")[0]
-        self.assertEqual(self.req("POST", "/api/espn", {"kind": "lineup"}, cookie=member)[0].status, 401)
+        self.assertEqual(self.req("POST", "/api/espn", {"kind": "lineup"}, cookie=member)[0].status, 403)
         owner = self.sign_in()
         r, _ = self.req("POST", "/api/espn", {"kind": "lineup"}, cookie=owner,
                         headers={"Origin": "https://evil.example", "Content-Type": "application/json"})

@@ -212,7 +212,7 @@ class Pushes(unittest.TestCase):
             (work / "alerts_state.json").write_text(json.dumps({"lineup": None, "swing": None, "lookahead": None,
                                                                 "playoffs": po}))
             T = lambda h: type("T", (), {"hour": h, "strftime": lambda s, f: "2027-02-01"})()
-            with mock.patch.object(S, "alert", lambda t, b, tag="x": sent.append(tag)), \
+            with mock.patch.object(S, "alert", lambda t, b, tag="x", team=None: sent.append(tag)), \
                     mock.patch.object(S, "et_now") as now:
                 now.return_value = T(7)
                 S.extra_alerts_for(work)

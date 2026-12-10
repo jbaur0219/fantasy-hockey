@@ -31,12 +31,12 @@ though ESPN only sends per-player matchup points for the current week. Never fai
 import base64
 import io
 import json
-from pathlib import Path
 
 import analyze as A
 import dashboard as D
+import paths
 
-FILE = Path(__file__).with_name("history") / "recaps.json"
+FILE = paths.state("history") / "recaps.json"
 SHOW_DAYS = 1                                    # Monday of the next matchup only
 
 
