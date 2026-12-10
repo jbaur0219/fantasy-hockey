@@ -1415,51 +1415,36 @@ def connect_options():
 YAHOO_FOUND = {}                           # account -> the Yahoo teams its last sign-in found (Add only takes these)
 
 
-PAGE_CSS = (":root{--bg:#f2f2f7;--card:#fff;--tx:#000;--mut:#8e8e93;--sep:rgba(60,60,67,.29);--acc:#007aff;--bad:#ff3b30}"
-            "@media (prefers-color-scheme:dark){:root{--bg:#000;--card:#1c1c1e;--tx:#fff;--sep:rgba(84,84,88,.65);--acc:#0a84ff;--bad:#ff453a}}"
-            "*{box-sizing:border-box;-webkit-tap-highlight-color:transparent}html,body{margin:0;background:var(--bg);color:var(--tx);"
-            "font:17px/1.35 -apple-system,BlinkMacSystemFont,system-ui,sans-serif;-webkit-text-size-adjust:100%}"
-            "main{max-width:430px;margin:0 auto;padding:calc(env(safe-area-inset-top) + 52px) 16px calc(env(safe-area-inset-bottom) + 24px)}"
-            "h1{font-size:34px;font-weight:700;letter-spacing:.37px;margin:0 4px 6px;overflow-wrap:break-word}"
-            "p{color:var(--mut);font-size:15px;margin:0 4px 22px}a{color:var(--acc);text-decoration:none}"
-            ".grp{background:var(--card);border-radius:12px;overflow:hidden;margin-bottom:22px}"
-            ".row{display:block;width:100%;min-height:44px;padding:11px 16px;border:0;background:none;color:inherit;font:inherit;"
-            "text-align:left;position:relative}.row:active{background:rgba(128,128,128,.15)}"
-            ".row+.row:before{content:'';position:absolute;top:0;left:16px;right:0;height:.5px;background:var(--sep)}"
-            ".row small{display:block;color:var(--mut);font-size:13px;margin-top:2px}.row.off{opacity:.5}.err{color:var(--bad)}"
-            "a.big{display:block;min-height:50px;border-radius:12px;background:var(--acc);color:#fff;font-weight:600;"
-            "line-height:50px;text-align:center}a.big:active{opacity:.6}")
-
-
-def plain_page(title, body_html, script="", home="/"):
-    """A small page for the connect steps, in the app's iOS look, with the Back bar (the Home Screen app has no
-    browser bar, so every page needs its own way back)."""
-    import pagenav
-    return ("<!doctype html><html lang=en><head><meta charset=utf-8><meta name=viewport content='width=device-width,"
-            "initial-scale=1,viewport-fit=cover'><meta name=color-scheme content='light dark'><title>" + title
-            + "</title><style>" + PAGE_CSS + pagenav.CSS + "</style></head><body>" + pagenav.bar(home) + "<main><h1>"
-            + title + "</h1>" + body_html + "</main>" + (f"<script>{script}</script>" if script else "")
-            + "</body></html>").encode()
+def plain_page(title, sub="", dock="", script="", home="/", glyph="link", tint="blue", body=""):
+    """A small setup page (Yahoo connect steps, errors) in the shared onboarding look (onboard.py): centered hero,
+    buttons pinned at the bottom, and the Back bar (the Home Screen app has no browser bar)."""
+    import onboard
+    return onboard.page(title, onboard.hero(glyph, title, sub, tint) + body, dock, script, home=home).encode()
 
 
 def yahoo_pick_page(found):
     from html import escape
+    import onboard
     rows = []
     for t in found:
         sub = escape(t["league_name"]) + (" &middot; " + escape(t["why"]) if t.get("why") else "")
         k = escape(f"{t['league']}.t.{t['team']}", True)
-        rows.append(f"<button class='row' data-k='{k}'>{escape(t['name'])}<small>{sub}</small></button>"
-                    if t["supported"] else
-                    f"<div class='row off'>{escape(t['name'])}<small>{sub}</small></div>")
-    body = ("<p>Tap a team to add it. You can add more later from Settings.</p><div class=grp>" + "".join(rows) + "</div>"
-            if rows else "<p>We didn't find a Yahoo hockey team for this season on that Yahoo account.</p>"
-            "<a class=big href='/'>Back to the App</a>")
+        inner = (f"<span class='tile' style='background:#6a2ee0'>{escape(t['name'][:1].upper())}</span><div class='m'>"
+                 f"<div class='t'>{escape(t['name'])}</div><div class='s'>{sub}</div></div>")
+        rows.append(f"<button class='row' data-k='{k}'>{inner}<span class='chev'></span></button>" if t["supported"] else
+                    f"<div class='row off'>{inner}</div>")
+    if not rows:
+        return plain_page("No Yahoo team found", "We didn’t find a Yahoo hockey team for this season on that Yahoo "
+                          "account.", "<a class=btn href='/'>Back to the App</a>", glyph="warn", tint="orange")
     js = ("document.querySelectorAll('[data-k]').forEach(function(b){b.onclick=function(){b.disabled=true;"
           "fetch('/api/connect/yahoo/teams',{method:'POST',credentials:'same-origin',headers:{'Content-Type':"
           "'application/json'},body:JSON.stringify({keys:[b.dataset.k]})}).then(function(r){return r.json();})"
           ".then(function(j){if(j.ok)location.replace('/');else{b.disabled=false;"
           "document.getElementById('err').textContent=j.error||'That didn’t work.';}});};});")
-    return plain_page("Pick your Yahoo team", body + "<p id='err' class='err'></p>", js)
+    body = (onboard.hero("list", "Pick your Yahoo team", "Tap a team to add it. You can add more later in Settings.",
+                         "purple", small=True)
+            + "<div class=card>" + "".join(rows) + "</div><p id='err' class='msg'></p>")
+    return onboard.page("Pick your Yahoo team", body, "<a class=lk href='/'>Skip for Now</a>", js).encode()
 
 
 def yahoo_redirect(handler):
@@ -1471,47 +1456,63 @@ def cant_read_page(why, teams):
     """The page for a team in another league that can't be read (no login saved, or it expired): say why, and offer
     to connect again or switch to a team that works."""
     from html import escape
-    a = "display:block;margin:12px 0;padding:14px;border-radius:12px;background:#1c2f52;color:#fff;font:inherit;" \
-        "border:0;width:100%;text-align:left"
-    other = "".join(f"<button style='{a}' data-k='{escape(t['key'], True)}'>Switch to {escape(t['name'])}</button>"
+    import onboard
+    other = "".join(f"<button class=row data-k='{escape(t['key'], True)}'><div class=m><div class=t>Switch to "
+                    f"{escape(t['name'])}</div></div><span class=chev></span></button>"
                     for t in teams if t["ready"] and not t["active"])
-    return ("<!doctype html><meta charset=utf-8><meta name=viewport content='width=device-width,initial-scale=1'>"
-            "<body style='font-family:-apple-system,sans-serif;padding:40px 24px;background:#0b1d3a;color:#fff'>"
-            "<h2>We can't read this team yet</h2><p>" + escape(why[:1].upper() + why[1:]) + ".</p>"
-            f"<a style='{a};text-decoration:none' href='/connect/espn'>Connect ESPN again</a>" + other +
-            "<script>document.querySelectorAll('[data-k]').forEach(function(b){b.onclick=function(){fetch('/api/team',"
-            "{method:'POST',credentials:'same-origin',headers:{'Content-Type':'application/json'},"
-            "body:JSON.stringify({key:b.dataset.k})}).then(function(){location.replace('/');});};});</script>").encode()
+    body = (onboard.hero("warn", "We can't read this team yet", escape(why[:1].upper() + why[1:]) + ".", "orange")
+            + (f"<div class=card>{other}</div>" if other else ""))
+    js = ("document.querySelectorAll('[data-k]').forEach(function(b){b.onclick=function(){fetch('/api/team',"
+          "{method:'POST',credentials:'same-origin',headers:{'Content-Type':'application/json'},"
+          "body:JSON.stringify({key:b.dataset.k})}).then(function(){location.replace('/');});};});")
+    return onboard.page("We can't read this team yet", body, "<a class=btn href='/connect/espn'>Connect ESPN Again</a>",
+                        js, nav=False).encode()
 
 
 def onboard_page(connect):
-    """The only page an open sign-up sees until it connects a team: pick ESPN or Yahoo. Same look as the sign-in page."""
-    ya = (f"<a class='row' href='{connect['yahoo']}'><div class='m'><div class='t'>Yahoo</div><div class='s'>Sign in "
-          "with Yahoo. Your hockey teams there show up.</div></div><span class='ch'></span></a>") if connect.get("yahoo") else \
-         ("<div class='row off'><div class='m'><div class='t'>Yahoo</div><div class='s'>Coming soon.</div></div></div>")
-    return ("<!doctype html><html lang=en><head><meta charset=utf-8><meta name=viewport content='width=device-width,"
-            "initial-scale=1,viewport-fit=cover'><meta name=color-scheme content='light dark'><title>Add your team</title><style>"
-            ":root{--bg:#f2f2f7;--card:#fff;--tx:#000;--mut:#8e8e93;--sep:rgba(60,60,67,.29);--acc:#007aff}"
-            "@media (prefers-color-scheme:dark){:root{--bg:#000;--card:#1c1c1e;--tx:#fff;--sep:rgba(84,84,88,.65);--acc:#0a84ff}}"
-            "*{box-sizing:border-box;-webkit-tap-highlight-color:transparent}html,body{margin:0;background:var(--bg);color:var(--tx);"
-            "font:17px/1.3 -apple-system,BlinkMacSystemFont,system-ui,sans-serif;-webkit-text-size-adjust:100%}"
-            "main{max-width:430px;margin:0 auto;padding:calc(env(safe-area-inset-top) + 56px) 16px calc(env(safe-area-inset-bottom) + 24px)}"
-            "h1{font-size:34px;font-weight:700;letter-spacing:.37px;margin:0 4px 6px}p{color:var(--mut);font-size:15px;margin:0 4px 22px}"
-            ".grp{background:var(--card);border-radius:12px;overflow:hidden;margin-bottom:10px}"
-            ".row{display:flex;align-items:center;min-height:60px;padding:10px 16px;color:inherit;text-decoration:none;position:relative}"
-            ".row:active{background:rgba(128,128,128,.15)}.row+.row:before{content:'';position:absolute;top:0;left:16px;right:0;height:.5px;background:var(--sep)}"
-            ".m{flex:1;min-width:0}.t{font-weight:400}.s{color:var(--mut);font-size:13px;margin-top:2px}.off{opacity:.5}"
-            ".ch{width:8px;height:8px;border:solid var(--mut);border-width:2px 2px 0 0;transform:rotate(45deg);margin-left:12px;flex:none}"
-            ".ft{font-size:13px;margin:0 16px 28px}button{display:block;margin:0 auto;border:0;background:none;color:var(--acc);font:inherit;min-height:44px;padding:0 12px}"
-            "</style></head><body><main><h1>Add your team</h1><p>Connect the league you play in. The app reads your team "
-            "with your own sign-in and builds your plan in about a minute.</p><div class=grp>"
-            "<a class='row' href='" + connect.get("espn", "/connect/espn") + "'><div class='m'><div class='t'>ESPN</div>"
-            "<div class='s'>Sign in to ESPN once. Your hockey teams there show up.</div></div><span class='ch'></span></a>"
-            + ya + "</div><p class=ft>Head-to-head points leagues only for now. Every bit of advice is built on points, so "
-            "categories and roto leagues aren’t supported yet.</p><button id=out type=button>Sign out</button></main><script>"
-            "document.getElementById('out').onclick=function(){fetch('/api/logout',{method:'POST',credentials:'same-origin',"
-            "headers:{'Content-Type':'application/json'},body:'{}'}).then(function(){location.replace('/login');});};"
-            "</script></body></html>").encode()
+    """The only page an open sign-up sees until it connects a team: pick ESPN or Yahoo (onboard.py look)."""
+    import onboard
+    ya = (f"<a class='row' href='{connect['yahoo']}'><span class=tile style='background:#6a2ee0'>Y</span><div class='m'>"
+          "<div class='t'>Yahoo</div><div class='s'>Sign in with Yahoo</div></div><span class='chev'></span></a>"
+          if connect.get("yahoo") else
+          "<div class='row off'><span class=tile style='background:#6a2ee0'>Y</span><div class='m'><div class='t'>Yahoo"
+          "</div><div class='s'>Coming soon</div></div></div>")
+    body = (onboard.hero("app", "Add your team", "Connect the league you play in. Your plan is ready in about a minute.")
+            + "<div class=card><a class='row' href='" + connect.get("espn", "/connect/espn") + "'><span class=tile "
+            "style='background:#d9241a'>E</span><div class='m'><div class='t'>ESPN</div><div class='s'>Sign in to ESPN "
+            "once</div></div><span class='chev'></span></a>" + ya + "</div>"
+            "<p class=note>Head-to-head points leagues only for now, because every bit of advice is built on points.</p>")
+    js = ("document.getElementById('out').onclick=function(){fetch('/api/logout',{method:'POST',credentials:'same-origin',"
+          "headers:{'Content-Type':'application/json'},body:'{}'}).then(function(){location.replace('/login');});};")
+    return onboard.page("Add your team", body, "<button class=lk id=out type=button>Sign Out</button>", js,
+                        nav=False).encode()
+
+
+def invite_page():
+    import html
+    import onboard
+    taken = AU.teams()
+    opts = "".join(f"<option value={t}>{html.escape(n)}{' (has an account)' if t in taken else ''}</option>"
+                   for t, n in sorted(league_teams(), key=lambda x: x[1].lower()))
+    body = (onboard.hero("link", "Invite a friend", "Their app shows their own team: plan, lineup fixes and alerts. "
+                         "The link works once, for 7 days.", "green")
+            + "<div class=card><label><span>Their team</span><select id=t style='flex:1;min-width:0;font:inherit;"
+            "color:var(--acc);background:none;border:0;padding:14px 0;text-align:right;direction:rtl;outline:none'>"
+            "<option value=''>None (sees yours)</option>" + opts + "</select></label></div>"
+            "<div id=res hidden class=card style='text-align:center;padding:18px'><div id=c style='font:600 26px "
+            "ui-monospace,monospace;letter-spacing:2px'></div><div id=u style='color:var(--mut);font-size:13px;"
+            "word-break:break-all;margin-top:6px'></div></div><p class=msg id=m></p>")
+    js = ("var L='',b=document.getElementById('b'),sh=document.getElementById('sh');"
+          "b.onclick=function(){fetch('/api/invite',{method:'POST',headers:{'Content-Type':'application/json'},"
+          "body:JSON.stringify(t.value?{team:+t.value}:{})}).then(function(r){return r.json()}).then(function(j){"
+          "if(!j.code){m.textContent=j.error;return}L=location.origin+'/join?code='+j.code;c.textContent=j.code;"
+          "u.textContent=L;res.hidden=false;sh.hidden=false;b.className='lk';b.textContent='Make Another Link'})};"
+          "sh.onclick=function(){var x='Here’s the fantasy hockey app I’ve been using. Open this on your "
+          "iPhone in Safari, make an account, then tap Share > Add to Home Screen. The link works once, for 7 days.';"
+          "if(navigator.share)navigator.share({title:'Fantasy Hockey',text:x,url:L}).catch(function(){});"
+          "else navigator.clipboard.writeText(x+' '+L).then(function(){sh.textContent='Copied'})}")
+    dock = "<button class=btn id=sh hidden>Send the Link</button><button class=btn id=b>Make an Invite Link</button>"
+    return onboard.page("Invite a friend", body, dock, js).encode()
 
 
 def league_teams(include_me=False):
@@ -1520,36 +1521,6 @@ def league_teams(include_me=False):
     d = read_json(live / "data.json") if live else None
     return [(int(t["id"]), str(t.get("name") or f"Team {t['id']}")) for t in (d or {}).get("teams") or []
             if isinstance(t, dict) and str(t.get("id", "")).isdigit() and (include_me or not t.get("me"))]
-
-
-def invite_page():
-    import html
-    import pagenav
-    taken = AU.teams()
-    opts = "".join(f"<option value={t}>{html.escape(n)}{' (has an account)' if t in taken else ''}</option>"
-                   for t, n in sorted(league_teams(), key=lambda x: x[1].lower()))
-    return ("<!doctype html><meta charset=utf-8><meta name=viewport content='width=device-width,initial-scale=1'>"
-            "<meta name=color-scheme content='light dark'><style>" + pagenav.CSS + "</style>"
-            "<body style='font:17px -apple-system,system-ui,sans-serif;max-width:430px;margin:0 auto;padding:56px 20px'>"
-            + pagenav.bar("/") + "<h1 style='font-size:28px'>Invite a friend</h1>"
-            "<p>Pick their team and make an invite link (works once, for 7 days). They open it, pick a name and "
-            "password, and they're in. Their app shows their own team: their plan, lineup fixes and "
-            "alerts. Making changes in ESPN from the app stays yours only.</p>"
-            "<select id=t style='font:inherit;width:100%;padding:12px;border-radius:12px;margin-bottom:12px'>"
-            "<option value=''>No team (sees your team)</option>" + opts + "</select>"
-            "<button id=b style='font:inherit;width:100%;padding:12px 18px;border:0;border-radius:12px;background:#007aff;"
-            "color:#fff'>Make an invite link</button><p id=c style='font:600 22px ui-monospace,monospace;margin:24px 0 4px'>"
-            "</p><p id=u style='color:#8e8e93;font-size:15px;word-break:break-all;margin:0 0 16px'></p>"
-            "<button id=sh hidden style='font:inherit;width:100%;padding:12px 18px;border:0;border-radius:12px;"
-            "background:#34c759;color:#fff'>Send the link</button><script>var L='';"
-            "b.onclick=function(){fetch('/api/invite',{method:'POST',headers:{'Content-Type':'application/json'},"
-            "body:JSON.stringify(t.value?{team:+t.value}:{})}).then(function(r){return r.json()}).then(function(j){"
-            "if(!j.code){c.textContent=j.error;return}L=location.origin+'/join?code='+j.code;c.textContent=j.code;"
-            "u.textContent=L;sh.hidden=false})};"
-            "sh.onclick=function(){var x='Here\u2019s the fantasy hockey app I\u2019ve been using. Open this on your "
-            "iPhone in Safari, make an account, then tap Share > Add to Home Screen. The link works once, for 7 days.';"
-            "if(navigator.share)navigator.share({title:'Fantasy Hockey',text:x,url:L}).catch(function(){});"
-            "else navigator.clipboard.writeText(x+' '+L).then(function(){sh.textContent='Copied'})}</script>").encode()
 
 
 # Reachable without signing in even when AUTH=1: the sign-in page and its API, plus what iOS needs to put the app on the
@@ -1638,8 +1609,8 @@ class Handler(BaseHTTPRequestHandler):
         if not me:
             return self.send(303, b"", "text/plain", dict(nostore, Location="/login?next=/connect/yahoo"))
         if not yahoo_link.configured():
-            return self.send(200, plain_page("Yahoo is coming soon", "<p>We're waiting on Yahoo to approve the app. "
-                             "You can add an ESPN team now.</p><a class=big href='/connect/espn'>Connect ESPN</a>"), "text/html; charset=utf-8", nostore)
+            return self.send(200, plain_page("Yahoo is coming soon", "We’re waiting on Yahoo to approve the app. You can add an ESPN team now.",
+                             "<a class=btn href='/connect/espn'>Connect ESPN</a>", glyph="warn", tint="purple"), "text/html; charset=utf-8", nostore)
         if path == "/connect/yahoo":
             return self.send(303, b"", "text/plain",
                              dict(nostore, Location=yahoo_link.start_url(me["name"], yahoo_redirect(self))))
@@ -1653,8 +1624,8 @@ class Handler(BaseHTTPRequestHandler):
             log(f"yahoo connect failed for {me['name']}: {type(e).__name__}: {e}")
             from html import escape
             msg = str(e) if isinstance(e, ValueError) else "Yahoo didn't answer properly"
-            return self.send(200, plain_page("That didn't work", f"<p>{escape(msg)}.</p>"
-                             "<a class=big href='/connect/yahoo'>Try Again</a>"),
+            return self.send(200, plain_page("That didn’t work", f"{escape(msg)}.", "<a class=btn href='/connect/yahoo'>Try Again</a>",
+                                        glyph="warn", tint="orange"),
                              "text/html; charset=utf-8", nostore)
         return self.send(200, yahoo_pick_page(YAHOO_FOUND[me["name"]]), "text/html; charset=utf-8", nostore)
     # ------------------------------------------------------------ Connect ESPN (espn_link.py)

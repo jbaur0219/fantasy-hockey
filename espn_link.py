@@ -260,117 +260,140 @@ def bookmarklet(origin, token):
 
 
 # ------------------------------------------------------------ the connect page (served by server.py at /connect/espn)
+# Looks like a current iOS onboarding flow (onboard.py; user 2026-12-10: the old settings-style list "looks antiquated"):
+# a hero screen, then one step per screen with the tap path drawn as chips and one big button. Back and the left-edge
+# swipe step back through the steps (window.pnBack). The step you're on survives a reload (sessionStorage), because
+# making the bookmark sends you into Safari's menus and back.
 CONNECT_PAGE = r"""<!doctype html><html lang="en"><head><meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
 <meta name="apple-mobile-web-app-capable" content="yes"><meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
 <meta name="referrer" content="no-referrer"><meta name="color-scheme" content="light dark"><title>Connect ESPN</title>
-<style>
-:root{--bg:#f2f2f7;--card:#fff;--tx:#000;--mut:#8e8e93;--sep:rgba(60,60,67,.29);--acc:#007aff;--bad:#ff3b30;--ok:#34c759}
-@media (prefers-color-scheme:dark){:root{--bg:#000;--card:#1c1c1e;--tx:#fff;--mut:#8e8e93;--sep:rgba(84,84,88,.65);--acc:#0a84ff;--bad:#ff453a;--ok:#30d158}}
-*{box-sizing:border-box;-webkit-tap-highlight-color:transparent}
-html,body{margin:0;background:var(--bg);color:var(--tx);font:17px/1.35 -apple-system,BlinkMacSystemFont,"SF Pro Text",system-ui,sans-serif;-webkit-text-size-adjust:100%}
-main{max-width:430px;margin:0 auto;padding:calc(env(safe-area-inset-top) + 52px) 16px calc(env(safe-area-inset-bottom) + 32px)}
-h1{font-size:34px;font-weight:700;letter-spacing:.37px;margin:0 4px 6px}
-p.sub{color:var(--mut);font-size:15px;margin:0 4px 22px}
-.hd{font-size:13px;color:var(--mut);text-transform:uppercase;letter-spacing:-.08px;margin:0 16px 7px}
-.ft{font-size:13px;color:var(--mut);margin:7px 16px 0}
-.grp{background:var(--card);border-radius:12px;overflow:hidden;margin-bottom:24px}
-.row{display:flex;align-items:center;gap:12px;min-height:44px;padding:11px 16px;position:relative;width:100%;border:0;background:none;color:inherit;font:inherit;text-align:left}
-.row+.row:before{content:"";position:absolute;top:0;left:16px;right:0;height:.5px;background:var(--sep)}
-.n{flex:none;width:24px;height:24px;border-radius:12px;background:var(--acc);color:#fff;font:600 14px/24px -apple-system,system-ui;text-align:center}
-.m{flex:1;min-width:0}.t{overflow-wrap:break-word}.s{font-size:15px;color:var(--mut);margin-top:2px;overflow-wrap:break-word}
-.lnk{color:var(--acc);text-decoration:none}
-button.big,a.big{display:block;width:100%;min-height:50px;border:0;border-radius:12px;background:var(--acc);color:#fff;font:600 17px/50px -apple-system,system-ui,sans-serif;text-align:center;text-decoration:none;transition:opacity .2s}
-button.big:active,a.big:active,.row:active{opacity:.6}button.big[disabled]{opacity:.45}
-a.bm{display:inline-block;padding:0 18px;border-radius:12px;background:var(--acc);color:#fff;font:600 17px/44px -apple-system,system-ui;text-decoration:none;cursor:grab}
-.ck{flex:none;width:22px;height:22px;border-radius:11px;border:1.5px solid var(--mut);display:flex;align-items:center;justify-content:center}
-.on .ck{background:var(--acc);border-color:var(--acc)}.on .ck:after{content:"";width:6px;height:11px;border:solid #fff;border-width:0 2px 2px 0;transform:translateY(-1px) rotate(45deg)}
-.v{color:var(--mut);font-size:15px;flex:none}
-.msg{min-height:20px;color:var(--bad);font-size:15px;margin:12px 4px 0;text-align:center}
-.okc{width:56px;height:56px;border-radius:28px;background:var(--ok);margin:0 4px 16px;display:flex;align-items:center;justify-content:center}
-.okc:after{content:"";width:14px;height:26px;border:solid #fff;border-width:0 4px 4px 0;transform:translateY(-3px) rotate(45deg)}
-details{margin:0 0 24px}summary{color:var(--acc);list-style:none;margin:0 16px 10px;cursor:pointer}summary::-webkit-details-marker{display:none}
-.grp input{flex:1;min-width:0;border:0;background:transparent;color:var(--tx);font:inherit;outline:none}
-.hide{display:none}
-__NAVCSS__</style></head><body>__NAV__<main id="app"><h1>Connect ESPN</h1><p class="sub">Loading…</p></main><script>
+<style>__OBCSS__
+.prog{display:flex;gap:6px;width:150px;margin:0 auto 22px}.prog i{flex:1;height:4px;border-radius:2px;background:var(--fill);transition:background .3s}.prog i.on{background:var(--acc)}
+.path{list-style:none;padding:4px 0;margin:0 0 8px;counter-reset:p;text-align:left}
+.path li{display:flex;align-items:center;gap:14px;min-height:50px;padding:6px 18px;position:relative;counter-increment:p}
+.path li+li:after{content:"";position:absolute;top:0;left:58px;right:0;height:.5px;background:var(--sep)}
+.path li:before{content:counter(p);flex:none;width:26px;height:26px;border-radius:13px;background:var(--acc);color:#fff;font:600 14px/26px -apple-system,system-ui;text-align:center}
+.path b{font-weight:600}.path span{color:var(--mut)}.path svg{width:19px;height:19px;color:var(--acc);vertical-align:-3px;margin-left:6px}
+a.bm{display:inline-flex;align-items:center;gap:8px;margin:0 auto;padding:0 22px;border-radius:999px;background:var(--fill);color:var(--acc);font:600 17px/50px -apple-system,system-ui;cursor:grab;border:1.5px dashed var(--acc)}
+.ctr{text-align:center}
+.ob-body.mid{display:flex;flex-direction:column;justify-content:center;padding-bottom:6vh}
+.ob-body.fw,.dock.fw{animation:obIn .38s cubic-bezier(.2,.8,.2,1)}.ob-body.bw,.dock.bw{animation:obBk .38s cubic-bezier(.2,.8,.2,1)}
+@keyframes obIn{from{opacity:0;transform:translateX(36px)}to{opacity:1;transform:none}}
+@keyframes obBk{from{opacity:0;transform:translateX(-36px)}to{opacity:1;transform:none}}
+@media (prefers-reduced-motion:reduce){.ob-body.fw,.dock.fw,.ob-body.bw,.dock.bw{animation:none}}
+__NAVCSS__</style></head><body>__NAV__<main class="ob" id="app"><div class="ob-body"></div></main><script>
 (function(){
-var A=document.getElementById('app'),Q=new URLSearchParams(location.search),T=Q.get('t')||'',S={};
+__OBJS__
+var A=document.getElementById('app'),Q=new URLSearchParams(location.search),T=Q.get('t')||'',S={},cur='',step=0;
 var ios=/iPhone|iPad|iPod/.test(navigator.userAgent)||(navigator.platform==='MacIntel'&&navigator.maxTouchPoints>1);
+var LOCK='<svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M7 10V7.5a5 5 0 0 1 10 0V10h.5A1.5 1.5 0 0 1 19 11.5v8a1.5 1.5 0 0 1-1.5 1.5h-11A1.5 1.5 0 0 1 5 19.5v-8A1.5 1.5 0 0 1 6.5 10zm2 0h6V7.5a3 3 0 0 0-6 0z"/></svg>';
+var SHARE='<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3v12M8 7l4-4 4 4"/><path d="M8 10H6.5A1.5 1.5 0 0 0 5 11.5v8A1.5 1.5 0 0 0 6.5 21h11a1.5 1.5 0 0 0 1.5-1.5v-8a1.5 1.5 0 0 0-1.5-1.5H16"/></svg>';
+var BOOK='<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 6.5C10 5 7 4.5 4 5v13.5c3-.5 6 0 8 1.5 2-1.5 5-2 8-1.5V5c-3-.5-6 0-8 1.5zM12 6.5V20"/></svg>';
 function esc(s){return String(s==null?'':s).replace(/[&<>"']/g,function(c){return {'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c];});}
 function api(path,body){return fetch(path,body?{method:'POST',headers:{'Content-Type':'application/json'},credentials:'same-origin',body:JSON.stringify(Object.assign({t:T},body))}:{credentials:'same-origin',cache:'no-store'})
   .then(function(r){return r.json().catch(function(){return {error:'The server didn’t answer properly.'};}).then(function(j){j._s=r.status;return j;});})
   .catch(function(){return {error:'No connection. Try again.'};});}
-function page(h){A.innerHTML=h;window.scrollTo(0,0);}
-function head(t,s){return '<h1>'+t+'</h1><p class="sub">'+s+'</p>';}
-function step(n,t,s){return '<div class="row"><span class="n">'+n+'</span><div class="m"><div class="t">'+t+'</div>'+(s?'<div class="s">'+s+'</div>':'')+'</div></div>';}
-function signin(){page(head('Connect ESPN','Sign in to the app first, then come back here.')+'<a class="big" href="/login?next='+encodeURIComponent('/connect/espn')+'">Sign In</a>');}
-function setup(){
-  var h=head('Connect ESPN','So the app can set your lineup and make moves in your own ESPN team, and find all your leagues. You do this once.');
-  if(S.linked)h+='<div class="hd">Connected</div><div class="grp"><div class="row"><div class="m"><div class="t">Your ESPN is connected</div><div class="s">Since '+esc(new Date(S.at*1000).toLocaleDateString('en-US',{month:'short',day:'numeric',year:'numeric'}))+'. Do the steps again if ESPN signs you out.</div></div></div>'
-    +'<button class="row" id="pick"><div class="m"><div class="t lnk">Pick your teams</div></div></button><button class="row" id="fg"><div class="m"><div class="t" style="color:var(--bad)">Disconnect ESPN</div></div></button></div>';
-  if(ios){
-    h+='<div class="hd">On this iPhone, in Safari</div><div class="grp">'
-      +step(1,'<button class="lnk" id="cp" style="border:0;background:none;padding:0;font:inherit">Copy the connect code</button> <span class="v" id="cpm"></span>','It’s a tiny bookmark that only reads your ESPN sign-in.')
-      +step(2,'Make the bookmark','In Safari, tap Share, then Add Bookmark, name it <b>Connect</b> and Save. Then tap the Bookmarks button, Edit, tap Connect, replace its address with the code you copied (tap the address, Select All, Paste), and tap Done.')
-      +step(3,'<a class="lnk" href="https://fantasy.espn.com/hockey/" target="_blank" rel="noopener">Open ESPN Fantasy</a>','Sign in to ESPN if it asks.')
-      +step(4,'Tap the address bar and type <b>Connect</b>','Tap the Connect bookmark in the list. You come straight back here with your teams.')
-      +'</div>'
-      +(navigator.standalone?'<p class="ft" style="margin:-14px 16px 24px">You’re in the Home Screen app: do these steps in Safari. <a class="lnk" href="'+esc(S.page)+'" target="_blank" rel="noopener">Open this page in Safari</a></p>':'')
-      +'<div class="hd">Have a computer nearby? It’s quicker</div><div class="grp">'
-      +'<button class="row" id="sh"><div class="m"><div class="t lnk">Send this page to your computer</div><div class="s">Open it there, drag one button to your bookmarks, click it on ESPN.</div></div></button></div>';
-  }else{
-    h+='<div class="hd">Three steps</div><div class="grp">'
-      +step(1,'Drag this button to your bookmarks bar','<a class="bm" id="bm" href="#" draggable="true">Connect to Fantasy Hockey</a><br><span style="font-size:13px">No bookmarks bar? Press Ctrl+Shift+B (Windows) or Cmd+Shift+B (Mac).</span>')
-      +step(2,'<a class="lnk" href="https://fantasy.espn.com/hockey/" target="_blank" rel="noopener">Open ESPN Fantasy</a>','Sign in to ESPN if it asks.')
-      +step(3,'Click the bookmark on the ESPN page','You come straight back here with your teams.')+'</div>';
-  }
-  h+='<details><summary>Or paste the two values yourself</summary><div class="grp">'
-    +'<label class="row"><input id="s2" placeholder="espn_s2" autocapitalize="none" spellcheck="false"></label>'
-    +'<label class="row"><input id="sw" placeholder="SWID" autocapitalize="none" spellcheck="false"></label></div>'
-    +'<button class="big" id="ps">Connect</button><p class="ft">From your browser’s cookies on espn.com.</p></details>'
-    +'<p class="ft">The app keeps your ESPN sign-in encrypted and only uses it for your own teams. Nothing changes in ESPN unless you tap a change or turn on Autopilot.</p><div class="msg" id="m"></div>';
-  page(h);
-  var bm=document.getElementById('bm');if(bm){bm.href=S.bookmarklet;bm.onclick=function(e){e.preventDefault();msg('Drag the button to your bookmarks bar instead of clicking it here.');};}
-  var cp=document.getElementById('cp');if(cp)cp.onclick=function(){var m=document.getElementById('cpm');
-    (navigator.clipboard?navigator.clipboard.writeText(S.bookmarklet):Promise.reject()).then(function(){m.textContent='Copied';},function(){m.textContent='Couldn’t copy';});};
-  var sh=document.getElementById('sh');if(sh)sh.onclick=function(){var d={title:'Connect ESPN',text:'Open this on your computer to connect ESPN:',url:S.page};
-    if(navigator.share)navigator.share(d).catch(function(){});else if(navigator.clipboard)navigator.clipboard.writeText(S.page).then(function(){msg('Link copied.');});};
-  var ps=document.getElementById('ps');if(ps)ps.onclick=function(){send(document.getElementById('s2').value,document.getElementById('sw').value);};
-  var pk=document.getElementById('pick');if(pk)pk.onclick=function(){check(api('/api/connect/espn/teams'+(T?'?t='+encodeURIComponent(T):'')));};
-  var fg=document.getElementById('fg');if(fg)fg.onclick=function(){if(fg.dataset.c!=='1'){fg.dataset.c='1';fg.querySelector('.t').textContent='Tap again to disconnect';return;}
-    api('/api/connect/espn/forget',{}).then(function(){S.linked=false;setup();});};
-}
+/* one screen: what scrolls, and the buttons pinned at the bottom; dir 1 slides in from the right, -1 from the left */
+function show(name,body,dock,dir){cur=name;A.innerHTML='<div class="ob-body'+(name==='pick'||name==='manual'?'':' mid')+(dir>0?' fw':dir<0?' bw':'')+'">'+body+'</div>'
+  +(dock?'<div class="dock'+(dir>0?' fw':dir<0?' bw':'')+'">'+dock+'<div class="msg" id="m" role="alert"></div></div>':'');window.scrollTo(0,0);}
 function msg(t){var m=document.getElementById('m');if(m)m.textContent=t||'';}
-function send(s2,sw){page(head('Connect ESPN','Checking with ESPN…'));check(api('/api/connect/espn',{s2:s2,swid:sw}));}
+function on(id,f){var e=document.getElementById(id);if(e)e.onclick=f;return e;}
+function chip(t,ic){return '<b>'+t+'</b>'+(ic||'');}
+function q(t){return '<span>'+t+'</span>';}
+function path(a){return '<ol class="path card"><li>'+a.join('</li><li>')+'</li></ol>';}
+function save(){try{sessionStorage.setItem('cx',JSON.stringify({c:cur,s:step,at:Date.now()}));}catch(e){}}
+function signin(){show('signin',H('lock','Sign in first','Sign in to the app, then come back here to connect ESPN.'),
+  '<a class="btn" href="/login?next='+encodeURIComponent('/connect/espn')+'">Sign In</a>');}
+function intro(dir,err){
+  if(S.linked)return linked(dir);
+  var app=navigator.standalone;
+  show('intro',H('link','Connect ESPN','Let the app set your lineup and make moves in your ESPN team. It takes a minute, once.'),
+    (app?'<a class="btn" href="'+esc(S.page)+'" target="_blank" rel="noopener">Continue in Safari</a>'
+        :'<button class="btn" id="go">Get Started</button>')
+    +(ios?'<button class="lk" id="sh">Use a computer instead</button>':'')
+    +'<button class="lk" id="mn">Enter sign-in values instead</button>'
+    +'<p class="note">'+LOCK+(app?'Setup uses Safari bookmarks, so it opens there. ':'')+'Your ESPN sign-in is encrypted. Nothing changes in ESPN unless you say so.</p>',dir);
+  on('go',function(){go(0,1);});on('mn',function(){manual(1);});
+  on('sh',function(){var d={title:'Connect ESPN',text:'Open this on your computer to connect ESPN:',url:S.page};
+    if(navigator.share)navigator.share(d).catch(function(){});else if(navigator.clipboard)navigator.clipboard.writeText(S.page).then(function(){msg('Link copied.');});});
+  if(err)msg(err);save();
+}
+function steps(){return ios?[
+  {g:'copy',t:'Copy the connect code',s:'It’s a tiny bookmark that only reads your ESPN sign-in.',b:'<button class="btn" id="cp">Copy Code</button><button class="lk" id="nx">I already copied it</button>'},
+  {g:'bookmark',t:'Save it as a bookmark',s:'In Safari:',x:path([chip('Share',SHARE),chip('Add Bookmark'),q('Name it <b>Connect</b>'),chip('Save')]),b:'<button class="btn" id="nx">Next</button>'},
+  {g:'paste',t:'Paste the code into it',s:'Swap the bookmark’s address for the code.',x:path([chip('Bookmarks',BOOK),chip('Edit'),chip('Connect'),q('Paste over the address'),chip('Done')]),b:'<button class="btn" id="nx">Next</button>'},
+  {g:'tap',t:'Tap it on ESPN',s:'Sign in to ESPN Fantasy, type <b>Connect</b> in the address bar and tap the bookmark. You’ll land right back here.',b:'<a class="btn" href="https://fantasy.espn.com/hockey/" target="_blank" rel="noopener">Open ESPN Fantasy</a>'}
+]:[
+  {g:'bookmark',t:'Drag this to your bookmarks bar',s:'No bookmarks bar? Press Ctrl+Shift+B, or Cmd+Shift+B on a Mac.',x:'<div class="ctr"><a class="bm" id="bm" href="#" draggable="true">'+BOOK+'Connect to Fantasy Hockey</a></div>',b:'<button class="btn" id="nx">Next</button>'},
+  {g:'tap',t:'Click it on ESPN',s:'Sign in to ESPN Fantasy, then click the bookmark. You’ll land right back here.',b:'<a class="btn" href="https://fantasy.espn.com/hockey/" target="_blank" rel="noopener">Open ESPN Fantasy</a>'}
+];}
+function go(i,dir){var L=steps();step=Math.max(0,Math.min(i,L.length-1));var st=L[step],pr='<div class="prog">';
+  for(var k=0;k<L.length;k++)pr+='<i'+(k<=step?' class="on"':'')+'></i>';
+  show('step',pr+'</div>'+H(st.g,st.t,st.s)+(st.x||''),st.b,dir);
+  on('nx',function(){go(step+1,1);});
+  var bm=document.getElementById('bm');if(bm){bm.href=S.bookmarklet;bm.onclick=function(e){e.preventDefault();msg('Drag the button to your bookmarks bar instead of clicking it here.');};}
+  var cp=on('cp',function(){(navigator.clipboard?navigator.clipboard.writeText(S.bookmarklet):Promise.reject()).then(function(){
+      cp.className='btn done';cp.textContent='Copied';setTimeout(function(){if(cur==='step'&&step===0)go(1,1);},700);},
+    function(){msg('Couldn’t copy. Try again.');});});
+  save();
+}
+function linked(dir){
+  show('linked',H('check','ESPN is connected','Since '+esc(new Date(S.at*1000).toLocaleDateString('en-US',{month:'short',day:'numeric',year:'numeric'}))+'. If ESPN ever signs you out, connect again.','green'),
+    '<button class="btn" id="pick">Pick Your Teams</button><button class="lk" id="again">Connect Again</button><button class="lk bad" id="fg">Disconnect ESPN</button>',dir);
+  on('pick',function(){check(api('/api/connect/espn/teams'+(T?'?t='+encodeURIComponent(T):'')));});
+  on('again',function(){go(0,1);});
+  var fg=on('fg',function(){if(fg.dataset.c!=='1'){fg.dataset.c='1';fg.textContent='Tap again to disconnect';return;}
+    api('/api/connect/espn/forget',{}).then(function(){S.linked=false;intro(-1);});});
+  save();
+}
+function manual(dir){
+  show('manual',H('list','Enter sign-in values','Copy <b>espn_s2</b> and <b>SWID</b> from your browser’s cookies on espn.com.')
+    +'<div class="card"><label><input id="s2" placeholder="espn_s2" autocapitalize="none" spellcheck="false"></label>'
+    +'<label><input id="sw" placeholder="SWID" autocapitalize="none" spellcheck="false"></label></div>',
+    '<button class="btn" id="ps">Connect</button>',dir);
+  on('ps',function(){send(document.getElementById('s2').value,document.getElementById('sw').value);});
+}
+window.pnBack=function(){if(cur==='step'){if(step>0)go(step-1,-1);else intro(-1);return true;}
+  if(cur==='manual'||cur==='pick'&&S.linked&&!S.fromBm){intro(-1);return true;}return false;};
+function send(s2,sw){S.fromBm=true;show('wait',H('link','Checking with ESPN…',''),'');check(api('/api/connect/espn',{s2:s2,swid:sw}));}
 function check(p){p.then(function(j){
   if(j._s===401)return signin();
-  if(j.error){setup();msg(j.error);return;}
-  S.linked=true;S.at=j.at||S.at;pick(j);});}
+  if(j.error){intro(0,j.error);return;}
+  S.linked=true;S.at=j.at||S.at;try{sessionStorage.removeItem('cx');}catch(e){}pick(j);});}
 function pick(j){
   var ts=j.teams||[],have={};(j.have||[]).forEach(function(t){have[t.league+'-'+t.team]=1;});
-  var cur=ts.length?ts[0].season:'',now=ts.filter(function(t){return t.season===cur;}),sel={};
-  if(!now.length){page(head('Connected','ESPN doesn’t show a fantasy hockey team for this sign-in. If your team is under another ESPN account, sign in to that one on ESPN and tap the bookmark again.')+'<a class="big" href="/">Back to the App</a>');return;}
+  var cur_=ts.length?ts[0].season:'',now=ts.filter(function(t){return t.season===cur_;}),sel={},first=true;
+  if(!now.length){show('none',H('warn','No hockey team found','ESPN doesn’t show a fantasy hockey team for this sign-in. If yours is under another ESPN account, sign in to that one and tap the bookmark again.','orange'),
+    '<a class="btn" href="/">Back to the App</a>',1);return;}
   now.forEach(function(t){if(!have[t.league+'-'+t.team]&&!t.why)sel[t.league+'-'+t.team]=1;});
   function draw(){
-    var n=Object.keys(sel).length,h=head('Your teams','Pick the teams you want in the app. You can switch between them in Settings.')+'<div class="grp">';
+    var n=Object.keys(sel).length,h=H('list','Pick your teams','Switch between them anytime in Settings.','blue',true)+'<div class="card">';
     now.forEach(function(t){var k=t.league+'-'+t.team,in_=have[k];
-      h+='<button class="row'+(sel[k]||in_?' on':'')+'" data-k="'+esc(k)+'"'+(in_||t.why?' disabled':'')+(t.why?' style="opacity:.5"':'')+'><span class="ck"></span><div class="m"><div class="t">'+esc(t.team_name)+'</div><div class="s">'+esc(t.league_name)+(t.why?' &middot; '+esc(t.why)+', not supported yet':'')+'</div></div>'+(in_?'<span class="v">Added</span>':'')+'</button>';});
-    h+='</div>'+(now.some(function(t){return t.why;})?'<p class="ft" style="margin:-14px 16px 24px">Only head-to-head points leagues work for now. Every bit of advice is built on points, so other kinds of leagues aren’t supported yet.</p>':'')+'<button class="big" id="go"'+(n?'':' disabled')+'>'+(n?'Add '+n+' team'+(n>1?'s':''):'Nothing new to add')+'</button>'
-      +'<p class="ft" style="text-align:center;margin-top:16px"><a class="lnk" href="/">Skip for now</a></p><div class="msg" id="m"></div>';
-    page(h);
+      h+='<button class="row'+(sel[k]||in_?' on':'')+(t.why?' off':'')+'" data-k="'+esc(k)+'"'+(in_||t.why?' disabled':'')+'><span class="ck"></span><div class="m"><div class="t">'+esc(t.team_name)+'</div><div class="s">'+esc(t.league_name)+(t.why?' · '+esc(t.why)+', not supported yet':'')+'</div></div>'+(in_?'<span class="tag">Added</span>':'')+'</button>';});
+    h+='</div>'+(now.some(function(t){return t.why;})?'<p class="note">Only head-to-head points leagues work for now, because every bit of advice is built on points.</p>':'');
+    var sy=window.pageYOffset;
+    show('pick',h,'<button class="btn" id="go"'+(n?'':' disabled')+'>'+(n?'Add '+n+' Team'+(n>1?'s':''):'Nothing New to Add')+'</button><a class="lk" href="/">Skip for Now</a>',first?1:0);
+    if(!first)window.scrollTo(0,sy);first=false;
     [].forEach.call(A.querySelectorAll('[data-k]'),function(b){b.onclick=function(){var k=b.getAttribute('data-k');if(sel[k])delete sel[k];else sel[k]=1;draw();};});
-    document.getElementById('go').onclick=function(){var go=this;go.disabled=true;
+    on('go',function(){var go_=this;go_.disabled=true;
       api('/api/connect/espn/teams',{teams:now.filter(function(t){return sel[t.league+'-'+t.team];})}).then(function(r){
-        if(r.error){go.disabled=false;msg(r.error);return;}done(r.added||0);});};
+        if(r.error){go_.disabled=false;msg(r.error);return;}done(r.added||0);});});
   }
   draw();
 }
-function done(n){page('<div class="okc"></div>'+head('You’re connected',(n?'Added '+n+' team'+(n>1?'s':'')+'. ':'')+'The app can now make changes in your own ESPN team when you tap a change, and Autopilot can set your lineup.'
-  +(ios&&!navigator.standalone?' Open Fantasy Hockey from your Home Screen to carry on.':''))+'<a class="big" href="/">Back to the App</a>');}
+function done(n){show('done',H('check','You’re all set',(n?'Added '+n+' team'+(n>1?'s':'')+'. ':'')+'The app can now make changes in your ESPN team when you tap one, and Autopilot can set your lineup.'
+  +(ios&&!navigator.standalone?' Open Fantasy Hockey from your Home Screen to carry on.':''),'green'),'<a class="btn" href="/">Open the App</a>',1);}
 var hs=new URLSearchParams(location.hash.replace(/^#/,''));
 if(hs.get('s2')&&hs.get('swid')){var s2=hs.get('s2'),sw=hs.get('swid');history.replaceState(null,'',location.pathname+location.search);send(s2,sw);}
-else api('/api/connect/espn'+(T?'?t='+encodeURIComponent(T):'')).then(function(j){if(j._s===401)return signin();if(j.error){page(head('Connect ESPN',esc(j.error)));return;}S=j;if(j.t)T=j.t;setup();});
+else{show('wait',H('link','Connect ESPN',''),'');
+  api('/api/connect/espn'+(T?'?t='+encodeURIComponent(T):'')).then(function(j){if(j._s===401)return signin();
+    if(j.error){show('err',H('warn','Connect ESPN',esc(j.error),'orange'),'<a class="btn" href="/">Back to the App</a>');return;}
+    S=j;if(j.t)T=j.t;var sv=null;try{sv=JSON.parse(sessionStorage.getItem('cx')||'null');}catch(e){}
+    if(sv&&sv.c==='step'&&Date.now()-sv.at<30*60e3)go(sv.s,0);else intro(0);});}
 })();
 </script></body></html>"""
 import pagenav as _PN  # noqa: E402  (the Back bar: the Home Screen app has no browser bar)
-CONNECT_PAGE = CONNECT_PAGE.replace("__NAVCSS__", _PN.CSS).replace("__NAV__", _PN.bar("/"))
+import onboard as _OB  # noqa: E402  (the shared look of the setup pages)
+CONNECT_PAGE = (CONNECT_PAGE.replace("__OBCSS__", _OB.CSS).replace("__OBJS__", _OB.js_kit())
+                .replace("__NAVCSS__", _PN.CSS).replace("__NAV__", _PN.bar("/")))

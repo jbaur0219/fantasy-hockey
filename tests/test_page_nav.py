@@ -46,5 +46,20 @@ class BackBar(unittest.TestCase):
         self.assertIn("querySelector('.gm-back')", js)
 
 
+class SetupLook(unittest.TestCase):
+    """Setup pages share one current-iOS onboarding look (user, 2026-12-10: Connect ESPN "looks antiquated")."""
+    def test_pages_use_the_shared_look(self):
+        import server as S
+        for page in (E.CONNECT_PAGE, A.LOGIN_PAGE, S.plain_page("Yahoo is coming soon", "x").decode(),
+                     S.yahoo_pick_page([]).decode(), S.onboard_page({}).decode()):
+            self.assertIn("main.ob{", page)
+            self.assertIn("class=\"ob", page.replace("class=ob", "class=\"ob"))
+            self.assertNotIn("__OB", page)
+
+    def test_connect_steps_go_back_one_at_a_time(self):
+        self.assertIn("window.pnBack=", E.CONNECT_PAGE)
+        self.assertIn("window.pnBack&&window.pnBack()", pagenav.bar("/"))
+
+
 if __name__ == "__main__":
     unittest.main()
