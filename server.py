@@ -1205,9 +1205,9 @@ def gamelog_api(ids_q):
         return {"error": "ESPN didn't answer."}, 502
 
 
-def espn_change(req, who, team=None, cookies=None):
-    """Make one change in ESPN, read it back, log it, and start a build so the app shows it. With team and cookies:
-    a friend's own team in the operator's league, with that friend's own ESPN sign-in (Connect ESPN)."""
+def espn_change(req, who, team=None, cookies=None, ref=None):
+    """Make one change in ESPN, read it back, log it, and start a build so the app shows it. With team, cookies and
+    ref ({league, season, team}): someone's own team, with their own ESPN sign-in (Connect ESPN), in any league."""
     import espn_write as EW
     EW.DROP_SHAPE_FILE = str(DATA / "espn_drop_shape.txt")
     key = json.dumps([team, req], sort_keys=True, default=str)
@@ -1227,7 +1227,9 @@ def espn_change(req, who, team=None, cookies=None):
                 return {"ok": False, "error": "The server has no ESPN sign-in."}
             cfg = {"league": HOME["league"], "season": int(HOME["season"]), "platform": "espn"}
         if team is not None:
-            cfg = dict(cfg, team=int(team), cookies=dict(cookies))
+            ref = ref or {"league": HOME["league"], "season": HOME["season"], "team": team}
+            cfg = dict(cfg, league=str(ref.get("league") or HOME["league"]),
+                       season=int(ref.get("season") or HOME["season"]), team=int(ref["team"]), cookies=dict(cookies))
         try:
             res = EW.run(cfg, req)
         except EW.WriteError as e:
@@ -1286,8 +1288,12 @@ def autopilot_info(me, team=None):
         can, why = False, "Making changes in ESPN is turned off on the server."
     elif not me:
         can, why = False, "Sign in to turn on Autopilot."
+    elif team is not None and not isinstance(team, int):
+        can, why = False, "Autopilot works for teams in the app’s main league for now."
     elif not AUTHM.is_operator(me) and (team is None or not friend_cookies(me)):
-        can, why, connect = False, "Connect your ESPN account (above) to turn on Autopilot.", True
+        can, why, connect = False, "Connect your ESPN account (Settings, Your teams) to turn on Autopilot.", True
+    elif AUTHM.is_operator(me) and team is not None and not friend_cookies(me):
+        can, why, connect = False, "This isn’t your team: Autopilot here needs its owner’s ESPN sign-in.", True
     last = next((r for r in reversed(st["runs"]) if r.get("ok") or r.get("error")), None)
     return {"on": st["on"] and ESPN_WRITES, "can": can, "why": why, "connect": connect, "last": last}
 
@@ -1668,15 +1674,20 @@ class Handler(BaseHTTPRequestHandler):
             if not me:
                 return self.json({"ok": False, "signin": True, "owner": AU.has_owner(),
                                   "error": "Sign in to make changes in ESPN."}, 401)
-            if not AUTHM.is_operator(me):
-                # a friend changes their own team, with their own ESPN sign-in (Connect ESPN), never the owner's
-                team, cookies = self.team(me), friend_cookies(me)
-                if team is None or not cookies:
-                    return self.json({"ok": False, "connect": True,
-                                      "error": "Connect your ESPN account first (Settings, Connect ESPN). Then the app "
-                                               "can make changes in your own team."}, 403)
-                return self.json(espn_change(body, me["name"], team, cookies))
-            return self.json(espn_change(body, me["name"]))
+            team = self.team(me)
+            if team is None and AUTHM.is_operator(me):
+                return self.json(espn_change(body, me["name"]))          # the owner's own team, the server's login
+            # anyone else's team (or the owner looking at another one): only with this account's own ESPN sign-in
+            # (Connect ESPN), never the owner's, and only the team this account is looking at
+            act = me.get("active") if me.get("active") and not is_home(me["active"]) else None
+            if act and (act.get("platform") or "espn") != "espn":
+                return self.json({"ok": False, "error": "Changes from the app work for ESPN teams only, for now."}, 403)
+            cookies = friend_cookies(me)
+            if team is None or not cookies:
+                return self.json({"ok": False, "connect": True,
+                                  "error": "Connect your ESPN account first (Settings, Connect ESPN). Then the app "
+                                           "can make changes in your own team."}, 403)
+            return self.json(espn_change(body, me["name"], team, cookies, act))
         if route == "/api/autopilot":
             # Autopilot changes your real ESPN lineup: the owner, signed in, like /api/espn
             team = self.team(me)

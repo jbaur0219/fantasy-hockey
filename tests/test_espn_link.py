@@ -208,3 +208,28 @@ class ConnectServer(unittest.TestCase):
         self.assertTrue(info["can"])
         self.assertFalse(self.S.autopilot_info({"name": "nobody", "operator": False}, 4)["can"])
         self.assertTrue(self.S.autopilot_info({"name": "nobody", "operator": False}, 4)["connect"])
+
+    def test_a_team_in_another_league_is_changed_in_that_league(self):
+        ck = self.account("ola", 4)
+        self.S.AU.add_teams("ola", [{"platform": "espn", "league": "42", "season": "2027", "team": "7"}])
+        self.S.EL.save("ola", S2, SWID)
+        seen = {}
+        import espn_write as EW
+        with mock.patch.object(EW, "run", side_effect=lambda cfg, req: seen.update(cfg) or {"ok": True}), \
+                mock.patch.object(self.S, "request_refresh"):
+            r, j = self.req("POST", "/api/espn", {"kind": "lineup", "y": 2}, cookie=ck)
+        self.assertTrue(j["ok"], j)
+        self.assertEqual((seen["league"], seen["team"], seen["season"]), ("42", 7, 2027))
+        self.assertEqual(seen["cookies"]["SWID"], SWID)
+        self.assertFalse(self.S.autopilot_info(self.S.AU.session(ck.split("=", 1)[1]), "42-7")["can"])
+
+    def test_the_owner_looking_at_a_friends_team_never_uses_the_server_login(self):
+        own = f"{A.COOKIE}={self.S.AU.login('jake', 'owner password')[0]}"
+        self.S.AU.add_teams("jake", [{"platform": "espn", "league": self.S.HOME["league"], "season": "2027",
+                                      "team": "9"}])
+        import espn_write as EW
+        with mock.patch.object(EW, "run") as run:
+            r, j = self.req("POST", "/api/espn", {"kind": "lineup"}, cookie=own)
+        self.assertEqual((r.status, j.get("connect")), (403, True))
+        run.assert_not_called()
+        self.S.AU.set_active("jake", f"espn:{self.S.HOME['league']}:1")

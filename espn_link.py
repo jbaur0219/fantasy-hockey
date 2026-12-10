@@ -333,7 +333,7 @@ function pick(j){
   var ts=j.teams||[],have={};(j.have||[]).forEach(function(t){have[t.league+'-'+t.team]=1;});
   var cur=ts.length?ts[0].season:'',now=ts.filter(function(t){return t.season===cur;}),sel={};
   if(!now.length){page(head('Connected','ESPN doesn’t show a fantasy hockey team for this sign-in. If your team is under another ESPN account, sign in to that one on ESPN and tap the bookmark again.')+'<a class="big" href="/">Back to the App</a>');return;}
-  now.forEach(function(t){if(!have[t.league+'-'+t.team])sel[t.league+'-'+t.team]=1;});
+  now.forEach(function(t){if(!have[t.league+'-'+t.team]&&!(t.scoring&&t.scoring.indexOf('POINTS')<0))sel[t.league+'-'+t.team]=1;});
   function draw(){
     var n=Object.keys(sel).length,h=head('Your teams','Pick the teams you want in the app. You can switch between them in Settings.')+'<div class="grp">';
     now.forEach(function(t){var k=t.league+'-'+t.team,in_=have[k];
