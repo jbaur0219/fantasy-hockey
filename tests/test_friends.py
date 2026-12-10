@@ -235,7 +235,7 @@ class FriendServer(unittest.TestCase):
                 mock.patch.dict(os.environ, {"FH_RECORD": "/nope"}):
             self.assertTrue(self.S.do_team_build(9, "auto-fresh", snap))
         env = json.loads((self.S.live_dir(9) / "data.json").read_text())
-        self.assertEqual(env, {"TEAM_ID": "9", "FH_STATE_DIR": str(self.tmp / "teams" / "9" / "state"),
+        self.assertEqual(env, {"TEAM_ID": "9", "FH_STATE_DIR": str(self.tmp / "teams" / "557638258-9" / "state"),
                                "FH_FRIEND": "1", "FH_SHARE": str(snap), "FH_RECORD": None, "FH_KEEP": "123"})
         self.assertIn(9, self.S.friend_live_teams())
         self.assertIn(b"owner", (self.S.live_dir() / "index.html").read_bytes())  # the owner's page is untouched

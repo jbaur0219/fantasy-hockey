@@ -3,7 +3,8 @@
 ACCOUNTS AND SIGN-IN for the always-on server (server.py). Nothing here talks to ESPN.
 
 How it works
-  - Accounts live on the volume (DATA_DIR/users.json): a name, a role (owner or member) and a scrypt password hash.
+  - Accounts live on the volume (DATA_DIR/users.json): a name, the operator flag, the person's teams and a
+    scrypt password hash (shape below).
     Passwords are never stored or logged.
   - The owner account comes from Railway Variables OWNER_USER and OWNER_PASSWORD (created on boot, password updated if
     the variable changes). Members join with a one-time invite code the owner makes (POST /api/invite).
@@ -13,6 +14,14 @@ How it works
   - Wrong passwords are rate limited per address and per account (MAX_FAILS in FAIL_WINDOW).
   - The server only REQUIRES sign-in when AUTH=1 (Railway Variables). Until then the app works exactly as before, and
     signing in is only needed for the owner's private pages (/admin/backtest, /admin/lifetime).
+
+Who an account is (2026-12-10, so the app can go public later without a rewrite):
+  {"pw", "created", "seen", "operator": bool, "teams": [{"platform", "league", "season", "team"}]}
+  - operator: runs the whole app (invites, Settings > Friends, /admin pages, ESPN writes). Separate from any league:
+    today it is the owner account from OWNER_USER, but it is never "the league owner".
+  - teams: every fantasy team the person has, in any league. Today a friend has one team in the operator's league and
+    the operator's own team is the server's LEAGUE_ID / TEAM_ID. Accounts saved in the old shape ({"role", "league":
+    {"team_id"}}) are read as the new one and rewritten on boot (Auth.migrate).
 
 Friends in the owner's league: an invite can name a team (POST /api/invite {"team": 5}). The account it makes is tied
 to that team (league.team_id) and the server builds and serves that team's own app (server.friend_builds). An account
@@ -70,18 +79,43 @@ def norm_name(name):
     return str(name or "").strip().lower()
 
 
-def team_of(u):
-    """The friend's team an account is tied to (an int), or None: the owner, and members with no team, see the owner's
-    team."""
-    if not u or u.get("role") == "owner":
+def is_operator(u):
+    """Runs the app (not a league role). Old accounts said role "owner"."""
+    return bool(u) and bool(u.get("operator") if "operator" in u else u.get("role") == "owner")
+
+
+def teams_of(u, home=None):
+    """An account's teams as [{"platform", "league", "season", "team"}], old shape included. home fills in the league
+    and season an old account's team was in (always the operator's league)."""
+    if not u:
+        return []
+    if isinstance(u.get("teams"), list):
+        return [t for t in u["teams"] if isinstance(t, dict) and str(t.get("team", "")).isdigit()]
+    lg, home = u.get("league") or {}, home or {}
+    t = str(lg.get("team_id") or "")
+    if not t.isdigit():
+        return []
+    return [{"platform": str(lg.get("platform") or home.get("platform") or "espn"),
+             "league": str(lg.get("league_id") or home.get("league") or ""),
+             "season": str(lg.get("season") or home.get("season") or ""), "team": t}]
+
+
+def team_of(u, league=None):
+    """The friend's team an account sees (an int) in this league (None = any; a team with no league counts as the
+    operator's), or None: the operator, and members with no team, see the operator's team."""
+    if not u or is_operator(u):
         return None
-    t = str((u.get("league") or {}).get("team_id") or "")
-    return int(t) if t.isdigit() else None
+    for t in teams_of(u):
+        if league is None or not t.get("league") or str(t["league"]) == str(league):
+            return int(t["team"])
+    return None
 
 
 class Auth:
-    def __init__(self, data_dir, now=time.time):
+    def __init__(self, data_dir, now=time.time, home=None):
         self.dir = Path(data_dir)
+        # the operator's league: {"platform", "league", "season"} (server settings); friends' teams are in it
+        self.home = {k: str(v) for k, v in (home or {}).items()}
         self.now = now
         self.lock = threading.Lock()
         self.fails = {}                       # key -> [timestamps]
@@ -111,10 +145,36 @@ class Auth:
         return self._read("users.json", {})
 
     def has_owner(self):
-        return any(u.get("role") == "owner" for u in self.users().values())
+        return any(is_operator(u) for u in self.users().values())
+
+    def team_ref(self, team):
+        """A team in the operator's league, in the account shape."""
+        return {"platform": self.home.get("platform", "espn"), "league": self.home.get("league", ""),
+                "season": self.home.get("season", ""), "team": str(int(team))}
+
+    def _own(self, operator):
+        """The operator's own team (server TEAM_ID) for an operator account with none listed."""
+        return [self.team_ref(self.home["team"])] if operator and str(self.home.get("team", "")).isdigit() else []
+
+    def migrate(self):
+        """Rewrite accounts saved in the old shape (role + league.team_id) in the new one. Safe to run every boot."""
+        with self.lock:
+            us = self.users()
+            n = 0
+            for u in us.values():
+                if "operator" in u and isinstance(u.get("teams"), list) and "role" not in u and "league" not in u:
+                    continue
+                u["operator"] = is_operator(u)
+                u["teams"] = teams_of(u, self.home) or self._own(u["operator"])
+                u.pop("role", None)
+                u.pop("league", None)
+                n += 1
+            if n:
+                self._write("users.json", us)
+        return n
 
     # ------------------------------------------------------------ accounts
-    def add_user(self, name, pw, role="member", league=None):
+    def add_user(self, name, pw, operator=False, teams=None):
         name = norm_name(name)
         if not NAME_RE.match(name):
             raise ValueError("Names are 3 to 32 letters, numbers, dots, dashes or underscores.")
@@ -124,8 +184,8 @@ class Auth:
             us = self.users()
             if name in us:
                 raise ValueError("That name is taken.")
-            us[name] = {"role": role, "pw": hash_password(pw), "created": int(self.now()),
-                        "league": league or {}}
+            us[name] = {"operator": bool(operator), "pw": hash_password(pw), "created": int(self.now()),
+                        "teams": list(teams or [])}
             self._write("users.json", us)
         return name
 
@@ -137,27 +197,21 @@ class Auth:
         with self.lock:
             us = self.users()
             u = us.get(name)
-            if u and u.get("role") == "owner" and check_password(pw, u.get("pw", "")):
+            if u and is_operator(u) and check_password(pw, u.get("pw", "")):
                 return name
         if u is None:
-            return self.add_user(name, pw, role="owner")
+            return self.add_user(name, pw, operator=True, teams=self._own(True))
         if len(pw) < MIN_PW:
             raise ValueError(f"OWNER_PASSWORD needs at least {MIN_PW} characters.")
         with self.lock:
             us = self.users()
-            us[name].update(role="owner", pw=hash_password(pw))
+            us[name]["teams"] = teams_of(us[name], self.home) or self._own(True)
+            us[name].pop("role", None)
+            us[name].pop("league", None)
+            us[name].update(operator=True, pw=hash_password(pw))
             self._write("users.json", us)
             self._drop_sessions(name)             # a new password signs every device out
         return name
-
-    def set_league(self, name, league):
-        with self.lock:
-            us = self.users()
-            if norm_name(name) not in us:
-                raise ValueError("No such account.")
-            us[norm_name(name)]["league"] = {k: str(v)[:40] for k, v in (league or {}).items()
-                                            if k in ("platform", "league_id", "team_id", "season")}
-            self._write("users.json", us)
 
     # ------------------------------------------------------------ rate limit
     def _limited(self, *keys):
@@ -197,7 +251,8 @@ class Auth:
         return tok, None
 
     def session(self, tok):
-        """The signed-in account {'name', 'role', 'league'} for a cookie token, or None."""
+        """The signed-in account {'name', 'operator', 'role', 'teams', 'team'} for a cookie token, or None. role ("owner"
+        for the operator, else "member") is kept for the app's Settings sheet."""
         if not tok or len(tok) > 100:
             return None
         h = _tok_hash(tok)
@@ -222,14 +277,15 @@ class Auth:
                 if s["user"] in us:
                     us[s["user"]]["seen"] = int(t)
                     self._write("users.json", us)
-        return {"name": s["user"], "role": u.get("role", "member"), "league": u.get("league") or {},
-                "team": team_of(u)}
+        op = is_operator(u)
+        return {"name": s["user"], "operator": op, "role": "owner" if op else "member",
+                "teams": teams_of(u, self.home), "team": team_of(u, self.home.get("league"))}
 
     def teams(self):
         """{team id: newest last use (seconds, 0 = never)} for every friend's team that has an account."""
         out = {}
         for u in self.users().values():
-            t = team_of(u)
+            t = team_of(u, self.home.get("league"))
             if t is not None:
                 out[t] = max(out.get(t, 0), int(u.get("seen") or u.get("created") or 0))
         return out
@@ -244,8 +300,8 @@ class Auth:
 
     def members(self):
         """Every account but the owner's: name, team (or None), when it was made and when it was last used."""
-        return sorted(({"name": n, "team": team_of(u), "created": int(u.get("created") or 0),
-                        "seen": int(u.get("seen") or 0)} for n, u in self.users().items() if u.get("role") != "owner"),
+        return sorted(({"name": n, "team": team_of(u, self.home.get("league")), "created": int(u.get("created") or 0),
+                        "seen": int(u.get("seen") or 0)} for n, u in self.users().items() if not is_operator(u)),
                       key=lambda m: m["name"])
 
     def remove(self, name):
@@ -253,7 +309,7 @@ class Auth:
         name = norm_name(name)
         with self.lock:
             us = self.users()
-            if name not in us or us[name].get("role") == "owner":
+            if name not in us or is_operator(us[name]):
                 return False
             us.pop(name)
             self._write("users.json", us)
@@ -289,7 +345,7 @@ class Auth:
             return None, "That invite code isn't valid."
         team = inv[h].get("team")
         try:
-            self.add_user(name, pw, league={"team_id": str(team)} if team is not None else None)
+            self.add_user(name, pw, teams=[self.team_ref(team)] if team is not None else None)
         except ValueError as e:
             return None, str(e)
         with self.lock:
