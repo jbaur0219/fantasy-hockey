@@ -3715,7 +3715,7 @@ function modal(p){
   var isG=p.grp==='G',unit=isG?'pts/start':'pts/game';
   function tile(v,k){return '<div class="pc-t"><div class="pc-tv">'+v+'</div><div class="pc-tk">'+k+'</div></div>';}
   function row(k,v,note){return '<div class="pc-r"><div>'+k+(note?'<div class="pc-n">'+note+'</div>':'')+'</div><b>'+v+'</b></div>';}
-  var slot=p.slot==='FA'?({FREEAGENT:'Free agent',WAIVERS:'Waivers'}[p.st]||p.st||'Free agent'):p.slot;
+  var slot=p.slot==='FA'?({FREEAGENT:'Free agent',WAIVERS:'Waivers'}[p.st]||p.st||'Free agent'):({BN:'Bench',IR:'Injured reserve'}[p.slot]||p.slot);
   var own=p.slot!=='FA'?ownerTeam(p.id):null;
   if(own&&!own.me)slot='On '+own.name;                    /* someone else's player (opened from search or a matchup) */
   var sub=[esc(p.pos),esc(p.tm),esc(slot)];if(p.own!=null)sub.push(f(p.own,0)+'% rostered'+(pcTrend(p)?' '+pcTrend(p):''));
@@ -3783,7 +3783,7 @@ function modal(p){
   if(isG&&p.gsax!=null)a+=row('Goals saved vs expected',sgn(p.gsax,1));
   if(a)h+='<details class="pc-det"><summary>Advanced stats</summary>'+a+'</details>';
 
-  if(p.fl&&p.fl.length)h+='<ul class="pc-fl">'+p.fl.map(function(x){return '<li>'+esc(x)+'</li>';}).join('')+'</ul>';
+  if(p.fl&&p.fl.length)h+='<div class="pc-h">Notes</div><ul class="pc-fl">'+p.fl.map(function(x){return '<li>'+esc(String(x).replace(' - ',', '))+'</li>';}).join('')+'</ul>';
   h+='</div><div id="pcGl" data-id="'+p.id+'"'+(pct==='gl'?'':' hidden')+'></div>';
   sheetShow(h);
   if(pct==='gl')pcTabSet('gl');
