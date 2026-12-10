@@ -142,7 +142,7 @@ This doc is how the project gets smarter. It holds every rule the user has taugh
 
 ## Accounts and security
 - **Sign-in exists but is off** (`AUTH` unset). Turning it on is the user's call; never turn it on for them or type a password into Railway. ESPN changes always need the owner signed in. The user added `OWNER_USER` / `OWNER_PASSWORD` on 2026-11-30.
-- Friends join with a one-time invite code from `/admin/invite`. Every account sees the owner's league for now.
+- Friends join with a one-time invite code from `/admin/invite`. **Friends in the league get the same advice engine for their own team** (user OK'd it 2026-12-10, rollout plan phase 1: league-mates first, one outside H2H points league in Feb, charge from the Sept 2027 draft). Built in PR #38: an invite names a team; that friend's app, plan and alerts are their team's; "Do it in ESPN" stays the owner's until friends' autopilot has their own ESPN login.
 - The sign-in page follows the Apple look.
 
 ## How to work with the user
@@ -167,6 +167,7 @@ This doc is how the project gets smarter. It holds every rule the user has taugh
 - Testing on real data: `python tools/qa/page.py` re-renders the Nov 20 snapshot with current web/ code; `tools/qa/sweep.py [pre|live|post]` opens every view in three game states and reports page errors, overflow and suspicious text; `tools/qa/shots.py`, `perf.py`, `drag.py` (details in `claude/railway-setup.md`). In a shallow clone, `git fetch --depth 200 origin main` first. Full build replay: `ESPN_S2=replay SWID=replay FH_REPLAY=/tmp/fhqa/snapshot.json.gz python -c "import build; build.main()"`. Clock for moves: `page.clock.install(time=1795262400.0)`. "Game on now": set `sb.ws[tm][sb.today]` and `sb.tn[tm]` to `[start_ms, 'BOS', 1]`, clock 40 min after, route `site.api.espn.com` to `{"events":[]}`. Pages calling the app's API must be served over `http.server`. Open player cards / the matchup sheet by dispatching clicks on `a.pl` / `[data-mu]`. To simulate a drop/add: set `sb.fa[day][team id]` and put the added player in `sb.xp[team id]`.
 
 ## Learning log (newest first; what they said -> the rule)
+- 2026-12-10 (3:02 AM): OK'd giving league-mates the same advice engine for their own teams -> Accounts and security (friends' teams, PR #38).
 - 2026-12-10 (3:02 AM): "call the lineup thing Autopilot" -> the auto-lineup feature is named Autopilot.
 - 2026-12-10 (2:55 AM): chose "Auto lineups, moves one tap" for friends' ESPN teams -> added to "It must keep casual players playing all season".
 - 2026-12-10 (2:52 AM): friends drift off after week 3, forget lineups, skip their 7 moves, know hockey only at the surface -> "It must keep casual players playing all season" (Advice > Who it's for).
