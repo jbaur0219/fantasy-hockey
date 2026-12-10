@@ -168,7 +168,7 @@ def notify_texts(site_data, now_ms):
         parts.append(f"Make {'this move' if len(today) == 1 else f'these {len(today)} moves'} {when}: "
                      + "; ".join(line(m) for m in today[:3]) + ".")
     else:
-        parts.append("No move to make today.")
+        parts.append("No matchup this week, so no move to make." if gp.get("no_matchup") else "No move to make today.")
         nxt = next((m for m in moves if first_open is None or m.get("t", 0) > first_open), None)
         if nxt:
             parts.append(f"Next: {nxt['day'].split()[0]}, {line(nxt)}.")
@@ -179,6 +179,10 @@ def notify_texts(site_data, now_ms):
         res = "a win" if m["me_now"] > m["opp_now"] else "a loss" if m["opp_now"] > m["me_now"] else "a tie"
         parts = [f"No NHL games left this week. You finish {m['me_now']:.1f} to {m['opp_now']:.1f} "
                  f"against {m.get('opp_name') or 'your opponent'}, {res}."]
+        pv = (site_data.get("weekplan") or {}).get("preview") or {}
+        now = [x for x in pv.get("moves") or [] if x.get("now")]
+        if now:                                   # leftover moves set up next week (weekplan.next_week)
+            parts.append(f"Use this week's leftover moves now for next week: " + "; ".join(line(x) for x in now[:3]) + ".")
     elif m:
         parts.append(f"Win chance {m['p_win'] * 100:.0f}%.")
     if gp.get("moves_left") is not None and not gp.get("unlimited") and not (m and m.get("over") and not moves):
