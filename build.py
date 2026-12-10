@@ -661,8 +661,8 @@ def _main():
     except Exception as e:                                  # an extra: never fail the build over it
         print(f"  draft info skipped ({type(e).__name__}: {e})")
     site_data["moves"] = []                      # the Game plan owns the move suggestions
-    if os.environ.get("FH_FRIEND") == "1":       # a friend's team in the owner's league: no "Do it in ESPN" (it would
-        site_data["friend"] = 1                  # change their team with the owner's login), see server.friend_builds
+    if os.environ.get("FH_FRIEND") == "1":       # a friend's team in the owner's league: "Do it in ESPN" only once the
+        site_data["friend"] = 1                  # friend connects their own ESPN (app.js ewLinked, server /api/espn)
     if not site_data["mine"]:
         sys.exit("Couldn't find your team. Check LEAGUE_ID and TEAM_ID.")
     print(E.summary())

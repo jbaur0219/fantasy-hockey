@@ -31,7 +31,9 @@ Settings (environment variables)
   RESEED_STATE=1         one-time: replace the saved state with the copy that came with this deploy
   FH_BUILD_CMD           test hook: run this instead of build.py
   OWNER_USER, OWNER_PASSWORD   the owner account, made (or its password updated) on boot; see auth.py
-  ESPN_WRITES=0          turn off "Do it in ESPN" (the app's only write to ESPN; owner sign-in is always required)
+  ESPN_WRITES=0          turn off "Do it in ESPN" (the app's only write to ESPN; sign-in is always required)
+  CREDS_KEY              Fernet key that encrypts each account's own ESPN sign-in (Connect ESPN, espn_link.py). Without
+                         it a key is made on the volume (DATA_DIR/creds.key).
   TEAM_ID                the owner's team (default 1). A friend signed in with an account tied to another team in the
                          same league gets that team's own app (see "Friends' teams" below).
   AUTH=1                 require sign-in for the app, its data and every API. Off (the default) the app works as
@@ -54,6 +56,7 @@ from pathlib import Path
 from urllib.parse import parse_qs, unquote, urlparse
 
 import auth as AUTHM
+import espn_link as ELM
 
 # Friends' teams (rollout phase 1, 2026-12-10): friends in the owner's league each get the app for their own team.
 #   - The owner makes an invite for a team (/admin/invite); the account it makes is tied to that team (auth.py).
@@ -62,7 +65,8 @@ import auth as AUTHM
 #     (netcache FH_SHARE): only that team's own lineups and claims are read again. The owner's login reads every team.
 #   - Each friend's team keeps its own plan, Keep list and move log (DATA_DIR/teams/<league>-<id>/state, paths.py), its own live
 #     page (teams/<league>-<id>/live) and its own alerts (only phones signed in to that team get them).
-#   - "Do it in ESPN" stays the owner's only: it changes a team with the owner's ESPN login.
+#   - "Do it in ESPN" and Autopilot on a friend's team use that friend's own ESPN login (Connect ESPN, /connect/espn,
+#     espn_link.py), never the owner's. Without it a friend's app shows no ESPN buttons.
 #   - The owner's builds come first: a build waiting in line stops the friends' round; the next round picks it up.
 
 CODE = Path(__file__).resolve().parent
@@ -82,6 +86,8 @@ OWNER_TEAM = int(os.environ.get("TEAM_ID") or 1)
 HOME = {"platform": os.environ.get("PLATFORM") or "espn", "league": os.environ.get("LEAGUE_ID") or "557638258",
         "season": os.environ.get("SEASON") or "2027", "team": str(OWNER_TEAM)}
 AU = AUTHM.Auth(DATA, home=HOME)
+EL = ELM.Links(DATA)                        # each account's own ESPN sign-in, encrypted (espn_link.py)
+ELM._DEFAULT = EL                            # espn_link.cookies_for (builds of other leagues) reads the same store
 BUILD_CMD = shlex.split(os.environ.get("FH_BUILD_CMD", "")) or [sys.executable, str(CODE / "build.py")]
 PERSIST = ("plan_state.json", "keep.json", "cache", "history")
 LIVE = DATA / "live"
@@ -866,6 +872,7 @@ def do_team_build(team, reason, snapshot, ref=None, login=None):
             ST["team_reminded"][team] = day
             notify(work / "reminder_payload.json", team)
     log(f"team {team} published in {time.time() - t0:.0f}s ({why})")
+    autopilot_now(reason, team)
     return True
 
 
@@ -1210,22 +1217,31 @@ def gamelog_api(ids_q):
         return {"error": "ESPN didn't answer."}, 502
 
 
-def espn_change(req, who):
-    """Make one change in ESPN for the owner, read it back, log it, and start a build so the app shows it."""
+def espn_change(req, who, team=None, cookies=None, ref=None):
+    """Make one change in ESPN, read it back, log it, and start a build so the app shows it. With team, cookies and
+    ref ({league, season, team}): someone's own team, with their own ESPN sign-in (Connect ESPN), in any league."""
     import espn_write as EW
     EW.DROP_SHAPE_FILE = str(DATA / "espn_drop_shape.txt")
-    key = json.dumps(req, sort_keys=True, default=str)
+    key = json.dumps([team, req], sort_keys=True, default=str)
     if not EW_LOCK.acquire(timeout=40):
         return {"ok": False, "error": "Another change is still going through. Try again in a moment."}
     try:
         old = EW_RECENT.get(key)
         if old and time.time() - old[0] < EW_REPEAT_S and old[1].get("ok"):
             return dict(old[1], repeat=True)
+        if team is not None and not cookies:
+            return {"ok": False, "connect": True, "error": "Connect your ESPN account first (Settings, Connect ESPN)."}
         try:
             import analyze as A
             cfg = A.get_config()
         except SystemExit:
-            return {"ok": False, "error": "The server has no ESPN sign-in."}
+            if not cookies:
+                return {"ok": False, "error": "The server has no ESPN sign-in."}
+            cfg = {"league": HOME["league"], "season": int(HOME["season"]), "platform": "espn"}
+        if team is not None:
+            ref = ref or {"league": HOME["league"], "season": HOME["season"], "team": team}
+            cfg = dict(cfg, league=str(ref.get("league") or HOME["league"]),
+                       season=int(ref.get("season") or HOME["season"]), team=int(ref["team"]), cookies=dict(cookies))
         try:
             res = EW.run(cfg, req)
         except EW.WriteError as e:
@@ -1236,58 +1252,84 @@ def espn_change(req, who):
         try:
             p = DATA / "espn_writes.json"
             rows = read_json(p, []) or []
-            rows = (rows + [{"at": et_now().strftime("%Y-%m-%d %H:%M:%S"), "by": who, "req": req, "res": res}])[-300:]
+            rows = (rows + [{"at": et_now().strftime("%Y-%m-%d %H:%M:%S"), "by": who, "team": team, "req": req,
+                             "res": res}])[-300:]
             write_atomic(p, json.dumps(rows, indent=1))
         except Exception as e:
             log(f"espn change log failed: {e}")
         log(f"espn change {req.get('kind')}: {'ok' if res.get('ok') else 'refused'} "
             f"{'(read back)' if res.get('verified') else ''} {res.get('msg') or res.get('error')}")
         if res.get("ok"):
-            request_build("espn change", settle=False)
+            if team is None:
+                request_build("espn change", settle=False)
+            else:
+                request_refresh("espn change", None, True, team)
         return res
     finally:
         EW_LOCK.release()
 
 
-AUTOPILOT = "autopilot.json"                 # on the volume: {"on": bool, "runs": [...]} (owner's team only, for now)
+AUTOPILOT = "autopilot.json"   # {"on", "by", "runs"}: the owner's in DATA_DIR, a friend's in their team folder
 
 
-def autopilot_state():
-    st = read_json(DATA / AUTOPILOT, {}) or {}
-    return {"on": bool(st.get("on")), "runs": list(st.get("runs") or [])[-50:]}
+def autopilot_state(team=None):
+    st = read_json(tdir(team) / AUTOPILOT, {}) or {}
+    return {"on": bool(st.get("on")), "by": st.get("by"), "runs": list(st.get("runs") or [])[-50:]}
 
 
-def autopilot_save(st):
-    write_atomic(DATA / AUTOPILOT, json.dumps(st, indent=1))
+def autopilot_save(st, team=None):
+    d = tdir(team)
+    d.mkdir(parents=True, exist_ok=True)
+    write_atomic(d / AUTOPILOT, json.dumps(st, indent=1))
 
 
-def autopilot_info(me):
+def friend_cookies(me):
+    """A friend's own ESPN sign-in (Connect ESPN), or None."""
+    try:
+        return EL.cookies_for(me["name"]) if me else None
+    except Exception as e:
+        log(f"espn link unreadable for {me and me.get('name')}: {type(e).__name__}")
+        return None
+
+
+def autopilot_info(me, team=None):
     """What the Settings sheet shows: on/off, whether this account can turn it on, and the last thing it did."""
-    st = autopilot_state()
-    can, why = True, ""
+    st = autopilot_state(team)
+    can, why, connect = True, "", False
     if not ESPN_WRITES:
         can, why = False, "Making changes in ESPN is turned off on the server."
-    elif me and not AUTHM.is_operator(me):
-        can, why = False, "Autopilot needs your own ESPN sign-in, which isn't set up for your team yet."
     elif not me:
         can, why = False, "Sign in to turn on Autopilot."
-    if me and not AUTHM.is_operator(me):
-        # Autopilot is the owner's team only: a friend's Settings must not show it as on for them, or list the
-        # owner's lineup changes (security review 2026-12-10)
-        return {"on": False, "can": can, "why": why, "last": None}
+    elif team is not None and not isinstance(team, int):
+        can, why = False, "Autopilot works for teams in the app’s main league for now."
+    elif not AUTHM.is_operator(me) and (team is None or not friend_cookies(me)):
+        can, why, connect = False, "Connect your ESPN account (Settings, Your teams) to turn on Autopilot.", True
+    elif AUTHM.is_operator(me) and team is not None and not friend_cookies(me):
+        can, why, connect = False, "This isn’t your team: Autopilot here needs its owner’s ESPN sign-in.", True
+    if me and not AUTHM.is_operator(me) and team is None:
+        # an account looking at the owner's team never sees the owner's Autopilot as on, or its lineup changes
+        # (security review 2026-12-10, PR #46)
+        return {"on": False, "can": can, "why": why, "connect": connect, "last": None}
     last = next((r for r in reversed(st["runs"]) if r.get("ok") or r.get("error")), None)
-    return {"on": st["on"] and ESPN_WRITES, "can": can, "why": why, "last": last}
+    return {"on": st["on"] and ESPN_WRITES, "can": can, "why": why, "connect": connect, "last": last}
 
 
-def autopilot_now(reason):
-    """Right after the owner's build goes live: if Autopilot is on and today's games haven't started, make today's
-    lineup changes (the ones To do shows) in ESPN. Never adds, drops or claims. Never fails the build."""
+def autopilot_now(reason, team=None):
+    """Right after a team's build goes live: if Autopilot is on and today's games haven't started, make today's
+    lineup changes (the ones To do shows) in ESPN. A friend's team uses the ESPN sign-in of the friend who turned it
+    on. Never adds, drops or claims. Never fails the build."""
     try:
-        st = autopilot_state()
+        st = autopilot_state(team)
         if not st["on"] or not ESPN_WRITES:
             return
+        cookies = None
+        if team is not None:
+            cookies = friend_cookies({"name": st.get("by")}) if st.get("by") else None
+            if not cookies:
+                log(f"autopilot: team {team} has no ESPN sign-in any more, skipped")
+                return
         import autopilot as AP
-        live = live_dir()
+        live = live_dir(team)
         D = read_json(live / "data.json") if live else None
         if not D:
             return
@@ -1301,13 +1343,13 @@ def autopilot_now(reason):
             log(f"autopilot: already sent {sent} changes today, leaving the rest to the To do list")
             return
         what = AP.describe(D, req)
-        res = espn_change(req, "autopilot")
-        st = autopilot_state()
+        res = espn_change(req, "autopilot", team, cookies)
+        st = autopilot_state(team)
         st["runs"].append({"at": et_now().strftime("%Y-%m-%d %H:%M:%S"), "day": day, "what": what, "ok": bool(res.get("ok")),
                            "msg": res.get("msg"), "error": res.get("error"), "after": reason})
         st["runs"] = st["runs"][-50:]
-        autopilot_save(st)
-        log(f"autopilot: {what}: {res.get('msg') or res.get('error')}")
+        autopilot_save(st, team)
+        log(f"autopilot{'' if team is None else f' team {team}'}: {what}: {res.get('msg') or res.get('error')}")
     except Exception as e:
         log(f"autopilot failed: {type(e).__name__}: {e}")
 
@@ -1488,6 +1530,81 @@ class Handler(BaseHTTPRequestHandler):
         host = self.headers.get("X-Forwarded-Host") or self.headers.get("Host") or ""
         return urlparse(origin).netloc == host
 
+    # ------------------------------------------------------------ Connect ESPN (espn_link.py)
+    def connect_who(self, t, me=None):
+        """The account connecting: the signed-in one, else the one the connect token names."""
+        me = me or self.user()
+        if me:
+            return me["name"]
+        name = EL.token_name(t)
+        return name if name and name in AU.users() else None
+
+    def origin(self):
+        return ("https" if self.https() else "http") + "://" + (self.headers.get("X-Forwarded-Host")
+                                                                 or self.headers.get("Host") or "localhost")
+
+    def connect_teams(self, name, cookies=None):
+        """{teams: the ESPN hockey teams this login owns, have: the account's teams}, or {error}."""
+        ck = cookies or EL.cookies_for(name)
+        if not ck:
+            return {"error": "Connect ESPN first."}
+        try:
+            teams = ELM.discover(ck["espn_s2"], ck["SWID"])
+        except ELM.LinkError as e:
+            return {"error": str(e)}
+        u = AU.users().get(name) or {}
+        return {"teams": teams, "have": AUTHM.teams_of(u, AU.home), "at": EL.info(name).get("at")}
+
+    def connect_get(self, path):
+        q = parse_qs(urlparse(self.path).query)
+        name = self.connect_who(q.get("t", [""])[0])
+        if not name:
+            return self.json({"error": "sign in"}, 401)
+        if path.endswith("/teams"):
+            res = self.connect_teams(name)
+            return self.json(res, 400 if res.get("error") else 200)
+        tok = EL.token(name)
+        page = f"{self.origin()}/connect/espn?t={tok}"
+        return self.json(dict(EL.info(name), name=name, t=tok, page=page,
+                              bookmarklet=ELM.bookmarklet(self.origin(), tok)))
+
+    def connect_post(self, route, body, me):
+        name = self.connect_who(body.get("t"), me)
+        if not name:
+            return self.json({"error": "sign in"}, 401)
+        if route == "/api/connect/espn/forget":
+            EL.forget(name)
+            log(f"espn disconnected: {name}")
+            return self.json({"ok": True})
+        if route == "/api/connect/espn":
+            key = "connect:" + self.client_ip()
+            if AU._limited(key):
+                return self.json({"error": "Too many tries. Wait a few minutes."}, 429)
+            try:
+                s2, swid = ELM.clean(body.get("s2"), body.get("swid"))
+            except ELM.LinkError as e:
+                AU._fail(key)
+                return self.json({"error": str(e)}, 400)
+            res = self.connect_teams(name, {"espn_s2": s2, "SWID": swid})
+            if res.get("error"):
+                AU._fail(key)
+                return self.json(res, 400)
+            EL.save(name, s2, swid)
+            log(f"espn connected: {name} ({len(res['teams'])} hockey team(s))")
+            return self.json(dict(res, ok=True, at=EL.info(name).get("at")))
+        # /api/connect/espn/teams: add the picked teams, only ones this ESPN login really owns
+        res = self.connect_teams(name)
+        if res.get("error"):
+            return self.json(res, 400)
+        owned = {(t["league"], t["team"]): t for t in res["teams"]}
+        want = [owned[k] for k in {(str(x.get("league")), str(x.get("team")))
+                                   for x in (body.get("teams") or []) if isinstance(x, dict)} if k in owned]
+        refs = [dict({k: t[k] for k in ("platform", "league", "season", "team", "league_name")}, name=t["team_name"])
+                for t in want]
+        n = AU.add_teams(name, refs)
+        log(f"espn teams added for {name}: {n}")
+        return self.json({"ok": True, "added": n})
+
     def do_HEAD(self):
         self.do_GET()
 
@@ -1495,7 +1612,8 @@ class Handler(BaseHTTPRequestHandler):
         route = urlparse(self.path).path
         if route not in ("/api/refresh", "/api/subscribe", "/api/login", "/api/signup", "/api/logout", "/api/invite",
                          "/api/alerts/test", "/api/espn", "/api/autopilot", "/api/users/remove", "/api/team",
-                         "/api/team/remove"):
+                         "/api/team/remove", "/api/connect/espn", "/api/connect/espn/teams",
+                         "/api/connect/espn/forget"):
             return self.json({"error": "not found"}, 404)
         try:
             n = int(self.headers.get("Content-Length") or 0)
@@ -1531,6 +1649,8 @@ class Handler(BaseHTTPRequestHandler):
             AU.logout(self.token())
             return self.json({"ok": True}, extra={"Set-Cookie": AUTHM.cookie_header("", self.https(), clear=True)})
         me = self.user()
+        if route.startswith("/api/connect/espn"):
+            return self.connect_post(route, body, me)
         if route in ("/api/team", "/api/team/remove"):          # Settings > Your teams: switch, or take one off
             if not me:
                 return self.json({"error": "Sign in first."}, 401)
@@ -1567,25 +1687,37 @@ class Handler(BaseHTTPRequestHandler):
             # changes your real ESPN team: always the owner, signed in, whatever AUTH says
             if not ESPN_WRITES:
                 return self.json({"ok": False, "error": "Making changes in ESPN is turned off on the server."}, 403)
-            if me and not AUTHM.is_operator(me):
-                return self.json({"ok": False, "error": "Only the league owner's team can be changed from the app "
-                                                        "for now. Make this one in the ESPN app."}, 403)
             if not me:
                 return self.json({"ok": False, "signin": True, "owner": AU.has_owner(),
                                   "error": "Sign in to make changes in ESPN."}, 401)
-            return self.json(espn_change(body, me["name"]))
+            team = self.team(me)
+            if team is None and AUTHM.is_operator(me):
+                return self.json(espn_change(body, me["name"]))          # the owner's own team, the server's login
+            # anyone else's team (or the owner looking at another one): only with this account's own ESPN sign-in
+            # (Connect ESPN), never the owner's, and only the team this account is looking at
+            act = me.get("active") if me.get("active") and not is_home(me["active"]) else None
+            if act and (act.get("platform") or "espn") != "espn":
+                return self.json({"ok": False, "error": "Changes from the app work for ESPN teams only, for now."}, 403)
+            cookies = friend_cookies(me)
+            if team is None or not cookies:
+                return self.json({"ok": False, "connect": True,
+                                  "error": "Connect your ESPN account first (Settings, Connect ESPN). Then the app "
+                                           "can make changes in your own team."}, 403)
+            return self.json(espn_change(body, me["name"], team, cookies, act))
         if route == "/api/autopilot":
             # Autopilot changes your real ESPN lineup: the owner, signed in, like /api/espn
-            info = autopilot_info(me)
+            team = self.team(me)
+            info = autopilot_info(me, team)
             if not info["can"]:
                 return self.json(dict(info, ok=False, error=info["why"]), 403)
-            st = autopilot_state()
+            st = autopilot_state(team)
             st["on"] = bool(body.get("on"))
-            autopilot_save(st)
-            log(f"autopilot turned {'on' if st['on'] else 'off'} by {me['name']}")
+            st["by"] = me["name"]
+            autopilot_save(st, team)
+            log(f"autopilot{'' if team is None else f' team {team}'} turned {'on' if st['on'] else 'off'} by {me['name']}")
             if st["on"]:
-                threading.Thread(target=autopilot_now, args=("turned on",), daemon=True).start()
-            return self.json(dict(autopilot_info(me), ok=True))
+                threading.Thread(target=autopilot_now, args=("turned on", team), daemon=True).start()
+            return self.json(dict(autopilot_info(me, team), ok=True))
         if AUTH_ON and not me:
             return self.json({"error": "sign in"}, 401)
         if route == "/api/subscribe":
@@ -1599,6 +1731,10 @@ class Handler(BaseHTTPRequestHandler):
 
     def do_GET(self):
         path = unquote(urlparse(self.path).path)
+        if path == "/connect/espn":                 # Connect ESPN (espn_link.py): works signed out with a connect token
+            return self.send(200, ELM.CONNECT_PAGE.encode(), "text/html; charset=utf-8", {"Cache-Control": "no-store"})
+        if path in ("/api/connect/espn", "/api/connect/espn/teams"):
+            return self.connect_get(path)
         if path in ("/login", "/join"):             # /join?code=...: an invite link opens straight on "Join"
             return self.send(200, AUTHM.LOGIN_PAGE.encode(), "text/html; charset=utf-8", {"Cache-Control": "no-store"})
         if path == "/api/me":
@@ -1607,6 +1743,8 @@ class Handler(BaseHTTPRequestHandler):
                         "teams": my_teams(me)}
             if u and AUTHM.is_operator(me):
                 u["friends"] = sorted(AU.teams())            # teams that already have an account (Refer a friend)
+            if u:
+                u["espn"] = EL.info(me["name"])              # Connect ESPN: linked or not, and since when
             return self.json({"user": u,
                               "auth": AUTH_ON,
                               "espn": ESPN_WRITES, "owner": AU.has_owner(), "connect": connect_options()})
@@ -1631,7 +1769,7 @@ class Handler(BaseHTTPRequestHandler):
             return self.send(303, b"", "text/plain", {"Location": "/login", "Cache-Control": "no-store"})
         team = self.team(self.user())
         if path == "/api/autopilot":
-            return self.json(autopilot_info(self.user()))
+            return self.json(autopilot_info(self.user(), team))
         if path == "/api/users":                          # owner: friends' accounts (Settings > Friends)
             me = self.user()
             if not me or not AUTHM.is_operator(me):
