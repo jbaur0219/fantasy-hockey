@@ -168,6 +168,16 @@ class FriendServer(unittest.TestCase):
         self.assertIn("Minny &lt;Twinny&gt;", page)                                 # escaped
         self.assertNotIn("Your Moms Aho", page)
 
+    def test_invite_link_opens_join_even_with_sign_in_required(self):
+        self.S.AUTH_ON = True
+        try:
+            r, b = self.req("GET", "/join?code=4f1a-09bc-77de")
+            self.assertEqual(r.status, 200)
+            self.assertIn(b"get('code')", b)
+        finally:
+            self.S.AUTH_ON = False
+        self.assertIn("/join?code=", self.req("GET", "/admin/invite", cookie=self.owner())[1].decode())
+
     def test_phones_get_only_their_teams_alerts(self):
         self.account("alerts5", 5)
         subs = [{"endpoint": "https://p/owner"}, {"endpoint": "https://p/sam", "user": "alerts5"},

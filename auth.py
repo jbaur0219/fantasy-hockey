@@ -333,6 +333,8 @@ button:active{opacity:.6}button[disabled]{opacity:.45}
 </main><script>
 (function(){var f=document.getElementById('f'),m=document.getElementById('m'),go=document.getElementById('go'),su=false;
 document.getElementById('sw').onclick=function(){su=!su;document.body.classList.toggle('su',su);m.textContent='';document.getElementById('t').textContent=su?'Join':'Sign in';go.textContent=su?'Create Account':'Sign In';this.textContent=su?'I already have an account':'Have an invite code?';f.pw.autocomplete=su?'new-password':'current-password';if(su)f.code.focus();};
+var inv=new URLSearchParams(location.search).get('code');
+if(inv){document.getElementById('sw').click();f.code.value=inv;document.getElementById('s').textContent='You\u2019re invited. Pick a name and password.';f.name.focus();}
 f.onsubmit=function(e){e.preventDefault();m.textContent='';go.disabled=true;
 var b={name:f.name.value,password:f.pw.value};if(su)b.code=f.code.value;
 fetch(su?'api/signup':'api/login',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(b),credentials:'same-origin'})
