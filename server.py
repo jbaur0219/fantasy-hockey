@@ -1117,21 +1117,29 @@ def invite_page():
     return ("<!doctype html><meta charset=utf-8><meta name=viewport content='width=device-width,initial-scale=1'>"
             "<meta name=color-scheme content='light dark'><body style='font:17px -apple-system,system-ui,sans-serif;"
             "max-width:430px;margin:0 auto;padding:56px 20px'><h1 style='font-size:28px'>Invite a friend</h1>"
-            "<p>Pick their team and make a one-time code (good for 7 days). They open the app, tap \"Have an invite "
-            "code?\" and pick a name and password. Their app shows their own team: their plan, lineup fixes and "
+            "<p>Pick their team and make an invite link (works once, for 7 days). They open it, pick a name and "
+            "password, and they're in. Their app shows their own team: their plan, lineup fixes and "
             "alerts. Making changes in ESPN from the app stays yours only.</p>"
             "<select id=t style='font:inherit;width:100%;padding:12px;border-radius:12px;margin-bottom:12px'>"
             "<option value=''>No team (sees your team)</option>" + opts + "</select>"
-            "<button id=b style='font:inherit;padding:12px 18px;border:0;border-radius:12px;background:#007aff;"
-            "color:#fff'>Make a code</button><p id=c style='font:600 28px ui-monospace,monospace;margin-top:24px'></p>"
-            "<script>b.onclick=function(){fetch('/api/invite',{method:'POST',headers:{'Content-Type':"
-            "'application/json'},body:JSON.stringify(t.value?{team:+t.value}:{})}).then(function(r){return r.json()})"
-            ".then(function(j){c.textContent=j.code||j.error})}</script>").encode()
+            "<button id=b style='font:inherit;width:100%;padding:12px 18px;border:0;border-radius:12px;background:#007aff;"
+            "color:#fff'>Make an invite link</button><p id=c style='font:600 22px ui-monospace,monospace;margin:24px 0 4px'>"
+            "</p><p id=u style='color:#8e8e93;font-size:15px;word-break:break-all;margin:0 0 16px'></p>"
+            "<button id=sh hidden style='font:inherit;width:100%;padding:12px 18px;border:0;border-radius:12px;"
+            "background:#34c759;color:#fff'>Send the link</button><script>var L='';"
+            "b.onclick=function(){fetch('/api/invite',{method:'POST',headers:{'Content-Type':'application/json'},"
+            "body:JSON.stringify(t.value?{team:+t.value}:{})}).then(function(r){return r.json()}).then(function(j){"
+            "if(!j.code){c.textContent=j.error;return}L=location.origin+'/join?code='+j.code;c.textContent=j.code;"
+            "u.textContent=L;sh.hidden=false})};"
+            "sh.onclick=function(){var x='Here\u2019s the fantasy hockey app I\u2019ve been using. Open this on your "
+            "iPhone in Safari, make an account, then tap Share > Add to Home Screen. The link works once, for 7 days.';"
+            "if(navigator.share)navigator.share({title:'Fantasy Hockey',text:x,url:L}).catch(function(){});"
+            "else navigator.clipboard.writeText(x+' '+L).then(function(){sh.textContent='Copied'})}</script>").encode()
 
 
 # Reachable without signing in even when AUTH=1: the sign-in page and its API, plus what iOS needs to put the app on the
 # home screen (manifest, icons, service worker). None of these carry league data.
-OPEN_PATHS = {"/login", "/api/login", "/api/signup", "/api/logout", "/api/me", "/manifest.webmanifest", "/sw.js",
+OPEN_PATHS = {"/login", "/join", "/api/login", "/api/signup", "/api/logout", "/api/me", "/manifest.webmanifest", "/sw.js",
               "/icon.svg"}
 
 
@@ -1276,7 +1284,7 @@ class Handler(BaseHTTPRequestHandler):
 
     def do_GET(self):
         path = unquote(urlparse(self.path).path)
-        if path == "/login":
+        if path in ("/login", "/join"):             # /join?code=...: an invite link opens straight on "Join"
             return self.send(200, AUTHM.LOGIN_PAGE.encode(), "text/html; charset=utf-8", {"Cache-Control": "no-store"})
         if path == "/api/me":
             me = self.user()
