@@ -16,9 +16,9 @@ ROOT = Path(__file__).resolve().parents[1]
 NOW = 1796000000000                                  # a Sunday morning, Eastern
 DAY = AP.et_date(NOW)
 PREV, NEXT = AP.et_date(NOW - 864e5), AP.et_date(NOW + 864e5)
-JS_FUNCS = ["injLabel", "rdLineup", "rdKnown", "rdSl", "rdMine", "rdT", "rdGame", "rdLv", "rdState", "rdFixes",
+JS_FUNCS = ["nyIso", "lvAb", "gmLine", "injLabel", "rdLineup", "rdKnown", "rdSl", "rdMine", "rdT", "rdGame", "rdLv", "rdState", "rdFixes",
             "tdVal", "tdWin", "tdGoalies", "tdFixes", "ewLuOK"]
-JS_VARS = ["INJ_TXT", "BAD", "TD_GW", "TD_SWAP"]
+JS_VARS = ["INJ_TXT", "BAD", "TD_GW", "TD_SWAP", "LV_AL", "WL_C"]
 
 
 def _js_source():
@@ -111,7 +111,9 @@ def random_case(rng):
     vals = {p["id"]: round(rng.uniform(0, 4), 2) for p in mine if rng.random() < 0.8}
     wins = {p["id"]: round(rng.uniform(0.3, 0.7), 2) for p in mine if p["grp"] == "G" and rng.random() < 0.7}
     moves = [{"t": 0, "drop": {"id": rng.choice(mine)["id"]}}] if rng.random() < 0.3 else []
-    return league(mine, games, wins, vals, fl=rng.random() < 0.8, moves=moves)
+    D = league(mine, games, wins, vals, fl=rng.random() < 0.8, moves=moves)
+    D["wl"] = {f"{DAY}|{tm}|OPP": round(rng.uniform(0.3, 0.7), 3) for tm in teams if rng.random() < 0.5}
+    return D
 
 
 @pytest.mark.skipif(not shutil.which("node"), reason="node isn't installed")
@@ -189,3 +191,14 @@ def test_server_runs_autopilot_only_when_on_and_logs_it(tmp_path, monkeypatch):
     for _ in range(AP.MAX_SENDS_A_DAY):                 # a safety cap per day
         S.autopilot_now("again")
     assert len(sent) == AP.MAX_SENDS_A_DAY
+
+
+def test_a_published_betting_line_is_the_win_chance_everywhere():
+    """One win chance per game (user, 2026-12-10): the line the build published (D.wl) wins over the stored one."""
+    g = player(7, "G", "G", "TB", 3.0)
+    D = league([g], {"TB": NOW + 3600e3}, wins={7: 0.55})
+    D["wl"] = {f"{DAY}|TB|OPP": 0.6}
+    d = AP.Day(D, AP.today_index(D, NOW), NOW)
+    assert d.win(g) == 0.6
+    D["wl"] = {}
+    assert AP.Day(D, AP.today_index(D, NOW), NOW).win(g) == 0.55

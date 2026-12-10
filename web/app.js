@@ -312,9 +312,32 @@ var TD_GW=0.5;
    few tenths every build, so a 0.1 bar flipped near-ties back and forth and undid lineups the user had just set. A swap
    between two players who both play needs TD_SWAP points; no-game, not-starting, injured and open-spot fixes always show. */
 var TD_SWAP=0.5;
+/* ONE win chance per game, on every screen (user, 2026-12-10, game page "TBL favored, 60% to win" next to Today's
+   "Vasilevskiy vs BOS · 55% to win": "I don't like how these percentages are different"). The build publishes the betting
+   line its goalie values used (D.wl, "ET date|HOME|AWAY" -> home team's chance, no vig). Goalie rows, To do reasons and the
+   game page all read it here; a game with no line falls back to the build's standings guess for your goalie, and only a game
+   neither covers shows ESPN's live line. Never read a second line on one screen. */
+var WL_C=null;
+function gmLine(home,away,ms){
+  var L=D.wl;if(!L||!ms)return null;
+  if(!WL_C||WL_C.src!==L){WL_C={src:L,m:{}};Object.keys(L).forEach(function(k){var x=k.split('|');if(x.length===3)WL_C.m[x[0]+'|'+lvAb(x[1])+'|'+lvAb(x[2])]=+L[k];});}
+  var v=WL_C.m[nyIso(ms)+'|'+lvAb(home)+'|'+lvAb(away)];return v==null||isNaN(v)?null:v;
+}
 function tdWin(p,si,S,W){
+  var g=rdGame(p,si,S);
+  if(g&&g[0]){var ln=gmLine(g[2]?p.tm:g[1],g[2]?g[1]:p.tm,g[0]);if(ln!=null)return g[2]?ln:1-ln;}
   var C=D.clock,fi=C&&S?C.dates.indexOf(S.dates[si]):-1,w=W&&W[p.id];
   return (w&&w.w&&fi>=0&&w.w[fi]!=null)?w.w[fi]:null;
+}
+/* the home team's win chance for a game page: the same number the goalie rows show ({p, src: 'line'|'guess'}) */
+function gmWinOf(e){
+  var ln=gmLine(e.h.ab,e.a.ab,e.start);if(ln!=null)return {p:ln,src:'line'};
+  var S=D.sb,si=S&&S.dates?S.dates.indexOf(nyIso(e.start)):-1;if(si<0)return null;
+  var W={};((D.streams&&D.streams.whatif&&D.streams.whatif.mine)||[]).forEach(function(p){W[p.id]=p;});
+  var r=null;rdMine().some(function(p){
+    if(p.grp!=='G')return false;var t=lvAb(p.tm);if(t!==e.h.ab&&t!==e.a.ab)return false;
+    var w=tdWin(p,si,S,W);if(w==null)return false;r={p:t===e.h.ab?w:1-w,src:'guess'};return true;});
+  return r;
 }
 function tdGoalies(si,S,W,val){
   var nG=rdLineup().G,mine=rdMine();
@@ -5433,13 +5456,14 @@ function gmOutlook(e){
       +'<span class="badge '+(conf?'b-start':'b-optional')+'">'+(conf?'Confirmed':esc(/likely|expected/i.test(g.status)?'Likely':'Expected'))+'</span></div>';
   });
   var pc=GM.sm&&GM.sm.pickcenter&&GM.sm.pickcenter[0],odds='';
-  if(pc){
+  if(pc||gmWinOf(e)){pc=pc||{};
     var ml=function(o){var v=o&&(o.moneyLine!=null?o.moneyLine:(o.current&&o.current.moneyLine&&o.current.moneyLine.american));v=parseFloat(v);return isNaN(v)?null:v;};
     var pr=function(v){return v<0?-v/(-v+100):100/(v+100);},am=ml(pc.awayTeamOdds),hm=ml(pc.homeTeamOdds);
-    if(am!=null&&hm!=null){
-      var pa=pr(am),ph=pr(hm),fa=pa/(pa+ph),fav=fa>=.5?e.a:e.h,fp=Math.round(Math.max(fa,1-fa)*100);
+    var ow=gmWinOf(e),src=ow?ow.src:'line';   // the goalie rows' number first (gmWinOf); ESPN's live line only without one
+    if(ow||(am!=null&&hm!=null)){
+      var fa=ow?1-ow.p:(function(){var pa=pr(am),ph=pr(hm);return pa/(pa+ph);})(),fav=fa>=.5?e.a:e.h,fp=Math.round(Math.max(fa,1-fa)*100);
       var dog=fav===e.a?e.h:e.a,close=fp<=55;   // within 45-55% a game is a coin flip: never call one side "favored" (2026-11-27)
-      odds+='<div class="row" data-k="fav"><span class="ric gy">'+SF.chart+'</span><div class="row-m"><div class="row-t">'+(close?'Toss-up: '+esc(fav.ab)+' '+fp+'%, '+esc(dog.ab)+' '+(100-fp)+'%':esc(fav.ab)+' favored, '+fp+'% to win')+'</div><div class="row-s">'+(close?'From the betting line. Either goalie could get the win.':'From the betting line. Winning goalies score more.')+'</div></div></div>';
+      odds+='<div class="row" data-k="fav"><span class="ric gy">'+SF.chart+'</span><div class="row-m"><div class="row-t">'+(close?'Toss-up: '+esc(fav.ab)+' '+fp+'%, '+esc(dog.ab)+' '+(100-fp)+'%':esc(fav.ab)+' favored, '+fp+'% to win')+'</div><div class="row-s">'+(src==='guess'?'From the standings (no betting line yet).':'From the betting line.')+(close?' Either goalie could get the win.':' Winning goalies score more.')+'</div></div></div>';
     }
     if(pc.overUnder){var ou=+pc.overUnder;odds+='<div class="row" data-k="ou"><span class="ric gy">'+SF.goals+'</span><div class="row-m"><div class="row-t">'+f(ou,1)+' goals expected</div><div class="row-s">'+(ou>=6.5?'A high-scoring line: good for skaters.':(ou<=5.5?'A low-scoring line: good for goalies.':'About an average night.'))+'</div></div></div>';}
   }
