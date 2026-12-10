@@ -35,7 +35,7 @@ Settings (environment variables)
   TEAM_ID                the owner's team (default 1). A friend signed in with an account tied to another team in the
                          same league gets that team's own app (see "Friends' teams" below).
   AUTH=1                 require sign-in for the app, its data and every API. Off (the default) the app works as
-                         before; only the owner pages (/admin/backtest, /admin/lifetime, /admin/selfcheck) need sign-in.
+                         before; only the owner pages (/admin/backtest, /admin/lifetime, /admin/selfcheck, /admin/accuracy) need sign-in.
 """
 import gzip
 import json
@@ -586,6 +586,24 @@ def selfcheck_now():
         return None
 
 
+def accuracy_now(site_dir):
+    """Projection tracker (accuracy.py): save today's projections before puck drop and score earlier days. Owner pages
+    /admin/accuracy and /admin/accuracy.csv only. Never fails anything."""
+    try:
+        import accuracy as AC
+        site = read_json(Path(site_dir) / "data.json")
+        if not isinstance(site, dict):
+            return None
+        gl = read_json(Path(site_dir) / "gamelog.json")
+        res = AC.update(DATA / "accuracy", site, gl if isinstance(gl, dict) else {}, int(time.time() * 1000))
+        if res.get("logged") or res.get("scored"):
+            log(f"projection tracker: logged {res.get('logged') or '-'}, scored {res.get('scored')} day(s)")
+        return res
+    except Exception as e:                                       # an extra: never break the server over it
+        log(f"projection tracker skipped: {type(e).__name__}: {e}")
+        return None
+
+
 def do_build(reason, keep):
     work = DATA / "work"
     shutil.rmtree(work, ignore_errors=True)
@@ -632,6 +650,7 @@ def do_build(reason, keep):
         keep_reminder.unlink()                    # nothing left to do today
     if (work / "snapshot.json.gz").exists():
         shutil.copyfile(work / "snapshot.json.gz", DATA / "last_snapshot.json.gz")
+    accuracy_now(site)                            # before publish(), which moves the folder
     publish(site)
     injury_alerts_for(work)
     extra_alerts_for(work)
@@ -1193,6 +1212,9 @@ def owner_page(name):
     if name == "selfcheck":
         import selfcheck as SC
         return SC.report(read_json(DATA / "selfcheck.json") or [])
+    if name == "accuracy":
+        import accuracy as AC
+        return AC.report(DATA / "accuracy")
     if name == "espn":
         p = DATA / "espn_writes.json"
         return p.read_text(encoding="utf-8") if p.exists() else "No changes made in ESPN from the app yet."
@@ -1420,6 +1442,11 @@ class Handler(BaseHTTPRequestHandler):
                 return self.send(404, b"Not found", "text/plain")
             if path == "/admin/invite":
                 return self.send(200, invite_page(), "text/html; charset=utf-8", {"Cache-Control": "no-store"})
+            if path == "/admin/accuracy.csv":                      # projection tracker, every player-game, for a sheet
+                import accuracy as AC
+                return self.send(200, AC.csv_text(DATA / "accuracy").encode(), "text/csv; charset=utf-8",
+                                 {"Cache-Control": "no-store",
+                                  "Content-Disposition": "attachment; filename=projection-tracker.csv"})
             text = owner_page(path[len("/admin/"):])
             if text is None:
                 return self.send(404, b"Not found", "text/plain")
