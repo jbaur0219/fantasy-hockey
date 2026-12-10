@@ -173,7 +173,7 @@ def test_server_runs_autopilot_only_when_on_and_logs_it(tmp_path, monkeypatch):
     (site / "data.json").write_text(json.dumps(league(mine, {"A": NOW + 3600e3, "B": None})))
     (tmp_path / "live").symlink_to(site)
     sent = []
-    monkeypatch.setattr(S, "espn_change", lambda req, who: sent.append((req, who)) or {"ok": True, "msg": "1 change made."})
+    monkeypatch.setattr(S, "espn_change", lambda req, who, team=None, cookies=None: sent.append((req, who)) or {"ok": True, "msg": "1 change made."})
     monkeypatch.setattr(S.time, "time", lambda: NOW / 1000)
     S.autopilot_now("morning")
     assert sent == []                                   # off by default

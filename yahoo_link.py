@@ -8,7 +8,7 @@ How it works
     the "Add Yahoo" thread). Until both are set, Add a team shows Yahoo as "Coming soon".
   - /connect/yahoo sends the signed-in person to Yahoo's sign-in page (OAuth 2.0 authorization code flow). Yahoo sends
     them back to /connect/yahoo/callback with a one-time code; we swap it for an access token (1 hour) and a refresh
-    token, saved per account on the volume (DATA_DIR/yahoo_tokens.json, readable by the server only). Passwords never
+    token, saved per account on the volume, encrypted with Connect ESPN's key (DATA_DIR/yahoo_tokens.json). Passwords never
     pass through the app.
   - Then we list their Yahoo NHL teams for the current season, with each league's scoring type. Only head-to-head
     points leagues ("headpoint") can be added: every piece of advice is built on points, so categories ("head"),
@@ -53,10 +53,20 @@ def _store():
     return _dir() / "yahoo_tokens.json"
 
 
+def _fernet():
+    """The same key Connect ESPN encrypts logins with (CREDS_KEY, or DATA_DIR/creds.key)."""
+    import espn_link
+    return espn_link.Links(_dir()).fernet()
+
+
 def _read():
     try:
-        return json.loads(_store().read_text(encoding="utf-8"))
-    except (OSError, ValueError):
+        raw = _store().read_bytes()
+    except OSError:
+        return {}
+    try:
+        return json.loads(_fernet().decrypt(raw))
+    except Exception:
         return {}
 
 
@@ -65,8 +75,8 @@ def _write(d):
     p.parent.mkdir(parents=True, exist_ok=True)
     tmp = p.with_suffix(".tmp")
     fd = os.open(tmp, os.O_WRONLY | os.O_CREAT | os.O_TRUNC, 0o600)
-    with os.fdopen(fd, "w", encoding="utf-8") as f:
-        json.dump(d, f)
+    with os.fdopen(fd, "wb") as f:
+        f.write(_fernet().encrypt(json.dumps(d).encode()))
     os.replace(tmp, p)
 
 

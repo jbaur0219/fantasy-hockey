@@ -1482,7 +1482,7 @@ a.pl:after{content:'';position:absolute;inset:-7px -3px}
 .ew.ok .ew-list,.ew.ok .ew-n,.ew.err .ew-n{display:none}
 .ew-go,.ew-cx{display:flex;align-items:center;justify-content:center;gap:8px;width:100%;min-height:52px;border:0;border-radius:14px;font:inherit;
   font-size:17px;font-weight:600;letter-spacing:-.02em;cursor:pointer;transition:transform .3s cubic-bezier(.32,.72,0,1),opacity .2s}
-.ew-go{margin-top:16px;color:#fff;background:var(--tint)}
+.ew-go{margin-top:16px;color:#fff;background:var(--tint);text-decoration:none}
 .ew-go.red{background:var(--red)}
 .ew-cx{margin-top:4px;color:var(--tint);background:none}
 .ew-go:active,.ew-cx:active{transform:scale(.97);opacity:.75;transition-duration:.08s}
