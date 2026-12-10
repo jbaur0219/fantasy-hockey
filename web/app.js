@@ -2021,7 +2021,7 @@ var VIEWS=[
    {id:'games',label:'Matchups',cards:[['Matchups']]},
    {id:'table',label:'Standings',cards:[['Standings and power rankings']]},
    {id:'trade',label:'Trade lab',cards:[['Playoffs'],['On the trading block'],['Trade finder'],['Trade lab']]},
-   {id:'help',label:'Help',cards:[['What the terms mean'],['Data health']]}]}
+   {id:'help',label:'Help',cards:[['What the terms mean'],['Data health'],['Settings']]}]}
 ];
 var VMAP={},SPEC={};
 VIEWS.forEach(function(v){VMAP[v.id]=v;v.sm={};v.subs.forEach(function(s){v.sm[s.id]=s;s.cards.forEach(function(c){SPEC[c[0]]={v:v.id,s:s.id,c:c[1]||0};});});});
@@ -2066,16 +2066,13 @@ function uiBuild(){
   ui.innerHTML='<div id="snav"></div>'+VIEWS.map(function(v){
     return '<div class="uview" id="v-'+v.id+'">'+v.subs.map(function(s){return '<div class="usub" id="s-'+v.id+'-'+s.id+'"></div>';}).join('')+'</div>';}).join('');
   wrap.insertBefore(ui,last.nextSibling);
-  var ft=document.createElement('div');ft.className='ufoot';
-  ft.innerHTML='<button type="button" class="chip-btn" id="phBtn"></button><span class="muted">Read-only: nothing here changes anything in ESPN.</span>';
-  wrap.insertBefore(ft,ui.nextSibling);
   try{UI.photos=localStorage.getItem('fh_photos')!=='off';}catch(e){}
   uiPhotos();
   glBuild();
 }
 function uiPhotos(){
   document.body.classList.toggle('nophoto',!UI.photos);
-  var b=document.getElementById('phBtn');if(b)b.textContent='Player photos: '+(UI.photos?'on':'off');
+  var b=document.getElementById('phSw');if(b)b.checked=!!UI.photos;
 }
 function uiNext(c){
   var P=(typeof lkPlan==='function'&&D.gameplan)?lkPlan(D.gameplan):null;
@@ -3509,10 +3506,12 @@ function uiHelp(){
     ['UTIL','The one lineup spot that takes any forward or defenseman.'],
     ['Moves','Every move on the Game plan is one to make. It is there only when it adds at least 1 point this week after anything it costs you later (0.5 in the last 3 days, since unused moves don\'t carry over). Only games that fit in your lineup count. The plan uses your league\'s own weekly move limit and your open IR spots.'],
     ['Keep','Tap Keep on any suggested drop and that player is never suggested as a drop for the rest of the matchup week. The plan picks the next best drop instead.'],
-    ['Track record','Each suggested move is scored after its games: points the added player scored minus the dropped player, from that day to the end of the week. Moves you skipped are scored too.'],
+    ['Track record','Each suggested move is scored after its games. A move you made counts what the added player scored in your lineup minus what the dropped player scored after he left. A move you skipped shows what the two players scored from that day to the end of the week.'],
     ['Long-term cost','What a stream costs you after this week. It compares the two players per game with hot and cold streaks taken out, over their teams\' games in the next 3 weeks, and counts more when the player you drop is widely rostered (someone will likely claim him). No / Small / Real is shown on every move and in Try a swap. Every move\'s gain already has it taken off.'],
     ['Easy / hard opponent','How good the other NHL team is (from the standings). Easy opponents give a small boost.'],
-    ['Strength (pts/wk)','On the League tab: what each team\'s best lineup should score per week over the next 4 weeks.'],
+    ['Power','On League > Standings: teams ranked by what their best lineup should score a week over the next 4 weeks.'],
+    ['G vs xG','Goals minus expected goals (MoneyPuck.com). Above zero means he is finishing above what his chances deserve and may cool off; below zero means he is due to score more.'],
+    ['Do it in ESPN','Some suggestions have a button that makes the change in ESPN for you, after you confirm. Nothing changes in ESPN without that tap.'],
     ['Win chance','From both teams\' best daily lineups for the rest of the matchup. Hockey is swingy, so treat it as a lean.']];
   uiPut('What the terms mean','<div>'+T.map(function(t){return '<div class="pc-r"><div><b>'+esc(t[0])+'</b><div class="pc-n">'+esc(t[1])+'</div></div></div>';}).join('')+'</div>',{v:'league',s:'help',c:0});
   var H=D.health||{},lv={ok:['good','All data loaded'],warn:['warn','Some data is missing or old'],bad:['bad','Important data is missing']}[H.level||'ok'];
@@ -3520,6 +3519,9 @@ function uiHelp(){
   if(H.items&&H.items.length)x+='<ul class="pbl">'+H.items.map(function(t){return '<li>'+esc(t)+'</li>';}).join('')+'</ul>';
   x+='<div class="muted" style="margin-top:6px">Updated '+esc(D.updated)+LK.age()+'. Sources: ESPN (your league), NHL.com, MoneyPuck.com, DailyFaceoff.com.</div>';
   uiPut('Data health',x,{v:'league',s:'help',c:0});
+  uiPut('Settings','<label class="tf-only"><span>Player photos</span><input type="checkbox" id="phSw"'+(UI.photos?' checked':'')+'></label>',{v:'league',s:'help',c:0});
+  var sw=document.getElementById('phSw');
+  if(sw)sw.addEventListener('change',function(){UI.photos=sw.checked;try{localStorage.setItem('fh_photos',UI.photos?'on':'off');}catch(x){}uiPhotos();});
 }
 
 /* ---------- Schedule edge: per-team games + opponents + best free agents ---------- */
@@ -3619,7 +3621,6 @@ function uiStart(){uiModalWatch();
     if(dsm&&!t.closest('a,button')){e.preventDefault();dtToggle(dsm.parentNode);return;}
     var g=t.closest('[data-go]');
     if(g){showTab(g.getAttribute('data-go'));return;}
-    if(t.closest('#phBtn')){UI.photos=!UI.photos;try{localStorage.setItem('fh_photos',UI.photos?'on':'off');}catch(x){}uiPhotos();return;}
     var b=t.closest('[data-st]');
     if(b){UI.st.sel=b.getAttribute('data-st');uiStreams();return;}
     b=t.closest('[data-stpos]');
