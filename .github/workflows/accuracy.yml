@@ -1,0 +1,51 @@
+name: Projection tracker
+run-name: Projection tracker
+
+# Read-only. Once a day before the first puck drop: build the app's data (ESPN reads only, nothing published, nothing
+# sent), save today's projections for every player and team, and score the earlier days (accuracy.py). The log, the
+# summary (report.md) and the spreadsheet (tracker.csv) are kept on the accuracy-data branch, never main, so a Claude
+# thread can read them with: git fetch origin accuracy-data && git show origin/accuracy-data:report.md
+# The live server keeps its own copy for the owner page /admin/accuracy.
+on:
+  schedule:
+    - cron: "0 15 * * *"      # 10 AM ET (11 AM in summer time): before any normal puck drop
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+concurrency:
+  group: accuracy-data
+  cancel-in-progress: false
+
+jobs:
+  track:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - run: pip install -r requirements.txt
+      - name: The log so far
+        run: |
+          if git fetch --depth=1 origin accuracy-data; then
+            git worktree add -B accuracy-data ../acc FETCH_HEAD
+          else
+            git worktree add --detach ../acc && cd ../acc && git checkout -q --orphan accuracy-data && git rm -rqf .
+          fi
+      - name: Build the app's data (read-only, not published)
+        run: python build.py
+        env:
+          ESPN_S2: ${{ secrets.ESPN_2 }}
+          SWID: ${{ secrets.SWID }}
+      - name: Log today, score earlier days, write the summary and the sheet
+        run: python accuracy.py --update ../acc
+      - name: Save to the accuracy-data branch (never main)
+        run: |
+          cd ../acc
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add -A
+          git commit -qm "Projection tracker $(date -u +%F)" || exit 0
+          git push origin HEAD:accuracy-data
