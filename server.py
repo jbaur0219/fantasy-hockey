@@ -59,8 +59,8 @@ import auth as AUTHM
 #   - After each owner build goes live, the server builds every friend's team that was used in the last
 #     FRIEND_IDLE_DAYS days (every team at the morning build), one at a time, reusing the owner build's ESPN answers
 #     (netcache FH_SHARE): only that team's own lineups and claims are read again. The owner's login reads every team.
-#   - Each friend's team keeps its own plan, Keep list and move log (DATA_DIR/teams/<id>/state, paths.py), its own live
-#     page (teams/<id>/live) and its own alerts (only phones signed in to that team get them).
+#   - Each friend's team keeps its own plan, Keep list and move log (DATA_DIR/teams/<league>-<id>/state, paths.py), its own live
+#     page (teams/<league>-<id>/live) and its own alerts (only phones signed in to that team get them).
 #   - "Do it in ESPN" stays the owner's only: it changes a team with the owner's ESPN login.
 #   - The owner's builds come first: a build waiting in line stops the friends' round; the next round picks it up.
 
@@ -75,12 +75,16 @@ BUILD_TIMEOUT = int(os.environ.get("BUILD_TIMEOUT", "1200"))
 STALE_ALERT_H = 14
 SEND_ALERTS = os.environ.get("SEND_ALERTS", "") == "1"
 AUTH_ON = os.environ.get("AUTH", "") == "1"
-AU = AUTHM.Auth(DATA)
+OWNER_TEAM = int(os.environ.get("TEAM_ID") or 1)
+# The operator's league. Friends' teams are in it; every team folder is named by league and team (teams/<league>-<team>)
+# so a team from a second league never lands in the same folder.
+HOME = {"platform": os.environ.get("PLATFORM") or "espn", "league": os.environ.get("LEAGUE_ID") or "557638258",
+        "season": os.environ.get("SEASON") or "2027", "team": str(OWNER_TEAM)}
+AU = AUTHM.Auth(DATA, home=HOME)
 BUILD_CMD = shlex.split(os.environ.get("FH_BUILD_CMD", "")) or [sys.executable, str(CODE / "build.py")]
 PERSIST = ("plan_state.json", "keep.json", "cache", "history")
 LIVE = DATA / "live"
 RUNS = DATA / "runs.json"
-OWNER_TEAM = int(os.environ.get("TEAM_ID") or 1)
 TEAMS = DATA / "teams"
 FRIEND_IDLE_DAYS = 7                        # a friend's team not opened in this long is built only in the morning
 FRIEND_MAX = 15
@@ -154,9 +158,41 @@ def save_runs(runs):
     write_atomic(RUNS, json.dumps(runs[-200:]))
 
 
+def tkey(team, league=None):
+    """A team's folder name: '<league>-<team>' (the operator's league unless another is named)."""
+    return f"{league or HOME['league']}-{int(team)}"
+
+
 def tdir(team=None):
-    """Where a team's own server files live: the owner's straight in DATA_DIR (as always), a friend's in teams/<id>."""
-    return DATA if team is None else TEAMS / str(int(team))
+    """Where a team's own server files live: the operator's straight in DATA_DIR (as always), a friend's in
+    teams/<league>-<team>."""
+    return DATA if team is None else TEAMS / tkey(team)
+
+
+def migrate_team_dirs():
+    """Folders from before 2026-12-10 were teams/<team>: rename them teams/<league>-<team> and point their live page at
+    the moved copy. Safe to run every boot."""
+    if not TEAMS.is_dir():
+        return 0
+    n = 0
+    for old in list(TEAMS.iterdir()):
+        if not old.name.isdigit():
+            continue
+        new = TEAMS / tkey(int(old.name))
+        if new.exists():
+            log(f"team folder {old.name}: {new.name} already exists, left as is")
+            continue
+        os.replace(old, new)
+        link = new / "live"
+        if link.is_symlink():
+            dest = new / "sites" / Path(os.readlink(link)).name
+            tmp = new / ".live_tmp"
+            if tmp.is_symlink() or tmp.exists():
+                tmp.unlink()
+            tmp.symlink_to(dest)
+            os.replace(tmp, link)
+        n += 1
+    return n
 
 
 def live_dir(team=None):
@@ -170,7 +206,9 @@ def live_dir(team=None):
 def friend_live_teams():
     """Friends' teams that have a live page."""
     try:
-        return sorted(int(p.name) for p in TEAMS.iterdir() if p.name.isdigit() and live_dir(int(p.name)))
+        pre = HOME["league"] + "-"
+        ts = [p.name[len(pre):] for p in TEAMS.iterdir() if p.name.startswith(pre)]
+        return sorted(int(t) for t in ts if t.isdigit() and live_dir(int(t)))
     except OSError:
         return []
 
@@ -271,7 +309,7 @@ def subs_for(team=None):
         users = AU.users()
     except Exception:
         users = {}
-    return [s for s in load_subs() if AUTHM.team_of(users.get(s.get("user"))) == team]
+    return [s for s in load_subs() if AUTHM.team_of(users.get(s.get("user")), HOME["league"]) == team]
 
 
 def push_to(subs, payload, kind="alert"):
@@ -1102,7 +1140,7 @@ def autopilot_info(me):
     can, why = True, ""
     if not ESPN_WRITES:
         can, why = False, "Making changes in ESPN is turned off on the server."
-    elif me and me["role"] != "owner":
+    elif me and not AUTHM.is_operator(me):
         can, why = False, "Autopilot needs your own ESPN sign-in, which isn't set up for your team yet."
     elif not me:
         can, why = False, "Sign in to turn on Autopilot."
@@ -1312,7 +1350,7 @@ class Handler(BaseHTTPRequestHandler):
             return self.json({"ok": True}, extra={"Set-Cookie": AUTHM.cookie_header("", self.https(), clear=True)})
         me = self.user()
         if route == "/api/users/remove":
-            if not me or me["role"] != "owner":
+            if not me or not AUTHM.is_operator(me):
                 return self.json({"error": "owner only"}, 403)
             name = AUTHM.norm_name(body.get("name"))
             if not AU.remove(name):
@@ -1322,7 +1360,7 @@ class Handler(BaseHTTPRequestHandler):
             log(f"account removed: {name}")
             return self.json({"ok": True, "users": AU.members()})
         if route == "/api/invite":
-            if not me or me["role"] != "owner":
+            if not me or not AUTHM.is_operator(me):
                 return self.json({"error": "owner only"}, 403)
             team = body.get("team")
             if team is not None:
@@ -1334,7 +1372,7 @@ class Handler(BaseHTTPRequestHandler):
             # changes your real ESPN team: always the owner, signed in, whatever AUTH says
             if not ESPN_WRITES:
                 return self.json({"ok": False, "error": "Making changes in ESPN is turned off on the server."}, 403)
-            if me and me["role"] != "owner":
+            if me and not AUTHM.is_operator(me):
                 return self.json({"ok": False, "error": "Only the league owner's team can be changed from the app "
                                                         "for now. Make this one in the ESPN app."}, 403)
             if not me:
@@ -1370,15 +1408,15 @@ class Handler(BaseHTTPRequestHandler):
             return self.send(200, AUTHM.LOGIN_PAGE.encode(), "text/html; charset=utf-8", {"Cache-Control": "no-store"})
         if path == "/api/me":
             me = self.user()
-            u = me and {"name": me["name"], "role": me["role"], "team": me.get("team")}
-            if u and me["role"] == "owner":
+            u = me and {"name": me["name"], "role": me["role"], "operator": me["operator"], "team": me.get("team")}
+            if u and AUTHM.is_operator(me):
                 u["friends"] = sorted(AU.teams())            # teams that already have an account (Refer a friend)
             return self.json({"user": u,
                               "auth": AUTH_ON,
                               "espn": ESPN_WRITES, "owner": AU.has_owner()})
         if path.startswith("/admin/"):
             me = self.user()
-            if not me or me["role"] != "owner":
+            if not me or not AUTHM.is_operator(me):
                 return self.send(404, b"Not found", "text/plain")
             if path == "/admin/invite":
                 return self.send(200, invite_page(), "text/html; charset=utf-8", {"Cache-Control": "no-store"})
@@ -1395,7 +1433,7 @@ class Handler(BaseHTTPRequestHandler):
             return self.json(autopilot_info(self.user()))
         if path == "/api/users":                          # owner: friends' accounts (Settings > Friends)
             me = self.user()
-            if not me or me["role"] != "owner":
+            if not me or not AUTHM.is_operator(me):
                 return self.json({"error": "owner only"}, 403)
             phones = {}
             for x in load_subs():
@@ -1454,6 +1492,12 @@ class Handler(BaseHTTPRequestHandler):
 
 def main():
     seed_state()
+    try:
+        n, m = AU.migrate(), migrate_team_dirs()
+        if n or m:
+            log(f"accounts moved to the new shape: {n}; team folders renamed: {m}")
+    except Exception as e:
+        log(f"account / team folder update FAILED: {e}")
     try:
         owner = AU.ensure_owner(os.environ.get("OWNER_USER", ""), os.environ.get("OWNER_PASSWORD", ""))
         if owner:
