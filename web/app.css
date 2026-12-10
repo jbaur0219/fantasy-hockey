@@ -833,16 +833,7 @@ table.edge th,table.edge td{padding:8px 4px!important}
 .scroll th{white-space:normal;line-height:1.15;vertical-align:bottom;padding-left:6px;padding-right:6px}
 .scroll td:first-child,.scroll th:first-child{max-width:40vw;overflow:hidden;text-overflow:ellipsis;z-index:2}
 .scroll td:first-child{white-space:nowrap}
-#leagueTbl td,#leagueTbl th{padding-left:5px;padding-right:5px}
-#leagueTbl td:first-child{max-width:44vw}
 .scroll table{min-width:0}
-#leagueTbl table{font-size:14px}#leagueTbl td:first-child{max-width:36vw}#leagueTbl td:last-child,#leagueTbl th:last-child{min-width:0}
-#leagueTbl td,#leagueTbl th{padding-left:4px;padding-right:4px}#leagueTbl td:first-child{max-width:31vw}
-#leagueTbl td:first-child{white-space:normal;overflow:visible;text-overflow:clip;line-height:1.2}
-
-/* ---------- standings: long one-word team names wrap instead of running into the next column ---------- */
-#leagueTbl td:first-child,#leagueTbl th:first-child{overflow-wrap:anywhere;word-break:break-word;padding-right:14px!important}
-#leagueTbl td{padding-top:10px;padding-bottom:10px}
 
 /* ---------- Matchups ---------- */
 .card[data-ut="Matchups"]>h2{display:none!important}
@@ -1783,3 +1774,17 @@ body.nophoto .rkv-r+.rkv-r:before{left:44px}
   transition:transform .4s var(--spring)}
 .pc-det[open]>summary:after,.tl-how[open]>summary:after,.mu-bn[open]>summary:after{transform:rotate(90deg)}
 .pc-det.xp-shut>summary:after,.tl-how.xp-shut>summary:after,.mu-bn.xp-shut>summary:after{transform:none}
+
+/* ---------- standings: an iOS grouped list (rank, logo, name that wraps only between words, record) ---------- */
+.st-g{background:var(--card);border-radius:18px;overflow:hidden}
+.st-r{display:flex;align-items:center;gap:10px;min-height:60px;padding:9px 16px 9px 6px;position:relative}
+.st-r+.st-r:before{content:'';position:absolute;left:76px;right:0;top:0;border-top:.5px solid var(--sep)}
+.st-n{flex:none;width:24px;text-align:right;font:600 15px/1 ui-rounded,"SF Pro Rounded",-apple-system,system-ui,sans-serif;font-variant-numeric:tabular-nums;color:var(--label2)}
+.st-r.me .st-n{color:var(--tint)}
+.st-r.me:after{content:'';position:absolute;left:0;top:10px;bottom:10px;width:3px;border-radius:0 3px 3px 0;background:var(--tint)}
+.st-r .mono{flex:none}
+.st-b{flex:1 1 auto;min-width:0;display:flex;flex-direction:column;gap:2px}
+.st-nm{font-size:16px;font-weight:600;line-height:1.25;overflow-wrap:break-word}
+.st-s{font-size:13px;color:var(--label2);font-variant-numeric:tabular-nums}
+.st-rec{flex:none;font-size:16px;font-weight:600;font-variant-numeric:tabular-nums}
+.st-ft{font-size:12px;color:var(--label2);margin:8px 4px 0;line-height:1.35}

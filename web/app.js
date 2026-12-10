@@ -1463,11 +1463,12 @@ function leagueRender(){
   var rows=D.teams.map(function(t){return {id:t.id,name:t.name,logo:t.logo,rec:t.rec,w:t.w,pf:t.pf,me:t.me,power:lineup(t.players)};});
   rows.sort(function(a,b){return b.power-a.power;});rows.forEach(function(r,i){r.pr=i+1;});
   rows.sort(function(a,b){return (b.w-a.w)||(b.pf-a.pf);});
-  $('#leagueTbl').innerHTML=mkTable([{h:'Team',v:function(r){return r.name;},r:function(r){return '<span class="tm-c">'+muMono(r,'mono-s')+'<span>'+esc(r.name)+'</span></span>';}},{h:'W-L-T',v:function(r){return r.w;},num:1,r:function(r){return esc(r.rec);}},
-    {h:'PF',v:function(r){return r.pf;},num:1,fmt:function(x){return f(x,1);}},
-    {h:'Strength',v:function(r){return r.power;},num:1,fmt:function(x){return f(x,0);}},
-    {h:'Rank',v:function(r){return r.pr;},num:1}],rows);
-  wireSort($('#leagueTbl'));
+  /* an iOS grouped list, not a table (2026-12-10: long team names broke mid-word in a 31vw column, "DeAngel/os/Desciple/s") */
+  $('#leagueTbl').innerHTML='<div class="st-g">'+rows.map(function(r,i){
+    return '<div class="st-r'+(r.me?' me':'')+'"><span class="st-n">'+(i+1)+'</span>'+muMono(r,'mono-s')
+      +'<span class="st-b"><span class="st-nm">'+esc(r.name)+'</span><span class="st-s">'+f(r.pf,1)+' pts &middot; Power #'+r.pr+'</span></span>'
+      +'<span class="st-rec">'+esc(r.rec)+'</span></div>';}).join('')+'</div>'
+    +'<p class="st-ft">Ordered by record, then points. Power ranks each team by what its best lineup should score a week over the next 4 weeks.</p>';
 }
 
 /* ---------- player card ---------- */
