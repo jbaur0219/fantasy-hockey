@@ -450,11 +450,22 @@ var EW={q:{},done:{},me:null,busy:false,t:0};
 function ewKey(r){return r.kind+'-'+(r.start||r.add||r.back)+'-'+(r.bench||r.spot||r.drop||r.ir||r.swap||'')+'@'+(r.sp||'');}
 function ewDone(k){var t=EW.done[k],b=(D.clock&&D.clock.built)||0;return !!t&&!(b>t+90000);}
 function ewBtn(o){
-  if(D.friend)return '';   /* a friend's team: the server only makes changes in the owner's own ESPN team */
+  if(D.friend&&!ewLinked())return '';   /* a friend's team: only with their own ESPN sign-in (Connect ESPN) */
   var k=ewKey(o.req);EW.q[k]=o;
   if(EW.cur&&!ewDone(k))EW.cur.push(k);
   if(ewDone(k))return '<div class="ew-row"><span class="ew-ok">'+SF.check+'Done in ESPN</span></div>';
   return '<div class="ew-row"><button type="button" class="ewb" data-espn="'+k+'">'+esc(o.btn||'Do it in ESPN')+'</button></div>';
+}
+/* Connect ESPN (2026-12-10): a friend's app makes changes with the friend's own ESPN sign-in. Whether it is linked is
+   kept on the phone (fh_espn) so the buttons draw at once; espnSync checks with the server and redraws once if it changed. */
+function ewLinked(){try{return localStorage.getItem('fh_espn')==='1';}catch(e){return false;}}
+function espnSync(){
+  if(!D.friend)return;
+  fetch('/api/me',{cache:'no-store',credentials:'same-origin'}).then(function(r){return r.ok?r.json():null;}).then(function(j){
+    var on=!!(j&&j.user&&j.user.espn&&j.user.espn.linked);if(!j||on===ewLinked())return;
+    try{localStorage.setItem('fh_espn',on?'1':'0');}catch(e){}
+    try{if(!sessionStorage.getItem('fh_espn_rl')){sessionStorage.setItem('fh_espn_rl','1');location.reload();}}catch(e){}
+  }).catch(function(){});
 }
 /* lineup change x for day si of the matchup: only while both players can still move that day */
 function ewLineup(x,si,S,tdk){
@@ -893,6 +904,8 @@ function ewGo(){
         ewState(j.verified?'ok':'err',j.verified?SF.check:SF.warn,j.verified?'Done in ESPN':'Check ESPN',j.msg);
         if(navigator.vibrate)try{navigator.vibrate(j.verified?[8,40,8]:12);}catch(e){}
         if(j.verified)EW.t=setTimeout(ewClose,2200);
+      }else if(j&&j.connect){
+        ewState('err',SF.warn,'Connect ESPN first',j.error,'<a class="ew-go" href="/connect/espn"><span class="ew-gl">Connect ESPN</span></a>');
       }else if(j&&j.signin&&j.owner===false){
         ewState('err',SF.warn,'Set up your sign-in first','Only you can change your team, so the app needs your owner account. Add OWNER_USER and OWNER_PASSWORD in Railway (Variables), then sign in here once.');
       }else if(j&&j.signin){
@@ -3615,6 +3628,7 @@ function cfgOpen(back){
     if(!j||JSON.stringify(j)===JSON.stringify(CFG.ap))return;CFG.ap=j;cfgRepaint();}).catch(function(){});
   fetch('/api/me',{cache:'no-store',credentials:'same-origin'}).then(function(r){return r.ok?r.json():null;}).then(function(j){
     if(!j)return;var was=JSON.stringify([CFG.me,CFG.auth]);CFG.me=j.user||null;CFG.auth=!!j.auth;CFG.connect=j.connect||null;
+    if(CFG.me&&D.friend)try{localStorage.setItem('fh_espn',CFG.me.espn&&CFG.me.espn.linked?'1':'0');}catch(e){}
     if(CFG.me&&CFG.me.role==='owner')usersLoad();
     if(was!==JSON.stringify([CFG.me,CFG.auth]))cfgRepaint();
   }).catch(function(){});
@@ -5827,7 +5841,7 @@ LK.start();
 })();
 bootSafe(appStart,'appStart');
 bootSafe(uiStart,'uiStart');bootSafe(psInit,'psInit');bootSafe(function(){showTab((location.hash||'').slice(1));},'showTab');bootSafe(rkvInit,'rkvInit');
-bootSafe(ewResume,'ewResume');
+bootSafe(ewResume,'ewResume');bootSafe(espnSync,'espnSync');
 bootSafe(updStart,'updStart');bootSafe(lvStart,'lvStart');
 bootSafe(wmMaybe,'wmMaybe');
 window.FH_UP=1;try{sessionStorage.removeItem('fh_boot');}catch(e){}   /* the loader's watchdog: the app has drawn */

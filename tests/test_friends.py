@@ -151,10 +151,10 @@ class FriendServer(unittest.TestCase):
         self.assertTrue(sent)
         self.S.ST["team_want"].clear()
 
-    def test_espn_changes_stay_the_owners(self):
+    def test_espn_changes_need_the_friends_own_espn(self):
         r, b = self.req("POST", "/api/espn", {"kind": "lineup"}, cookie=self.account("pal5", 5))
         self.assertEqual(r.status, 403)
-        self.assertIn("ESPN app", json.loads(b)["error"])
+        self.assertTrue(json.loads(b)["connect"])          # never the owner's login: Connect ESPN first
 
     def test_invites_only_for_teams_in_the_league(self):
         own = self.owner()
