@@ -1275,7 +1275,7 @@ class Handler(BaseHTTPRequestHandler):
     def do_POST(self):
         route = urlparse(self.path).path
         if route not in ("/api/refresh", "/api/subscribe", "/api/login", "/api/signup", "/api/logout", "/api/invite",
-                         "/api/alerts/test", "/api/espn", "/api/autopilot"):
+                         "/api/alerts/test", "/api/espn", "/api/autopilot", "/api/users/remove"):
             return self.json({"error": "not found"}, 404)
         try:
             n = int(self.headers.get("Content-Length") or 0)
@@ -1311,6 +1311,16 @@ class Handler(BaseHTTPRequestHandler):
             AU.logout(self.token())
             return self.json({"ok": True}, extra={"Set-Cookie": AUTHM.cookie_header("", self.https(), clear=True)})
         me = self.user()
+        if route == "/api/users/remove":
+            if not me or me["role"] != "owner":
+                return self.json({"error": "owner only"}, 403)
+            name = AUTHM.norm_name(body.get("name"))
+            if not AU.remove(name):
+                return self.json({"error": "No such friend."}, 404)
+            with LOCK:                                    # their phones stop getting alerts
+                write_atomic(DATA / "subs.json", json.dumps([x for x in load_subs() if x.get("user") != name]))
+            log(f"account removed: {name}")
+            return self.json({"ok": True, "users": AU.members()})
         if route == "/api/invite":
             if not me or me["role"] != "owner":
                 return self.json({"error": "owner only"}, 403)
@@ -1383,6 +1393,15 @@ class Handler(BaseHTTPRequestHandler):
         team = self.team(self.user())
         if path == "/api/autopilot":
             return self.json(autopilot_info(self.user()))
+        if path == "/api/users":                          # owner: friends' accounts (Settings > Friends)
+            me = self.user()
+            if not me or me["role"] != "owner":
+                return self.json({"error": "owner only"}, 403)
+            phones = {}
+            for x in load_subs():
+                if x.get("user"):
+                    phones[x["user"]] = phones.get(x["user"], 0) + 1
+            return self.json({"users": [dict(m, phones=phones.get(m["name"], 0)) for m in AU.members()]})
         if path == "/api/status":
             return self.json(status(team))
         if path == "/api/push":

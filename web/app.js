@@ -3549,7 +3549,8 @@ function cfgHtml(){
       (ap.can?'Sets today’s lineup before the first game: players who play start, players who don’t sit. Adds and drops always wait for you.':esc(ap.why))
       +(lt?'<br><span id="apLast">Last: '+lt+'</span>':'')+'<span id="apMsg"></span>');
   }
-  if(u&&u.role==='owner')h+=cfgSec('',cfgRow('Refer a friend','',{tag:'button',attr:' data-set="refer"',go:1}),
+  if(u&&u.role==='owner')h+=cfgSec('Friends',cfgRow('Friends',CFG.users?'<span class="st-v">'+CFG.users.length+'</span>':'',{tag:'button',attr:' data-set="users"',go:1})
+    +cfgRow('Refer a friend','',{tag:'button',attr:' data-set="refer"',go:1}),
     'Send a league-mate a sign-up link. Their app shows their own team.');
   var al=cfgAlerts();
   h+=cfgSec('Alerts',cfgRow('Alerts on this phone','<span class="st-v">'+esc(al)+'</span>')
@@ -3564,7 +3565,14 @@ function cfgHtml(){
 }
 function cfgPage(k){
   var h='<div class="gm-bk"><button type="button" class="gm-back" data-set="back" aria-label="Back to Settings">'+SF.chev+'<span>Settings</span></button></div><div class="st">';
-  if(k==='refer'){
+  if(k==='users'){
+    var U=CFG.users,tn={};(D.teams||[]).forEach(function(t){tn[t.id]=t.name;});
+    h+='<div class="st-t">Friends</div>';
+    h+=cfgSec('',U==null?cfgRow('<span class="st-v">Loading…</span>',''):(!U.length?cfgRow('<span class="st-v">No friends have joined yet.</span>',''):
+      U.map(function(m){var sub=[m.team!=null?(tn[m.team]||'Team '+m.team):'Sees your team',m.seen?'Last opened '+cfgWhen(m.seen):'Not opened yet',m.phones?'Alerts on':''].filter(Boolean).map(esc).join(' &middot; ');
+        return cfgRow(esc(m.name),'<button type="button" class="st-rm'+(CFG.rm===m.name?' on':'')+'" data-rm="'+esc(m.name)+'">'+(CFG.rm===m.name?'Confirm':'Remove')+'</button>',{sub:sub});}).join('')),
+      CFG.uerr?'<span class="st-red">'+esc(CFG.uerr)+'</span>':'Removing someone signs them out on every device and stops their alerts. Their ESPN team isn’t touched.');
+  }else if(k==='refer'){
     var fr=(CFG.me&&CFG.me.friends)||[],R=CFG.ref||{};
     h+='<div class="st-t">Refer a friend</div>';
     if(R.link)h+=cfgSec('Link for '+esc(R.name),cfgRow('<span class="st-link">'+esc(R.link)+'</span>','',{cls:'st-term'})
@@ -3589,6 +3597,7 @@ function cfgOpen(back){
     if(!j||JSON.stringify(j)===JSON.stringify(CFG.ap))return;CFG.ap=j;cfgRepaint();}).catch(function(){});
   fetch('/api/me',{cache:'no-store',credentials:'same-origin'}).then(function(r){return r.ok?r.json():null;}).then(function(j){
     if(!j)return;var was=JSON.stringify([CFG.me,CFG.auth]);CFG.me=j.user||null;CFG.auth=!!j.auth;
+    if(CFG.me&&CFG.me.role==='owner')usersLoad();
     if(was!==JSON.stringify([CFG.me,CFG.auth]))cfgRepaint();
   }).catch(function(){});
 }
@@ -3611,9 +3620,23 @@ function cfgWire(){
   var sw=document.getElementById('phSw');
   if(sw&&!sw._w){sw._w=1;sw.addEventListener('change',function(){UI.photos=sw.checked;try{localStorage.setItem('fh_photos',UI.photos?'on':'off');}catch(x){}uiPhotos();});}
 }
+function cfgWhen(sec){var d=new Date(sec*1000),o={timeZone:'America/New_York'},
+    day=d.toLocaleDateString('en-CA',o)===etToday()?'today':d.toLocaleDateString('en-US',Object.assign({month:'short',day:'numeric'},o));
+  return day+' '+d.toLocaleTimeString('en-US',Object.assign({hour:'numeric',minute:'2-digit'},o));}
+function usersLoad(){fetch('/api/users',{cache:'no-store',credentials:'same-origin'}).then(function(r){return r.ok?r.json():null;})
+  .then(function(j){if(j&&j.users){CFG.users=j.users;usersRepaint();cfgRepaint();}}).catch(function(){});}
+function usersRepaint(){var st=document.querySelector('#modal.open .st-box .st');
+  if(st&&st.querySelector('.st-t')&&st.querySelector('.st-t').textContent==='Friends'){var x=document.createElement('div');x.innerHTML=cfgPage('users');uiMorph(st,x.querySelector('.st').innerHTML);}}
 function refRepaint(){var st=document.querySelector('#modal.open .st-box .st');
   if(st&&st.querySelector('[data-ref]')){var x=document.createElement('div');x.innerHTML=cfgPage('refer');uiMorph(st,x.querySelector('.st').innerHTML);}}
 document.addEventListener('click',function(e){
+  var rm=e.target&&e.target.closest&&e.target.closest('#modal [data-rm]');
+  if(rm){var nm=rm.getAttribute('data-rm');CFG.uerr='';
+    if(CFG.rm!==nm){CFG.rm=nm;usersRepaint();return;}
+    CFG.rm=null;fetch('/api/users/remove',{method:'POST',credentials:'same-origin',headers:{'Content-Type':'application/json'},body:JSON.stringify({name:nm})})
+      .then(function(x){return x.json();}).then(function(j){if(j&&j.ok)CFG.users=j.users;else CFG.uerr=(j&&j.error)||'Couldn’t remove them.';usersRepaint();})
+      .catch(function(){CFG.uerr='No connection.';usersRepaint();});
+    return;}
   var r=e.target&&e.target.closest&&e.target.closest('#modal [data-ref]');
   if(r){var id=+r.getAttribute('data-ref'),tm=(D.teams||[]).filter(function(t){return t.id===id;})[0];
     if(!tm||CFG.ref.busy)return;CFG.ref={busy:id};refRepaint();
@@ -3626,6 +3649,7 @@ document.addEventListener('click',function(e){
   var k=t.getAttribute('data-set');
   if(k==='terms'||k==='health'){cfgShow(cfgPage(k),'r');return;}
   if(k==='refer'){CFG.ref={};cfgShow(cfgPage('refer'),'r');return;}
+  if(k==='users'){CFG.rm=null;CFG.uerr='';cfgShow(cfgPage('users'),'r');usersLoad();return;}
   if(k==='refsend'){var R=CFG.ref||{},m=document.getElementById('refMsg'),
       x='Here’s the fantasy hockey app I’ve been using. Open this on your iPhone in Safari, make an account, then tap Share, Add to Home Screen.';
     if(navigator.share)navigator.share({title:'Fantasy Hockey',text:x,url:R.link}).catch(function(){});
