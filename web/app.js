@@ -2020,8 +2020,7 @@ var VIEWS=[
  {id:'league',label:'League',subs:[
    {id:'games',label:'Matchups',cards:[['Matchups']]},
    {id:'table',label:'Standings',cards:[['Standings and power rankings']]},
-   {id:'trade',label:'Trade lab',cards:[['Playoffs'],['On the trading block'],['Trade finder'],['Trade lab']]},
-   {id:'help',label:'Help',cards:[['What the terms mean'],['Data health'],['Settings']]}]}
+   {id:'trade',label:'Trade lab',cards:[['Playoffs'],['On the trading block'],['Trade finder'],['Trade lab']]}]}
 ];
 var VMAP={},SPEC={};
 VIEWS.forEach(function(v){VMAP[v.id]=v;v.sm={};v.subs.forEach(function(s){v.sm[s.id]=s;s.cards.forEach(function(c){SPEC[c[0]]={v:v.id,s:s.id,c:c[1]||0};});});});
@@ -2113,7 +2112,6 @@ function uiLayout(){
   try{uiPlayoffs();}catch(e){}
   try{uiStreams();}catch(e){}
   try{uiPlaybook();}catch(e){}
-  try{uiHelp();}catch(e){}
   try{uiEdge();}catch(e){}
   try{uiMatchups();}catch(e){}
   VIEWS.forEach(function(v){v.subs.forEach(function(s){
@@ -2520,6 +2518,7 @@ var SF={
   roster:'<svg viewBox="0 0 28 28"><circle class="f" cx="10.5" cy="9" r="4.3"/><path class="f" d="M2.5 22.3c0-3.9 3.6-6.8 8-6.8s8 2.9 8 6.8c0 .9-.7 1.4-1.6 1.4H4.1c-.9 0-1.6-.5-1.6-1.4z"/><circle class="f" cx="19.6" cy="10" r="3.4"/><path class="f" d="M19.4 15.6c3.6 0 6.1 2.4 6.1 5.4 0 .8-.6 1.3-1.3 1.3h-3.6c.2-.6.3-1.3.3-2 0-1.8-.7-3.4-1.9-4.6.1 0 .3-.1.4-.1z"/></svg>',
   players:'<svg viewBox="0 0 28 28"><circle class="s" cx="12.3" cy="12.3" r="7.3"/><path class="s" d="M17.6 17.6l6 6"/></svg>',
   league:'<svg viewBox="0 0 28 28"><path class="f" d="M8 3.5h12c.6 0 1 .4 1 1v1h2.6c.8 0 1.4.6 1.4 1.4v1.2c0 3-2.2 5.4-5.1 5.8-.9 1.6-2.4 2.8-4.2 3.2V20h2.6c.9 0 1.6.7 1.6 1.6v2.3c0 .3-.3.6-.6.6H8.7c-.3 0-.6-.3-.6-.6v-2.3c0-.9.7-1.6 1.6-1.6h2.6v-2.9c-1.8-.4-3.3-1.6-4.2-3.2C5.2 13.5 3 11.1 3 8.1V6.9c0-.8.6-1.4 1.4-1.4H7v-1c0-.6.4-1 1-1zm-3 4v.6c0 1.6 1 2.9 2.4 3.4-.3-1-.4-2-.4-3V7.5H5zm16 0v1c0 1-.1 2-.4 3 1.4-.5 2.4-1.8 2.4-3.4v-.6h-2z"/></svg>',
+  person:'<svg viewBox="0 0 28 28"><circle class="s" cx="14" cy="14" r="10.5"/><circle class="s" cx="14" cy="11.6" r="3.6"/><path class="s" d="M7.4 21.6c1.5-2.4 3.9-3.7 6.6-3.7s5.1 1.3 6.6 3.7"/></svg>',
   refresh:'<svg viewBox="0 0 28 28"><path class="s" d="M22.5 14a8.5 8.5 0 1 1-2.5-6M20.6 3.6v4.8h-4.8"/></svg>',
   xmark:'<svg viewBox="0 0 28 28"><path class="s" d="M8.5 8.5l11 11M19.5 8.5l-11 11"/></svg>',
   check:'<svg viewBox="0 0 28 28"><circle class="f" cx="14" cy="14" r="12"/><path class="k" d="M8.6 14.4l3.6 3.5 7.2-7.6"/></svg>',
@@ -2552,6 +2551,8 @@ function glBuild(){
   document.body.appendChild(nb);
   var rf=document.getElementById('rfbar');if(rf&&rf.parentNode!==document.body)document.body.appendChild(rf);
   var rb=document.getElementById('rfbtn');
+  var sb0=document.createElement('button');sb0.type='button';sb0.id='stbtn';sb0.className='gbtn glass';sb0.innerHTML=SF.person;sb0.setAttribute('aria-label','Settings');
+  sb0.addEventListener('click',function(){cfgOpen();});nb.querySelector('.gn-side').appendChild(sb0);
   if(rb){rb.className='gbtn glass';rb.removeAttribute('style');rb.innerHTML=SF.refresh;rb.setAttribute('aria-label','Refresh data');nb.querySelector('.gn-r').appendChild(rb);}
   /* tab bar: capsule + detached search button (iOS 26) */
   var old=document.getElementById('bnav');if(old)old.parentNode.removeChild(old);
@@ -3505,31 +3506,86 @@ document.addEventListener('click',function(e){
   if(e.target.closest('[data-wmx]'))wmClose();
 });
 
-/* ---------- Help: plain-English terms + what data this update had ---------- */
-function uiHelp(){
-  var T=[['Projected pts/game','What we expect a player to score per game from here on: his season, recent form, line and power-play role, and luck all blended. Goalies are per start.'],
-    ['Games left','Games his NHL team still plays in this Monday-to-Sunday matchup (days that have started do not count).'],
-    ['Line 1 / Pair 2 / PP1','His current even-strength line (forwards) or pair (defense), and power-play unit, from DailyFaceoff.com.'],
-    ['UTIL','The one lineup spot that takes any forward or defenseman.'],
-    ['Moves','Every move on the Game plan is one to make. It is there only when it adds at least 1 point this week after anything it costs you later (0.5 in the last 3 days, since unused moves don\'t carry over). Only games that fit in your lineup count. The plan uses your league\'s own weekly move limit and your open IR spots.'],
-    ['Keep','Tap Keep on any suggested drop and that player is never suggested as a drop for the rest of the matchup week. The plan picks the next best drop instead.'],
-    ['Track record','Each suggested move is scored after its games. A move you made counts what the added player scored in your lineup minus what the dropped player scored after he left. A move you skipped shows what the two players scored from that day to the end of the week.'],
-    ['Long-term cost','What a stream costs you after this week. It compares the two players per game with hot and cold streaks taken out, over their teams\' games in the next 3 weeks, and counts more when the player you drop is widely rostered (someone will likely claim him). No / Small / Real is shown on every move and in Try a swap. Every move\'s gain already has it taken off.'],
-    ['Easy / hard opponent','How good the other NHL team is (from the standings). Easy opponents give a small boost.'],
-    ['Power','On League > Standings: teams ranked by what their best lineup should score a week over the next 4 weeks.'],
-    ['G vs xG','Goals minus expected goals (MoneyPuck.com). Above zero means he is finishing above what his chances deserve and may cool off; below zero means he is due to score more.'],
-    ['Do it in ESPN','Some suggestions have a button that makes the change in ESPN for you, after you confirm. Nothing changes in ESPN without that tap.'],
-    ['Win chance','From both teams\' best daily lineups for the rest of the matchup. Hockey is swingy, so treat it as a lean.']];
-  uiPut('What the terms mean','<div>'+T.map(function(t){return '<div class="pc-r"><div><b>'+esc(t[0])+'</b><div class="pc-n">'+esc(t[1])+'</div></div></div>';}).join('')+'</div>',{v:'league',s:'help',c:0});
-  var H=D.health||{},lv={ok:['good','All data loaded'],warn:['warn','Some data is missing or old'],bad:['bad','Important data is missing']}[H.level||'ok'];
-  var x='<div class="'+lv[0]+'"><b>'+lv[1]+'</b></div>';
-  if(H.items&&H.items.length)x+='<ul class="pbl">'+H.items.map(function(t){return '<li>'+esc(t)+'</li>';}).join('')+'</ul>';
-  x+='<div class="muted" style="margin-top:6px">Updated '+esc(D.updated)+LK.age()+'. Sources: ESPN (your league), NHL.com, MoneyPuck.com, DailyFaceoff.com.</div>';
-  uiPut('Data health',x,{v:'league',s:'help',c:0});
-  uiPut('Settings','<label class="tf-only"><span>Player photos</span><input type="checkbox" id="phSw"'+(UI.photos?' checked':'')+'></label>',{v:'league',s:'help',c:0});
-  var sw=document.getElementById('phSw');
-  if(sw)sw.addEventListener('change',function(){UI.photos=sw.checked;try{localStorage.setItem('fh_photos',UI.photos?'on':'off');}catch(x){}uiPhotos();});
+/* ---------- Settings (user, 2026-12-10 10:51 PM ET: "adding a settings section could be cool, where they can view their
+   account, change settings, stuff like that"). One sheet, opened from the person button at the left of the nav bar: account,
+   alerts, display, and the help pages that used to be League > Help (one fewer tab). An iOS grouped list; the two help
+   pages push in from the right inside the sheet with a Back chevron, like iOS Settings. ---------- */
+var CFG_TERMS=[['Projected pts/game','What we expect a player to score per game from here on: his season, recent form, line and power-play role, and luck all blended. Goalies are per start.'],
+  ['Games left','Games his NHL team still plays in this Monday-to-Sunday matchup (days that have started do not count).'],
+  ['Line 1 / Pair 2 / PP1','His current even-strength line (forwards) or pair (defense), and power-play unit, from DailyFaceoff.com.'],
+  ['UTIL','The one lineup spot that takes any forward or defenseman.'],
+  ['Moves','Every move on the Game plan is one to make. It is there only when it adds at least 1 point this week after anything it costs you later (0.5 in the last 3 days, since unused moves don\'t carry over). Only games that fit in your lineup count. The plan uses your league\'s own weekly move limit and your open IR spots.'],
+  ['Keep','Tap Keep on any suggested drop and that player is never suggested as a drop for the rest of the matchup week. The plan picks the next best drop instead.'],
+  ['Track record','Each suggested move is scored after its games. A move you made counts what the added player scored in your lineup minus what the dropped player scored after he left. A move you skipped shows what the two players scored from that day to the end of the week.'],
+  ['Long-term cost','What a stream costs you after this week. It compares the two players per game with hot and cold streaks taken out, over their teams\' games in the next 3 weeks, and counts more when the player you drop is widely rostered (someone will likely claim him). No / Small / Real is shown on every move and in Try a swap. Every move\'s gain already has it taken off.'],
+  ['Easy / hard opponent','How good the other NHL team is (from the standings). Easy opponents give a small boost.'],
+  ['Power','On League > Standings: teams ranked by what their best lineup should score a week over the next 4 weeks.'],
+  ['G vs xG','Goals minus expected goals (MoneyPuck.com). Above zero means he is finishing above what his chances deserve and may cool off; below zero means he is due to score more.'],
+  ['Do it in ESPN','Some suggestions have a button that makes the change in ESPN for you, after you confirm. Nothing changes in ESPN without that tap.'],
+  ['Win chance','From both teams\' best daily lineups for the rest of the matchup. Hockey is swingy, so treat it as a lean.']];
+var CFG={me:null,auth:false};
+function cfgRow(t,right,o){o=o||{};
+  return '<'+(o.tag||'div')+' class="row st-r'+(o.cls?' '+o.cls:'')+'"'+(o.attr||'')+(o.tag==='button'?' type="button"':'')+'><div class="row-m"><div class="row-t">'+t+'</div>'
+    +(o.sub?'<div class="row-s">'+o.sub+'</div>':'')+'</div>'+(right||'')+(o.go?'<span class="st-ch">'+SF.chev+'</span>':'')+'</'+(o.tag||'div')+'>';}
+function cfgSec(h,rows,foot){return '<div class="sec st-sec">'+(h?'<div class="st-h">'+h+'</div>':'')+'<div class="grp">'+rows+'</div>'+(foot?'<div class="st-f">'+foot+'</div>':'')+'</div>';}
+function cfgHealth(){var H=D.health||{};return {ok:['good','All data loaded'],warn:['warn','Some data is missing or old'],bad:['bad','Important data is missing']}[H.level||'ok'];}
+function cfgAlerts(){
+  if(!(('serviceWorker' in navigator)&&('PushManager' in window)&&('Notification' in window)))return appStandalone()?'Not available':'Add to Home Screen first';
+  return {granted:'On',denied:'Blocked',default:'Off'}[Notification.permission]||'Off';
 }
+function cfgHtml(){
+  var me=null;(D.teams||[]).forEach(function(t){if(t.me)me=t;});
+  var u=CFG.me,tn=(me?me.name:D.me)||'',name=u?u.name:tn,sub=u?[tn,D.rec,u.role==='owner'?'League owner':''].filter(Boolean).map(esc).join(' &middot; '):esc(D.rec||'');
+  var h='<div class="mhead"><div class="pc-id"><b>Settings</b></div><button class="x" id="mx">&times;</button></div><div class="st">';
+  h+=cfgSec('',cfgRow(esc(name),'',{sub:sub,cls:'st-acct'})
+    .replace('<div class="row-m">','<span class="st-av">'+esc(initials(name))+'</span><div class="row-m">')
+    +(u?cfgRow('<span class="st-red">Sign out</span>','',{tag:'button',attr:' data-set="out"'}):(CFG.auth?cfgRow('<span class="st-blue">Sign in</span>','',{tag:'button',attr:' data-set="in"'}):'')));
+  var al=cfgAlerts();
+  h+=cfgSec('Alerts',cfgRow('Alerts on this phone','<span class="st-v">'+esc(al)+'</span>')
+    +(al==='On'?cfgRow('<span class="st-blue">Send a test alert</span>','<span class="st-v" id="stTest"></span>',{tag:'button',attr:' data-set="test"'}):''),
+    al==='Blocked'?'Turn them back on in iPhone Settings, Notifications, Fantasy Hockey.':(al==='Off'?'Turn them on from the card on Today.':''));
+  h+=cfgSec('Display','<label class="row st-r"><div class="row-m"><div class="row-t">Player photos</div></div><input type="checkbox" id="phSw"'+(UI.photos?' checked':'')+'></label>');
+  var lv=cfgHealth();
+  h+=cfgSec('Help',cfgRow('What the terms mean','',{tag:'button',attr:' data-set="terms"',go:1})
+    +cfgRow('Data health','<span class="st-v">'+(lv[0]==='good'?'All good':lv[0]==='warn'?'Some missing':'Missing')+'</span>',{tag:'button',attr:' data-set="health"',go:1}),
+    'Updated '+esc(D.updated)+'.');
+  return h+'</div>';
+}
+function cfgPage(k){
+  var h='<div class="gm-bk"><button type="button" class="gm-back" data-set="back" aria-label="Back to Settings">'+SF.chev+'<span>Settings</span></button></div><div class="st">';
+  if(k==='terms'){
+    h+='<div class="st-t">What the terms mean</div>'+cfgSec('',CFG_TERMS.map(function(t){return cfgRow('<b>'+esc(t[0])+'</b>','',{sub:esc(t[1]),cls:'st-term'});}).join(''));
+  }else{
+    var H=D.health||{},lv=cfgHealth();
+    h+='<div class="st-t">Data health</div>'+cfgSec('',cfgRow('<span class="'+lv[0]+'">'+lv[1]+'</span>','')+(H.items||[]).map(function(t){return cfgRow(esc(t),'',{cls:'st-term'});}).join(''),
+      'Updated '+esc(D.updated)+LK.age()+'. Sources: ESPN (your league), NHL.com, MoneyPuck.com, DailyFaceoff.com.');
+  }
+  return h+'</div>';
+}
+function cfgShow(html,dir){SH.dir=dir||null;var bx=sheetShow(html);if(bx)bx.classList.add('st-box');cfgWire();return bx;}
+function cfgOpen(back){
+  cfgShow(cfgHtml(),back?'l':null);
+  fetch('/api/me',{cache:'no-store',credentials:'same-origin'}).then(function(r){return r.ok?r.json():null;}).then(function(j){
+    if(!j)return;var was=JSON.stringify([CFG.me,CFG.auth]);CFG.me=j.user||null;CFG.auth=!!j.auth;
+    var st=document.querySelector('#modal.open .st-box .st');
+    if(was!==JSON.stringify([CFG.me,CFG.auth])&&st&&st.querySelector('.st-acct')){var x=document.createElement('div');x.innerHTML=cfgHtml();uiMorph(st,x.querySelector('.st').innerHTML);cfgWire();}
+  }).catch(function(){});
+}
+function cfgWire(){
+  var sw=document.getElementById('phSw');
+  if(sw&&!sw._w){sw._w=1;sw.addEventListener('change',function(){UI.photos=sw.checked;try{localStorage.setItem('fh_photos',UI.photos?'on':'off');}catch(x){}uiPhotos();});}
+}
+document.addEventListener('click',function(e){
+  var t=e.target&&e.target.closest&&e.target.closest('#modal [data-set]');if(!t)return;
+  var k=t.getAttribute('data-set');
+  if(k==='terms'||k==='health'){cfgShow(cfgPage(k),'r');return;}
+  if(k==='back'){cfgOpen(true);return;}
+  if(k==='in'){location.href='/login?next='+encodeURIComponent(location.pathname+location.search);return;}
+  if(k==='out'){fetch('/api/logout',{method:'POST',credentials:'same-origin',headers:{'Content-Type':'application/json'},body:'{}'}).then(function(){location.href='/login';}).catch(function(){});return;}
+  if(k==='test'){var m=document.getElementById('stTest');if(m)m.textContent='Sending…';
+    fetch('api/alerts/test',{method:'POST',headers:{'Content-Type':'application/json'},body:'{}'}).then(function(r){return r.json();}).then(function(j){
+      if(m)m.textContent=j.ok?'Sent':'Didn’t arrive';}).catch(function(){if(m)m.textContent='No connection';});}
+});
 
 /* ---------- Schedule edge: per-team games + opponents + best free agents ---------- */
 UI.edgeWin=UI.edgeWin||0;

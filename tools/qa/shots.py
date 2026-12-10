@@ -6,7 +6,7 @@ PAGE = sys.argv[1] if len(sys.argv) > 1 else "/tmp/fhqa/page.html"
 OUT = pathlib.Path(sys.argv[2] if len(sys.argv) > 2 else "/tmp/fhqa/shots")
 OUT.mkdir(parents=True, exist_ok=True)
 VIEWS = ["today/main", "moves/plan", "moves/swap", "moves/streams", "roster/team", "roster/week",
-         "players/main", "league/games", "league/table", "league/trade", "league/help"]
+         "players/main", "league/games", "league/table", "league/trade"]
 
 CHECK = r"""() => {
   const vw = document.documentElement.clientWidth, bad = [];
