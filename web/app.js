@@ -3523,14 +3523,14 @@ var CFG_TERMS=[['Projected pts/game','What we expect a player to score per game 
   ['G vs xG','Goals minus expected goals (MoneyPuck.com). Above zero means he is finishing above what his chances deserve and may cool off; below zero means he is due to score more.'],
   ['Do it in ESPN','Some suggestions have a button that makes the change in ESPN for you, after you confirm. Nothing changes in ESPN without that tap.'],
   ['Win chance','From both teams\' best daily lineups for the rest of the matchup. Hockey is swingy, so treat it as a lean.']];
-var CFG={me:null,auth:false};
+var CFG={me:null,auth:false,ap:null};
 function cfgRow(t,right,o){o=o||{};
   return '<'+(o.tag||'div')+' class="row st-r'+(o.cls?' '+o.cls:'')+'"'+(o.attr||'')+(o.tag==='button'?' type="button"':'')+'><div class="row-m"><div class="row-t">'+t+'</div>'
     +(o.sub?'<div class="row-s">'+o.sub+'</div>':'')+'</div>'+(right||'')+(o.go?'<span class="st-ch">'+SF.chev+'</span>':'')+'</'+(o.tag||'div')+'>';}
 function cfgSec(h,rows,foot){return '<div class="sec st-sec">'+(h?'<div class="st-h">'+h+'</div>':'')+'<div class="grp">'+rows+'</div>'+(foot?'<div class="st-f">'+foot+'</div>':'')+'</div>';}
 function cfgHealth(){var H=D.health||{};return {ok:['good','All data loaded'],warn:['warn','Some data is missing or old'],bad:['bad','Important data is missing']}[H.level||'ok'];}
 function cfgAlerts(){
-  if(!(('serviceWorker' in navigator)&&('PushManager' in window)&&('Notification' in window)))return appStandalone()?'Not available':'Add to Home Screen first';
+  if(!(('serviceWorker' in navigator)&&('PushManager' in window)&&('Notification' in window)))return 'Not set up';
   return {granted:'On',denied:'Blocked',default:'Off'}[Notification.permission]||'Off';
 }
 function cfgHtml(){
@@ -3540,10 +3540,19 @@ function cfgHtml(){
   h+=cfgSec('',cfgRow(esc(name),'',{sub:sub,cls:'st-acct'})
     .replace('<div class="row-m">','<span class="st-av">'+esc(initials(name))+'</span><div class="row-m">')
     +(u?cfgRow('<span class="st-red">Sign out</span>','',{tag:'button',attr:' data-set="out"'}):(CFG.auth?cfgRow('<span class="st-blue">Sign in</span>','',{tag:'button',attr:' data-set="in"'}):'')));
+  var ap=CFG.ap;
+  if(ap){
+    var lr=ap.last,lt='';
+    if(lr){var at=String(lr.at||''),d0=at.slice(0,10),tm=at.slice(11,16),hh=+tm.slice(0,2);
+      lt=(d0===etToday()?'Today':esc(d0.slice(5).replace('-','/')))+' '+((hh%12)||12)+tm.slice(2)+(hh<12?' AM':' PM')+': '+esc(lr.ok?(lr.what||'Lineup set'):'ESPN didn’t take it ('+(lr.error||'no reason given')+')')+'.';}
+    h+=cfgSec('Autopilot','<label class="row st-r"><div class="row-m"><div class="row-t">Autopilot</div></div><input type="checkbox" id="apSw"'+(ap.on?' checked':'')+(ap.can?'':' disabled')+'></label>',
+      (ap.can?'Sets today’s lineup before the first game: players who play start, players who don’t sit. Adds and drops always wait for you.':esc(ap.why))
+      +(lt?'<br><span id="apLast">Last: '+lt+'</span>':'')+'<span id="apMsg"></span>');
+  }
   var al=cfgAlerts();
   h+=cfgSec('Alerts',cfgRow('Alerts on this phone','<span class="st-v">'+esc(al)+'</span>')
     +(al==='On'?cfgRow('<span class="st-blue">Send a test alert</span>','<span class="st-v" id="stTest"></span>',{tag:'button',attr:' data-set="test"'}):''),
-    al==='Blocked'?'Turn them back on in iPhone Settings, Notifications, Fantasy Hockey.':(al==='Off'?'Turn them on from the card on Today.':''));
+    al==='Blocked'?'Turn them back on in iPhone Settings, Notifications, Fantasy Hockey.':(al==='Off'?'Turn them on from the card on Today.':(al==='Not set up'?'Add the app to your Home Screen (Share, Add to Home Screen) and open it from there to get alerts.':'')));
   h+=cfgSec('Display','<label class="row st-r"><div class="row-m"><div class="row-t">Player photos</div></div><input type="checkbox" id="phSw"'+(UI.photos?' checked':'')+'></label>');
   var lv=cfgHealth();
   h+=cfgSec('Help',cfgRow('What the terms mean','',{tag:'button',attr:' data-set="terms"',go:1})
@@ -3565,13 +3574,29 @@ function cfgPage(k){
 function cfgShow(html,dir){SH.dir=dir||null;var bx=sheetShow(html);if(bx)bx.classList.add('st-box');cfgWire();return bx;}
 function cfgOpen(back){
   cfgShow(cfgHtml(),back?'l':null);
+  fetch('/api/autopilot',{cache:'no-store',credentials:'same-origin'}).then(function(r){return r.ok?r.json():null;}).then(function(j){
+    if(!j||JSON.stringify(j)===JSON.stringify(CFG.ap))return;CFG.ap=j;cfgRepaint();}).catch(function(){});
   fetch('/api/me',{cache:'no-store',credentials:'same-origin'}).then(function(r){return r.ok?r.json():null;}).then(function(j){
     if(!j)return;var was=JSON.stringify([CFG.me,CFG.auth]);CFG.me=j.user||null;CFG.auth=!!j.auth;
-    var st=document.querySelector('#modal.open .st-box .st');
-    if(was!==JSON.stringify([CFG.me,CFG.auth])&&st&&st.querySelector('.st-acct')){var x=document.createElement('div');x.innerHTML=cfgHtml();uiMorph(st,x.querySelector('.st').innerHTML);cfgWire();}
+    if(was!==JSON.stringify([CFG.me,CFG.auth]))cfgRepaint();
   }).catch(function(){});
 }
+function cfgRepaint(){
+  var st=document.querySelector('#modal.open .st-box .st');
+  if(st&&st.querySelector('.st-acct')){var x=document.createElement('div');x.innerHTML=cfgHtml();uiMorph(st,x.querySelector('.st').innerHTML);cfgWire();}
+}
 function cfgWire(){
+  var ap=document.getElementById('apSw');
+  if(ap&&!ap._w){ap._w=1;ap.addEventListener('change',function(){
+    var on=ap.checked,m=document.getElementById('apMsg');ap.disabled=true;
+    fetch('/api/autopilot',{method:'POST',credentials:'same-origin',headers:{'Content-Type':'application/json'},body:JSON.stringify({on:on})})
+      .then(function(r){return r.json().catch(function(){return {ok:false,error:'The server didn’t answer properly.'};});})
+      .then(function(j){ap.disabled=false;
+        if(j&&j.ok){CFG.ap=j;if(m)m.textContent=on?' Autopilot is on.':'';}
+        else{ap.checked=!on;if(m)m.textContent=' '+((j&&j.error)||'Couldn’t change it.');}})
+      .catch(function(){ap.disabled=false;ap.checked=!on;if(m)m.textContent=' No connection.';});
+  });}
+
   var sw=document.getElementById('phSw');
   if(sw&&!sw._w){sw._w=1;sw.addEventListener('change',function(){UI.photos=sw.checked;try{localStorage.setItem('fh_photos',UI.photos?'on':'off');}catch(x){}uiPhotos();});}
 }

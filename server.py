@@ -616,6 +616,7 @@ def do_build(reason, keep):
             ST["reminded_day"] = day
             notify(keep_reminder)
             log("move reminder sent")
+    autopilot_now(reason)
     friend_builds(reason, work / "snapshot.json.gz")
     return True
 
@@ -1083,6 +1084,65 @@ def espn_change(req, who):
         EW_LOCK.release()
 
 
+AUTOPILOT = "autopilot.json"                 # on the volume: {"on": bool, "runs": [...]} (owner's team only, for now)
+
+
+def autopilot_state():
+    st = read_json(DATA / AUTOPILOT, {}) or {}
+    return {"on": bool(st.get("on")), "runs": list(st.get("runs") or [])[-50:]}
+
+
+def autopilot_save(st):
+    write_atomic(DATA / AUTOPILOT, json.dumps(st, indent=1))
+
+
+def autopilot_info(me):
+    """What the Settings sheet shows: on/off, whether this account can turn it on, and the last thing it did."""
+    st = autopilot_state()
+    can, why = True, ""
+    if not ESPN_WRITES:
+        can, why = False, "Making changes in ESPN is turned off on the server."
+    elif me and me["role"] != "owner":
+        can, why = False, "Autopilot needs your own ESPN sign-in, which isn't set up for your team yet."
+    elif not me:
+        can, why = False, "Sign in to turn on Autopilot."
+    last = next((r for r in reversed(st["runs"]) if r.get("ok") or r.get("error")), None)
+    return {"on": st["on"] and ESPN_WRITES, "can": can, "why": why, "last": last}
+
+
+def autopilot_now(reason):
+    """Right after the owner's build goes live: if Autopilot is on and today's games haven't started, make today's
+    lineup changes (the ones To do shows) in ESPN. Never adds, drops or claims. Never fails the build."""
+    try:
+        st = autopilot_state()
+        if not st["on"] or not ESPN_WRITES:
+            return
+        import autopilot as AP
+        live = live_dir()
+        D = read_json(live / "data.json") if live else None
+        if not D:
+            return
+        now_ms = time.time() * 1000
+        req = AP.plan(D, now_ms)
+        if not req:
+            return
+        day = AP.et_date(now_ms)
+        sent = sum(1 for r in st["runs"] if r.get("day") == day)
+        if sent >= AP.MAX_SENDS_A_DAY:
+            log(f"autopilot: already sent {sent} changes today, leaving the rest to the To do list")
+            return
+        what = AP.describe(D, req)
+        res = espn_change(req, "autopilot")
+        st = autopilot_state()
+        st["runs"].append({"at": et_now().strftime("%Y-%m-%d %H:%M:%S"), "day": day, "what": what, "ok": bool(res.get("ok")),
+                           "msg": res.get("msg"), "error": res.get("error"), "after": reason})
+        st["runs"] = st["runs"][-50:]
+        autopilot_save(st)
+        log(f"autopilot: {what}: {res.get('msg') or res.get('error')}")
+    except Exception as e:
+        log(f"autopilot failed: {type(e).__name__}: {e}")
+
+
 def owner_page(name):
     """The owner's private pages (never published, never in the app): the backtest report and the track record."""
     hist = DATA / "history"
@@ -1215,7 +1275,7 @@ class Handler(BaseHTTPRequestHandler):
     def do_POST(self):
         route = urlparse(self.path).path
         if route not in ("/api/refresh", "/api/subscribe", "/api/login", "/api/signup", "/api/logout", "/api/invite",
-                         "/api/alerts/test", "/api/espn"):
+                         "/api/alerts/test", "/api/espn", "/api/autopilot"):
             return self.json({"error": "not found"}, 404)
         try:
             n = int(self.headers.get("Content-Length") or 0)
@@ -1271,6 +1331,18 @@ class Handler(BaseHTTPRequestHandler):
                 return self.json({"ok": False, "signin": True, "owner": AU.has_owner(),
                                   "error": "Sign in to make changes in ESPN."}, 401)
             return self.json(espn_change(body, me["name"]))
+        if route == "/api/autopilot":
+            # Autopilot changes your real ESPN lineup: the owner, signed in, like /api/espn
+            info = autopilot_info(me)
+            if not info["can"]:
+                return self.json(dict(info, ok=False, error=info["why"]), 403)
+            st = autopilot_state()
+            st["on"] = bool(body.get("on"))
+            autopilot_save(st)
+            log(f"autopilot turned {'on' if st['on'] else 'off'} by {me['name']}")
+            if st["on"]:
+                threading.Thread(target=autopilot_now, args=("turned on",), daemon=True).start()
+            return self.json(dict(autopilot_info(me), ok=True))
         if AUTH_ON and not me:
             return self.json({"error": "sign in"}, 401)
         if route == "/api/subscribe":
@@ -1306,6 +1378,8 @@ class Handler(BaseHTTPRequestHandler):
                 return self.json({"error": "sign in"}, 401)
             return self.send(303, b"", "text/plain", {"Location": "/login", "Cache-Control": "no-store"})
         team = self.team(self.user())
+        if path == "/api/autopilot":
+            return self.json(autopilot_info(self.user()))
         if path == "/api/status":
             return self.json(status(team))
         if path == "/api/push":
