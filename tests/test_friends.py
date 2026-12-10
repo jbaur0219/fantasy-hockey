@@ -185,6 +185,21 @@ class FriendServer(unittest.TestCase):
         friend = json.loads(self.req("GET", "/api/me", cookie=self.account("nosy5", 5))[1])["user"]
         self.assertNotIn("friends", friend)                                         # members don't get the list
 
+    def test_owner_lists_and_removes_friends(self):
+        sam = self.account("gone5", 5)
+        self.assertEqual(self.req("GET", "/api/users", cookie=sam)[0].status, 403)        # owner only
+        (self.tmp / "subs.json").write_text(json.dumps([{"endpoint": "https://p/1", "user": "gone5"},
+                                                         {"endpoint": "https://p/2"}]))
+        users = json.loads(self.req("GET", "/api/users", cookie=self.owner())[1])["users"]
+        me = [u for u in users if u["name"] == "gone5"][0]
+        self.assertEqual((me["team"], me["phones"]), (5, 1))
+        self.assertEqual(self.req("POST", "/api/users/remove", {"name": "jake"}, cookie=self.owner())[0].status, 404)
+        r, b = self.req("POST", "/api/users/remove", {"name": "gone5"}, cookie=self.owner())
+        self.assertEqual(r.status, 200)
+        self.assertNotIn("gone5", [u["name"] for u in json.loads(b)["users"]])
+        self.assertIsNone(json.loads(self.req("GET", "/api/me", cookie=sam)[1])["user"])  # signed out everywhere
+        self.assertEqual([x["endpoint"] for x in json.loads((self.tmp / "subs.json").read_text())], ["https://p/2"])
+
     def test_phones_get_only_their_teams_alerts(self):
         self.account("alerts5", 5)
         subs = [{"endpoint": "https://p/owner"}, {"endpoint": "https://p/sam", "user": "alerts5"},

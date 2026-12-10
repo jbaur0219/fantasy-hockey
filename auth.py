@@ -242,6 +242,25 @@ class Auth:
             if ss.pop(_tok_hash(tok), None) is not None:
                 self._write("sessions.json", ss)
 
+    def members(self):
+        """Every account but the owner's: name, team (or None), when it was made and when it was last used."""
+        return sorted(({"name": n, "team": team_of(u), "created": int(u.get("created") or 0),
+                        "seen": int(u.get("seen") or 0)} for n, u in self.users().items() if u.get("role") != "owner"),
+                      key=lambda m: m["name"])
+
+    def remove(self, name):
+        """Delete a member's account and sign out every device it is on. The owner can't be removed this way."""
+        name = norm_name(name)
+        with self.lock:
+            us = self.users()
+            if name not in us or us[name].get("role") == "owner":
+                return False
+            us.pop(name)
+            self._write("users.json", us)
+            self._drop_sessions(name)
+        self._seen.pop(name, None)
+        return True
+
     def _drop_sessions(self, name):
         ss = self._read("sessions.json", {})
         ss = {k: v for k, v in ss.items() if v.get("user") != name}
