@@ -76,6 +76,21 @@ class Tracker(unittest.TestCase):
             AC.update(d, site(), {}, ms("2026-12-12 10:00"))
             self.assertTrue(AC._read(Path(d) / "2026-12-07.json", {}).get("gave_up"))
 
+    def test_cli_writes_summary_and_sheet(self):
+        import json
+        import os
+        with tempfile.TemporaryDirectory() as d:
+            os.makedirs(Path(d) / "site")
+            (Path(d) / "site" / "data.json").write_text(json.dumps(site()))
+            cwd = os.getcwd()
+            try:
+                os.chdir(d)
+                self.assertEqual(AC.main(["accuracy.py", "--update", "out"]), 0)
+            finally:
+                os.chdir(cwd)
+            self.assertTrue((Path(d) / "out" / "report.md").exists())
+            self.assertTrue((Path(d) / "out" / "tracker.csv").exists())
+
     def test_empty_report(self):
         with tempfile.TemporaryDirectory() as d:
             self.assertIn("nothing scored yet", AC.report(d))

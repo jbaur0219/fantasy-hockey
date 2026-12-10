@@ -338,6 +338,26 @@ def report(folder, now_ms=None):
     return "\n".join(L)
 
 
+def main(argv):
+    """python accuracy.py --update OUT   (GitHub Action: after build.py, reads site/data.json + site/gamelog.json)
+       python accuracy.py [FOLDER]        print the summary for a folder of day files"""
+    import time
+    if len(argv) > 2 and argv[1] == "--update":
+        out = Path(argv[2])
+        site = _read("site/data.json", None)
+        if not isinstance(site, dict):
+            print("projection tracker: no site/data.json")
+            return 1
+        res = update(out / "days", site, _read("site/gamelog.json", {}), int(time.time() * 1000))
+        (out / "report.md").write_text(report(out / "days").replace(
+            "/admin/accuracy.csv", "tracker.csv (this branch) or /admin/accuracy.csv (live server)") + "\n", encoding="utf-8")
+        (out / "tracker.csv").write_text(csv_text(out / "days"), encoding="utf-8")
+        print(f"projection tracker: logged {res['logged'] or '-'}, scored {res['scored']} day(s)")
+        return 0
+    print(report(argv[1] if len(argv) > 1 else "data/accuracy"))
+    return 0
+
+
 if __name__ == "__main__":
     import sys
-    print(report(sys.argv[1] if len(sys.argv) > 1 else "data/accuracy"))
+    sys.exit(main(sys.argv))
