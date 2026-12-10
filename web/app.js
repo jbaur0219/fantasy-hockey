@@ -2439,7 +2439,7 @@ function uiGamePlan(){
   }
   if(!any){
     h+='<div class="grp gp-gap"><div class="row"><span class="ric ok">'+SF.check+'</span><div class="row-m"><div class="row-t">No move to make right now</div>'
-      +'<div class="row-s">'+(D.matchup&&D.matchup.over?'No NHL games are left this week, so nothing more can score.'+(D.weekplan&&D.weekplan.preview&&D.weekplan.preview.now?' Its leftover moves can set up next week: see Next week preview.':''):'Nothing available beats your lineup by enough to spend a move. The plan updates through the week as lines, injuries and goalie news change.')+'</div></div></div></div>';
+      +'<div class="row-s">'+(D.gameplan&&D.gameplan.no_matchup?'You have no matchup this week (a playoff bye, or your season is over), so nothing you add would score for you.':D.matchup&&D.matchup.over?'No NHL games are left this week, so nothing more can score.'+(D.weekplan&&D.weekplan.preview&&D.weekplan.preview.now?' Its leftover moves can set up next week: see Next week preview.':''):'Nothing available beats your lineup by enough to spend a move. The plan updates through the week as lines, injuries and goalie news change.')+'</div></div></div></div>';
   }
   h+=gpBudget(P);
   var kh=keptHtml();if(kh)h+=kh;
@@ -2924,7 +2924,7 @@ function uiToday(){
   }else{
     var nx=P?P.moves.filter(function(m){return m.t>fi;})[0]:null;
     h+='<button type="button" class="row" data-go="moves/plan"><span class="ric ok">'+SF.check+'</span><div class="row-m"><div class="row-t">Nothing to do '+(isToday?'today':'yet')+'</div><div class="row-s">'
-      +(nx?'Next move: '+esc(dayShort(nx.day))+', add '+esc(nx.add.n)+' for '+esc(nx.drop.n):(D.matchup&&D.matchup.over?'No NHL games left this week':'No move planned for the rest of this week'))+'</div></div><span class="rchev">'+SF.chev+'</span></button>';
+      +(nx?'Next move: '+esc(dayShort(nx.day))+', add '+esc(nx.add.n)+' for '+esc(nx.drop.n):(D.gameplan&&D.gameplan.no_matchup?'No matchup this week':D.matchup&&D.matchup.over?'No NHL games left this week':'No move planned for the rest of this week'))+'</div></div><span class="rchev">'+SF.chev+'</span></button>';
     /* no games left this week: its leftover moves can set up next week today (weekplan.next_week, "now" moves) */
     var PVn=D.matchup&&D.matchup.over&&D.weekplan&&D.weekplan.preview,nw=PVn?PVn.moves.filter(function(m){return m.now;}):[];
     if(nw.length&&!nx)h+='<button type="button" class="row" data-go="moves/plan"><span class="ric">'+SF.swap+'</span><div class="row-m"><div class="row-t">Use this week\u2019s leftover moves for next week</div><div class="row-s">'

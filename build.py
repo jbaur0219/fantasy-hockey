@@ -168,7 +168,7 @@ def notify_texts(site_data, now_ms):
         parts.append(f"Make {'this move' if len(today) == 1 else f'these {len(today)} moves'} {when}: "
                      + "; ".join(line(m) for m in today[:3]) + ".")
     else:
-        parts.append("No move to make today.")
+        parts.append("No matchup this week, so no move to make." if gp.get("no_matchup") else "No move to make today.")
         nxt = next((m for m in moves if first_open is None or m.get("t", 0) > first_open), None)
         if nxt:
             parts.append(f"Next: {nxt['day'].split()[0]}, {line(nxt)}.")

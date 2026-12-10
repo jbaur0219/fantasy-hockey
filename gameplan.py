@@ -96,7 +96,9 @@ def build(cfg, data, league, standings, now_ms, site_data, prev=None):
                 print(f"  opponent streaming read skipped ({type(e).__name__}: {e})")
         except Exception as e:
             print(f"  matchup risk check skipped ({type(e).__name__}: {e})")
-    res = C.plan(site_data["mine"], site_data["fas"], game, ndays, days, standings, starters, moves_left, fut, prev=prev,
+    # no matchup this period (a playoff bye, knocked out, or the season is over): nothing added scores for you this
+    # week, so the plan spends no moves (2026-12-10: a bye week still listed two streams with "Do all 2 in ESPN")
+    res = C.plan(site_data["mine"], site_data["fas"], game, ndays, days, standings, starters, moves_left if m else 0, fut, prev=prev,
                  only_prev=cautious, keep_ids=kept, healthy=healthy, ir_free=irf,
                  per_day=bg.get("per_day"), pending=pend, risk=risk, tail=True)
     _, _, pool = C.build_inputs(site_data["mine"], site_data["fas"], game, ndays, standings, starters, pending=pend)
@@ -119,7 +121,7 @@ def build(cfg, data, league, standings, now_ms, site_data, prev=None):
             "targets": {g: [target(x) for x in ranked if x["g"] == g][:k]
                         for g, k in (("F", TARGETS_F), ("D", TARGETS_D), ("G", TARGETS_G))},
             "small": res.get("small", []),
-            "moves_left": moves_left, "limit": bg["limit"], "used_known": bg["used_known"], "moves_used": used,
+            "no_matchup": not m, "moves_left": moves_left, "limit": bg["limit"], "used_known": bg["used_known"], "moves_used": used,
             "unlimited": bg["unlimited"], "limit_known": bg["known"], "season_left": bg["season_left"],
             "pending": [{"add": c["add"], "drop": c.get("drop"), "add_n": c.get("add_n"), "drop_n": c.get("drop_n"),
                          "add_tm": c.get("add_tm"), "this_week": c.get("this_week")} for c in pend],
