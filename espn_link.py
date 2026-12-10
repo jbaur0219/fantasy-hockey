@@ -84,7 +84,8 @@ def teams_from(fan):
         out.append({"platform": "espn", "league": str(league), "season": str(season), "team": str(team),
                     "team_name": str(meta.get("teamName") or e.get("entryNickname") or f"Team {team}")[:60],
                     "league_name": str(g.get("groupName") or e.get("name") or f"League {league}")[:60],
-                    "scoring": str(meta.get("scoringTypeName") or "")})
+                    "scoring": str(meta.get("scoringTypeName") or ""),
+                    "why": unsupported_why(meta.get("scoringTypeName"))})
     out.sort(key=lambda t: (-int(t["season"]), t["league_name"].lower(), int(t["team"])))
     return out
 
@@ -110,6 +111,22 @@ def discover(s2, swid, get=None):
     if fan.get("anon") or not fan.get("id"):
         raise LinkError("ESPN says you’re not signed in. Sign in to ESPN, then tap the bookmark again.")
     return teams_from(fan)
+
+
+def unsupported_why(scoring):
+    """Why a league's scoring isn't supported ("" when it is). The app only advises head-to-head points leagues."""
+    sc = str(scoring or "").upper()
+    if "CATEG" in sc:
+        return "categories league"
+    if "ROTO" in sc:
+        return "roto league"
+    if sc.startswith("TOTAL"):
+        return "total-points league"
+    return ""
+
+
+def supported(t):
+    return not unsupported_why((t or {}).get("scoring"))
 
 
 class Links:
@@ -333,12 +350,12 @@ function pick(j){
   var ts=j.teams||[],have={};(j.have||[]).forEach(function(t){have[t.league+'-'+t.team]=1;});
   var cur=ts.length?ts[0].season:'',now=ts.filter(function(t){return t.season===cur;}),sel={};
   if(!now.length){page(head('Connected','ESPN doesn’t show a fantasy hockey team for this sign-in. If your team is under another ESPN account, sign in to that one on ESPN and tap the bookmark again.')+'<a class="big" href="/">Back to the App</a>');return;}
-  now.forEach(function(t){if(!have[t.league+'-'+t.team]&&!(t.scoring&&t.scoring.indexOf('POINTS')<0))sel[t.league+'-'+t.team]=1;});
+  now.forEach(function(t){if(!have[t.league+'-'+t.team]&&!t.why)sel[t.league+'-'+t.team]=1;});
   function draw(){
     var n=Object.keys(sel).length,h=head('Your teams','Pick the teams you want in the app. You can switch between them in Settings.')+'<div class="grp">';
     now.forEach(function(t){var k=t.league+'-'+t.team,in_=have[k];
-      h+='<button class="row'+(sel[k]||in_?' on':'')+'" data-k="'+esc(k)+'"'+(in_?' disabled':'')+'><span class="ck"></span><div class="m"><div class="t">'+esc(t.team_name)+'</div><div class="s">'+esc(t.league_name)+(t.scoring&&t.scoring.indexOf('POINTS')<0?' &middot; categories league (not supported yet)':'')+'</div></div>'+(in_?'<span class="v">Added</span>':'')+'</button>';});
-    h+='</div><button class="big" id="go"'+(n?'':' disabled')+'>'+(n?'Add '+n+' team'+(n>1?'s':''):'Nothing new to add')+'</button>'
+      h+='<button class="row'+(sel[k]||in_?' on':'')+'" data-k="'+esc(k)+'"'+(in_||t.why?' disabled':'')+(t.why?' style="opacity:.5"':'')+'><span class="ck"></span><div class="m"><div class="t">'+esc(t.team_name)+'</div><div class="s">'+esc(t.league_name)+(t.why?' &middot; '+esc(t.why)+', not supported yet':'')+'</div></div>'+(in_?'<span class="v">Added</span>':'')+'</button>';});
+    h+='</div>'+(now.some(function(t){return t.why;})?'<p class="ft" style="margin:-14px 16px 24px">Only head-to-head points leagues work for now. Every bit of advice is built on points, so other kinds of leagues aren’t supported yet.</p>':'')+'<button class="big" id="go"'+(n?'':' disabled')+'>'+(n?'Add '+n+' team'+(n>1?'s':''):'Nothing new to add')+'</button>'
       +'<p class="ft" style="text-align:center;margin-top:16px"><a class="lnk" href="/">Skip for now</a></p><div class="msg" id="m"></div>';
     page(h);
     [].forEach.call(A.querySelectorAll('[data-k]'),function(b){b.onclick=function(){var k=b.getAttribute('data-k');if(sel[k])delete sel[k];else sel[k]=1;draw();};});
