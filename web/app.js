@@ -451,6 +451,7 @@ function ewKey(r){return r.kind+'-'+(r.start||r.add||r.back)+'-'+(r.bench||r.spo
 function ewDone(k){var t=EW.done[k],b=(D.clock&&D.clock.built)||0;return !!t&&!(b>t+90000);}
 function ewBtn(o){
   if(D.friend&&!ewLinked())return '';   /* a friend's team: only with their own ESPN sign-in (Connect ESPN) */
+  if(D.rules&&D.rules.platform&&D.rules.platform!=='espn')return '';   /* a Yahoo team: the app never changes it */
   var k=ewKey(o.req);EW.q[k]=o;
   if(EW.cur&&!ewDone(k))EW.cur.push(k);
   if(ewDone(k))return '<div class="ew-row"><span class="ew-ok">'+SF.check+'Done in ESPN</span></div>';

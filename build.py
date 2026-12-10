@@ -429,17 +429,25 @@ def main():
 
 
 def _main():
+    import platforms
     cfg = A.get_config()
-    print("Reading your ESPN league...")
-    data = A.fetch_all(cfg)
-    data["pending"] = PN.fetch(cfg)                      # waiver claims you put in that have not processed yet (None: unreadable)
-    base = f"https://lm-api-reads.fantasy.espn.com/apis/v3/games/fhl/seasons/{cfg['season']}"
-    league = A.espn_get(f"{base}/segments/0/leagues/{cfg['league']}", cfg["cookies"],
-                        params=[("view", "mSettings"), ("view", "mTeam"),
-                                ("view", "mMatchup"), ("view", "mMatchupScore")])
+    plat = platforms.get(cfg)
+    if plat.name == "espn":
+        print("Reading your ESPN league...")
+        data = A.fetch_all(cfg)
+        data["pending"] = PN.fetch(cfg)                  # waiver claims you put in that have not processed yet (None: unreadable)
+        base = f"https://lm-api-reads.fantasy.espn.com/apis/v3/games/fhl/seasons/{cfg['season']}"
+        league = A.espn_get(f"{base}/segments/0/leagues/{cfg['league']}", cfg["cookies"],
+                            params=[("view", "mSettings"), ("view", "mTeam"),
+                                    ("view", "mMatchup"), ("view", "mMatchupScore")])
+    else:                                               # Yahoo: read into the same shapes (platforms/yahoo.py)
+        print(f"Reading your {plat.name.title()} league...")
+        cfg["now_ms"] = NC.now_ms()
+        data = plat.fetch_all()
+        data["pending"] = None                          # pending claims aren't read on Yahoo yet
+        league = plat.fetch_league()
     try:                                                # this league's own rules: lineup slots, move limits, scoring
-        import platforms
-        L.install(platforms.get(cfg).settings(league))
+        L.install(plat.settings(league))
     except Exception as e:                              # keep the defaults; the health badge says so
         L.install(L.DEFAULT, known=False, note=f"{type(e).__name__}: {e}")
     print(" ", L.summary())

@@ -102,8 +102,9 @@ class Settings(unittest.TestCase):
 class Adapters(unittest.TestCase):
     def test_espn_by_default_and_others_not_built(self):
         self.assertEqual(platforms.get({}).name, "espn")
+        self.assertEqual(platforms.get({"platform": "yahoo"}).name, "yahoo")
         with self.assertRaises(NotImplementedError):
-            platforms.get({"platform": "yahoo"}).fetch_all()
+            platforms.get({"platform": "fantrax"}).fetch_all()
         with self.assertRaises(ValueError):
             platforms.get({"platform": "sleeper"})
 

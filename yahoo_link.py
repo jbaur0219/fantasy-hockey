@@ -15,8 +15,7 @@ How it works
     rotisserie and total-points leagues are listed as not supported yet.
   - Read-only: Yahoo only grants this app read access, and nothing here writes to Yahoo.
 
-Reading a Yahoo league into the app (rosters, free agents, lineups by day) is the next step: build_env_for() says so
-until then, and the server shows that reason instead of a half-built team.
+A linked team is built by platforms/yahoo.py; build_env_for() hands that build a fresh token.
 """
 import base64
 import json
@@ -244,8 +243,18 @@ def my_teams(name):
 
 
 def build_env_for(name):
-    """What a build needs to read this person's Yahoo team, or (None, why). Reading a Yahoo league into the app is
-    the next step, so for now this always says so."""
+    """What a build needs to read this person's Yahoo team (platforms/yahoo.py), or (None, why): a fresh access token
+    (good for an hour, longer than a build) and the ESPN league to read player stats through (the operator's own,
+    LEAGUE_ID in the server's settings; read-only, re-scored in the Yahoo league's points)."""
     if not linked(name):
         return None, "Yahoo isn't linked on this account (Add a team, Yahoo)"
-    return None, "Your Yahoo team is linked. Advice for Yahoo leagues is coming next"
+    try:
+        tok = access_token(name)
+    except Exception as e:
+        return None, f"Yahoo sign-in couldn't be refreshed ({type(e).__name__}). Connect Yahoo again"
+    if not tok:
+        return None, "Yahoo isn't linked on this account (Add a team, Yahoo)"
+    pool = os.environ.get("ESPN_POOL_LEAGUE") or os.environ.get("LEAGUE_ID") or ""
+    if not pool:
+        return None, "no ESPN league to read player stats from (set LEAGUE_ID)"
+    return {"YAHOO_TOKEN": tok, "ESPN_POOL_LEAGUE": pool}, ""

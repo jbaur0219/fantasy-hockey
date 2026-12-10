@@ -1,0 +1,97 @@
+{
+ "updated": 1796927875176,
+ "moves": 16,
+ "scored": 0,
+ "pending": 16,
+ "min_n": 15,
+ "bars_now": {
+  "show": 1.0,
+  "late": 0.5,
+  "late_days": 3,
+  "slack": 0.5,
+  "goalie": 1.0
+ },
+ "calibration": {
+  "all": {
+   "n": 0
+  },
+  "shown": {
+   "n": 0
+  },
+  "hidden": {
+   "n": 0
+  },
+  "made": {
+   "n": 0
+  },
+  "skipped": {
+   "n": 0
+  },
+  "skaters": {
+   "n": 0
+  },
+  "goalies": {
+   "n": 0
+  },
+  "early": {
+   "n": 0
+  },
+  "late": {
+   "n": 0
+  },
+  "ir": {
+   "n": 0
+  },
+  "kept_by_slack": {
+   "n": 0
+  }
+ },
+ "bands": [],
+ "verdicts": [
+  {
+   "bar": "SHOW_NET (skaters, early week)",
+   "now": 1.0,
+   "below": {
+    "n": 0
+   },
+   "above": {
+    "n": 0
+   },
+   "move": 0.0,
+   "call": "wait",
+   "to": 1.0,
+   "why": "Not enough scored moves yet (about 30 more needed next to this bar). Nothing scored next to it yet."
+  },
+  {
+   "bar": "LATE_NET (skaters, last 3 days)",
+   "now": 0.5,
+   "below": {
+    "n": 0
+   },
+   "above": {
+    "n": 0
+   },
+   "move": 0.0,
+   "call": "wait",
+   "to": 0.5,
+   "why": "Not enough scored moves yet (about 30 more needed next to this bar). Nothing scored next to it yet."
+  },
+  {
+   "bar": "Goalie moves",
+   "now": 1.0,
+   "below": {
+    "n": 0
+   },
+   "above": {
+    "n": 0
+   },
+   "move": 0.0,
+   "call": "wait",
+   "to": 1.0,
+   "why": "Not enough scored moves yet (about 30 more needed next to this bar). Nothing scored next to it yet."
+  }
+ ],
+ "notes": [],
+ "worst": [],
+ "best": []
+}

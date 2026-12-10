@@ -1,6 +1,7 @@
-"""Fantasy platform adapters. get(cfg) returns the adapter for cfg['platform'] (ESPN by default)."""
-from platforms.base import Fantrax, LeagueSettings, Platform, Yahoo  # noqa: F401
+"""Fantasy platform adapters. get(cfg) returns the adapter for cfg['platform'] (ESPN by default; Yahoo in platforms/yahoo.py)."""
+from platforms.base import Fantrax, LeagueSettings, Platform  # noqa: F401
 from platforms.espn import ESPN
+from platforms.yahoo import Yahoo
 
 ADAPTERS = {"espn": ESPN, "yahoo": Yahoo, "fantrax": Fantrax}
 

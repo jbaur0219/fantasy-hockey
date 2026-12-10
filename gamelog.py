@@ -59,8 +59,17 @@ def _variants(season, part):
 
 def fetch(cfg, ids):
     """Raw ESPN player records (with per-game stats) for these ESPN player ids. Never raises."""
-    season, league = cfg["season"], cfg["league"]
+    season, league = cfg["season"], cfg.get("pool_league") or cfg["league"]   # a Yahoo team: through the ESPN pool league
     url = f"https://lm-api-reads.fantasy.espn.com/apis/v3/games/fhl/seasons/{season}/segments/0/leagues/{league}"
+    out = _fetch(cfg, ids, season, url)
+    if cfg.get("pool_league"):                      # that league scores its own way: re-score in this team's league
+        import league as L
+        from platforms.yahoo import rescore
+        out = [rescore(pl, L.settings().scoring) for pl in out]
+    return out
+
+
+def _fetch(cfg, ids, season, url):
     out, fails, pick = [], 0, None
     ids = list(dict.fromkeys(int(i) for i in ids if i is not None))
     for k in range(0, len(ids), BATCH):
