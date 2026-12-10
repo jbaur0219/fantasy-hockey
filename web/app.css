@@ -1819,3 +1819,24 @@ body.nophoto .rkv-r+.rkv-r:before{left:44px}
 .st-term .row-t b{font-weight:600}
 #modal .box.st-box{background:var(--bg)}
 #modal .st-box .grab,#modal .st-box .mhead{background:var(--bg)}
+/* Settings, current iOS Settings look (user, 2026-12-10: "revamp the whole settings menu"): large title, big account
+   card, a colored symbol tile on every row, 26px cards, Sign Out alone at the bottom. */
+#modal .st-box .mhead .pc-id b{font-size:34px;font-weight:700;letter-spacing:-.4px}
+#modal .st-box .grp{border-radius:26px}
+.st-sec{margin-top:28px}
+.st-h{padding:0 18px 8px;font-size:15px;font-weight:600;letter-spacing:-.01em;text-transform:none;color:var(--label2)}
+.st-f{padding:8px 18px 0}
+.grp>.st-r{min-height:52px;padding:10px 18px}
+.grp>.st-hi{gap:14px}
+.grp>.st-hi:not(:first-child):before,.grp>.st-ind:before{left:62px!important}
+.st-ic{flex:none;width:30px;height:30px;border-radius:8px;display:flex;align-items:center;justify-content:center;color:#fff}
+.st-ic svg{width:19px;height:19px}.st-ic b{font:700 14px/1 -apple-system,system-ui,sans-serif;letter-spacing:-.02em}
+.grp>.st-ind{padding-left:62px}
+.grp>.st-acct{min-height:88px;padding:14px 18px;gap:14px}
+.st-av{width:60px;height:60px;font-size:23px;box-shadow:inset 0 0 0 .5px rgba(255,255,255,.2)}
+.st-acct .row-t{font-size:22px;font-weight:600;letter-spacing:-.02em}
+.st-acct .row-s{font-size:15px}
+.grp>.st-acct+.st-r:before{left:18px!important}
+.grp>.st-out{justify-content:center;color:var(--red)}.st-out .row-m{flex:none}.st-out .row-t{color:var(--red);text-align:center}
+.st-dim .row-t{color:var(--label2)}
+.st-t{font-size:34px;letter-spacing:-.4px;padding:4px 4px 2px}

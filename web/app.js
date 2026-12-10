@@ -3561,8 +3561,25 @@ var CFG_TERMS=[['Projected pts/game','What we expect a player to score per game 
   ['Do it in ESPN','Some suggestions have a button that makes the change in ESPN for you, after you confirm. Nothing changes in ESPN without that tap.'],
   ['Win chance','From both teams\' best daily lineups for the rest of the matchup. Hockey is swingy, so treat it as a lean.']];
 var CFG={me:null,auth:false,ap:null,ref:{}};
+/* Settings looks like the current iOS Settings app (user, 2026-12-10: "revamp the whole settings menu while we are at it",
+   with Connect ESPN that "looks antiquated"): a colored symbol tile on every row, a big account card, Sign out at the
+   bottom on its own. Tiles are SF-style line glyphs, white on the tile color. */
+var CFG_G=function(d,f){return '<svg viewBox="0 0 24 24" fill="'+(f?'currentColor':'none')+'" stroke="'+(f?'none':'currentColor')+'" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">'+d+'</svg>';};
+var CFG_IC={
+  plus:['#34c759',CFG_G('<path d="M12 5.5v13M5.5 12h13"/>')],
+  auto:['#5856d6',CFG_G('<path d="M12 3.5l1.9 4.6 4.6 1.9-4.6 1.9L12 16.5l-1.9-4.6L5.5 10l4.6-1.9z" fill="currentColor" stroke="none"/><path d="M18.5 15.5l.8 1.9 1.9.8-1.9.8-.8 1.9-.8-1.9-1.9-.8 1.9-.8z" fill="currentColor" stroke="none"/>')],
+  friends:['#007aff',CFG_G('<circle cx="9" cy="8.5" r="3"/><path d="M3.5 19c.6-3 2.8-4.5 5.5-4.5s4.9 1.5 5.5 4.5"/><circle cx="16.5" cy="9" r="2.4"/><path d="M16.5 14c2.1 0 3.6 1.2 4 3.8"/>')],
+  gift:['#ff2d55',CFG_G('<rect x="4" y="9" width="16" height="11" rx="1.5"/><path d="M3 9h18M12 9v11M12 9c-1.5-3.5-5.5-4-5.5-1.5S10 9 12 9zm0 0c1.5-3.5 5.5-4 5.5-1.5S14 9 12 9z"/>')],
+  door:['#ff9500',CFG_G('<path d="M14 4H6.5A1.5 1.5 0 0 0 5 5.5v13A1.5 1.5 0 0 0 6.5 20H14"/><path d="M10 12h10M17 8.5l3.5 3.5-3.5 3.5"/>')],
+  bell:['#ff3b30',CFG_G('<path d="M12 3.5a5.5 5.5 0 0 0-5.5 5.5v3.8L5 16h14l-1.5-3.2V9A5.5 5.5 0 0 0 12 3.5z" fill="currentColor" stroke="none"/><path d="M10 18.5a2 2 0 0 0 4 0" />')],
+  photo:['#007aff',CFG_G('<rect x="3.5" y="5" width="17" height="14" rx="2.5"/><circle cx="9" cy="10" r="1.6" fill="currentColor"/><path d="M4 17l5-4.5 3.5 3 3-2.5 4.5 4"/>')],
+  book:['#8e8e93',CFG_G('<path d="M12 6.5C10 5 7 4.5 4 5v13.5c3-.5 6 0 8 1.5 2-1.5 5-2 8-1.5V5c-3-.5-6 0-8 1.5zM12 6.5V20"/>')],
+  pulse:['#34c759',CFG_G('<path d="M3 12h4l2.5-6 5 12 2.5-6h4"/>')],
+  espn:['#d9241a','<b>E</b>'],yahoo:['#6a2ee0','<b>Y</b>']};
+function cfgIc(k,bg){var c=CFG_IC[k];return '<span class="st-ic" style="background:'+(bg||(c?c[0]:'#8e8e93'))+'">'+(c?c[1]:'<b>'+esc(k)+'</b>')+'</span>';}
+function cfgHue(s){var h=0;String(s||'').split('').forEach(function(c){h=(h*31+c.charCodeAt(0))%360;});return 'linear-gradient(160deg,hsl('+h+' 70% 58%),hsl('+((h+20)%360)+' 75% 42%))';}
 function cfgRow(t,right,o){o=o||{};
-  return '<'+(o.tag||'div')+' class="row st-r'+(o.cls?' '+o.cls:'')+'"'+(o.attr||'')+(o.tag==='button'?' type="button"':'')+'><div class="row-m"><div class="row-t">'+t+'</div>'
+  return '<'+(o.tag||'div')+' class="row st-r'+(o.ic?' st-hi':'')+(o.cls?' '+o.cls:'')+'"'+(o.attr||'')+(o.tag==='button'?' type="button"':'')+'>'+(o.ic||'')+'<div class="row-m"><div class="row-t">'+t+'</div>'
     +(o.sub?'<div class="row-s">'+o.sub+'</div>':'')+'</div>'+(right||'')+(o.go?'<span class="st-ch">'+SF.chev+'</span>':'')+'</'+(o.tag||'div')+'>';}
 function cfgSec(h,rows,foot){return '<div class="sec st-sec">'+(h?'<div class="st-h">'+h+'</div>':'')+'<div class="grp">'+rows+'</div>'+(foot?'<div class="st-f">'+foot+'</div>':'')+'</div>';}
 function cfgHealth(){var H=D.health||{};return {ok:['good','All data loaded'],warn:['warn','Some data is missing or old'],bad:['bad','Important data is missing']}[H.level||'ok'];}
@@ -3575,34 +3592,35 @@ function cfgHtml(){
   var u=CFG.me,tn=(me?me.name:D.me)||'',name=u?u.name:tn,sub=u?[tn,D.rec,u.role==='owner'?'League owner':''].filter(Boolean).map(esc).join(' &middot; '):esc(D.rec||'');
   var h='<div class="mhead"><div class="pc-id"><b>Settings</b></div><button class="x" id="mx">&times;</button></div><div class="st">';
   h+=cfgSec('',cfgRow(esc(name),'',{sub:sub,cls:'st-acct'})
-    .replace('<div class="row-m">','<span class="st-av">'+esc(initials(name))+'</span><div class="row-m">')
-    +(u?cfgRow('<span class="st-red">Sign out</span>','',{tag:'button',attr:' data-set="out"'}):(CFG.auth?cfgRow('<span class="st-blue">Sign in</span>','',{tag:'button',attr:' data-set="in"'}):'')));
+    .replace('<div class="row-m">','<span class="st-av" style="background:'+cfgHue(name)+'">'+esc(initials(name))+'</span><div class="row-m">')
+    +(u?'':(CFG.auth?cfgRow('<span class="st-blue">Sign in</span>','',{tag:'button',attr:' data-set="in"'}):'')));
   if(u&&u.teams)h+=cfgTeams(u.teams);
   var ap=CFG.ap;
   if(ap){
     var lr=ap.last,lt='';
     if(lr){var at=String(lr.at||''),d0=at.slice(0,10),tm=at.slice(11,16),hh=+tm.slice(0,2);
       lt=(d0===etToday()?'Today':esc(d0.slice(5).replace('-','/')))+' '+((hh%12)||12)+tm.slice(2)+(hh<12?' AM':' PM')+': '+esc(lr.ok?(lr.what||'Lineup set'):'ESPN didn’t take it ('+(lr.error||'no reason given')+')')+'.';}
-    h+=cfgSec('Autopilot','<label class="row st-r"><div class="row-m"><div class="row-t">Autopilot</div></div><input type="checkbox" id="apSw"'+(ap.on?' checked':'')+(ap.can?'':' disabled')+'></label>',
+    h+=cfgSec('','<label class="row st-r st-hi">'+cfgIc('auto')+'<div class="row-m"><div class="row-t">Autopilot</div></div><input type="checkbox" id="apSw"'+(ap.on?' checked':'')+(ap.can?'':' disabled')+'></label>',
       (ap.can?'Sets today’s lineup before the first game: players who play start, players who don’t sit. Adds and drops always wait for you.':esc(ap.why))
       +(lt?'<br><span id="apLast">Last: '+lt+'</span>':'')+'<span id="apMsg"></span>');
   }
   if(u&&u.role==='owner'){var SU=u.signups||{};
-    h+=cfgSec('Friends',cfgRow('Friends',CFG.users?'<span class="st-v">'+CFG.users.length+'</span>':'',{tag:'button',attr:' data-set="users"',go:1})
-    +cfgRow('Refer a friend','',{tag:'button',attr:' data-set="refer"',go:1})
-    +'<label class="row st-r"><div class="row-m"><div class="row-t">Open sign-ups</div></div><input type="checkbox" id="suSw"'+(SU.open?' checked':'')+(SU.auth?'':' disabled')+'></label>',
+    h+=cfgSec('Friends',cfgRow('Friends',CFG.users?'<span class="st-v">'+CFG.users.length+'</span>':'',{tag:'button',attr:' data-set="users"',go:1,ic:cfgIc('friends')})
+    +cfgRow('Refer a friend','',{tag:'button',attr:' data-set="refer"',go:1,ic:cfgIc('gift')})
+    +'<label class="row st-r st-hi">'+cfgIc('door')+'<div class="row-m"><div class="row-t">Open sign-ups</div></div><input type="checkbox" id="suSw"'+(SU.open?' checked':'')+(SU.auth?'':' disabled')+'></label>',
     (CFG.suErr?'<span class="st-red">'+esc(CFG.suErr)+'</span> ':'')+(!SU.auth?'Open sign-ups need required sign-in turned on first.':SU.open
       ?'Anyone can make an account and connect their own ESPN or Yahoo league. '+(SU.used||0)+' of '+(SU.cap||0)+' spots used.'
-      :'Off: only people you send a link can join. On: anyone can make an account and connect their own league (your league stays invite-only).'));}
+      :'Off: only people you invite can join. On: anyone can sign up with their own league. Yours stays invite-only.'));}
   var al=cfgAlerts();
-  h+=cfgSec('Alerts',cfgRow('Alerts on this phone','<span class="st-v">'+esc(al)+'</span>')
-    +(al==='On'?cfgRow('<span class="st-blue">Send a test alert</span>','<span class="st-v" id="stTest"></span>',{tag:'button',attr:' data-set="test"'}):''),
+  h+=cfgSec('Alerts',cfgRow('Alerts on this phone','<span class="st-v">'+esc(al)+'</span>',{ic:cfgIc('bell')})
+    +(al==='On'?cfgRow('<span class="st-blue">Send a test alert</span>','<span class="st-v" id="stTest"></span>',{tag:'button',attr:' data-set="test"',cls:'st-ind'}):''),
     al==='Blocked'?'Turn them back on in iPhone Settings, Notifications, Fantasy Hockey.':(al==='Off'?'Turn them on from the card on Today.':(al==='Not set up'?'Add the app to your Home Screen (Share, Add to Home Screen) and open it from there to get alerts.':'')));
-  h+=cfgSec('Display','<label class="row st-r"><div class="row-m"><div class="row-t">Player photos</div></div><input type="checkbox" id="phSw"'+(UI.photos?' checked':'')+'></label>');
+  h+=cfgSec('Display','<label class="row st-r st-hi">'+cfgIc('photo')+'<div class="row-m"><div class="row-t">Player photos</div></div><input type="checkbox" id="phSw"'+(UI.photos?' checked':'')+'></label>');
   var lv=cfgHealth();
-  h+=cfgSec('Help',cfgRow('What the terms mean','',{tag:'button',attr:' data-set="terms"',go:1})
-    +cfgRow('Data health','<span class="st-v">'+(lv[0]==='good'?'All good':lv[0]==='warn'?'Some missing':'Missing')+'</span>',{tag:'button',attr:' data-set="health"',go:1}),
+  h+=cfgSec('Help',cfgRow('What the terms mean','',{tag:'button',attr:' data-set="terms"',go:1,ic:cfgIc('book')})
+    +cfgRow('Data health','<span class="st-v">'+(lv[0]==='good'?'All good':lv[0]==='warn'?'Some missing':'Missing')+'</span>',{tag:'button',attr:' data-set="health"',go:1,ic:cfgIc('pulse')}),
     'Updated '+esc(D.updated)+'.');
+  if(u)h+=cfgSec('',cfgRow('Sign Out','',{tag:'button',attr:' data-set="out"',cls:'st-out'}));
   return h+'</div>';
 }
 /* Your teams (user, 2026-12-10: "being able to link multiple teams as many people have more than 1 team"; "as easy as
@@ -3611,8 +3629,8 @@ var CFG_PF={espn:'ESPN',yahoo:'Yahoo',fantrax:'Fantrax'};
 function cfgTeams(T){
   return cfgSec('Your teams',T.map(function(t){
     var sub=[t.league,CFG_PF[t.platform]||t.platform,t.why?'Can’t read it yet':(t.ready?'':'Getting it ready')].filter(Boolean).map(esc).join(' &middot; ');
-    return cfgRow(esc(t.name),t.active?'<span class="st-ok"><svg viewBox="0 0 28 28"><path class="s" d="M7 14.6l4.6 4.6L21.2 9.2"/></svg></span>':(CFG.sw===t.key?'<span class="st-v">…</span>':''),{tag:'button',attr:' data-team="'+esc(t.key)+'"',sub:sub});
-  }).join('')+cfgRow('<span class="st-blue">Add a team</span>','',{tag:'button',attr:' data-set="add"',go:1}),
+    return cfgRow(esc(t.name),t.active?'<span class="st-ok"><svg viewBox="0 0 28 28"><path class="s" d="M7 14.6l4.6 4.6L21.2 9.2"/></svg></span>':(CFG.sw===t.key?'<span class="st-v">…</span>':''),{tag:'button',attr:' data-team="'+esc(t.key)+'"',sub:sub,ic:'<span class="st-ic" style="background:'+cfgHue(t.name)+'"><b>'+esc(initials(t.name))+'</b></span>'});
+  }).join('')+cfgRow('<span class="st-blue">Add a team</span>','',{tag:'button',attr:' data-set="add"',go:1,ic:cfgIc('plus')}),
   CFG.swErr?'<span class="st-red">'+esc(CFG.swErr)+'</span>':(T.length>1?'Tap a team to switch. Alerts follow the team you’re looking at.':''));
 }
 function cfgPage(k){
@@ -3636,10 +3654,10 @@ function cfgPage(k){
   }else if(k==='add'){
     var C=CFG.connect||{};
     h+='<div class="st-t">Add a team</div>';
-    h+=cfgSec('',cfgRow('ESPN','',{tag:'button',attr:' data-go="'+esc(C.espn||'/connect/espn')+'"',sub:'Sign in to ESPN once. Every hockey team you have there shows up.',go:1})
-      +(C.yahoo?cfgRow('Yahoo','',{tag:'button',attr:' data-go="'+esc(C.yahoo)+'"',sub:'Sign in with Yahoo. Every hockey team you have there shows up.',go:1})
-        :cfgRow('<span class="st-v">Yahoo</span>','<span class="st-v">Coming soon</span>',{sub:'Waiting on Yahoo to approve the app.'})),
-      'Head-to-head points leagues only for now. Every bit of advice is built on points, so categories leagues aren’t supported yet.');
+    h+=cfgSec('',cfgRow('ESPN','',{tag:'button',attr:' data-go="'+esc(C.espn||'/connect/espn')+'"',sub:'Sign in to ESPN once',go:1,ic:cfgIc('espn')})
+      +(C.yahoo?cfgRow('Yahoo','',{tag:'button',attr:' data-go="'+esc(C.yahoo)+'"',sub:'Sign in with Yahoo',go:1,ic:cfgIc('yahoo')})
+        :cfgRow('<span class="st-v">Yahoo</span>','<span class="st-v">Coming soon</span>',{ic:cfgIc('yahoo'),cls:'st-dim'})),
+      'Every hockey team you have there shows up. Head-to-head points leagues only for now.');
   }else if(k==='terms'){
     h+='<div class="st-t">What the terms mean</div>'+cfgSec('',CFG_TERMS.map(function(t){return cfgRow('<b>'+esc(t[0])+'</b>','',{sub:esc(t[1]),cls:'st-term'});}).join(''));
   }else{

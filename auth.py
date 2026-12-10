@@ -506,36 +506,22 @@ LOGIN_PAGE = r"""<!doctype html><html lang="en"><head><meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
 <meta name="apple-mobile-web-app-capable" content="yes"><meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
 <meta name="color-scheme" content="light dark"><title>Sign in</title>
-<style>
-:root{--bg:#f2f2f7;--card:#fff;--tx:#000;--mut:#8e8e93;--sep:rgba(60,60,67,.29);--acc:#007aff;--bad:#ff3b30}
-@media (prefers-color-scheme:dark){:root{--bg:#000;--card:#1c1c1e;--tx:#fff;--mut:#8e8e93;--sep:rgba(84,84,88,.65);--acc:#0a84ff;--bad:#ff453a}}
-*{box-sizing:border-box;-webkit-tap-highlight-color:transparent}
-html,body{margin:0;background:var(--bg);color:var(--tx);font:17px/1.3 -apple-system,BlinkMacSystemFont,"SF Pro Text",system-ui,sans-serif;-webkit-text-size-adjust:100%}
-main{max-width:430px;margin:0 auto;padding:calc(env(safe-area-inset-top) + 56px) 16px calc(env(safe-area-inset-bottom) + 24px)}
-h1{font-size:34px;font-weight:700;letter-spacing:.37px;margin:0 4px 6px}
-p.sub{color:var(--mut);font-size:15px;margin:0 4px 22px}
-.grp{background:var(--card);border-radius:12px;overflow:hidden;margin-bottom:22px}
-.grp label{display:flex;align-items:center;min-height:44px;padding:0 16px;position:relative}
-.grp label+label:before{content:"";position:absolute;top:0;left:16px;right:0;height:.5px;background:var(--sep)}
-.grp span{width:96px;flex:none}
-.grp input{flex:1;min-width:0;border:0;background:transparent;color:var(--tx);font:inherit;padding:11px 0;outline:none}
-button{width:100%;min-height:50px;border:0;border-radius:12px;background:var(--acc);color:#fff;font:600 17px -apple-system,system-ui,sans-serif;transition:opacity .2s}
-button:active{opacity:.6}button[disabled]{opacity:.45}
-.msg{min-height:20px;color:var(--bad);font-size:15px;margin:12px 4px 0;text-align:center}
-.alt{display:block;margin:22px auto 0;background:none;color:var(--acc);font-weight:400;width:auto;min-height:44px;padding:0 12px}
+<style>__OBCSS__
+.card label span{width:110px}
 #su{display:none}body.su #su{display:flex}body:not(.su) #su+label:before{display:none}
-__NAVCSS__</style></head><body>__NAV__<main>
-<h1 id="t">Sign in</h1><p class="sub" id="s">Fantasy Hockey</p>
+__NAVCSS__</style></head><body>__NAV__<main class="ob"><div class="ob-body">
+<div class="hero"><div class="gl" style="background:none;box-shadow:0 10px 24px -12px rgba(0,0,0,.5)"><img src="/apple-touch-icon-v4.png" alt=""></div>
+<h1 id="t">Sign in</h1><p id="s">Fantasy Hockey</p></div>
 <form id="f" autocomplete="on" novalidate>
-<div class="grp">
+<div class="card">
 <label id="su"><span>Invite code</span><input name="code" autocomplete="one-time-code" autocapitalize="none" spellcheck="false"></label>
 <label><span>Name</span><input name="name" autocomplete="username" autocapitalize="none" spellcheck="false" required></label>
 <label><span>Password</span><input name="pw" type="password" autocomplete="current-password" required></label>
 </div>
-<button id="go" type="submit">Sign In</button>
 <div class="msg" id="m" role="alert"></div>
-</form>
-<button class="alt" id="sw" type="button">Have an invite code?</button>
+</form></div>
+<div class="dock"><button class="btn" id="go" type="submit" form="f">Sign In</button>
+<button class="lk" id="sw" type="button">Have an invite code?</button></div>
 </main><script>
 (function(){var f=document.getElementById('f'),m=document.getElementById('m'),go=document.getElementById('go'),sw=document.getElementById('sw'),
 t=document.getElementById('t'),s=document.getElementById('s'),Q=new URLSearchParams(location.search),inv=Q.get('code'),su=false,open=false;
@@ -555,4 +541,5 @@ fetch(su?'api/signup':'api/login',{method:'POST',headers:{'Content-Type':'applic
 .catch(function(){m.textContent='No connection. Try again.';go.disabled=false;});};})();
 </script></body></html>"""
 import pagenav as _PN  # noqa: E402  (Back bar only when the app opened this page, e.g. Settings > Sign in)
-LOGIN_PAGE = LOGIN_PAGE.replace("__NAVCSS__", _PN.CSS).replace("__NAV__", _PN.bar("/", only_from_app=True))
+import onboard as _OB  # noqa: E402  (the shared look of the setup pages)
+LOGIN_PAGE = LOGIN_PAGE.replace("__OBCSS__", _OB.CSS).replace("__NAVCSS__", _PN.CSS).replace("__NAV__", _PN.bar("/", only_from_app=True))

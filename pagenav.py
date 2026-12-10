@@ -8,13 +8,15 @@ sensible place to land:
   - opened fresh (a link, a bookmark, Safari after the ESPN bookmark): go to `home` (the app).
 `only_from_app=True` shows the bar only when there is a page of the app to go back to (the sign-in page is the first
 screen of a signed-out app, so it has nothing to go back to then).
+A page with its own inner screens (Connect ESPN's steps) sets window.pnBack: return true when it went back a screen
+itself, so Back and the edge swipe step back through those screens before leaving the page.
 """
 import json
 
 CSS = (
     ".pn{position:fixed;left:0;right:0;top:0;z-index:50;padding-top:env(safe-area-inset-top);"
     "transition:background-color .25s,box-shadow .25s}"
-    ".pn.sc{background:rgba(242,242,247,.8);-webkit-backdrop-filter:saturate(180%) blur(20px);"
+    ".pn.sc{background:rgba(249,249,249,.8);-webkit-backdrop-filter:saturate(180%) blur(20px);"
     "backdrop-filter:saturate(180%) blur(20px);box-shadow:0 .5px 0 rgba(60,60,67,.29)}"
     "@media (prefers-color-scheme:dark){.pn.sc{background:rgba(0,0,0,.72);box-shadow:0 .5px 0 rgba(84,84,88,.65)}}"
     ".pn-in{max-width:430px;margin:0 auto;height:44px;display:flex;align-items:center}"
@@ -34,7 +36,7 @@ function fromApp(){try{var r=document.referrer&&new URL(document.referrer);
   return !!r&&r.origin===location.origin&&r.pathname!==location.pathname&&history.length>1;}catch(e){return false;}}
 if(O&&!fromApp()){bar.remove();return;}
 bar.hidden=false;
-function back(){if(fromApp())history.back();else location.href=H;}
+function back(){if(window.pnBack&&window.pnBack())return;if(fromApp())history.back();else location.href=H;}
 bar.querySelector('.pn-b').onclick=back;
 function sc(){bar.classList.toggle('sc',(window.pageYOffset||0)>4);}
 window.addEventListener('scroll',sc,{passive:true});sc();
@@ -49,7 +51,7 @@ document.addEventListener('touchmove',function(e){if(x0==null)return;var p=e.tou
   if(e.cancelable)e.preventDefault();dx=Math.max(0,d);t.push([p.clientX,performance.now()]);if(t.length>5)t.shift();put(dx);},{passive:false});
 function end(){if(x0==null)return;x0=null;if(!on)return;on=false;
   var a=t[0],b=t[t.length-1],v=(a&&b&&b[1]>a[1])?(b[0]-a[0])/(b[1]-a[1]):0,W=window.innerWidth||390;
-  if(dx>W/3||(v>0.4&&dx>30)){put(W,true);setTimeout(back,300);}else{put(0,true);setTimeout(function(){de.classList.remove('pn-sw');},360);}}
+  if(dx>W/3||(v>0.4&&dx>30)){if(window.pnBack&&window.pnBack()){put(0,true);setTimeout(function(){de.classList.remove('pn-sw');},360);return;}put(W,true);setTimeout(back,300);}else{put(0,true);setTimeout(function(){de.classList.remove('pn-sw');},360);}}
 document.addEventListener('touchend',end);document.addEventListener('touchcancel',end);
 window.addEventListener('pageshow',function(){put(0);de.classList.remove('pn-sw');});
 })();"""
