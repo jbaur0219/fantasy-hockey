@@ -175,9 +175,13 @@ def notify_texts(site_data, now_ms):
     for m in claims[:1]:
         parts.append(f"Put in a waiver claim for {m['add']['n']} today.")
     m = site_data.get("matchup")
-    if m:
+    if m and m.get("over") and not moves:          # dead days at the end of a matchup: nothing left to play or do
+        res = "a win" if m["me_now"] > m["opp_now"] else "a loss" if m["opp_now"] > m["me_now"] else "a tie"
+        parts = [f"No NHL games left this week. You finish {m['me_now']:.1f} to {m['opp_now']:.1f} "
+                 f"against {m.get('opp_name') or 'your opponent'}, {res}."]
+    elif m:
         parts.append(f"Win chance {m['p_win'] * 100:.0f}%.")
-    if gp.get("moves_left") is not None and not gp.get("unlimited"):
+    if gp.get("moves_left") is not None and not gp.get("unlimited") and not (m and m.get("over") and not moves):
         parts.append(f"{gp['moves_left']} move{'s' if gp['moves_left'] != 1 else ''} left this week.")
     h = site_data.get("health") or {}
     if h.get("level") == "bad":

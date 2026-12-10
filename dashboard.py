@@ -189,6 +189,14 @@ def games_on(games, team_id, sp, now_ms=None):
     return lst
 
 
+def games_remaining(games, periods, now_ms, grace_h=5):
+    """True while any NHL game in these scoring periods hasn't started or could still be in progress (started within
+    the last `grace_h` hours). False on the dead days at the end of a matchup (Feb 4-7 2027: no NHL games after Feb 3):
+    nothing can change the score, so the result is decided even though ESPN's week has days left."""
+    cut = (now_ms or 0) - grace_h * 3600_000
+    return any(g.get("date", 0) > cut for gl in games.values() for sp in periods for g in gl.get(str(sp), []))
+
+
 def roster_players(team_json, season, abbr):
     out = []
     for e in team_json.get("roster", {}).get("entries", []):
@@ -468,8 +476,10 @@ def build_context(cfg, data, league, standings, now_ms):
         sd = math.sqrt(var_me + var_opp) or 1.0
         z = (me_now + mu_me - opp_now - mu_opp) / sd
         ow, ol, ot, _ = record_of(teams.get(opp_id, {}))
+        over = not games_remaining(games, periods, now_ms)
+        p_win = (1.0 if me_now > opp_now else 0.0 if opp_now > me_now else 0.5) if over else clamp(norm_cdf(z), 0.01, 0.99)
         matchup = {"me_now": me_now, "opp_now": opp_now, "proj_me": me_now + mu_me, "proj_opp": opp_now + mu_opp,
-                   "p_win": clamp(norm_cdf(z), 0.01, 0.99), "days_left": len(periods),
+                   "p_win": p_win, "over": over, "days_left": len(periods),
                    "days_total": length, "move_limit": move_limit(league, matchup_game_days(league, mp, length)),
                    "opp_name": team_label(teams.get(opp_id, {})), "opp_rec": f"{ow}-{ol}-{ot}", "opp_id": opp_id}
 

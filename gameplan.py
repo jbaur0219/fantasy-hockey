@@ -133,11 +133,13 @@ def build(cfg, data, league, standings, now_ms, site_data, prev=None):
             sgame = STR.make_game_fn(abbr, games, sp, now_ms, scoring=True)   # tonight's unstarted games still score
             pr = C.matchup_projection(site_data["mine"], opp["players"] if opp else [], sgame, ndays, standings, starters,
                                       m["me_now"], m["opp_now"], pending=pend, fas=site_data["fas"], room_out=room_out)
-            m.update({"proj_me": pr["proj_me"], "proj_opp": pr["proj_opp"], "p_win": pr["p_win"], "sd": pr["sd"]})
+            m.update({"proj_me": pr["proj_me"], "proj_opp": pr["proj_opp"], "sd": pr["sd"]})
+            if not m.get("over"):          # no NHL games left: the result is decided (dashboard), not a 99% guess
+                m["p_win"] = pr["p_win"]
         except Exception as e:
             print(f"  matchup projection kept the old model ({type(e).__name__}: {e})")
         plan["matchup"] = {"opp": m.get("opp_name"), "me_now": round(m["me_now"], 1), "opp_now": round(m["opp_now"], 1),
                            "proj_me": round(m["proj_me"], 1), "proj_opp": round(m["proj_opp"], 1),
-                           "p_win": round(m["p_win"], 3), "p_win_after": C.win_after(m, plan["gain"]),
+                           "p_win": round(m["p_win"], 3), "p_win_after": None if m.get("over") else C.win_after(m, plan["gain"]),
                            "days_left": m["days_left"]}
     return plan
