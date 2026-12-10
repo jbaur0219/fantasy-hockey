@@ -178,6 +178,13 @@ class FriendServer(unittest.TestCase):
             self.S.AUTH_ON = False
         self.assertIn("/join?code=", self.req("GET", "/admin/invite", cookie=self.owner())[1].decode())
 
+    def test_owner_sees_which_teams_already_joined(self):
+        self.account("joined8", 8)
+        me = json.loads(self.req("GET", "/api/me", cookie=self.owner())[1])["user"]
+        self.assertIn(8, me["friends"])
+        friend = json.loads(self.req("GET", "/api/me", cookie=self.account("nosy5", 5))[1])["user"]
+        self.assertNotIn("friends", friend)                                         # members don't get the list
+
     def test_phones_get_only_their_teams_alerts(self):
         self.account("alerts5", 5)
         subs = [{"endpoint": "https://p/owner"}, {"endpoint": "https://p/sam", "user": "alerts5"},

@@ -3523,7 +3523,7 @@ var CFG_TERMS=[['Projected pts/game','What we expect a player to score per game 
   ['G vs xG','Goals minus expected goals (MoneyPuck.com). Above zero means he is finishing above what his chances deserve and may cool off; below zero means he is due to score more.'],
   ['Do it in ESPN','Some suggestions have a button that makes the change in ESPN for you, after you confirm. Nothing changes in ESPN without that tap.'],
   ['Win chance','From both teams\' best daily lineups for the rest of the matchup. Hockey is swingy, so treat it as a lean.']];
-var CFG={me:null,auth:false,ap:null};
+var CFG={me:null,auth:false,ap:null,ref:{}};
 function cfgRow(t,right,o){o=o||{};
   return '<'+(o.tag||'div')+' class="row st-r'+(o.cls?' '+o.cls:'')+'"'+(o.attr||'')+(o.tag==='button'?' type="button"':'')+'><div class="row-m"><div class="row-t">'+t+'</div>'
     +(o.sub?'<div class="row-s">'+o.sub+'</div>':'')+'</div>'+(right||'')+(o.go?'<span class="st-ch">'+SF.chev+'</span>':'')+'</'+(o.tag||'div')+'>';}
@@ -3549,6 +3549,8 @@ function cfgHtml(){
       (ap.can?'Sets today’s lineup before the first game: players who play start, players who don’t sit. Adds and drops always wait for you.':esc(ap.why))
       +(lt?'<br><span id="apLast">Last: '+lt+'</span>':'')+'<span id="apMsg"></span>');
   }
+  if(u&&u.role==='owner')h+=cfgSec('',cfgRow('Refer a friend','',{tag:'button',attr:' data-set="refer"',go:1}),
+    'Send a league-mate a sign-up link. Their app shows their own team.');
   var al=cfgAlerts();
   h+=cfgSec('Alerts',cfgRow('Alerts on this phone','<span class="st-v">'+esc(al)+'</span>')
     +(al==='On'?cfgRow('<span class="st-blue">Send a test alert</span>','<span class="st-v" id="stTest"></span>',{tag:'button',attr:' data-set="test"'}):''),
@@ -3562,7 +3564,16 @@ function cfgHtml(){
 }
 function cfgPage(k){
   var h='<div class="gm-bk"><button type="button" class="gm-back" data-set="back" aria-label="Back to Settings">'+SF.chev+'<span>Settings</span></button></div><div class="st">';
-  if(k==='terms'){
+  if(k==='refer'){
+    var fr=(CFG.me&&CFG.me.friends)||[],R=CFG.ref||{};
+    h+='<div class="st-t">Refer a friend</div>';
+    if(R.link)h+=cfgSec('Link for '+esc(R.name),cfgRow('<span class="st-link">'+esc(R.link)+'</span>','',{cls:'st-term'})
+      +cfgRow('<span class="st-blue">Send the link</span>','<span class="st-v" id="refMsg"></span>',{tag:'button',attr:' data-set="refsend"'}),
+      'Works once, for 7 days. They open it, pick a name and password, and they’re in.');
+    h+=cfgSec('Pick their team',(D.teams||[]).filter(function(t){return !t.me;}).map(function(t){
+      return cfgRow(esc(t.name),fr.indexOf(t.id)>=0?'<span class="st-v">Joined</span>':(R.busy===t.id?'<span class="st-v">…</span>':''),{tag:'button',attr:' data-ref="'+t.id+'"'});}).join(''),
+      R.err?'<span class="st-red">'+esc(R.err)+'</span>':'Each link is for one team. Nothing changes in your league or in ESPN.');
+  }else if(k==='terms'){
     h+='<div class="st-t">What the terms mean</div>'+cfgSec('',CFG_TERMS.map(function(t){return cfgRow('<b>'+esc(t[0])+'</b>','',{sub:esc(t[1]),cls:'st-term'});}).join(''));
   }else{
     var H=D.health||{},lv=cfgHealth();
@@ -3600,10 +3611,26 @@ function cfgWire(){
   var sw=document.getElementById('phSw');
   if(sw&&!sw._w){sw._w=1;sw.addEventListener('change',function(){UI.photos=sw.checked;try{localStorage.setItem('fh_photos',UI.photos?'on':'off');}catch(x){}uiPhotos();});}
 }
+function refRepaint(){var st=document.querySelector('#modal.open .st-box .st');
+  if(st&&st.querySelector('[data-ref]')){var x=document.createElement('div');x.innerHTML=cfgPage('refer');uiMorph(st,x.querySelector('.st').innerHTML);}}
 document.addEventListener('click',function(e){
+  var r=e.target&&e.target.closest&&e.target.closest('#modal [data-ref]');
+  if(r){var id=+r.getAttribute('data-ref'),tm=(D.teams||[]).filter(function(t){return t.id===id;})[0];
+    if(!tm||CFG.ref.busy)return;CFG.ref={busy:id};refRepaint();
+    fetch('/api/invite',{method:'POST',credentials:'same-origin',headers:{'Content-Type':'application/json'},body:JSON.stringify({team:id})})
+      .then(function(x){return x.json();}).then(function(j){
+        CFG.ref=j&&j.code?{link:location.origin+'/join?code='+j.code,name:tm.name}:{err:(j&&j.error)||'Couldn’t make a link.'};refRepaint();})
+      .catch(function(){CFG.ref={err:'No connection.'};refRepaint();});
+    return;}
   var t=e.target&&e.target.closest&&e.target.closest('#modal [data-set]');if(!t)return;
   var k=t.getAttribute('data-set');
   if(k==='terms'||k==='health'){cfgShow(cfgPage(k),'r');return;}
+  if(k==='refer'){CFG.ref={};cfgShow(cfgPage('refer'),'r');return;}
+  if(k==='refsend'){var R=CFG.ref||{},m=document.getElementById('refMsg'),
+      x='Here’s the fantasy hockey app I’ve been using. Open this on your iPhone in Safari, make an account, then tap Share, Add to Home Screen.';
+    if(navigator.share)navigator.share({title:'Fantasy Hockey',text:x,url:R.link}).catch(function(){});
+    else if(navigator.clipboard)navigator.clipboard.writeText(x+' '+R.link).then(function(){if(m)m.textContent='Copied';}).catch(function(){});
+    return;}
   if(k==='back'){cfgOpen(true);return;}
   if(k==='in'){location.href='/login?next='+encodeURIComponent(location.pathname+location.search);return;}
   if(k==='out'){fetch('/api/logout',{method:'POST',credentials:'same-origin',headers:{'Content-Type':'application/json'},body:'{}'}).then(function(){location.href='/login';}).catch(function(){});return;}
