@@ -3540,6 +3540,7 @@ function cfgHtml(){
   h+=cfgSec('',cfgRow(esc(name),'',{sub:sub,cls:'st-acct'})
     .replace('<div class="row-m">','<span class="st-av">'+esc(initials(name))+'</span><div class="row-m">')
     +(u?cfgRow('<span class="st-red">Sign out</span>','',{tag:'button',attr:' data-set="out"'}):(CFG.auth?cfgRow('<span class="st-blue">Sign in</span>','',{tag:'button',attr:' data-set="in"'}):'')));
+  if(u&&u.teams)h+=cfgTeams(u.teams);
   var ap=CFG.ap;
   if(ap){
     var lr=ap.last,lt='';
@@ -3563,6 +3564,16 @@ function cfgHtml(){
     'Updated '+esc(D.updated)+'.');
   return h+'</div>';
 }
+/* Your teams (user, 2026-12-10: "being able to link multiple teams as many people have more than 1 team"; "as easy as
+   possible"). One tap switches the whole app, on every phone you're signed in on; Add a team connects another league. */
+var CFG_PF={espn:'ESPN',yahoo:'Yahoo',fantrax:'Fantrax'};
+function cfgTeams(T){
+  return cfgSec('Your teams',T.map(function(t){
+    var sub=[t.league,CFG_PF[t.platform]||t.platform,t.why?'Can’t read it yet':(t.ready?'':'Getting it ready')].filter(Boolean).map(esc).join(' &middot; ');
+    return cfgRow(esc(t.name),t.active?'<span class="st-ok"><svg viewBox="0 0 28 28"><path class="s" d="M7 14.6l4.6 4.6L21.2 9.2"/></svg></span>':(CFG.sw===t.key?'<span class="st-v">…</span>':''),{tag:'button',attr:' data-team="'+esc(t.key)+'"',sub:sub});
+  }).join('')+cfgRow('<span class="st-blue">Add a team</span>','',{tag:'button',attr:' data-set="add"',go:1}),
+  CFG.swErr?'<span class="st-red">'+esc(CFG.swErr)+'</span>':(T.length>1?'Tap a team to switch. Alerts follow the team you’re looking at.':''));
+}
 function cfgPage(k){
   var h='<div class="gm-bk"><button type="button" class="gm-back" data-set="back" aria-label="Back to Settings">'+SF.chev+'<span>Settings</span></button></div><div class="st">';
   if(k==='users'){
@@ -3581,6 +3592,13 @@ function cfgPage(k){
     h+=cfgSec('Pick their team',(D.teams||[]).filter(function(t){return !t.me;}).map(function(t){
       return cfgRow(esc(t.name),fr.indexOf(t.id)>=0?'<span class="st-v">Joined</span>':(R.busy===t.id?'<span class="st-v">…</span>':''),{tag:'button',attr:' data-ref="'+t.id+'"'});}).join(''),
       R.err?'<span class="st-red">'+esc(R.err)+'</span>':'Each link is for one team. Nothing changes in your league or in ESPN.');
+  }else if(k==='add'){
+    var C=CFG.connect||{};
+    h+='<div class="st-t">Add a team</div>';
+    h+=cfgSec('',cfgRow('ESPN','',{tag:'button',attr:' data-go="'+esc(C.espn||'/connect/espn')+'"',sub:'Sign in to ESPN once. Every hockey team you have there shows up.',go:1})
+      +(C.yahoo?cfgRow('Yahoo','',{tag:'button',attr:' data-go="'+esc(C.yahoo)+'"',sub:'Sign in with Yahoo. Every hockey team you have there shows up.',go:1})
+        :cfgRow('<span class="st-v">Yahoo</span>','<span class="st-v">Coming soon</span>',{sub:'Waiting on Yahoo to approve the app.'})),
+      'Head-to-head points leagues only for now. Every bit of advice is built on points, so categories leagues aren’t supported yet.');
   }else if(k==='terms'){
     h+='<div class="st-t">What the terms mean</div>'+cfgSec('',CFG_TERMS.map(function(t){return cfgRow('<b>'+esc(t[0])+'</b>','',{sub:esc(t[1]),cls:'st-term'});}).join(''));
   }else{
@@ -3596,7 +3614,7 @@ function cfgOpen(back){
   fetch('/api/autopilot',{cache:'no-store',credentials:'same-origin'}).then(function(r){return r.ok?r.json():null;}).then(function(j){
     if(!j||JSON.stringify(j)===JSON.stringify(CFG.ap))return;CFG.ap=j;cfgRepaint();}).catch(function(){});
   fetch('/api/me',{cache:'no-store',credentials:'same-origin'}).then(function(r){return r.ok?r.json():null;}).then(function(j){
-    if(!j)return;var was=JSON.stringify([CFG.me,CFG.auth]);CFG.me=j.user||null;CFG.auth=!!j.auth;
+    if(!j)return;var was=JSON.stringify([CFG.me,CFG.auth]);CFG.me=j.user||null;CFG.auth=!!j.auth;CFG.connect=j.connect||null;
     if(CFG.me&&CFG.me.role==='owner')usersLoad();
     if(was!==JSON.stringify([CFG.me,CFG.auth]))cfgRepaint();
   }).catch(function(){});
@@ -3645,9 +3663,20 @@ document.addEventListener('click',function(e){
         CFG.ref=j&&j.code?{link:location.origin+'/join?code='+j.code,name:tm.name}:{err:(j&&j.error)||'Couldn’t make a link.'};refRepaint();})
       .catch(function(){CFG.ref={err:'No connection.'};refRepaint();});
     return;}
+  var go=e.target&&e.target.closest&&e.target.closest('#modal [data-go]');
+  if(go){location.href=go.getAttribute('data-go');return;}
+  var tb=e.target&&e.target.closest&&e.target.closest('#modal [data-team]');
+  if(tb){var key=tb.getAttribute('data-team'),cur=((CFG.me&&CFG.me.teams)||[]).filter(function(x){return x.active;})[0];
+    if((cur&&cur.key===key)||CFG.sw)return;CFG.sw=key;CFG.swErr='';cfgRepaint();
+    fetch('/api/team',{method:'POST',credentials:'same-origin',headers:{'Content-Type':'application/json'},body:JSON.stringify({key:key})})
+      .then(function(x){return x.json();}).then(function(j){
+        if(j&&j.ok){location.reload();return;}
+        CFG.sw=null;CFG.swErr=(j&&j.error)||'Couldn’t switch.';cfgRepaint();})
+      .catch(function(){CFG.sw=null;CFG.swErr='No connection.';cfgRepaint();});
+    return;}
   var t=e.target&&e.target.closest&&e.target.closest('#modal [data-set]');if(!t)return;
   var k=t.getAttribute('data-set');
-  if(k==='terms'||k==='health'){cfgShow(cfgPage(k),'r');return;}
+  if(k==='terms'||k==='health'||k==='add'){cfgShow(cfgPage(k),'r');return;}
   if(k==='refer'){CFG.ref={};cfgShow(cfgPage('refer'),'r');return;}
   if(k==='users'){CFG.rm=null;CFG.uerr='';cfgShow(cfgPage('users'),'r');usersLoad();return;}
   if(k==='refsend'){var R=CFG.ref||{},m=document.getElementById('refMsg'),

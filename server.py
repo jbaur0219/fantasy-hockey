@@ -41,6 +41,7 @@ import gzip
 import json
 import mimetypes
 import os
+import re
 import shlex
 import shutil
 import subprocess
@@ -93,7 +94,7 @@ LOCK = threading.Lock()
 PUB = threading.RLock()                     # one publish at a time (full builds and quick app-code updates)
 ST = {"building": None, "queued": None, "pending": {}, "last_start": 0.0, "last_error": None, "alerted_day": None,
       "login": False, "login_alert_day": None, "held_alert_at": 0.0, "morning_at": 0.0, "reminded_day": None,
-      "team_keep": {}, "team_want": set(), "team_reminded": {}}
+      "team_keep": {}, "team_want": set(), "team_reminded": {}, "team_why": {}}
 GZ = {}
 ET = None
 
@@ -159,8 +160,28 @@ def save_runs(runs):
 
 
 def tkey(team, league=None):
-    """A team's folder name: '<league>-<team>' (the operator's league unless another is named)."""
+    """A team's folder name: '<league>-<team>' (the operator's league unless another is named). A team outside the
+    operator's league is already a folder name (okey)."""
+    if isinstance(team, str) and not team.isdigit():
+        return team
     return f"{league or HOME['league']}-{int(team)}"
+
+
+def is_home(ref):
+    """Is this team ({platform, league, team}) in the operator's league (built on the owner build's ESPN answers)?"""
+    if not ref:
+        return False
+    if not ref.get("league"):                         # a team with no league is in the operator's (auth.team_of)
+        return True
+    return (ref.get("platform") or "espn") == HOME["platform"] and str(ref.get("league")) == HOME["league"]
+
+
+def okey(ref):
+    """Folder name of a team outside the operator's league: '<league>-<team>' for ESPN (the same shape as a home team,
+    so a league joined later finds its folders), '<platform>-<league>-<team>' for any other platform."""
+    pf = (ref.get("platform") or "espn").lower()
+    raw = f"{ref.get('league')}-{ref.get('team')}" if pf == "espn" else f"{pf}-{ref.get('league')}-{ref.get('team')}"
+    return re.sub(r"[^A-Za-z0-9._-]", "_", raw)[:120]
 
 
 def tdir(team=None):
@@ -201,6 +222,15 @@ def live_dir(team=None):
         return link.resolve() if link.exists() else None
     except OSError:
         return None
+
+
+def other_live_teams():
+    """Teams outside the operator's league that have a live page (their folder names)."""
+    try:
+        pre = HOME["league"] + "-"
+        return sorted(p.name for p in TEAMS.iterdir() if not p.name.startswith(pre) and live_dir(p.name))
+    except OSError:
+        return []
 
 
 def friend_live_teams():
@@ -309,7 +339,10 @@ def subs_for(team=None):
         users = AU.users()
     except Exception:
         users = {}
-    return [s for s in load_subs() if AUTHM.team_of(users.get(s.get("user")), HOME["league"]) == team]
+    def sees(u):
+        act = AUTHM.active_ref(u, HOME)
+        return okey(act) if act and not is_home(act) else AUTHM.team_of(u, HOME["league"])
+    return [s for s in load_subs() if sees(users.get(s.get("user"))) == team]
 
 
 def push_to(subs, payload, kind="alert"):
@@ -675,6 +708,7 @@ def do_build(reason, keep):
             log("move reminder sent")
     autopilot_now(reason)
     friend_builds(reason, work / "snapshot.json.gz")
+    other_builds(reason)
     return True
 
 
@@ -717,7 +751,62 @@ def friend_builds(reason, snapshot):
             log(f"team {t} build crashed: {type(e).__name__}: {e}")
 
 
-def do_team_build(team, reason, snapshot):
+def other_teams(reason):
+    """Teams outside the operator's league to build: [(folder, ref, account)], the same rules as friend_teams."""
+    try:
+        use = AU.refs_in_use(HOME["league"])
+    except Exception as e:
+        log(f"other leagues' teams unreadable: {e}")
+        return []
+    with LOCK:
+        want = set(ST["team_want"])
+    cutoff = time.time() - FRIEND_IDLE_DAYS * 86400
+    every = reason.startswith("morning")
+    out = [(okey(ref), ref, who) for ref, seen, who in use.values()
+           if okey(ref) in want or every or seen >= cutoff or live_dir(okey(ref)) is None]
+    return sorted(out, key=lambda x: x[0] not in want)[:FRIEND_MAX]
+
+
+def team_login(ref, who):
+    """The build settings that let a team outside the operator's league be read with its own person's login, or
+    (None, why). ESPN: the cookies saved by Connect ESPN (espn_link). Other platforms: their own link module."""
+    pf = (ref.get("platform") or "espn").lower()
+    try:
+        if pf == "espn":
+            import espn_link
+            c = espn_link.cookies_for(who)
+            if not c:
+                return None, "no ESPN login saved (Connect ESPN)"
+            return {"ESPN_S2": c.get("espn_s2") or c.get("ESPN_S2") or "", "SWID": c.get("SWID") or c.get("swid") or ""}, ""
+        mod = __import__(f"{pf}_link")
+        return mod.build_env_for(who)
+    except ImportError:
+        return None, f"{pf} accounts can't be linked yet"
+    except Exception as e:
+        return None, f"{type(e).__name__}: {e}"
+
+
+def other_builds(reason):
+    """Build each team outside the operator's league with its own person's login. Never fails the owner's build."""
+    for key, ref, who in other_teams(reason):
+        with LOCK:
+            if ST["queued"]:
+                log("other leagues' teams: an owner build is waiting, the rest go after it")
+                return
+        login, why = team_login(ref, who)
+        if not login:
+            log(f"team {key} not built: {why}")
+            with LOCK:
+                ST["team_want"].discard(key)
+                ST["team_why"][key] = why
+            continue
+        try:
+            do_team_build(key, reason, None, ref=ref, login=login)
+        except Exception as e:
+            log(f"team {key} build crashed: {type(e).__name__}: {e}")
+
+
+def do_team_build(team, reason, snapshot, ref=None, login=None):
     base = tdir(team)
     work, state = base / "work", base / "state"
     shutil.rmtree(work, ignore_errors=True)
@@ -729,7 +818,14 @@ def do_team_build(team, reason, snapshot):
         keep = ST["team_keep"].pop(team, "")
         ST["team_want"].discard(team)
     env.update(TEAM_ID=str(team), FH_STATE_DIR=str(state), FH_FRIEND="1", FH_KEEP=keep or "")
-    if Path(snapshot).exists():
+    if ref is not None:                       # another league: its own league, season and login; nothing shared
+        env.update(TEAM_ID=str(ref["team"]), LEAGUE_ID=str(ref["league"]), PLATFORM=str(ref.get("platform") or "espn"),
+                   SEASON=str(ref.get("season") or HOME["season"]), **(login or {}))
+        for k in ("FH_RECORD", "FH_SHARE", "FH_REPLAY"):
+            env.pop(k, None)
+        with LOCK:
+            ST["team_why"].pop(team, None)
+    elif snapshot and Path(snapshot).exists():
         env["FH_SHARE"] = str(snapshot)
     t0 = time.time()
     with open(work / "build.log", "w", encoding="utf-8") as f:
@@ -939,7 +1035,7 @@ def shell_update(why):
     """Put new app code live next to the current data, for the owner's team and every friend's: no ESPN build, a second
     or two. The open app reloads itself. True when the owner's page changed."""
     done = _shell_one(why, None)
-    for t in friend_live_teams():
+    for t in friend_live_teams() + other_live_teams():
         try:
             _shell_one(why, t)
         except Exception as e:
@@ -1221,12 +1317,53 @@ def owner_page(name):
     return None
 
 
-def league_teams():
+def my_teams(me):
+    """Settings > Your teams: [{key, name, league, platform, active, ready}] for a signed-in account. Names come from
+    the team record (Connect saves them) or, in the operator's league, from the live page."""
+    if not me:
+        return []
+    names = dict(league_teams(include_me=True))
+    lname = ((read_json(live_dir() / "data.json") or {}).get("league") if live_dir() else None) or "Your league"
+    out = []
+    for t in me.get("teams") or []:
+        home = is_home(t)
+        name = t.get("name") or (names.get(int(t["team"])) if home else None) or f"Team {t['team']}"
+        folder = (None if str(t["team"]) == str(OWNER_TEAM) else int(t["team"])) if home else okey(t)
+        out.append({"key": AUTHM.ref_key(t), "name": name, "platform": (t.get("platform") or "espn").lower(),
+                    "league": t.get("league_name") or (lname if home else "League " + str(t.get("league"))),
+                    "active": AUTHM.ref_key(t) == me.get("active_key"), "ready": live_dir(folder) is not None,
+                    "why": None if home else ST["team_why"].get(folder)})
+    return out
+
+
+def connect_options():
+    """Which platforms "Add a team" offers, and where each one starts."""
+    return {"espn": "/connect/espn", "yahoo": "/connect/yahoo" if os.environ.get("YAHOO_CLIENT_ID") else None}
+
+
+def cant_read_page(why, teams):
+    """The page for a team in another league that can't be read (no login saved, or it expired): say why, and offer
+    to connect again or switch to a team that works."""
+    from html import escape
+    a = "display:block;margin:12px 0;padding:14px;border-radius:12px;background:#1c2f52;color:#fff;font:inherit;" \
+        "border:0;width:100%;text-align:left"
+    other = "".join(f"<button style='{a}' data-k='{escape(t['key'], True)}'>Switch to {escape(t['name'])}</button>"
+                    for t in teams if t["ready"] and not t["active"])
+    return ("<!doctype html><meta charset=utf-8><meta name=viewport content='width=device-width,initial-scale=1'>"
+            "<body style='font-family:-apple-system,sans-serif;padding:40px 24px;background:#0b1d3a;color:#fff'>"
+            "<h2>We can't read this team yet</h2><p>" + escape(why[:1].upper() + why[1:]) + ".</p>"
+            f"<a style='{a};text-decoration:none' href='/connect/espn'>Connect ESPN again</a>" + other +
+            "<script>document.querySelectorAll('[data-k]').forEach(function(b){b.onclick=function(){fetch('/api/team',"
+            "{method:'POST',credentials:'same-origin',headers:{'Content-Type':'application/json'},"
+            "body:JSON.stringify({key:b.dataset.k})}).then(function(){location.replace('/');});};});</script>").encode()
+
+
+def league_teams(include_me=False):
     """[(id, name)] of the other teams in the owner's league, from the live page's data."""
     live = live_dir()
     d = read_json(live / "data.json") if live else None
     return [(int(t["id"]), str(t.get("name") or f"Team {t['id']}")) for t in (d or {}).get("teams") or []
-            if isinstance(t, dict) and str(t.get("id", "")).isdigit() and not t.get("me")]
+            if isinstance(t, dict) and str(t.get("id", "")).isdigit() and (include_me or not t.get("me"))]
 
 
 def invite_page():
@@ -1315,8 +1452,14 @@ class Handler(BaseHTTPRequestHandler):
 
     @staticmethod
     def team(me):
-        """The friend's team this account sees, or None for the owner's team."""
+        """The team this account sees: None for the owner's team, a team id for a friend's team in the operator's
+        league, or a folder name (okey) for a team in another league or on another platform."""
+        act = me and me.get("active")
+        if act and not is_home(act):
+            return okey(act)
         t = me and me.get("team")
+        if me and me.get("operator") and act and is_home(act) and str(act.get("team")) != str(OWNER_TEAM):
+            t = int(act["team"])                  # the operator looking at another team in the league
         return t if t is not None and t != OWNER_TEAM else None
 
     def same_origin(self):
@@ -1335,7 +1478,8 @@ class Handler(BaseHTTPRequestHandler):
     def do_POST(self):
         route = urlparse(self.path).path
         if route not in ("/api/refresh", "/api/subscribe", "/api/login", "/api/signup", "/api/logout", "/api/invite",
-                         "/api/alerts/test", "/api/espn", "/api/autopilot", "/api/users/remove"):
+                         "/api/alerts/test", "/api/espn", "/api/autopilot", "/api/users/remove", "/api/team",
+                         "/api/team/remove"):
             return self.json({"error": "not found"}, 404)
         try:
             n = int(self.headers.get("Content-Length") or 0)
@@ -1371,6 +1515,19 @@ class Handler(BaseHTTPRequestHandler):
             AU.logout(self.token())
             return self.json({"ok": True}, extra={"Set-Cookie": AUTHM.cookie_header("", self.https(), clear=True)})
         me = self.user()
+        if route in ("/api/team", "/api/team/remove"):          # Settings > Your teams: switch, or take one off
+            if not me:
+                return self.json({"error": "Sign in first."}, 401)
+            key = str(body.get("key") or "")[:200]
+            ok = (AU.set_active if route == "/api/team" else AU.remove_team)(me["name"], key)
+            if not ok:
+                return self.json({"error": "That team isn't on your account." if route == "/api/team"
+                                  else "You need at least one team."}, 400)
+            me = self.user()
+            team = self.team(me)
+            if live_dir(team) is None:                                 # first look: start building it
+                request_refresh("switch", None, True, team)
+            return self.json({"ok": True, "teams": my_teams(me)})
         if route == "/api/users/remove":
             if not me or not AUTHM.is_operator(me):
                 return self.json({"error": "owner only"}, 403)
@@ -1430,12 +1587,13 @@ class Handler(BaseHTTPRequestHandler):
             return self.send(200, AUTHM.LOGIN_PAGE.encode(), "text/html; charset=utf-8", {"Cache-Control": "no-store"})
         if path == "/api/me":
             me = self.user()
-            u = me and {"name": me["name"], "role": me["role"], "operator": me["operator"], "team": me.get("team")}
+            u = me and {"name": me["name"], "role": me["role"], "operator": me["operator"], "team": me.get("team"),
+                        "teams": my_teams(me)}
             if u and AUTHM.is_operator(me):
                 u["friends"] = sorted(AU.teams())            # teams that already have an account (Refer a friend)
             return self.json({"user": u,
                               "auth": AUTH_ON,
-                              "espn": ESPN_WRITES, "owner": AU.has_owner()})
+                              "espn": ESPN_WRITES, "owner": AU.has_owner(), "connect": connect_options()})
         if path.startswith("/admin/"):
             me = self.user()
             if not me or not AUTHM.is_operator(me):
@@ -1481,6 +1639,9 @@ class Handler(BaseHTTPRequestHandler):
         if not root:
             if team is not None:                  # a friend's first visit: build their team after the owner's next build
                 request_refresh("first-visit", None, True, team)
+            why = isinstance(team, str) and ST["team_why"].get(team)
+            if why and (path == "/" or path.endswith(".html")):
+                return self.send(200, cant_read_page(why, my_teams(self.user())), "text/html; charset=utf-8", {"Cache-Control": "no-store"})
             return self.send(503, WAIT, "text/html; charset=utf-8", {"Cache-Control": "no-store", "Retry-After": "10"})
         rel = path.lstrip("/") or "index.html"
         if rel.endswith("/"):
