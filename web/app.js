@@ -1857,12 +1857,11 @@ var LK=(function(){
     if(!el||!C)return;
     var n=C.dates.length,k=count(),fi=first();
     if(!k){el.innerHTML='';return;}
-    var staleSince=0;
-    for(var i=0;i<n;i++){if(closed(i)&&C.lock[i]&&C.lock[i]>C.built)staleSince=1;}
+    /* one quiet line, not a warning card (2026-12-10 polish pass: an amber card with a lock emoji showed every evening, and its
+       "this was made before puck drop, it updates itself" sentence was the kind of updating banner the rules rule out) */
     var ti=C.dates.indexOf(etDate(Date.now())),started=ti>=0&&closed(ti);
-    var msg=(started?'<b>Today\'s games have started, so adds are locked.</b> ':'<b>Earlier days in this matchup week are already over.</b> ')+(fi<n?'Everything below is for '+esc(C.labels[fi])+' onward.':'Every game day left in this matchup week has started.');
-    if(staleSince)msg+=' <span class="muted">This was made before puck drop. It updates itself within about 15 minutes of the first game, and the tabs already skip the locked day.</span>';
-    el.innerHTML='<div class="card" style="margin:8px 0;border-left:4px solid var(--amber)">&#128274; '+msg+'</div>';
+    var msg=fi>=n?'Every game day left in this matchup week has started.':(started?'Today\u2019s games have started, so adds are locked. ':'')+'Moves and streams are for '+esc(C.labels[fi])+' onward.';
+    el.innerHTML='<div class="lk-ln">'+msg+'</div>';
   }
   function start(){
     bar();
