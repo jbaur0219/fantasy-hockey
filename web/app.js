@@ -2,6 +2,9 @@
 (function(){
 var D=JSON.parse(document.getElementById('data').textContent);
 var BAD=['OUT','INJURY_RESERVE','SUSPENSION'];
+/* the active team's platform, for wording (PR 51 follow-up: a Yahoo team never reads "in ESPN" about its own league) */
+function pfIsEspn(){var p=D.rules&&D.rules.platform;return !p||p==='espn';}
+function pfN(){var p=D.rules&&D.rules.platform;return pfIsEspn()?'ESPN':({yahoo:'Yahoo',fantrax:'Fantrax'}[p]||p);}
 function $(s,r){return (r||document).querySelector(s);}
 function $$(s,r){return Array.prototype.slice.call((r||document).querySelectorAll(s));}
 /* badge words are sentence case ("Start", never "START"); the server's goalie calls arrive in capitals */
@@ -473,8 +476,7 @@ var EW={q:{},done:{},me:null,busy:false,t:0};
 function ewKey(r){return r.kind+'-'+(r.start||r.add||r.back)+'-'+(r.bench||r.spot||r.drop||r.ir||r.swap||'')+'@'+(r.sp||'');}
 function ewDone(k){var t=EW.done[k],b=(D.clock&&D.clock.built)||0;return !!t&&!(b>t+90000);}
 function ewBtn(o){
-  if(D.friend&&!ewLinked())return '';   /* a friend's team: only with their own ESPN sign-in (Connect ESPN) */
-  if(D.rules&&D.rules.platform&&D.rules.platform!=='espn')return '';   /* a Yahoo team: the app never changes it */
+  if(!ewOn())return '';
   var k=ewKey(o.req);EW.q[k]=o;
   if(EW.cur&&!ewDone(k))EW.cur.push(k);
   if(ewDone(k))return '<div class="ew-row"><span class="ew-ok">'+SF.check+'Done in ESPN</span></div>';
@@ -482,6 +484,9 @@ function ewBtn(o){
 }
 /* Connect ESPN (2026-12-10): a friend's app makes changes with the friend's own ESPN sign-in. Whether it is linked is
    kept on the phone (fh_espn) so the buttons draw at once; espnSync checks with the server and redraws once if it changed. */
+/* "Do it in ESPN" buttons: ESPN teams only (the app never changes a Yahoo team), and a friend's team only with their
+   own ESPN sign-in (Connect ESPN) */
+function ewOn(){return pfIsEspn()&&!(D.friend&&!ewLinked());}
 function ewLinked(){try{return localStorage.getItem('fh_espn')==='1';}catch(e){return false;}}
 function espnSync(){
   if(!D.friend)return;
@@ -892,6 +897,7 @@ function ewWeekKeys(all){
 }
 /* the button: Roster > Lineup (every day page from today on) and Today (when a later day needs changes too) */
 function ewWeekBtn(onlyIfLater){
+  if(!ewOn())return '';
   var days=ewWeekDays();if(!days.length)return '';
   if(onlyIfLater&&!days.some(function(d){return d.si!==onlyIfLater.si;}))return '';
   var n=days.reduce(function(a,d){return a+d.fx.length;},0),S=D.sb;
@@ -987,7 +993,7 @@ function rdBody(i,S){
         var s=rdState(p,i,S);return rdRow(p,s,i,S,(s.g&&e[1]!=='IR')||e[2]?e[2]:null,bn);
       }).join('')+'</div>';
     });
-    return h+'<div class="rd-note">ESPN\'s lineup for '+esc(S.labels[i])+'. Bench points did not count. Tap a score to see how it was made.</div>';
+    return h+'<div class="rd-note">'+pfN()+'\'s lineup for '+esc(S.labels[i])+'. Bench points did not count. Tap a score to see how it was made.</div>';
   }
   var mine=rdMine();
   RD_SLOTS.forEach(function(sc){
@@ -1002,9 +1008,9 @@ function rdBody(i,S){
     for(var k=0;k<empty;k++)h+=rdEmpty(sc[0]==='UTIL'?'utility':sc[0]);
     h+='</div>';
   });
-  var note=past?'ESPN\'s lineup for this day is not available, so this is your roster now.':
-    (!rdKnown(i,S)?'ESPN\'s lineup for '+esc(S.labels[i])+' could not be read, so this shows today\'s lineup. Gray numbers are projections.':
-    (i===t?'Gray numbers are projections. Tap a score to see how it was made.':'Your lineup for '+esc(S.labels[i])+' as set in ESPN. Gray numbers are projections.'));
+  var note=past?pfN()+'\'s lineup for this day is not available, so this is your roster now.':
+    (!rdKnown(i,S)?pfN()+'\'s lineup for '+esc(S.labels[i])+' could not be read, so this shows today\'s lineup. Gray numbers are projections.':
+    (i===t?'Gray numbers are projections. Tap a score to see how it was made.':'Your lineup for '+esc(S.labels[i])+' as set in '+pfN()+'. Gray numbers are projections.'));
   return h+'<div class="rd-note">'+note+'</div>';
 }
 function rdPill(i,n,anim){
@@ -1171,7 +1177,7 @@ function blockRender(){
         +'<div class="sr"><button type="button" class="chip-btn" data-tf="'+p.id+'">Find offers</button></div></div>';});
   });
   if(!n)h='<div class="muted">Nobody in your league has players on the trading block right now.</div>';
-  else h+='<div class="muted" style="margin-top:8px">These are the players other managers have marked as available in ESPN. Tap Find offers to see trades that would help you without hurting them.</div>';
+  else h+='<div class="muted" style="margin-top:8px">These are the players other managers have marked as available in '+pfN()+'. Tap Find offers to see trades that would help you without hurting them.</div>';
   $('#blockOut').innerHTML=h;
 }
 var BC={};
@@ -1546,7 +1552,7 @@ function plannerRender(){
     {h:'Empty',v:function(r){return r.empty;},num:1,r:function(r){return '<span class="'+(r.empty>=4?'bad':(r.empty>=2?'warn':'good'))+'">'+r.empty+'</span>';}}],rows)
     +'<div class="muted">Fwd, Def and Goalies are how many of your players have a game (you start 9 forwards, 5 defense). Empty slots are days when you cannot fill every lineup spot with a healthy player who has a game. Those are the best days for a streaming pickup.</div></div>';
   h+='<div class="card"><h2>Moves and waivers</h2>';
-  if(P.moves_used==null)h+='<div>Your league allows '+P.limit+' adds per matchup. ESPN shows how many you have used on your roster page.</div>';
+  if(P.moves_used==null)h+='<div>Your league allows '+P.limit+' adds per matchup. '+pfN()+' shows how many you have used on your roster page.</div>';
   else h+='<div><span class="big">'+P.moves_used+' / '+P.limit+'</span> <span class="muted">adds used this matchup</span></div>';
   h+='<div class="muted" style="margin-top:6px">Waivers clear after 1 day, so a claim placed today is usually yours tomorrow. Plan a pickup a day before you need it. Players marked FREEAGENT can be added immediately.</div></div>';
   h+='<div class="card"><h2>Streaming goalies by day</h2><div class="chips">';
@@ -1836,7 +1842,7 @@ function streamsRender(){
       +'<div>drop <a class="pl" data-id="'+m.drop.id+'">'+esc(m.drop.n)+'</a> <span class="muted">('+esc(m.drop.pos)+', '+esc(m.drop.tm)+')</span> &middot; <span class="good">'+sgn(m.gain,1)+' pts</span></div>'+reasonsHtml(m)+'</div></div>';});
   }
   h+=marginalHtml(pl);
-  h+='<div class="muted" style="margin-top:8px">The plan checks every free agent on every remaining day against every player you could drop, then picks moves one at a time that add the most points to your best daily lineup. It accounts for how many games each team plays and how tough the opponents are, and stops when a move is not worth it. Stars and anyone producing for you are never suggested as drops. Players who are underperforming for their role, have a light schedule this week, or are on your watch list can be dropped for a normal gain (1+ point after allowing for what you give up). Healthy top-role players can be dropped only for a bigger gain (2+ points). Every forward or defenseman added must be on a top-six line, top-four pair or first power-play unit. Options below the bar are listed separately as marginal. '+(pl.used_known?'':'ESPN did not report your adds used, so it assumes none. ')+'Later steps assume the earlier ones were made.</div></div>';
+  h+='<div class="muted" style="margin-top:8px">The plan checks every free agent on every remaining day against every player you could drop, then picks moves one at a time that add the most points to your best daily lineup. It accounts for how many games each team plays and how tough the opponents are, and stops when a move is not worth it. Stars and anyone producing for you are never suggested as drops. Players who are underperforming for their role, have a light schedule this week, or are on your watch list can be dropped for a normal gain (1+ point after allowing for what you give up). Healthy top-role players can be dropped only for a bigger gain (2+ points). Every forward or defenseman added must be on a top-six line, top-four pair or first power-play unit. Options below the bar are listed separately as marginal. '+(pl.used_known?'':pfN()+' did not report your adds used, so it assumes none. ')+'Later steps assume the earlier ones were made.</div></div>';
   h+=auditHtml4();
   h+='<div class="card"><h2>Best skater streams by day</h2><div class="controls"><span id="stPos"></span></div><div class="chips">';
   S.days.forEach(function(d,i){
@@ -2411,7 +2417,7 @@ function gpActRow(a,btn){
   else{
     t='Bring back <a class="pl" data-noav="1" data-id="'+a.back.id+'">'+esc(a.back.n)+'</a>';
     d=o?(a.how==='ir'?'Move <a class="pl" data-noav="1" data-id="'+o.id+'">'+esc(o.n)+'</a> to IR':'Drop <a class="pl" data-noav="1" data-id="'+o.id+'">'+esc(o.n)+'</a>'):'Into an open bench spot';
-    w='Healthy but still in an IR spot, so ESPN blocks every add until he\u2019s out. Do this first; it doesn\u2019t use a move.'
+    w='Healthy but still in an IR spot, so '+pfN()+' blocks every add until he\u2019s out. Do this first; it doesn\u2019t use a move.'
       +(o&&a.how==='drop'?' '+lo+' is the cheapest drop: '+(a.pts>0.05?'\u2212'+f(a.pts,1)+' pts this week':'his games would sit on your bench')+'.':'')
       +(o&&a.how==='ir'?' '+lo+' is out, so he takes the IR spot and nobody is dropped.':'');
   }
@@ -2438,7 +2444,7 @@ function gpBudget(P){
   if(lim>0&&lim<=14)for(var i=0;i<lim;i++)dots+='<i class="'+(i<lim-ml?'u':'')+'"></i>';
   if(res&&ml)note.push('More show up here as soon as they\u2019re worth it.');
   if(P.limit_known===false)note.push('Your league’s move limit couldn’t be read, so this assumes '+lim+'.');
-  if(P.used_known===false)note.push('ESPN didn’t say how many you have used, so this assumes none yet.');
+  if(P.used_known===false)note.push(pfN()+' didn’t say how many you have used, so this assumes none yet.');
   if(P.season_left!=null&&P.season_left<=ml)note.push(P.season_left+' left for the season.');
   return '<div class="sec-f gp-bud">'+(dots?'<span class="mdots">'+dots+'</span>':'')+'<span>'+ml+' of '+lim+' moves left this week'+(note.length?'<br><span class="gp-bn">'+esc(note.join(' '))+'</span>':'')+'</span></div>';
 }
@@ -2936,7 +2942,7 @@ function uiToday(){
   }
   h+='<div id="livebox">'+lvHtml()+'</div>';
   /* problems only: the data line is silent when everything is fine */
-  var warn=age>12?'This hasn\u2019t updated in '+Math.round(age)+' hours. Tap refresh, or check ESPN before making moves.'
+  var warn=age>12?'This hasn\u2019t updated in '+Math.round(age)+' hours. Tap refresh, or check '+pfN()+' before making moves.'
     :((H.level&&H.level!=='ok'&&H.items&&H.items.length)?H.items[0]+(H.level==='bad'?' Double-check a move before you make it until it is back.':''):'');
   if(fi>=n){
     h+='<div class="sec"><div class="grp"><div class="row"><span class="ric ok">'+SF.check+'</span><div class="row-m"><div class="row-t">You\'re set for this week</div><div class="row-s">Every game day has started. Next week\'s plan shows up after the next update.</div></div></div></div></div>';
@@ -3000,7 +3006,7 @@ function uiToday(){
     h+='<div class="row">'+glAv(x.g)+'<div class="row-m"><div class="row-t"><a class="pl" data-noav="1" data-id="'+x.g.id+'">'+esc(x.g.n)+'</a></div><div class="row-s">'+(x.r.home?'vs ':'@ ')+esc(x.r.opp)+(dr?' &middot; today\u2019s move drops him':(x.r.conf?' &middot; '+esc(x.r.conf):''))+'</div></div><span class="badge b-'+b+'">'+esc(v.charAt(0).toUpperCase()+v.slice(1))+'</span></div>';
   });
   if(isToday&&!gl.length)h+='<div class="row"><span class="ric gy">'+SF.clock+'</span><div class="row-m"><div class="row-s">None of your goalies play</div></div></div>';
-  h+='</div><div class="sec-f">Lineup changes are made in ESPN &middot; updated '+esc(String(D.updated||'').replace(/^.*?,\s*/,''))+'</div></div>';
+  h+='</div><div class="sec-f">Lineup changes are made in '+pfN()+' &middot; updated '+esc(String(D.updated||'').replace(/^.*?,\s*/,''))+'</div></div>';
   uiPut('Today',h,{v:'today',s:'main',c:0});
   ewWeekAuto();
   glCount(document.getElementById('s-today-main'));
@@ -3641,7 +3647,7 @@ function cfgPage(k){
     h+=cfgSec('',U==null?cfgRow('<span class="st-v">Loading…</span>',''):(!U.length?cfgRow('<span class="st-v">No friends have joined yet.</span>',''):
       U.map(function(m){var sub=[m.open?((m.teams||[]).join(', ')||'No team yet'):m.team!=null?(tn[m.team]||'Team '+m.team):'Sees your team',m.seen?'Last opened '+cfgWhen(m.seen):'Not opened yet',m.phones?'Alerts on':''].filter(Boolean).map(esc).join(' &middot; ');
         return cfgRow(esc(m.name),'<button type="button" class="st-rm'+(CFG.rm===m.name?' on':'')+'" data-rm="'+esc(m.name)+'">'+(CFG.rm===m.name?'Confirm':'Remove')+'</button>',{sub:sub});}).join('')),
-      CFG.uerr?'<span class="st-red">'+esc(CFG.uerr)+'</span>':'Removing someone signs them out on every device and stops their alerts. Their ESPN team isn’t touched.');
+      CFG.uerr?'<span class="st-red">'+esc(CFG.uerr)+'</span>':'Removing someone signs them out on every device and stops their alerts. Their team in their league isn’t touched.');
   }else if(k==='refer'){
     var fr=(CFG.me&&CFG.me.friends)||[],R=CFG.ref||{};
     h+='<div class="st-t">Refer a friend</div>';
@@ -3650,7 +3656,7 @@ function cfgPage(k){
       'Works once, for 7 days. They open it, pick a name and password, and they’re in.');
     h+=cfgSec('Pick their team',(D.teams||[]).filter(function(t){return !t.me;}).map(function(t){
       return cfgRow(esc(t.name),fr.indexOf(t.id)>=0?'<span class="st-v">Joined</span>':(R.busy===t.id?'<span class="st-v">…</span>':''),{tag:'button',attr:' data-ref="'+t.id+'"'});}).join(''),
-      R.err?'<span class="st-red">'+esc(R.err)+'</span>':'Each link is for one team. Nothing changes in your league or in ESPN.');
+      R.err?'<span class="st-red">'+esc(R.err)+'</span>':'Each link is for one team. Nothing changes in your league.');
   }else if(k==='add'){
     var C=CFG.connect||{};
     h+='<div class="st-t">Add a team</div>';
@@ -3659,11 +3665,11 @@ function cfgPage(k){
         :cfgRow('<span class="st-v">Yahoo</span>','<span class="st-v">Coming soon</span>',{ic:cfgIc('yahoo'),cls:'st-dim'})),
       'Every hockey team you have there shows up. Head-to-head points leagues only for now.');
   }else if(k==='terms'){
-    h+='<div class="st-t">What the terms mean</div>'+cfgSec('',CFG_TERMS.map(function(t){return cfgRow('<b>'+esc(t[0])+'</b>','',{sub:esc(t[1]),cls:'st-term'});}).join(''));
+    h+='<div class="st-t">What the terms mean</div>'+cfgSec('',CFG_TERMS.filter(function(t){return pfIsEspn()||t[0]!=='Do it in ESPN';}).map(function(t){return cfgRow('<b>'+esc(t[0])+'</b>','',{sub:esc(t[1]),cls:'st-term'});}).join(''));
   }else{
     var H=D.health||{},lv=cfgHealth();
     h+='<div class="st-t">Data health</div>'+cfgSec('',cfgRow('<span class="'+lv[0]+'">'+lv[1]+'</span>','')+(H.items||[]).map(function(t){return cfgRow(esc(t),'',{cls:'st-term'});}).join(''),
-      'Updated '+esc(D.updated)+LK.age()+'. Sources: ESPN (your league), NHL.com, MoneyPuck.com, DailyFaceoff.com.');
+      'Updated '+esc(D.updated)+LK.age()+'. Sources: '+(pfIsEspn()?'ESPN (your league)':pfN()+' (your league), ESPN (player stats)')+', NHL.com, MoneyPuck.com, DailyFaceoff.com.');
   }
   return h+'</div>';
 }
@@ -4628,8 +4634,8 @@ function muTonight(g,S){
   if(bn)h+='<details class="mu-bn"><summary>Bench</summary>'+bn.replace('<div class="mu-gh">Bench</div>','')+'</details>';
   if(fut){
     var miss=[A,B].filter(function(T){return !muFutKnown(T,S,k);}).map(function(T){return esc(T.name);});
-    h+='<div class="muted mu-note">Each side\'s lineup for '+esc(dayShort(S.labels[i]))+' as set in ESPN right now. Gray numbers are projected points; goalie starts are not known yet, so every goalie with a game is counted.'
-      +(miss.length?' ESPN\'s lineup for that day could not be read for '+miss.join(' and ')+', so their current lineup is shown instead.':'')+'</div>';
+    h+='<div class="muted mu-note">Each side\'s lineup for '+esc(dayShort(S.labels[i]))+' as set in '+pfN()+' right now. Gray numbers are projected points; goalie starts are not known yet, so every goalie with a game is counted.'
+      +(miss.length?' '+pfN()+'\'s lineup for that day could not be read for '+miss.join(' and ')+', so their current lineup is shown instead.':'')+'</div>';
     return h;
   }
   var live=S.pt&&Object.keys(S.pt).length;
@@ -4683,7 +4689,7 @@ function muPastFill(g,S,i){
     h+=block('Bench',ba,bb,'did not count');
     if(!h)h='<div class="muted mu-note">Nobody on these two rosters had a game on '+esc(dayShort(S.labels[i]))+'.</div>';
     var note=real?'Only players in a lineup spot that day count toward the score. Bench points are shown in gray and left out of the totals.'
-      :'ESPN\'s lineup for this day is not available, so this shows each player\'s game log on today\'s rosters. Anyone who sat on a bench that day is not marked, and the points can differ from the day totals above.';
+      :pfN()+'\'s lineup for this day is not available, so this shows each player\'s game log on today\'s rosters. Anyone who sat on a bench that day is not marked, and the points can differ from the day totals above.';
     if(!d&&!real)note='Game logs are not available right now, so player points for this day cannot be shown. The team totals above are still right.';
     el.innerHTML=h+'<div class="muted mu-note">'+note+' Tap a score to see how it was made.</div>';
   }
@@ -5329,7 +5335,7 @@ function lvHtml(){
   var h='<div class="sec tn" data-k="tn"><div class="sec-h"><span>Tonight</span><span class="sec-r tn-r">'+(on?'<span class="sb-live"></span>':'')+r+'</span></div>';
   h+='<div class="tn-car'+(evs.length<=2?' few':'')+'" id="tnCar">'+evs.map(function(e){return lvTile(e,mi);}).join('')+'</div>';
   var n=lvStarters(me).filter(function(p){return lvPlays(p)&&evs.some(function(e){return lvIn([p],e).length;});}).length;
-  h+='<div class="sec-f">'+(any?'Live points count as the game goes; ESPN\'s own totals take over after each game.':n+' of yours play tonight. Tap a game for the full picture.')+'</div>';
+  h+='<div class="sec-f">'+(any?'Live points count as the game goes; '+pfN()+'\'s own totals take over after each game.':n+' of yours play tonight. Tap a game for the full picture.')+'</div>';
   return h+'</div>';
 }
 function lvPaint(){
@@ -5459,7 +5465,7 @@ function gmStake(e){
     +'<div class="gm-skt"><b class="'+(net>0.05?'up':(net<-0.05?'dn':''))+'">'+big+'</b><span>'+esc(lbl)+'</span></div>'
     +'<div class="wp-bar gm-bar" style="'+wpVars(Math.max(4,Math.min(96,w)))+'"><i class="a"></i><i class="b"></i></div>'
     +'<div class="gm-skl"><span>You <b>'+(pre?f(a,1):(a>=0?'+':'')+f(a,1))+'</b></span><span>'+esc(op)+' <b>'+(pre?f(b,1):(b>=0?'+':'')+f(b,1))+'</b></span></div>'
-    +'</div><div class="sec-f">'+(pre?'Projected fantasy points from the players each of you starts in this game.':(e.st==='post'?'Fantasy points from this game'+(gmEspn(e)?', as ESPN scored them.':' (ESPN\'s own total replaces this after its next update).'):'Fantasy points from this game so far (close estimate).'))+'</div></div>';
+    +'</div><div class="sec-f">'+(pre?'Projected fantasy points from the players each of you starts in this game.':(e.st==='post'?'Fantasy points from this game'+(gmEspn(e)?', as '+pfN()+' scored them.':' ('+pfN()+'\'s own total replaces this after its next update).'):'Fantasy points from this game so far (close estimate).'))+'</div></div>';
 }
 /* before puck drop: who is in net (Daily Faceoff) and what the betting line expects */
 function gmOutlook(e){
@@ -5546,7 +5552,7 @@ function gmBd(p,L,e){
   h+=ln.map(function(l){return '<div class="mu-bkr"><span>'+esc(l.l)+(l.n>1?' <i>&times;'+l.n+'</i>':'')+'</span><b class="'+(l.pts<0?'mu-neg':'')+'">'+(l.pts>=0?'+':'&minus;')+bdF(Math.abs(l.pts))+'</b></div>';}).join('');
   if(!ln.length)h+='<div class="mu-bkm">No stats that score points yet.</div>';
   h+='<div class="mu-bkt"><span>Total</span><b>'+bdF(L?L.p:0)+'</b></div>';
-  if(!(L&&L.espn))h+='<div class="mu-bkm">'+(fin?'Matches ESPN once its update after the game is in.':'Live count. ESPN\'s own total replaces it after the game.')+'</div>';
+  if(!(L&&L.espn))h+='<div class="mu-bkm">'+(fin?'Matches '+pfN()+' once its update after the game is in.':'Live count. '+pfN()+'\'s own total replaces it after the game.')+'</div>';
   return h+'</div></div>';
 }
 function gmPlayers(e){
@@ -5622,7 +5628,7 @@ function gmStats(e){
 }
 function gmHtml(e){
   return gmHero(e)+gmStake(e)+gmOutlook(e)+gmPlayers(e)+gmGoals(e)+gmStats(e)
-    +'<div class="muted gm-ft" data-k="ft">'+(e.st==='pre'?'Gray numbers are projected fantasy points.':(e.st==='post'&&gmEspn(e)?'Points match ESPN fantasy.':'Live fantasy points count power-play points as they happen; ESPN\'s own total replaces them after the game.'))+'</div>';
+    +'<div class="muted gm-ft" data-k="ft">'+(e.st==='pre'?'Gray numbers are projected fantasy points.':(e.st==='post'&&gmEspn(e)?'Points match '+pfN()+' fantasy.':'Live fantasy points count power-play points as they happen; '+pfN()+'\'s own total replaces them after the game.'))+'</div>';
 }
 function lvLater(ms){clearTimeout(LIVE.tm);LIVE.tm=setTimeout(lvFetch,ms);}
 function lvNext(){
