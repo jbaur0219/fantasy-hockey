@@ -1,68 +1,247 @@
 {
- "updated": 1796927875176,
- "since": null,
- "suggested": 0,
- "scored": 0,
+ "updated": 1795404088524,
+ "since": "2026-11-17",
+ "suggested": 15,
+ "scored": 10,
  "final": 0,
- "pending": 0,
+ "pending": 5,
  "made": {
-  "n": 0,
-  "pts": 0,
-  "wins": 0,
-  "win_pct": null,
-  "avg": null,
-  "expected": 0
+  "n": 2,
+  "pts": 7.2,
+  "wins": 2,
+  "win_pct": 100,
+  "avg": 3.6,
+  "expected": 4.1
  },
  "skipped": {
-  "n": 0,
-  "pts": 0,
-  "wins": 0,
-  "win_pct": null,
-  "avg": null,
-  "expected": 0
+  "n": 8,
+  "pts": 3.7,
+  "wins": 6,
+  "win_pct": 75,
+  "avg": 0.46,
+  "expected": 13.1
  },
  "all": {
-  "n": 0,
-  "pts": 0,
-  "wins": 0,
-  "win_pct": null,
-  "avg": null,
-  "expected": 0
+  "n": 10,
+  "pts": 10.9,
+  "wins": 8,
+  "win_pct": 80,
+  "avg": 1.09,
+  "expected": 17.2
  },
  "by_rating": {
   "strong": {
-   "n": 0,
-   "pts": 0,
-   "wins": 0,
-   "win_pct": null,
-   "avg": null,
-   "expected": 0
+   "n": 4,
+   "pts": 9.6,
+   "wins": 3,
+   "win_pct": 75,
+   "avg": 2.4,
+   "expected": 10.0
   },
   "lean": {
-   "n": 0,
-   "pts": 0,
-   "wins": 0,
-   "win_pct": null,
-   "avg": null,
-   "expected": 0
+   "n": 1,
+   "pts": 2.4,
+   "wins": 1,
+   "win_pct": 100,
+   "avg": 2.4,
+   "expected": 1.8
   },
   "optional": {
-   "n": 0,
-   "pts": 0,
-   "wins": 0,
-   "win_pct": null,
-   "avg": null,
-   "expected": 0
+   "n": 5,
+   "pts": -1.1,
+   "wins": 4,
+   "win_pct": 80,
+   "avg": -0.22,
+   "expected": 5.5
   }
  },
- "not_shown": {
-  "n": 0,
-  "pts": 0,
-  "wins": 0,
-  "win_pct": null,
-  "avg": null,
-  "expected": 0
- },
- "by_week": [],
- "recent": []
+ "by_week": [
+  {
+   "week": 8,
+   "suggested": 15,
+   "made": {
+    "n": 2,
+    "pts": 7.2,
+    "wins": 2,
+    "win_pct": 100,
+    "avg": 3.6,
+    "expected": 4.1
+   },
+   "all": {
+    "n": 10,
+    "pts": 10.9,
+    "wins": 8,
+    "win_pct": 80,
+    "avg": 1.09,
+    "expected": 17.2
+   }
+  }
+ ],
+ "recent": [
+  {
+   "week": 8,
+   "day": "Sun Nov 22",
+   "status": "skipped",
+   "rating": "optional",
+   "add": "Logan Mailloux",
+   "drop": "Kailer Yamamoto",
+   "expected": 1.23,
+   "actual": 1.8,
+   "final": false
+  },
+  {
+   "week": 8,
+   "day": "Sun Nov 22",
+   "status": "skipped",
+   "rating": "optional",
+   "add": "Gabe Perreault",
+   "drop": "Tom Wilson",
+   "expected": 1.44,
+   "actual": 0.4,
+   "final": false
+  },
+  {
+   "week": 8,
+   "day": "Sun Nov 22",
+   "status": "skipped",
+   "rating": "strong",
+   "add": "Nikita Tolopilo",
+   "drop": "Adin Hill",
+   "expected": 2.31,
+   "actual": -6.6,
+   "final": false
+  },
+  {
+   "week": 8,
+   "day": "Sun Nov 22",
+   "status": "made",
+   "rating": "optional",
+   "add": "Ben Kindel",
+   "drop": "Pavel Mintyukov",
+   "expected": 1.31,
+   "actual": 0.6,
+   "final": false
+  },
+  {
+   "week": 8,
+   "day": "Sat Nov 21",
+   "status": "skipped",
+   "rating": "strong",
+   "add": "Sam Rinzel",
+   "drop": "Tom Wilson",
+   "expected": 2.6,
+   "actual": 5.2,
+   "final": false
+  },
+  {
+   "week": 8,
+   "day": "Sat Nov 21",
+   "status": "made",
+   "rating": "strong",
+   "add": "Frank Nazar",
+   "drop": "Trevor Zegras",
+   "expected": 2.82,
+   "actual": 6.6,
+   "final": false
+  },
+  {
+   "week": 8,
+   "day": "Thu Nov 19",
+   "status": "skipped",
+   "rating": "optional",
+   "add": "Jared Spurgeon",
+   "drop": "Pavel Mintyukov",
+   "expected": 1.02,
+   "actual": 2.3,
+   "final": false
+  },
+  {
+   "week": 8,
+   "day": "Thu Nov 19",
+   "status": "skipped",
+   "rating": "strong",
+   "add": "Filip Chytil",
+   "drop": "Trevor Zegras",
+   "expected": 2.29,
+   "actual": 4.4,
+   "final": false
+  },
+  {
+   "week": 8,
+   "day": "Wed Nov 18",
+   "status": "skipped",
+   "rating": "optional",
+   "add": "Kaiden Guhle",
+   "drop": "Zach Benson",
+   "expected": 0.47,
+   "actual": -6.2,
+   "final": false
+  },
+  {
+   "week": 8,
+   "day": "Wed Nov 18",
+   "status": "skipped",
+   "rating": "lean",
+   "add": "Connor Brown",
+   "drop": "Will Smith",
+   "expected": 1.75,
+   "actual": 2.4,
+   "final": false
+  },
+  {
+   "week": 8,
+   "day": "Tue Nov 17",
+   "status": "skipped",
+   "rating": null,
+   "add": "Victor Eklund",
+   "drop": "Will Smith",
+   "expected": 1.29,
+   "actual": null,
+   "final": false
+  },
+  {
+   "week": 8,
+   "day": "Tue Nov 17",
+   "status": "skipped",
+   "rating": null,
+   "add": "Sam Rinzel",
+   "drop": "Rasmus Andersson",
+   "expected": 2.16,
+   "actual": null,
+   "final": false
+  },
+  {
+   "week": 8,
+   "day": "Tue Nov 17",
+   "status": "skipped",
+   "rating": null,
+   "add": "Frank Nazar",
+   "drop": "Tom Wilson",
+   "expected": 2.45,
+   "actual": null,
+   "final": false
+  },
+  {
+   "week": 8,
+   "day": "Mon Nov 16",
+   "status": "skipped",
+   "rating": null,
+   "add": "Kaiden Guhle",
+   "drop": "Trevor Zegras",
+   "expected": 2.85,
+   "actual": null,
+   "final": false
+  },
+  {
+   "week": 8,
+   "day": "Mon Nov 16",
+   "status": "made",
+   "rating": null,
+   "add": "Kailer Yamamoto",
+   "drop": "Trevor Connelly",
+   "expected": 4.58,
+   "actual": null,
+   "final": false
+  }
+ ]
 }
