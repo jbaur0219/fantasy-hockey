@@ -496,6 +496,11 @@ def _main():
     site_data["v"] = now_ms                                 # data version: the open app reloads when this changes
     site_data["scoring"] = scoring_weights(league)          # ESPN stat id -> points, for live points during games
     site_data["rules"] = L.page_data()                      # the league settings the model used
+    try:                                                    # the betting line each goalie value used, per game: every
+        import odds as ODDS                                 # screen that shows a win chance reads it (app.js gmWinOf)
+        site_data["wl"] = {"|".join(k): v for k, v in ODDS.STATE["by_game"].items()}
+    except Exception:
+        site_data["wl"] = {}
     _ab, _gm = D.schedule_maps(data["schedules"])
     site_data["g28"] = C.team_games(_gm, _ab, data["roster"].get("scoringPeriodId", 1), 28)   # trade values: next 4 weeks
     _sp0 = data["roster"].get("scoringPeriodId", 1)                # trade values: the rest of the regular season, so one

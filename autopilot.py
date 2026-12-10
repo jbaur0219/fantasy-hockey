@@ -27,6 +27,25 @@ def et_date(ms):
     return datetime.fromtimestamp(ms / 1000, timezone.utc).astimezone(ET).strftime("%Y-%m-%d")
 
 
+LV_AL = {"LA": "LAK", "NJ": "NJD", "SJ": "SJS", "TB": "TBL", "UTAH": "UTA", "WAS": "WSH", "MON": "MTL", "CLB": "CBJ",
+         "CLS": "CBJ", "NAS": "NSH", "VEG": "VGK", "WIN": "WPG"}    # app.js LV_AL
+
+
+def _lv_ab(a):
+    a = str(a or "").upper()
+    return LV_AL.get(a, a)
+
+
+def _line(D, home, away, ms):
+    """app.js gmLine: the home team's win chance from D.wl ("ET date|HOME|AWAY"), or None."""
+    want = (et_date(ms), _lv_ab(home), _lv_ab(away))
+    for k, v in (D.get("wl") or {}).items():
+        x = k.split("|")
+        if len(x) == 3 and (x[0], _lv_ab(x[1]), _lv_ab(x[2])) == want:
+            return float(v)
+    return None
+
+
 class Day:
     """One day of the matchup, seen the way app.js sees it (D.sb, D.mine, D.clock, D.streams.whatif)."""
 
@@ -90,6 +109,12 @@ class Day:
         return p.get("out") or 0
 
     def win(self, p):
+        """app.js tdWin: the betting line the build published for his game (D.wl), else his value's win chance."""
+        g = self.game(p)
+        if g and g[0]:
+            ln = _line(self.D, p.get("tm") if g[2] else g[1], g[1] if g[2] else p.get("tm"), g[0])
+            if ln is not None:
+                return ln if g[2] else 1 - ln
         w = (self.W.get(p["id"]) or {}).get("w")
         return w[self.fi] if w and 0 <= self.fi < len(w) and w[self.fi] is not None else None
 
