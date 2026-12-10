@@ -40,6 +40,13 @@ class AuthTeams(unittest.TestCase):
     def tearDown(self):
         shutil.rmtree(self.tmp, ignore_errors=True)
 
+    def test_an_invite_is_taken_before_the_account_is_made(self):
+        code = self.au.invite("jake", 5)
+        self.assertEqual(self.au.signup(code, "x", "a password")[1][:5], "Names")     # bad name: code still good
+        self.assertTrue(self.au.signup(code, "sam", "a password")[0])
+        self.assertEqual(self.au.signup(code, "pal", "a password")[1], "That invite code isn't valid.")
+        self.assertEqual(json.loads((self.tmp / "invites.json").read_text()), {})
+
     def test_invite_for_a_team_ties_the_account_to_it(self):
         tok, _ = self.au.signup(self.au.invite("jake", 5), "sam", "sam password")
         self.assertEqual(self.au.session(tok)["team"], 5)
@@ -184,6 +191,46 @@ class FriendServer(unittest.TestCase):
         self.assertIn(8, me["friends"])
         friend = json.loads(self.req("GET", "/api/me", cookie=self.account("nosy5", 5))[1])["user"]
         self.assertNotIn("friends", friend)                                         # members don't get the list
+
+    def test_a_friends_test_alert_and_alert_status_are_their_own(self):
+        """Security review 2026-12-10: a friend's "Send a test alert" went to every phone, the owner's too, and the
+        alert status listed the owner's alert titles."""
+        pal = self.account("pal8", 8)
+        (self.tmp / "subs.json").write_text(json.dumps([{"endpoint": "https://p/owner1", "keys": {}},
+                                                         {"endpoint": "https://p/pal81", "keys": {}, "user": "pal8"}]))
+        sh = self.S._short
+        (self.tmp / "alert_log.json").write_text(json.dumps([
+            {"at": 1, "kind": "alert", "title": "Add Kakko, drop Doughty",
+             "phones": [{"phone": sh("https://p/owner1"), "ok": True}]},
+            {"at": 2, "kind": "alert", "title": "Sam's plan", "phones": [{"phone": sh("https://p/pal81"), "ok": True}]}]))
+        sent = []
+        self.S.TEST["at"] = 0
+        with mock.patch.object(self.S, "push_to", lambda subs, payload, kind="alert": sent.append(
+                [x["endpoint"] for x in subs]) or [{"ok": True, "code": 201, "detail": ""}]):
+            j = json.loads(self.req("POST", "/api/alerts/test", {}, cookie=pal)[1])
+        self.assertEqual(sent, [["https://p/pal81"]])
+        self.assertEqual(j["phones"], 1)
+        info = json.loads(self.req("GET", "/api/alerts", cookie=pal)[1])
+        self.assertEqual([r["title"] for r in info["recent"]], ["Sam's plan"])
+        own = json.loads(self.req("GET", "/api/alerts", cookie=self.owner())[1])
+        self.assertEqual([r["title"] for r in own["recent"]], ["Add Kakko, drop Doughty"])
+
+    def test_relinking_while_signed_out_keeps_the_phone_the_friends(self):
+        with mock.patch.object(self.S, "welcome"):
+            (self.tmp / "subs.json").write_text(json.dumps([{"endpoint": "https://p/sam9", "keys": {}, "user": "sam9"}]))
+            self.S.add_sub({"endpoint": "https://p/sam9", "keys": {"auth": "a", "p256dh": "b"}})
+        self.assertEqual(json.loads((self.tmp / "subs.json").read_text())[0]["user"], "sam9")
+
+    def test_a_friend_never_sees_the_owners_autopilot(self):
+        (self.tmp / "autopilot.json").write_text(json.dumps({"on": True, "runs": [
+            {"at": "2026-12-10 18:00:00", "ok": True, "what": "Start Kulich / Bench Nazar"}]}))
+        try:
+            pal = json.loads(self.req("GET", "/api/autopilot", cookie=self.account("ap5", 5))[1])
+            self.assertEqual((pal["on"], pal["can"], pal["last"]), (False, False, None))
+            own = json.loads(self.req("GET", "/api/autopilot", cookie=self.owner())[1])
+            self.assertEqual(own["last"]["what"], "Start Kulich / Bench Nazar")
+        finally:
+            (self.tmp / "autopilot.json").unlink()
 
     def test_owner_lists_and_removes_friends(self):
         sam = self.account("gone5", 5)
