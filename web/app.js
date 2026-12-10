@@ -2439,7 +2439,7 @@ function uiGamePlan(){
   }
   if(!any){
     h+='<div class="grp gp-gap"><div class="row"><span class="ric ok">'+SF.check+'</span><div class="row-m"><div class="row-t">No move to make right now</div>'
-      +'<div class="row-s">Nothing available beats your lineup by enough to spend a move. The plan updates through the week as lines, injuries and goalie news change.</div></div></div></div>';
+      +'<div class="row-s">'+(D.matchup&&D.matchup.over?'No NHL games are left this week, so nothing more can score.'+(D.weekplan&&D.weekplan.preview&&D.weekplan.preview.now?' Its leftover moves can set up next week: see Next week preview.':''):'Nothing available beats your lineup by enough to spend a move. The plan updates through the week as lines, injuries and goalie news change.')+'</div></div></div></div>';
   }
   h+=gpBudget(P);
   var kh=keptHtml();if(kh)h+=kh;
@@ -2492,7 +2492,10 @@ function uiPlaybook(){
     var g='<div class="muted" style="margin-bottom:6px">Draft for the week starting <b>'+esc(PV.first_day||'')+'</b>: +'+f(PV.gain,1)+' projected points ('+f(PV.base,0)+' &rarr; '+f(PV.total,0)+'). Built from your roster and the real schedule as of now. It becomes the plan on the first update of the new week, with fresher news.</div>';
     g+=gpActRows(PV.activate,'First, before any add');
     var byDay={},order=[];
-    PV.moves.forEach(function(m){if(!byDay[m.day]){byDay[m.day]=[];order.push(m.day);}byDay[m.day].push(m);});
+    /* leftover moves (2026-12-10): with no games left this week, its unused moves can make next week's first-day moves now */
+    var NOW='Make now, with this week\u2019s leftover moves';
+    if(PV.now)g+='<div class="muted" style="margin:2px 0 6px">No NHL games are left this week, but '+PV.extra+' of its moves are still unused and expire Sunday. The first '+(PV.now===1?'move':PV.now+' moves')+' below can be made today with them, which saves next week\u2019s moves for later.</div>';
+    PV.moves.forEach(function(m){var k=m.now?NOW:m.day;if(!byDay[k]){byDay[k]=[];order.push(k);}byDay[k].push(m);});
     if(!order.length)g+='<div class="muted">No move clearly adds points next week yet.</div>';
     order.forEach(function(d){g+='<div class="pbh">'+esc(d)+'</div><ul class="pbl">'+byDay[d].map(function(m){return wpMove({add:m.add,drop:m.drop,games:m.games,gain:m.gain,tier:m.tier,conf:m.conf,why1:m.why1,why:m.why,state:'preview'});}).join('')+'</ul>';});
     uiPut('Next week preview',g,{v:'moves',s:'plan',c:0});
@@ -2921,7 +2924,11 @@ function uiToday(){
   }else{
     var nx=P?P.moves.filter(function(m){return m.t>fi;})[0]:null;
     h+='<button type="button" class="row" data-go="moves/plan"><span class="ric ok">'+SF.check+'</span><div class="row-m"><div class="row-t">Nothing to do '+(isToday?'today':'yet')+'</div><div class="row-s">'
-      +(nx?'Next move: '+esc(dayShort(nx.day))+', add '+esc(nx.add.n)+' for '+esc(nx.drop.n):'No move planned for the rest of this week')+'</div></div><span class="rchev">'+SF.chev+'</span></button>';
+      +(nx?'Next move: '+esc(dayShort(nx.day))+', add '+esc(nx.add.n)+' for '+esc(nx.drop.n):(D.matchup&&D.matchup.over?'No NHL games left this week':'No move planned for the rest of this week'))+'</div></div><span class="rchev">'+SF.chev+'</span></button>';
+    /* no games left this week: its leftover moves can set up next week today (weekplan.next_week, "now" moves) */
+    var PVn=D.matchup&&D.matchup.over&&D.weekplan&&D.weekplan.preview,nw=PVn?PVn.moves.filter(function(m){return m.now;}):[];
+    if(nw.length&&!nx)h+='<button type="button" class="row" data-go="moves/plan"><span class="ric">'+SF.swap+'</span><div class="row-m"><div class="row-t">Use this week\u2019s leftover moves for next week</div><div class="row-s">'
+      +nw.map(function(m){return 'Add '+esc(m.add.n)+' for '+esc(m.drop.n);}).join(' &middot; ')+'</div></div><span class="rchev">'+SF.chev+'</span></button>';
   }
   h+=ewWeekBtn({si:si});
   h+='</div>';

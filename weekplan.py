@@ -174,7 +174,8 @@ def build(cfg, data, league, standings, now_ms, site_data, healthy=True):
                 _save(state)
         print("  weekly plan NOT saved: data was incomplete this build")
     mt = site_data.get("matchup")
-    if mt and int(mt.get("days_left", 7)) <= 1:
+    # also once this matchup has no NHL games left (Feb 4-7 2027): its leftover moves can set up next week right now
+    if mt and (int(mt.get("days_left", 7)) <= 1 or mt.get("over")):
         try:
             out["preview"] = next_week(cfg, data, league, standings, now_ms, site_data)
         except Exception as e:
@@ -208,8 +209,36 @@ def next_week(cfg, data, league, standings, now_ms, site_data):
         if a is not None and a not in claimed:
             pend.append({"add": a, "drop": None if mv.get("ir") else d, "t": 0})
             claimed.add(a)
-    plan = C.plan(site_data["mine"], site_data["fas"], game, ndays, days, standings, {}, PL.MOVE_LIMIT, fut, pending=pend,
-                  ir_free=D.ir_free(league, site_data["mine"]))
+    limit = PL.MOVE_LIMIT
+    irf = D.ir_free(league, site_data["mine"])
+    # Leftover moves (2026-12-10): once this matchup has no games left (dead days, e.g. Feb 4-7 2027), the moves it still
+    # has expire unused, but a move made now counts against THIS matchup and puts the player on your roster for next
+    # week's first day. So next week is planned with them on top of its own limit; only moves on next week's first day can
+    # be made now, so the plan is kept only if everything past those fits next week's own limit.
+    gp = site_data.get("gameplan") or {}
+    extra = 0
+    mt = site_data.get("matchup") or {}
+    # an add after a day's first puck is filed for the next day: on the matchup's last day (Sunday night after its games)
+    # that is next week, so it would spend next week's moves; with a day of this matchup still ahead, or today without
+    # games, it still counts against this one
+    lock0 = ((site_data.get("clock") or {}).get("lock") or [None])[0]
+    if mt.get("over") and not gp.get("unlimited") and (int(mt.get("days_left", 1)) >= 2 or not lock0):
+        extra = max(0, int(gp.get("moves_left") or 0) - len(gp.get("moves") or []))
+    plan = C.plan(site_data["mine"], site_data["fas"], game, ndays, days, standings, {}, limit + extra, fut, pending=pend,
+                  ir_free=irf) if extra else None
+    now_n = 0
+    if plan:
+        now_n = min(extra, sum(1 for mv in plan["moves"] if mv.get("t") == 0))
+        if len(plan["moves"]) - now_n > limit:
+            plan = None
+    if plan is None:
+        plan = C.plan(site_data["mine"], site_data["fas"], game, ndays, days, standings, {}, limit, fut, pending=pend,
+                      ir_free=irf)
+        now_n = min(extra, sum(1 for mv in plan["moves"] if mv.get("t") == 0))
+    moves = [{**{k: mv.get(k) for k in KEEP}, "why": (mv.get("why_add") or [])[:1]} for mv in plan["moves"]]
+    if now_n:
+        for mv in sorted((m for m in moves if m.get("t") == 0), key=lambda m: -(m.get("net") or m.get("gain") or 0))[:now_n]:
+            mv["now"] = True
+        moves.sort(key=lambda m: (not m.get("now"), m.get("t") or 0))
     return {"base": plan["base"], "total": plan["total"], "gain": plan["gain"], "activate": plan.get("activate") or [],
-            "moves": [{**{k: mv.get(k) for k in KEEP}, "why": (mv.get("why_add") or [])[:1]} for mv in plan["moves"]],
-            "first_day": days[0] if days else ""}
+            "moves": moves, "first_day": days[0] if days else "", "now": now_n, "extra": extra}
