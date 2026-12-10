@@ -100,14 +100,35 @@ def teams_of(u, home=None):
              "season": str(lg.get("season") or home.get("season") or ""), "team": t}]
 
 
+REF_FIELDS = ("platform", "league", "season", "team", "name", "league_name")
+
+
+def ref_key(t):
+    """One team's id across every platform and league: 'espn:557638258:5'."""
+    return f"{t.get('platform') or 'espn'}:{t.get('league') or ''}:{t.get('team')}"
+
+
+def active_ref(u, home=None):
+    """The team an account is looking at: the one it picked last (Settings > Your teams), else its first team, else
+    None (an account with no team sees the operator's team)."""
+    ts = teams_of(u, home)
+    want = (u or {}).get("active")
+    for t in ts:
+        if ref_key(t) == want:
+            return t
+    return ts[0] if ts else None
+
+
 def team_of(u, league=None):
     """The friend's team an account sees (an int) in this league (None = any; a team with no league counts as the
-    operator's), or None: the operator, and members with no team, see the operator's team."""
+    operator's), or None: the operator, and members with no team, see the operator's team. An account that picked a
+    team in this league sees that one."""
     if not u or is_operator(u):
         return None
-    for t in teams_of(u):
-        if league is None or not t.get("league") or str(t["league"]) == str(league):
-            return int(t["team"])
+    ts = [t for t in teams_of(u) if league is None or not t.get("league") or str(t["league"]) == str(league)]
+    act = active_ref(u)
+    for t in ([act] if act in ts else []) + ts:
+        return int(t["team"])
     return None
 
 
@@ -278,8 +299,79 @@ class Auth:
                     us[s["user"]]["seen"] = int(t)
                     self._write("users.json", us)
         op = is_operator(u)
+        act = active_ref(u, self.home)
         return {"name": s["user"], "operator": op, "role": "owner" if op else "member",
-                "teams": teams_of(u, self.home), "team": team_of(u, self.home.get("league"))}
+                "teams": teams_of(u, self.home), "team": team_of(u, self.home.get("league")),
+                "active": act, "active_key": act and ref_key(act)}
+
+    # ------------------------------------------------------------ several teams (Settings > Your teams)
+    def set_active(self, name, key):
+        """Switch the team an account sees (on every phone it's signed in on). False if it isn't one of its teams."""
+        with self.lock:
+            us = self.users()
+            u = us.get(name)
+            if not u or key not in {ref_key(t) for t in teams_of(u, self.home)}:
+                return False
+            u["active"] = key
+            self._write("users.json", us)
+        return True
+
+    def add_teams(self, name, refs, activate=True):
+        """Add teams to an account (deduped on platform + league + team; never removes any). The first new one
+        becomes the one it sees. Returns how many were new."""
+        with self.lock:
+            us = self.users()
+            u = us.get(name)
+            if not u:
+                return 0
+            have = teams_of(u, self.home)
+            keys = {ref_key(t) for t in have}
+            new = []
+            for r in refs or []:
+                r = {k: str(v) for k, v in dict(r).items() if v is not None and k in REF_FIELDS}
+                if str(r.get("team", "")).isdigit() and r.get("league") and ref_key(r) not in keys:
+                    r.setdefault("platform", "espn")
+                    keys.add(ref_key(r))
+                    new.append(r)
+            if new:
+                u["teams"] = have + new
+                if activate:
+                    u["active"] = ref_key(new[0])
+                self._write("users.json", us)
+        return len(new)
+
+    def remove_team(self, name, key):
+        """Take a team off an account. An account keeps at least one team, and the operator keeps its own."""
+        with self.lock:
+            us = self.users()
+            u = us.get(name)
+            if not u:
+                return False
+            ts = teams_of(u, self.home)
+            own = self._own(is_operator(u))
+            keep = [t for t in ts if ref_key(t) != key]
+            if len(keep) == len(ts) or not keep or (own and ref_key(own[0]) == key):
+                return False
+            u["teams"] = keep
+            if u.get("active") == key:
+                u.pop("active", None)
+            self._write("users.json", us)
+        return True
+
+    def refs_in_use(self, home_league=None):
+        """{ref key: (ref, newest last use, account name)} for every team someone is looking at that is NOT in the
+        operator's league (those are built by friend_builds). The account is whose login reads it."""
+        out = {}
+        for n, u in self.users().items():
+            act = active_ref(u, self.home)
+            if not act or not act.get("league") or str(act.get("league")) == str(home_league or self.home.get("league")) \
+                    and (act.get("platform") or "espn") == (self.home.get("platform") or "espn"):
+                continue
+            seen = int(u.get("seen") or u.get("created") or 0)
+            k = ref_key(act)
+            if k not in out or seen > out[k][1]:
+                out[k] = (act, seen, n)
+        return out
 
     def teams(self):
         """{team id: newest last use (seconds, 0 = never)} for every friend's team that has an account."""

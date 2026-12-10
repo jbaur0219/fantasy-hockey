@@ -1806,6 +1806,7 @@ body.nophoto .rkv-r+.rkv-r:before{left:44px}
 .st-acct .row-t{font-size:20px;font-weight:600}
 .st-v{flex:none;font-size:17px;color:var(--label2);letter-spacing:-.022em}
 .st-ch{flex:none;width:14px;height:14px;margin-left:-2px;color:var(--label3)}.st-ch svg{width:100%;height:100%}.st-ch svg .s{stroke-width:3.2}
+.st-ok{flex:none;width:20px;height:20px;color:var(--tint)}.st-ok svg{width:100%;height:100%}.st-ok svg .s{stroke-width:3}
 .st-blue{color:var(--tint)}.st-red{color:var(--red)}
 .st-rm{flex:none;min-height:32px;padding:0 12px;border:0;border-radius:16px;background:var(--fill,rgba(120,120,128,.16));color:var(--red);font:500 15px -apple-system,system-ui,sans-serif}
 .st-rm.on{background:var(--red);color:#fff}
