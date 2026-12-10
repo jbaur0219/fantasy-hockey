@@ -306,7 +306,11 @@ def add_sub(sub, user=None):
         row = {"endpoint": sub["endpoint"], "keys": {k: str(v)[:200] for k, v in sub["keys"].items()
                                                      if k in ("p256dh", "auth")}, "welcome_ok": welcomed}
         if user:
-            row["user"] = user                   # whose phone (alerts are still the owner's league for everyone)
+            row["user"] = user                   # whose phone: it gets that account's team's alerts (subs_for)
+        elif old.get(sub["endpoint"], {}).get("user"):
+            # linked again while signed out: still that person's phone. Dropping the name would send a friend's phone
+            # the owner's alerts (lineup and moves) from then on (security review 2026-12-10).
+            row["user"] = old[sub["endpoint"]]["user"]
         subs.append(row)
         write_atomic(DATA / "subs.json", json.dumps(subs[-20:]))
     log(f"phone linked for alerts ({len(subs[-20:])} total)")
@@ -407,31 +411,39 @@ def alert(title, body, tag="fh-health", team=None):
 
 
 
-def alerts_info():
-    """What the app needs to tell you why alerts are quiet: phones linked, whether the switch is on, the last pushes."""
+def alerts_info(team=None):
+    """What the app needs to tell you why alerts are quiet: phones linked, whether the switch is on, the last pushes.
+    Only the phones that get this team's alerts, and only pushes that went to them: a friend never sees the owner's
+    alert titles (they name his moves), and the other way round (security review 2026-12-10)."""
     try:
         rows = json.loads(ALERT_LOG.read_text(encoding="utf-8"))
     except Exception:
         rows = []
-    return {"on": SEND_ALERTS, "phones": len(load_subs()), "recent": rows[-5:]}
+    subs = subs_for(team)
+    mine = {_short(s.get("endpoint")) for s in subs}
+    rows = [dict(r, phones=[x for x in r.get("phones") or [] if x.get("phone") in mine]) for r in rows]
+    rows = [r for r in rows if r["phones"]]
+    return {"on": SEND_ALERTS, "phones": len(subs), "recent": rows[-5:]}
 
 
 TEST = {"at": 0.0}
 
 
-def send_test():
-    """A test push to every linked phone, on demand (once every 20 s). Works even with SEND_ALERTS off, so you can tell
-    a broken phone link from a switched-off morning alert. Says plainly what each phone's push service answered."""
+def send_test(team=None):
+    """A test push, on demand (once every 20 s), to the phones that get this team's alerts: a friend's test reaches
+    their own phone, never the owner's (it used to go to every linked phone). Works even with SEND_ALERTS off, so you
+    can tell a broken phone link from a switched-off morning alert. Says plainly what each phone's push service
+    answered."""
     if time.time() - TEST["at"] < 20:
-        return {"ok": False, "why": "wait a few seconds", **alerts_info()}
+        return {"ok": False, "why": "wait a few seconds", **alerts_info(team)}
     TEST["at"] = time.time()
-    subs = load_subs()
+    subs = subs_for(team)
     if not subs:
-        return {"ok": False, "why": "no phone is linked to the server yet", **alerts_info()}
+        return {"ok": False, "why": "no phone is linked to the server yet", **alerts_info(team)}
     res = push_to(subs, {"title": "Test alert", "body": "If you can read this, alerts work on this phone.",
                          "url": "./", "tag": "fh-test"}, "test")
     return {"ok": bool(res) and all(r["ok"] for r in res), "sent": sum(r["ok"] for r in res), "of": len(res),
-            "errors": [f"{r['code']} {r['detail']}" for r in res if not r["ok"]], **alerts_info()}
+            "errors": [f"{r['code']} {r['detail']}" for r in res if not r["ok"]], **alerts_info(team)}
 
 
 LOGIN_SIGNS = ("rejected your login cookies", "Missing login cookies")
@@ -1294,6 +1306,10 @@ def autopilot_info(me, team=None):
         can, why, connect = False, "Connect your ESPN account (Settings, Your teams) to turn on Autopilot.", True
     elif AUTHM.is_operator(me) and team is not None and not friend_cookies(me):
         can, why, connect = False, "This isn’t your team: Autopilot here needs its owner’s ESPN sign-in.", True
+    if me and not AUTHM.is_operator(me) and team is None:
+        # an account looking at the owner's team never sees the owner's Autopilot as on, or its lineup changes
+        # (security review 2026-12-10, PR #46)
+        return {"on": False, "can": can, "why": why, "connect": connect, "last": None}
     last = next((r for r in reversed(st["runs"]) if r.get("ok") or r.get("error")), None)
     return {"on": st["on"] and ESPN_WRITES, "can": can, "why": why, "connect": connect, "last": last}
 
@@ -1707,7 +1723,7 @@ class Handler(BaseHTTPRequestHandler):
         if route == "/api/subscribe":
             return self.json({"ok": add_sub(body, me and me["name"])})
         if route == "/api/alerts/test":
-            return self.json(send_test())
+            return self.json(send_test(self.team(me)))
         keep = body.get("keep")
         keep = None if keep in (None, "") else str(keep)[:300]
         self.json(request_refresh(str(body.get("reason") or "")[:40], keep, bool(body.get("force")),
@@ -1768,7 +1784,7 @@ class Handler(BaseHTTPRequestHandler):
         if path == "/api/push":
             return self.json({"key": vapid()["public"]})
         if path == "/api/alerts":
-            return self.json(alerts_info())
+            return self.json(alerts_info(team))
         if path == "/api/gamelog":
             return self.json(*gamelog_api(parse_qs(urlparse(self.path).query).get("ids", [""])[0]))
         if path.startswith("/api/"):
