@@ -524,7 +524,7 @@ button:active{opacity:.6}button[disabled]{opacity:.45}
 .msg{min-height:20px;color:var(--bad);font-size:15px;margin:12px 4px 0;text-align:center}
 .alt{display:block;margin:22px auto 0;background:none;color:var(--acc);font-weight:400;width:auto;min-height:44px;padding:0 12px}
 #su{display:none}body.su #su{display:flex}body:not(.su) #su+label:before{display:none}
-</style></head><body><main>
+__NAVCSS__</style></head><body>__NAV__<main>
 <h1 id="t">Sign in</h1><p class="sub" id="s">Fantasy Hockey</p>
 <form id="f" autocomplete="on" novalidate>
 <div class="grp">
@@ -554,3 +554,5 @@ fetch(su?'api/signup':'api/login',{method:'POST',headers:{'Content-Type':'applic
 .then(function(r){return r.json().then(function(j){return [r,j];});}).then(function(x){if(x[0].ok){var n=Q.get('next')||'';location.replace(/^\/(?!\/)[^\\]*$/.test(n)?n:'./');}else{m.textContent=x[1].error||'That didn’t work.';go.disabled=false;}})
 .catch(function(){m.textContent='No connection. Try again.';go.disabled=false;});};})();
 </script></body></html>"""
+import pagenav as _PN  # noqa: E402  (Back bar only when the app opened this page, e.g. Settings > Sign in)
+LOGIN_PAGE = LOGIN_PAGE.replace("__NAVCSS__", _PN.CSS).replace("__NAV__", _PN.bar("/", only_from_app=True))

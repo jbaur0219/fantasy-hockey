@@ -1415,34 +1415,51 @@ def connect_options():
 YAHOO_FOUND = {}                           # account -> the Yahoo teams its last sign-in found (Add only takes these)
 
 
-def plain_page(title, body_html, script=""):
-    """A small page in the app's colors for the connect steps (no app shell around them)."""
-    return ("<!doctype html><meta charset=utf-8><meta name=viewport content='width=device-width,initial-scale=1'>"
-            "<title>Fantasy Hockey</title><body style='font-family:-apple-system,sans-serif;padding:40px 20px;"
-            "background:#0b1d3a;color:#fff;max-width:520px;margin:auto'><h2>" + title + "</h2>" + body_html
-            + (f"<script>{script}</script>" if script else "")).encode()
+PAGE_CSS = (":root{--bg:#f2f2f7;--card:#fff;--tx:#000;--mut:#8e8e93;--sep:rgba(60,60,67,.29);--acc:#007aff;--bad:#ff3b30}"
+            "@media (prefers-color-scheme:dark){:root{--bg:#000;--card:#1c1c1e;--tx:#fff;--sep:rgba(84,84,88,.65);--acc:#0a84ff;--bad:#ff453a}}"
+            "*{box-sizing:border-box;-webkit-tap-highlight-color:transparent}html,body{margin:0;background:var(--bg);color:var(--tx);"
+            "font:17px/1.35 -apple-system,BlinkMacSystemFont,system-ui,sans-serif;-webkit-text-size-adjust:100%}"
+            "main{max-width:430px;margin:0 auto;padding:calc(env(safe-area-inset-top) + 52px) 16px calc(env(safe-area-inset-bottom) + 24px)}"
+            "h1{font-size:34px;font-weight:700;letter-spacing:.37px;margin:0 4px 6px;overflow-wrap:break-word}"
+            "p{color:var(--mut);font-size:15px;margin:0 4px 22px}a{color:var(--acc);text-decoration:none}"
+            ".grp{background:var(--card);border-radius:12px;overflow:hidden;margin-bottom:22px}"
+            ".row{display:block;width:100%;min-height:44px;padding:11px 16px;border:0;background:none;color:inherit;font:inherit;"
+            "text-align:left;position:relative}.row:active{background:rgba(128,128,128,.15)}"
+            ".row+.row:before{content:'';position:absolute;top:0;left:16px;right:0;height:.5px;background:var(--sep)}"
+            ".row small{display:block;color:var(--mut);font-size:13px;margin-top:2px}.row.off{opacity:.5}.err{color:var(--bad)}"
+            "a.big{display:block;min-height:50px;border-radius:12px;background:var(--acc);color:#fff;font-weight:600;"
+            "line-height:50px;text-align:center}a.big:active{opacity:.6}")
+
+
+def plain_page(title, body_html, script="", home="/"):
+    """A small page for the connect steps, in the app's iOS look, with the Back bar (the Home Screen app has no
+    browser bar, so every page needs its own way back)."""
+    import pagenav
+    return ("<!doctype html><html lang=en><head><meta charset=utf-8><meta name=viewport content='width=device-width,"
+            "initial-scale=1,viewport-fit=cover'><meta name=color-scheme content='light dark'><title>" + title
+            + "</title><style>" + PAGE_CSS + pagenav.CSS + "</style></head><body>" + pagenav.bar(home) + "<main><h1>"
+            + title + "</h1>" + body_html + "</main>" + (f"<script>{script}</script>" if script else "")
+            + "</body></html>").encode()
 
 
 def yahoo_pick_page(found):
     from html import escape
-    row = "display:block;margin:10px 0;padding:14px;border-radius:12px;background:#1c2f52;color:#fff;font:inherit;" \
-          "border:0;width:100%;text-align:left"
     rows = []
     for t in found:
         sub = escape(t["league_name"]) + (" &middot; " + escape(t["why"]) if t.get("why") else "")
         k = escape(f"{t['league']}.t.{t['team']}", True)
-        rows.append(f"<button style='{row}' data-k='{k}'><b>{escape(t['name'])}</b><br><small>{sub}</small></button>"
+        rows.append(f"<button class='row' data-k='{k}'>{escape(t['name'])}<small>{sub}</small></button>"
                     if t["supported"] else
-                    f"<div style='{row};opacity:.5'><b>{escape(t['name'])}</b><br><small>{sub}</small></div>")
-    if not rows:
-        rows.append("<p>We didn't find a Yahoo hockey team for this season on that Yahoo account.</p>")
+                    f"<div class='row off'>{escape(t['name'])}<small>{sub}</small></div>")
+    body = ("<p>Tap a team to add it. You can add more later from Settings.</p><div class=grp>" + "".join(rows) + "</div>"
+            if rows else "<p>We didn't find a Yahoo hockey team for this season on that Yahoo account.</p>"
+            "<a class=big href='/'>Back to the App</a>")
     js = ("document.querySelectorAll('[data-k]').forEach(function(b){b.onclick=function(){b.disabled=true;"
           "fetch('/api/connect/yahoo/teams',{method:'POST',credentials:'same-origin',headers:{'Content-Type':"
           "'application/json'},body:JSON.stringify({keys:[b.dataset.k]})}).then(function(r){return r.json();})"
           ".then(function(j){if(j.ok)location.replace('/');else{b.disabled=false;"
           "document.getElementById('err').textContent=j.error||'That didn’t work.';}});};});")
-    return plain_page("Pick your Yahoo team", "<p>Tap a team to add it. You can add more later from Settings.</p>"
-                      + "".join(rows) + "<p id='err' style='color:#ff6b6b'></p><p><a style='color:#6cf' href='/'>Back to the app</a></p>", js)
+    return plain_page("Pick your Yahoo team", body + "<p id='err' class='err'></p>", js)
 
 
 def yahoo_redirect(handler):
@@ -1507,12 +1524,14 @@ def league_teams(include_me=False):
 
 def invite_page():
     import html
+    import pagenav
     taken = AU.teams()
     opts = "".join(f"<option value={t}>{html.escape(n)}{' (has an account)' if t in taken else ''}</option>"
                    for t, n in sorted(league_teams(), key=lambda x: x[1].lower()))
     return ("<!doctype html><meta charset=utf-8><meta name=viewport content='width=device-width,initial-scale=1'>"
-            "<meta name=color-scheme content='light dark'><body style='font:17px -apple-system,system-ui,sans-serif;"
-            "max-width:430px;margin:0 auto;padding:56px 20px'><h1 style='font-size:28px'>Invite a friend</h1>"
+            "<meta name=color-scheme content='light dark'><style>" + pagenav.CSS + "</style>"
+            "<body style='font:17px -apple-system,system-ui,sans-serif;max-width:430px;margin:0 auto;padding:56px 20px'>"
+            + pagenav.bar("/") + "<h1 style='font-size:28px'>Invite a friend</h1>"
             "<p>Pick their team and make an invite link (works once, for 7 days). They open it, pick a name and "
             "password, and they're in. Their app shows their own team: their plan, lineup fixes and "
             "alerts. Making changes in ESPN from the app stays yours only.</p>"
@@ -1620,7 +1639,7 @@ class Handler(BaseHTTPRequestHandler):
             return self.send(303, b"", "text/plain", dict(nostore, Location="/login?next=/connect/yahoo"))
         if not yahoo_link.configured():
             return self.send(200, plain_page("Yahoo is coming soon", "<p>We're waiting on Yahoo to approve the app. "
-                             "<a style='color:#6cf' href='/'>Back</a></p>"), "text/html; charset=utf-8", nostore)
+                             "You can add an ESPN team now.</p><a class=big href='/connect/espn'>Connect ESPN</a>"), "text/html; charset=utf-8", nostore)
         if path == "/connect/yahoo":
             return self.send(303, b"", "text/plain",
                              dict(nostore, Location=yahoo_link.start_url(me["name"], yahoo_redirect(self))))
@@ -1634,8 +1653,8 @@ class Handler(BaseHTTPRequestHandler):
             log(f"yahoo connect failed for {me['name']}: {type(e).__name__}: {e}")
             from html import escape
             msg = str(e) if isinstance(e, ValueError) else "Yahoo didn't answer properly"
-            return self.send(200, plain_page("That didn't work", f"<p>{escape(msg)}.</p><p><a style='color:#6cf' "
-                             "href='/connect/yahoo'>Try again</a> &middot; <a style='color:#6cf' href='/'>Back</a></p>"),
+            return self.send(200, plain_page("That didn't work", f"<p>{escape(msg)}.</p>"
+                             "<a class=big href='/connect/yahoo'>Try Again</a>"),
                              "text/html; charset=utf-8", nostore)
         return self.send(200, yahoo_pick_page(YAHOO_FOUND[me["name"]]), "text/html; charset=utf-8", nostore)
     # ------------------------------------------------------------ Connect ESPN (espn_link.py)
