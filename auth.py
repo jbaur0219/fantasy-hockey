@@ -431,19 +431,23 @@ class Auth:
         if self._limited("ip:" + str(ip)):
             return None, "Too many tries. Wait a few minutes."
         h = _tok_hash(str(code or "").strip().lower())
-        inv = self._read("invites.json", {})
-        if h not in inv or inv[h].get("exp", 0) <= self.now():
+        with self.lock:                   # take the code before making the account: two sign-ups at once can't both
+            inv = self._read("invites.json", {})     # use one invite (security review 2026-12-10)
+            row = inv.pop(h, None)
+            if row is not None:
+                self._write("invites.json", inv)
+        if row is None or row.get("exp", 0) <= self.now():
             self._fail("ip:" + str(ip))
             return None, "That invite code isn't valid."
-        team = inv[h].get("team")
+        team = row.get("team")
         try:
             self.add_user(name, pw, teams=[self.team_ref(team)] if team is not None else None)
-        except ValueError as e:
+        except ValueError as e:                      # name taken, short password: the code still works
+            with self.lock:
+                inv = self._read("invites.json", {})
+                inv[h] = row
+                self._write("invites.json", inv)
             return None, str(e)
-        with self.lock:
-            inv = self._read("invites.json", {})
-            inv.pop(h, None)
-            self._write("invites.json", inv)
         return self.login(name, pw, ip)[0], None
 
 
