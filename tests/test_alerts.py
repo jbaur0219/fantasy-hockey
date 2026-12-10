@@ -96,7 +96,7 @@ class ServerTests(unittest.TestCase):
         work = S.DATA / "work"
         work.mkdir()
         sent = []
-        with mock.patch.object(S, "notify", lambda f: sent.append(json.loads(Path(f).read_text()))):
+        with mock.patch.object(S, "notify", lambda f, team=None: sent.append(json.loads(Path(f).read_text()))):
             def state(d):
                 (work / "injury_state.json").write_text(json.dumps(d))
                 S.injury_alerts_for(work)
@@ -186,7 +186,7 @@ class ExtraServerTests(unittest.TestCase):
         self.work = self.S.DATA / "work"
         self.work.mkdir()
         self.sent = []
-        self.patch = mock.patch.object(self.S, "alert", lambda t, b, tag="x": self.sent.append((t, b, tag)))
+        self.patch = mock.patch.object(self.S, "alert", lambda t, b, tag="x", team=None: self.sent.append((t, b, tag)))
         self.patch.start()
         self.today = self.S.et_now().strftime("%Y-%m-%d")
 

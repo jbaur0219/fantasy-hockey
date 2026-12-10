@@ -14,8 +14,10 @@ How it works
   - The server only REQUIRES sign-in when AUTH=1 (Railway Variables). Until then the app works exactly as before, and
     signing in is only needed for the owner's private pages (/admin/backtest, /admin/lifetime).
 
-Each account can carry its own league settings (platform, league id, team id) for when builds run per user; today
-every account sees the owner's league (see claude/railway-setup.md, "Multi-user").
+Friends in the owner's league: an invite can name a team (POST /api/invite {"team": 5}). The account it makes is tied
+to that team (league.team_id) and the server builds and serves that team's own app (server.friend_builds). An account
+with no team sees the owner's team, as before. Last use is remembered per account (at most one write an hour), so the
+server only keeps building teams somebody is using.
 """
 import hashlib
 import hmac
@@ -36,6 +38,7 @@ FAIL_WINDOW = 15 * 60              # ...in this many seconds
 SCRYPT = {"n": 2 ** 14, "r": 8, "p": 1}
 NAME_RE = re.compile(r"^[a-z0-9][a-z0-9_.-]{2,31}$")
 MIN_PW, MAX_PW = 8, 200
+SEEN_EVERY = 3600                  # write an account's last use at most once an hour
 
 
 def _b(x):
@@ -67,12 +70,22 @@ def norm_name(name):
     return str(name or "").strip().lower()
 
 
+def team_of(u):
+    """The friend's team an account is tied to (an int), or None: the owner, and members with no team, see the owner's
+    team."""
+    if not u or u.get("role") == "owner":
+        return None
+    t = str((u.get("league") or {}).get("team_id") or "")
+    return int(t) if t.isdigit() else None
+
+
 class Auth:
     def __init__(self, data_dir, now=time.time):
         self.dir = Path(data_dir)
         self.now = now
         self.lock = threading.Lock()
         self.fails = {}                       # key -> [timestamps]
+        self._seen = {}                       # account -> last time its last use was written down
         # a password check is slow on purpose; this dummy hash keeps "no such user" just as slow
         self._dummy = hash_password(secrets.token_hex(8))
 
@@ -202,7 +215,24 @@ class Auth:
                 if h in ss:
                     ss[h]["exp"] = int(t + SESSION_DAYS * 86400)
                     self._write("sessions.json", ss)
-        return {"name": s["user"], "role": u.get("role", "member"), "league": u.get("league") or {}}
+        if t - self._seen.get(s["user"], 0) >= SEEN_EVERY:
+            self._seen[s["user"]] = t
+            with self.lock:
+                us = self.users()
+                if s["user"] in us:
+                    us[s["user"]]["seen"] = int(t)
+                    self._write("users.json", us)
+        return {"name": s["user"], "role": u.get("role", "member"), "league": u.get("league") or {},
+                "team": team_of(u)}
+
+    def teams(self):
+        """{team id: newest last use (seconds, 0 = never)} for every friend's team that has an account."""
+        out = {}
+        for u in self.users().values():
+            t = team_of(u)
+            if t is not None:
+                out[t] = max(out.get(t, 0), int(u.get("seen") or u.get("created") or 0))
+        return out
 
     def logout(self, tok):
         if not tok:
@@ -218,11 +248,14 @@ class Auth:
         self._write("sessions.json", ss)
 
     # ------------------------------------------------------------ invites
-    def invite(self, by):
+    def invite(self, by, team=None):
+        """A one-time code. With a team, the account it makes is tied to that team in the owner's league."""
         code = "-".join(secrets.token_hex(2) for _ in range(3))     # e.g. 4f1a-09bc-77de: easy to read out
         with self.lock:
             inv = {k: v for k, v in self._read("invites.json", {}).items() if v.get("exp", 0) > self.now()}
             inv[_tok_hash(code)] = {"by": by, "exp": int(self.now() + INVITE_DAYS * 86400)}
+            if team is not None:
+                inv[_tok_hash(code)]["team"] = int(team)
             self._write("invites.json", inv)
         return code
 
@@ -235,8 +268,9 @@ class Auth:
         if h not in inv or inv[h].get("exp", 0) <= self.now():
             self._fail("ip:" + str(ip))
             return None, "That invite code isn't valid."
+        team = inv[h].get("team")
         try:
-            self.add_user(name, pw)
+            self.add_user(name, pw, league={"team_id": str(team)} if team is not None else None)
         except ValueError as e:
             return None, str(e)
         with self.lock:

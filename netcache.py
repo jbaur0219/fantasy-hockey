@@ -6,6 +6,10 @@ Record / replay every web request a build makes, so a build can be repeated exac
   FH_REPLAY=snap.json.gz python build.py   -> no network at all: answers come from the file, the clock is frozen
                                               at the recorded build time, so the page comes out the same every time
 
+  FH_SHARE=snap.json.gz python build.py    -> a friend's team in the same league: answers the owner's build just got
+                                              are reused, anything else (that team's own lineups, claims) is asked of
+                                              ESPN. The clock is NOT frozen and the team's own state is written as usual.
+
 Nothing here is used in a normal build. Login cookies are never saved (only the URL and the response).
 """
 import gzip
@@ -46,6 +50,13 @@ def _key(url, params=None, headers=None):
 
 def _get(url, params=None, headers=None, **kw):
     k = _key(url, params, headers)
+    if STATE["mode"] == "share":
+        hits = [h for h in STATE["store"].get(k) or [] if not h.get("error")]
+        if hits:
+            STATE["shared"] = STATE.get("shared", 0) + 1
+            return _Resp(hits[-1]["status"], hits[-1]["text"], url)    # the newest answer the owner's build got
+        STATE["fetched"] = STATE.get("fetched", 0) + 1
+        return _real_get(url, params=params, headers=headers, **kw)
     if STATE["mode"] == "replay":
         hits = STATE["store"].get(k)
         if not hits:
@@ -86,8 +97,18 @@ def _freeze_clock():
 
 def install():
     """Call at the very start of build.py. Does nothing unless FH_RECORD or FH_REPLAY is set."""
-    rec, rep = os.environ.get("FH_RECORD"), os.environ.get("FH_REPLAY")
-    if rep:
+    rec, rep, share = os.environ.get("FH_RECORD"), os.environ.get("FH_REPLAY"), os.environ.get("FH_SHARE")
+    if share and not rep:
+        try:
+            with gzip.open(share, "rt", encoding="utf-8") as f:
+                snap = json.load(f)
+        except Exception as e:                  # no usable copy: an ordinary build, every answer from ESPN
+            print(f"  (shared answers unreadable, reading everything: {type(e).__name__})")
+            return
+        STATE.update(mode="share", path=share, store=snap.get("responses") or {})
+        requests.get = _get
+        print(f"  (reusing {len(STATE['store'])} answers from the league's last build)")
+    elif rep:
         with gzip.open(rep, "rt", encoding="utf-8") as f:
             snap = json.load(f)
         STATE.update(mode="replay", path=rep, store=snap["responses"], now=snap["now_ms"])
@@ -110,6 +131,8 @@ def now_ms():
 
 
 def save():
+    if STATE["mode"] == "share":
+        print(f"  shared answers used {STATE.get('shared', 0)}, asked ESPN {STATE.get('fetched', 0)}")
     if STATE["mode"] != "record":
         return
     with gzip.open(STATE["path"], "wt", encoding="utf-8") as f:

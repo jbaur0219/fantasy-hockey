@@ -32,6 +32,8 @@ Settings (environment variables)
   FH_BUILD_CMD           test hook: run this instead of build.py
   OWNER_USER, OWNER_PASSWORD   the owner account, made (or its password updated) on boot; see auth.py
   ESPN_WRITES=0          turn off "Do it in ESPN" (the app's only write to ESPN; owner sign-in is always required)
+  TEAM_ID                the owner's team (default 1). A friend signed in with an account tied to another team in the
+                         same league gets that team's own app (see "Friends' teams" below).
   AUTH=1                 require sign-in for the app, its data and every API. Off (the default) the app works as
                          before; only the owner pages (/admin/backtest, /admin/lifetime, /admin/selfcheck) need sign-in.
 """
@@ -52,6 +54,16 @@ from urllib.parse import parse_qs, unquote, urlparse
 
 import auth as AUTHM
 
+# Friends' teams (rollout phase 1, 2026-12-10): friends in the owner's league each get the app for their own team.
+#   - The owner makes an invite for a team (/admin/invite); the account it makes is tied to that team (auth.py).
+#   - After each owner build goes live, the server builds every friend's team that was used in the last
+#     FRIEND_IDLE_DAYS days (every team at the morning build), one at a time, reusing the owner build's ESPN answers
+#     (netcache FH_SHARE): only that team's own lineups and claims are read again. The owner's login reads every team.
+#   - Each friend's team keeps its own plan, Keep list and move log (DATA_DIR/teams/<id>/state, paths.py), its own live
+#     page (teams/<id>/live) and its own alerts (only phones signed in to that team get them).
+#   - "Do it in ESPN" stays the owner's only: it changes a team with the owner's ESPN login.
+#   - The owner's builds come first: a build waiting in line stops the friends' round; the next round picks it up.
+
 CODE = Path(__file__).resolve().parent
 DATA = Path(os.environ.get("DATA_DIR") or CODE / "data").resolve()
 PORT = int(os.environ.get("PORT", "8080"))
@@ -68,11 +80,16 @@ BUILD_CMD = shlex.split(os.environ.get("FH_BUILD_CMD", "")) or [sys.executable, 
 PERSIST = ("plan_state.json", "keep.json", "cache", "history")
 LIVE = DATA / "live"
 RUNS = DATA / "runs.json"
+OWNER_TEAM = int(os.environ.get("TEAM_ID") or 1)
+TEAMS = DATA / "teams"
+FRIEND_IDLE_DAYS = 7                        # a friend's team not opened in this long is built only in the morning
+FRIEND_MAX = 15
 
 LOCK = threading.Lock()
 PUB = threading.RLock()                     # one publish at a time (full builds and quick app-code updates)
 ST = {"building": None, "queued": None, "pending": {}, "last_start": 0.0, "last_error": None, "alerted_day": None,
-      "login": False, "login_alert_day": None, "held_alert_at": 0.0, "morning_at": 0.0, "reminded_day": None}
+      "login": False, "login_alert_day": None, "held_alert_at": 0.0, "morning_at": 0.0, "reminded_day": None,
+      "team_keep": {}, "team_want": set(), "team_reminded": {}}
 GZ = {}
 ET = None
 
@@ -137,15 +154,29 @@ def save_runs(runs):
     write_atomic(RUNS, json.dumps(runs[-200:]))
 
 
-def live_dir():
+def tdir(team=None):
+    """Where a team's own server files live: the owner's straight in DATA_DIR (as always), a friend's in teams/<id>."""
+    return DATA if team is None else TEAMS / str(int(team))
+
+
+def live_dir(team=None):
+    link = LIVE if team is None else tdir(team) / "live"
     try:
-        return LIVE.resolve() if LIVE.exists() else None
+        return link.resolve() if link.exists() else None
     except OSError:
         return None
 
 
-def data_age_min():
-    d = live_dir()
+def friend_live_teams():
+    """Friends' teams that have a live page."""
+    try:
+        return sorted(int(p.name) for p in TEAMS.iterdir() if p.name.isdigit() and live_dir(int(p.name)))
+    except OSError:
+        return []
+
+
+def data_age_min(team=None):
+    d = live_dir(team)
     if not d:
         return None
     at = (read_json(d / "health.json", {}) or {}).get("at")
@@ -233,6 +264,16 @@ def record_sends(title, results, kind="alert"):
             + ("sent" if r["ok"] else f"FAILED {r['code']} {r['detail']}"))
 
 
+def subs_for(team=None):
+    """The phones that get a team's alerts: phones signed in to a friend's team get that team's; every other phone (the
+    owner, members with no team, phones linked before sign-in) gets the owner's, as before."""
+    try:
+        users = AU.users()
+    except Exception:
+        users = {}
+    return [s for s in load_subs() if AUTHM.team_of(users.get(s.get("user"))) == team]
+
+
 def push_to(subs, payload, kind="alert"):
     """Send to these phones now. Phones whose alert link the phone maker says is gone are forgotten (the app links the
     phone again by itself next time it opens). Returns the per-phone results."""
@@ -272,20 +313,20 @@ def welcome(endpoint):
 
 
 # ---------------------------------------------------------------- building
-def notify(payload_file):
+def notify(payload_file, team=None):
     if not SEND_ALERTS:
         log("alert skipped (SEND_ALERTS is off)")
         return
     try:
-        push_to(load_subs(), json.loads(Path(payload_file).read_text(encoding="utf-8")))
+        push_to(subs_for(team), json.loads(Path(payload_file).read_text(encoding="utf-8")))
     except Exception as e:
         log(f"alert failed: {e}")
 
 
-def alert(title, body, tag="fh-health"):
-    f = DATA / "alert.json"
+def alert(title, body, tag="fh-health", team=None):
+    f = tdir(team) / "alert.json"
     write_atomic(f, json.dumps({"title": title, "body": body, "url": "./", "tag": tag}))
-    notify(f)
+    notify(f, team)
 
 
 
@@ -333,14 +374,14 @@ def login_failed(tail):
               "The app keeps showing the last update until then.")
 
 
-def gate(site):
+def gate(site, team=None):
     """(publish?, reason) using the same rule as the workflow's publish check."""
     sys.path.insert(0, str(CODE / "tools"))
     import publish_gate as G
     new = read_json(site / "health.json")
     if new is None:
         return True, "no health file from the build", None
-    ld = live_dir()
+    ld = live_dir(team)
     live = read_json(ld / "health.json") if ld else None
     publish, why = G.decide(new, live if G.degraded(new) else None, int(time.time() * 1000))
     if not publish:
@@ -351,9 +392,9 @@ def gate(site):
     return True, why, None
 
 
-def publish(site):
+def publish(site, team=None):
     with PUB:
-        _publish(site)
+        _publish(site, team)
 
 
 APP_KEEP = 8   # how many earlier app code versions stay downloadable
@@ -383,26 +424,27 @@ def carry_app_files(old, site, keep=APP_KEEP):
                     pass
 
 
-def _publish(site):
+def _publish(site, team=None):
     try:
-        carry_app_files(live_dir(), Path(site))
+        carry_app_files(live_dir(team), Path(site))
     except Exception as e:                    # never block going live over this
         log(f"could not keep the earlier app files: {e}")
-    sites = DATA / "sites"
-    sites.mkdir(exist_ok=True)
+    base = tdir(team)
+    sites = base / "sites"
+    sites.mkdir(parents=True, exist_ok=True)
     dest = sites / str(int(time.time() * 1000))
     shutil.move(str(site), str(dest))
-    tmp = DATA / ".live_tmp"
+    tmp = base / ".live_tmp"
     if tmp.is_symlink() or tmp.exists():
         tmp.unlink()
     tmp.symlink_to(dest)
-    os.replace(tmp, LIVE)                      # one atomic step: visitors get the old page or the new one, never a mix
+    os.replace(tmp, LIVE if team is None else base / "live")                      # one atomic step: visitors get the old page or the new one, never a mix
     GZ.clear()
     for old in sorted(sites.iterdir(), key=lambda p: p.name)[:-3]:
         shutil.rmtree(old, ignore_errors=True)
 
 
-def injury_alerts_for(work):
+def injury_alerts_for(work, team=None):
     """Push once for each player who has just become OUT / IR / suspended on your roster. The very first build only
     records who is already hurt, so turning this on never fires a burst of old news. A player who gets healthy and is
     hurt again alerts again."""
@@ -410,7 +452,7 @@ def injury_alerts_for(work):
         cur = read_json(work / "injury_state.json")
         if not isinstance(cur, dict):
             return
-        seen_f = DATA / "injury_seen.json"
+        seen_f = tdir(team) / "injury_seen.json"
         seen = read_json(seen_f)
         write_atomic(seen_f, json.dumps(sorted(cur)))
         if seen is None:
@@ -418,9 +460,9 @@ def injury_alerts_for(work):
             return
         for pid in sorted(set(cur) - set(seen)):
             log(f"injury alert: {cur[pid]['title']} | {cur[pid]['body']}")
-            f = DATA / "injury_alert.json"
+            f = tdir(team) / "injury_alert.json"
             write_atomic(f, json.dumps(cur[pid]))
-            notify(f)
+            notify(f, team)
     except Exception as e:                                        # an extra: never fail a build over it
         log(f"injury alerts skipped: {type(e).__name__}: {e}")
 
@@ -429,7 +471,7 @@ SWING = 0.15                 # win chance has to move this much (15 points) sinc
 SWING_MAX_PER_DAY = 3
 
 
-def extra_alerts_for(work):
+def extra_alerts_for(work, team=None):
     """Lineup problems, matchup swings in the last two days, next week's plan on the last evening of a matchup, and the
     two playoff-trade pushes (Feb 1, the day before the trade deadline; after 10 AM).
     What was already sent lives in alerts_seen.json so each one goes out once."""
@@ -439,7 +481,7 @@ def extra_alerts_for(work):
         st = read_json(work / "alerts_state.json")
         if not isinstance(st, dict):
             return
-        seen_f = DATA / "alerts_seen.json"
+        seen_f = tdir(team) / "alerts_seen.json"
         seen = read_json(seen_f) or {}
         today = et_now().strftime("%Y-%m-%d")
         lu = st.get("lineup")
@@ -449,7 +491,8 @@ def extra_alerts_for(work):
             new = [i for i in lu["items"] if i["key"] not in keys]
             if new:
                 dl = f" Fix it in ESPN before {lu['deadline']}." if lu.get("deadline") else ""
-                alert("Fantasy Hockey \u00b7 Fix your lineup", " ".join(i["text"] for i in new[:2]) + dl, "fh-lineup")
+                alert("Fantasy Hockey \u00b7 Fix your lineup", " ".join(i["text"] for i in new[:2]) + dl, "fh-lineup",
+                      team)
             seen["lineup"] = {"date": today, "keys": sorted(keys | {i["key"] for i in lu["items"]})}
         sw = st.get("swing")
         if sw:
@@ -462,16 +505,16 @@ def extra_alerts_for(work):
                 alert(f"Fantasy Hockey \u00b7 Win chance {'up' if up else 'down'} to {sw['p'] * 100:.0f}%",
                       f"It was {b['p'] * 100:.0f}%. You {lead} {sw['opp_name']} "
                       + (f"{sw['me']:.1f} to {sw['opp']:.1f}" if lead != "are tied with" else f"at {sw['me']:.1f}")
-                      + f" with {sw['days_left']} day{'s' if sw['days_left'] != 1 else ''} left.", "fh-swing")
+                      + f" with {sw['days_left']} day{'s' if sw['days_left'] != 1 else ''} left.", "fh-swing", team)
                 b = {"date": today, "p": sw["p"], "n": b["n"] + 1}
             seen["swing"] = b
         la = st.get("lookahead")
         if la and et_now().hour >= 17 and seen.get("lookahead") != la["mp"]:
-            alert(la["title"], la["body"], "fh-lookahead")
+            alert(la["title"], la["body"], "fh-lookahead", team)
             seen["lookahead"] = la["mp"]
         po = st.get("playoffs")                                   # playoff trades: Feb 1 and the deadline's eve
         if po and et_now().hour >= 10 and po["key"] not in (seen.get("playoffs") or []):
-            alert(po["title"], po["body"], "fh-playoffs")
+            alert(po["title"], po["body"], "fh-playoffs", team)
             seen["playoffs"] = (seen.get("playoffs") or []) + [po["key"]]
         write_atomic(seen_f, json.dumps(seen))
     except Exception as e:                                        # an extra: never fail a build over it
@@ -509,12 +552,8 @@ def do_build(reason, keep):
     work = DATA / "work"
     shutil.rmtree(work, ignore_errors=True)
     work.mkdir(parents=True)
-    env = dict(os.environ)
-    if not env.get("ESPN_S2") and env.get("ESPN_2"):
-        env["ESPN_S2"] = env["ESPN_2"]
+    env = build_env()
     env["FH_KEEP"] = keep or ""
-    if HOT["web"]:
-        env["FH_WEB_DIR"] = str(HOT["web"])
     env["FH_RECORD"] = str(work / "snapshot.json.gz")
     t0 = time.time()
     log(f"build start: {reason}")
@@ -577,6 +616,90 @@ def do_build(reason, keep):
             ST["reminded_day"] = day
             notify(keep_reminder)
             log("move reminder sent")
+    friend_builds(reason, work / "snapshot.json.gz")
+    return True
+
+
+def build_env():
+    env = dict(os.environ)
+    if not env.get("ESPN_S2") and env.get("ESPN_2"):
+        env["ESPN_S2"] = env["ESPN_2"]
+    if HOT["web"]:
+        env["FH_WEB_DIR"] = str(HOT["web"])
+    return env
+
+
+def friend_teams(reason):
+    """Friends' teams to build after this owner build: ones asked for first, then every team someone used in the last
+    FRIEND_IDLE_DAYS days (every team with an account at the morning build, so nobody wakes up to old news)."""
+    try:
+        seen = AU.teams()
+    except Exception as e:
+        log(f"friends' teams unreadable: {e}")
+        return []
+    with LOCK:
+        want = set(ST["team_want"])
+    cutoff = time.time() - FRIEND_IDLE_DAYS * 86400
+    every = reason.startswith("morning")
+    ts = [t for t in sorted(seen) if t != OWNER_TEAM
+          and (t in want or every or seen[t] >= cutoff or live_dir(t) is None)]
+    return (sorted(t for t in ts if t in want) + [t for t in ts if t not in want])[:FRIEND_MAX]
+
+
+def friend_builds(reason, snapshot):
+    """Build each friend's team on the owner build's ESPN answers. Never fails the owner's build."""
+    for t in friend_teams(reason):
+        with LOCK:
+            if ST["queued"]:
+                log("friends' teams: an owner build is waiting, the rest go after it")
+                return
+        try:
+            do_team_build(t, reason, snapshot)
+        except Exception as e:
+            log(f"team {t} build crashed: {type(e).__name__}: {e}")
+
+
+def do_team_build(team, reason, snapshot):
+    base = tdir(team)
+    work, state = base / "work", base / "state"
+    shutil.rmtree(work, ignore_errors=True)
+    work.mkdir(parents=True)
+    (state / "history").mkdir(parents=True, exist_ok=True)
+    env = build_env()
+    env.pop("FH_RECORD", None)
+    with LOCK:
+        keep = ST["team_keep"].pop(team, "")
+        ST["team_want"].discard(team)
+    env.update(TEAM_ID=str(team), FH_STATE_DIR=str(state), FH_FRIEND="1", FH_KEEP=keep or "")
+    if Path(snapshot).exists():
+        env["FH_SHARE"] = str(snapshot)
+    t0 = time.time()
+    with open(work / "build.log", "w", encoding="utf-8") as f:
+        try:
+            code = subprocess.run(BUILD_CMD, cwd=work, env=env, stdout=f, stderr=subprocess.STDOUT,
+                                  timeout=BUILD_TIMEOUT).returncode
+        except subprocess.TimeoutExpired:
+            code = -9
+    site = work / "site"
+    if code != 0 or not (site / "index.html").exists():
+        tail = (work / "build.log").read_text(encoding="utf-8", errors="replace")[-600:]
+        log(f"team {team} build FAILED ({code}) after {time.time() - t0:.0f}s\n{tail}")
+        return False
+    ok, why, _ = gate(site, team)
+    if not ok:
+        log(f"team {team} HELD BACK: {why}")
+        return True
+    publish(site, team)
+    injury_alerts_for(work, team)
+    extra_alerts_for(work, team)
+    if reason.startswith("morning") and (work / "notify_payload.json").exists():
+        notify(work / "notify_payload.json", team)
+    elif reason.startswith("pre-game") and (work / "reminder_payload.json").exists():
+        day = et_now().date()
+        if ST["team_reminded"].get(team) != day:
+            ST["team_reminded"][team] = day
+            notify(work / "reminder_payload.json", team)
+    log(f"team {team} published in {time.time() - t0:.0f}s ({why})")
     return True
 
 
@@ -636,9 +759,19 @@ def _settled(reason):
     log(f"stats settled: {reason} -> {request_build(reason, settle=False)}")
 
 
-def request_refresh(reason, keep, force):
-    """The app asked for fresh data (on open, the Refresh button, the Keep button)."""
-    age = data_age_min()
+def request_refresh(reason, keep, force, team=None):
+    """The app asked for fresh data (on open, the Refresh button, the Keep button). A friend's team is rebuilt right
+    after the owner's next build (a Keep tap or a forced refresh starts one)."""
+    if team is not None:
+        with LOCK:
+            ST["team_want"].add(team)
+            if keep is not None:
+                ST["team_keep"][team] = keep
+        if keep is not None or force:
+            team_age = data_age_min(team)
+            res = request_refresh(reason, None, True)
+            return dict(res, age_min=team_age)
+    age = data_age_min(team)
     label = f"{reason or 'on-open'} {datetime.now():%Y-%m-%d %H:%M}"
     if keep is not None:                                        # a Keep tap must never be dropped: queue it if needed
         return {"state": request_build(label, keep, settle=False), "age_min": age}
@@ -660,12 +793,12 @@ def request_refresh(reason, keep, force):
     return {"state": "started", "age_min": age}
 
 
-def status():
+def status(team=None):
     with LOCK:
         b = ST["building"]
-    age = data_age_min()
+    age = data_age_min(team)
     return {"ok": True, "building": bool(b), "age_min": None if age is None else round(age, 1),
-            "has_site": live_dir() is not None, "last_error": ST["last_error"], "login_expired": ST["login"]}
+            "has_site": live_dir(team) is not None, "last_error": ST["last_error"], "login_expired": ST["login"]}
 
 
 # ---------------------------------------------------------------- scheduler.py, run locally
@@ -745,16 +878,27 @@ def web_dir():
 
 
 def shell_update(why):
-    """Put new app code live next to the current data: no ESPN build, a second or two. The open app reloads itself."""
+    """Put new app code live next to the current data, for the owner's team and every friend's: no ESPN build, a second
+    or two. The open app reloads itself. True when the owner's page changed."""
+    done = _shell_one(why, None)
+    for t in friend_live_teams():
+        try:
+            _shell_one(why, t)
+        except Exception as e:
+            log(f"team {t} shell update failed: {e}")
+    return done
+
+
+def _shell_one(why, team):
     import site_builder
     import pwa
     with PUB:                                     # a full build cannot go live halfway through this
         for _ in range(2):
-            src = live_dir()
+            src = live_dir(team)
             if not src:
                 return False
             site_builder.WEB = web_dir()
-            work = DATA / "shellwork"
+            work = tdir(team) / "shellwork"
             shutil.rmtree(work, ignore_errors=True)
             shutil.copytree(src, work)
             before = (read_json(work / "version.json", {}) or {}).get("code")
@@ -764,10 +908,10 @@ def shell_update(why):
             if after == before:
                 shutil.rmtree(work, ignore_errors=True)
                 return False
-            if live_dir() != src:                  # cannot happen while PUB is held; kept as a guard
+            if live_dir(team) != src:              # cannot happen while PUB is held; kept as a guard
                 continue
-            _publish(work)
-            log(f"app code {before} -> {after} live in seconds ({why})")
+            _publish(work, team)
+            log(f"app code {before} -> {after} live in seconds ({why})" + (f", team {team}" if team else ""))
             return True
     return False
 
@@ -957,15 +1101,32 @@ def owner_page(name):
     return None
 
 
-INVITE_PAGE = (b"<!doctype html><meta charset=utf-8><meta name=viewport content='width=device-width,initial-scale=1'>"
-               b"<meta name=color-scheme content='light dark'><body style='font:17px -apple-system,system-ui,sans-serif;"
-               b"max-width:430px;margin:0 auto;padding:56px 20px'><h1 style='font-size:28px'>Invite a friend</h1>"
-               b"<p>Make a one-time code (good for 7 days). They open the app, tap \"Have an invite code?\" and pick a "
-               b"name and password. Everyone sees your league for now.</p><button id=b style='font:inherit;padding:12px 18px;"
-               b"border:0;border-radius:12px;background:#007aff;color:#fff'>Make a code</button><p id=c "
-               b"style='font:600 28px ui-monospace,monospace;margin-top:24px'></p><script>b.onclick=function(){"
-               b"fetch('/api/invite',{method:'POST',headers:{'Content-Type':'application/json'},body:'{}'})"
-               b".then(function(r){return r.json()}).then(function(j){c.textContent=j.code||j.error})}</script>")
+def league_teams():
+    """[(id, name)] of the other teams in the owner's league, from the live page's data."""
+    live = live_dir()
+    d = read_json(live / "data.json") if live else None
+    return [(int(t["id"]), str(t.get("name") or f"Team {t['id']}")) for t in (d or {}).get("teams") or []
+            if isinstance(t, dict) and str(t.get("id", "")).isdigit() and not t.get("me")]
+
+
+def invite_page():
+    import html
+    taken = AU.teams()
+    opts = "".join(f"<option value={t}>{html.escape(n)}{' (has an account)' if t in taken else ''}</option>"
+                   for t, n in sorted(league_teams(), key=lambda x: x[1].lower()))
+    return ("<!doctype html><meta charset=utf-8><meta name=viewport content='width=device-width,initial-scale=1'>"
+            "<meta name=color-scheme content='light dark'><body style='font:17px -apple-system,system-ui,sans-serif;"
+            "max-width:430px;margin:0 auto;padding:56px 20px'><h1 style='font-size:28px'>Invite a friend</h1>"
+            "<p>Pick their team and make a one-time code (good for 7 days). They open the app, tap \"Have an invite "
+            "code?\" and pick a name and password. Their app shows their own team: their plan, lineup fixes and "
+            "alerts. Making changes in ESPN from the app stays yours only.</p>"
+            "<select id=t style='font:inherit;width:100%;padding:12px;border-radius:12px;margin-bottom:12px'>"
+            "<option value=''>No team (sees your team)</option>" + opts + "</select>"
+            "<button id=b style='font:inherit;padding:12px 18px;border:0;border-radius:12px;background:#007aff;"
+            "color:#fff'>Make a code</button><p id=c style='font:600 28px ui-monospace,monospace;margin-top:24px'></p>"
+            "<script>b.onclick=function(){fetch('/api/invite',{method:'POST',headers:{'Content-Type':"
+            "'application/json'},body:JSON.stringify(t.value?{team:+t.value}:{})}).then(function(r){return r.json()})"
+            ".then(function(j){c.textContent=j.code||j.error})}</script>").encode()
 
 
 # Reachable without signing in even when AUTH=1: the sign-in page and its API, plus what iOS needs to put the app on the
@@ -1024,6 +1185,12 @@ class Handler(BaseHTTPRequestHandler):
         except Exception:
             return None
 
+    @staticmethod
+    def team(me):
+        """The friend's team this account sees, or None for the owner's team."""
+        t = me and me.get("team")
+        return t if t is not None and t != OWNER_TEAM else None
+
     def same_origin(self):
         """A POST must come from this app's own pages (blocks other sites posting with your cookie)."""
         if "application/json" not in (self.headers.get("Content-Type") or ""):
@@ -1054,7 +1221,9 @@ class Handler(BaseHTTPRequestHandler):
             body = {}
         # Checked whenever a cookie could matter: the sign-in routes, and everything once sign-in is required.
         # (With AUTH off /api/refresh and /api/subscribe stay exactly as before: open to the app, no cookie involved.)
-        if (AUTH_ON or route not in ("/api/refresh", "/api/subscribe")) and not self.same_origin():
+        # Every POST must come from the app's own pages (since friends' teams, 2026-12-10: refresh and subscribe too,
+        # so another site can't start builds or link phones; AUTH=1 is what keeps out someone with the address).
+        if not self.same_origin():
             return self.json({"error": "forbidden"}, 403)
         if route == "/api/login":
             tok, why = AU.login(str(body.get("name") or "")[:64], str(body.get("password") or "")[:200],
@@ -1077,12 +1246,20 @@ class Handler(BaseHTTPRequestHandler):
         if route == "/api/invite":
             if not me or me["role"] != "owner":
                 return self.json({"error": "owner only"}, 403)
-            return self.json({"code": AU.invite(me["name"])})
+            team = body.get("team")
+            if team is not None:
+                if not str(team).isdigit() or int(team) not in {t for t, _ in league_teams()}:
+                    return self.json({"error": "That team isn't in your league."}, 400)
+                team = int(team)
+            return self.json({"code": AU.invite(me["name"], team)})
         if route == "/api/espn":
             # changes your real ESPN team: always the owner, signed in, whatever AUTH says
             if not ESPN_WRITES:
                 return self.json({"ok": False, "error": "Making changes in ESPN is turned off on the server."}, 403)
-            if not me or me["role"] != "owner":
+            if me and me["role"] != "owner":
+                return self.json({"ok": False, "error": "Only the league owner's team can be changed from the app "
+                                                        "for now. Make this one in the ESPN app."}, 403)
+            if not me:
                 return self.json({"ok": False, "signin": True, "owner": AU.has_owner(),
                                   "error": "Sign in to make changes in ESPN."}, 401)
             return self.json(espn_change(body, me["name"]))
@@ -1094,7 +1271,8 @@ class Handler(BaseHTTPRequestHandler):
             return self.json(send_test())
         keep = body.get("keep")
         keep = None if keep in (None, "") else str(keep)[:300]
-        self.json(request_refresh(str(body.get("reason") or "")[:40], keep, bool(body.get("force"))))
+        self.json(request_refresh(str(body.get("reason") or "")[:40], keep, bool(body.get("force")),
+                                  self.team(me)))
 
     def do_GET(self):
         path = unquote(urlparse(self.path).path)
@@ -1102,14 +1280,15 @@ class Handler(BaseHTTPRequestHandler):
             return self.send(200, AUTHM.LOGIN_PAGE.encode(), "text/html; charset=utf-8", {"Cache-Control": "no-store"})
         if path == "/api/me":
             me = self.user()
-            return self.json({"user": me and {"name": me["name"], "role": me["role"]}, "auth": AUTH_ON,
+            return self.json({"user": me and {"name": me["name"], "role": me["role"], "team": me.get("team")},
+                              "auth": AUTH_ON,
                               "espn": ESPN_WRITES, "owner": AU.has_owner()})
         if path.startswith("/admin/"):
             me = self.user()
             if not me or me["role"] != "owner":
                 return self.send(404, b"Not found", "text/plain")
             if path == "/admin/invite":
-                return self.send(200, INVITE_PAGE, "text/html; charset=utf-8", {"Cache-Control": "no-store"})
+                return self.send(200, invite_page(), "text/html; charset=utf-8", {"Cache-Control": "no-store"})
             text = owner_page(path[len("/admin/"):])
             if text is None:
                 return self.send(404, b"Not found", "text/plain")
@@ -1118,8 +1297,9 @@ class Handler(BaseHTTPRequestHandler):
             if path.startswith("/api/") or not (path.endswith("/") or path.endswith(".html")):
                 return self.json({"error": "sign in"}, 401)
             return self.send(303, b"", "text/plain", {"Location": "/login", "Cache-Control": "no-store"})
+        team = self.team(self.user())
         if path == "/api/status":
-            return self.json(status())
+            return self.json(status(team))
         if path == "/api/push":
             return self.json({"key": vapid()["public"]})
         if path == "/api/alerts":
@@ -1128,8 +1308,10 @@ class Handler(BaseHTTPRequestHandler):
             return self.json(*gamelog_api(parse_qs(urlparse(self.path).query).get("ids", [""])[0]))
         if path.startswith("/api/"):
             return self.json({"error": "not found"}, 404)
-        root = live_dir()
+        root = live_dir(team)
         if not root:
+            if team is not None:                  # a friend's first visit: build their team after the owner's next build
+                request_refresh("first-visit", None, True, team)
             return self.send(503, WAIT, "text/html; charset=utf-8", {"Cache-Control": "no-store", "Retry-After": "10"})
         rel = path.lstrip("/") or "index.html"
         if rel.endswith("/"):

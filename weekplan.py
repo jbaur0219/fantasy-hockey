@@ -14,16 +14,16 @@ WEEKLY PLAN MEMORY (READ-ONLY): keeps the plan steady through the week and track
 Never fails the build: any problem just skips the cards.
 """
 import json
-from pathlib import Path
 
 import analyze as A
 import dashboard as D
+import paths
 import planner as PL
 import starters as S
 import streams as STR
 
-STATE_FILE = Path(__file__).with_name("plan_state.json")
-LOG_FILE = Path(__file__).with_name("history") / "moves.jsonl"     # every planned move that was made or missed
+STATE_FILE = paths.state("plan_state.json")
+LOG_FILE = paths.state("history") / "moves.jsonl"     # every planned move that was made or missed
 KEEP = ("t", "day", "add", "drop", "gain", "cost", "net", "games", "waiver", "tier", "conf", "why1", "base",
         "nd", "need", "kept", "ga", "gd", "ca", "cd", "g", "dg", "ir", "late", "bar", "marg", "cda", "cdd", "healthy",
         "nxt", "nxw", "gan", "gdn")

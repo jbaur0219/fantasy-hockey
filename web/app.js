@@ -450,6 +450,7 @@ var EW={q:{},done:{},me:null,busy:false,t:0};
 function ewKey(r){return r.kind+'-'+(r.start||r.add||r.back)+'-'+(r.bench||r.spot||r.drop||r.ir||r.swap||'')+'@'+(r.sp||'');}
 function ewDone(k){var t=EW.done[k],b=(D.clock&&D.clock.built)||0;return !!t&&!(b>t+90000);}
 function ewBtn(o){
+  if(D.friend)return '';   /* a friend's team: the server only makes changes in the owner's own ESPN team */
   var k=ewKey(o.req);EW.q[k]=o;
   if(EW.cur&&!ewDone(k))EW.cur.push(k);
   if(ewDone(k))return '<div class="ew-row"><span class="ew-ok">'+SF.check+'Done in ESPN</span></div>';
