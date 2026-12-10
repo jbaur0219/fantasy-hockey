@@ -2994,7 +2994,8 @@ function uiToday(){
   }
   al.forEach(function(a){h+='<div class="row"><span class="ric '+(a.k==='bad'?'bd':'wn')+'">'+SF.warn+'</span><div class="row-m"><div class="row-s" style="color:var(--label)">'+esc(a.t)+'</div>'+(isToday?ewBack(a):'')+'</div></div>';});
   gl.forEach(function(x){
-    var b=/bench/i.test(x.r.verdict)?'bench':(/risk/i.test(x.r.verdict)?'risky':'start'),v=x.r.verdict.replace(/\s*\(.*\)/,'').toLowerCase();
+    /* only a real "Start" is green: "Not starting" is a warning (orange), "Game started" is neutral gray (2026-12-10) */
+    var vd=x.r.verdict||'',b=/bench/i.test(vd)?'bench':(/not start/i.test(vd)||/risk/i.test(vd)?'risky':(/^start/i.test(vd)?'start':'optional')),v=x.r.verdict.replace(/\s*\(.*\)/,'').toLowerCase();
     /* a goalie today's move drops is never "Start": the plan already counts him as gone (2026-11-27, Adin Hill) */
     var dr=dropT[x.g.id];if(dr){b='bench';v='drop';}
     h+='<div class="row">'+glAv(x.g)+'<div class="row-m"><div class="row-t"><a class="pl" data-noav="1" data-id="'+x.g.id+'">'+esc(x.g.n)+'</a></div><div class="row-s">'+(x.r.home?'vs ':'@ ')+esc(x.r.opp)+(dr?' &middot; today\u2019s move drops him':(x.r.conf?' &middot; '+esc(x.r.conf):''))+'</div></div><span class="badge b-'+b+'">'+esc(v.charAt(0).toUpperCase()+v.slice(1))+'</span></div>';
