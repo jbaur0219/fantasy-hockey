@@ -175,7 +175,7 @@ class ServerAccess(unittest.TestCase):
         self.assertEqual((r.status, b), (200, b'{"team": "secret roster"}'))
         self.assertEqual(self.req("POST", "/api/refresh", {"reason": "x"}, cookie=ck)[0].status, 200)
         r, b = self.req("GET", "/api/me", cookie=ck)
-        self.assertEqual(json.loads(b)["user"], {"name": "jake", "role": "owner", "team": None})
+        self.assertEqual(json.loads(b)["user"], {"name": "jake", "role": "owner", "team": None, "friends": []})
         r, _ = self.req("POST", "/api/logout", {}, cookie=ck)
         self.assertIn("Max-Age=0", r.getheader("Set-Cookie"))
         self.assertEqual(self.req("GET", "/data.json", cookie=ck)[0].status, 401)

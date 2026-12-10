@@ -1360,7 +1360,10 @@ class Handler(BaseHTTPRequestHandler):
             return self.send(200, AUTHM.LOGIN_PAGE.encode(), "text/html; charset=utf-8", {"Cache-Control": "no-store"})
         if path == "/api/me":
             me = self.user()
-            return self.json({"user": me and {"name": me["name"], "role": me["role"], "team": me.get("team")},
+            u = me and {"name": me["name"], "role": me["role"], "team": me.get("team")}
+            if u and me["role"] == "owner":
+                u["friends"] = sorted(AU.teams())            # teams that already have an account (Refer a friend)
+            return self.json({"user": u,
                               "auth": AUTH_ON,
                               "espn": ESPN_WRITES, "owner": AU.has_owner()})
         if path.startswith("/admin/"):
