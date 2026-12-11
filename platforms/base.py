@@ -34,6 +34,11 @@ class LeagueSettings:
     approx: str = None                                       # anything the model approximates for this league
     fwd_pos: dict = field(default_factory=dict)              # separate C / LW / RW spots ({"C": 2, ...}); also in lineup F
 
+    @property
+    def weekly(self):
+        """True when lineups lock once a week (set the lineup once for the whole matchup) instead of every day."""
+        return is_weekly(self.lock)
+
     def points(self, stat, grp=None):
         stat = str(stat)
         if grp and stat in (self.overrides.get(GROUP_SLOT.get(grp, ""), {}) or {}):
@@ -48,6 +53,12 @@ class LeagueSettings:
 
     def matchup_days(self, mp):
         return 7 * max(1, int(self.matchup_weeks.get(str(mp)) or 1))
+
+
+def is_weekly(lock):
+    """Is this lock rule a weekly one? ESPN and Yahoo name their rules differently; any rule with WEEK in it locks the
+    lineup once per matchup week (YAHOO_WEEKLY from platforms/yahoo.py, ESPN's weekly lock types)."""
+    return "WEEK" in str(lock or "").upper()
 
 
 class Platform:

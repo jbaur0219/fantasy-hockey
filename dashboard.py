@@ -82,6 +82,13 @@ def day_clock_games(games, sp, ndays, now_ms):
     if anchor is None:
         anchor = datetime.fromtimestamp(now_ms / 1000, tz).date()
     dates = [anchor + timedelta(days=i) for i in range(ndays)]
+    import league as L
+    if L.weekly() and L.WEEK.get("lock"):
+        # weekly-lineup league: every day of this matchup week locks at the week's first puck drop
+        for i in range(ndays):
+            w = L.week_of(sp + i)
+            if w is not None and w[0] == 0:
+                firsts[i] = L.WEEK["lock"]
     return {"built": int(now_ms),
             "dates": [d.isoformat() for d in dates],
             "labels": [d.strftime("%a %b %d").replace(" 0", " ") for d in dates],
@@ -349,8 +356,53 @@ def _slots():
     return L.SLOTS
 
 
+def set_week(league, my_id, games):
+    """Weekly-lineup leagues: tell league.py this matchup's scoring periods and its first puck drop (the week's lock)."""
+    import league as L
+    if not L.weekly():
+        return None
+    mp, m, _, _ = find_matchup(league, my_id)
+    if not m:
+        return None
+    start, end = matchup_periods(m, mp, matchup_length(league, mp))
+    starts = [g.get("date") for gl in games.values() for s in range(start, end + 1) for g in gl.get(str(s), [])
+              if g.get("date")]
+    L.set_week(start, end, min(starts) if starts else None)
+    return L.WEEK
+
+
+def _weekly_remaining(players, periods, games, now_ms, standings):
+    """expected_remaining for a weekly-lineup league: one lineup for the whole week. Once the week is locked only the
+    players in a starting spot score; before that, the best lineup picked once from each player's weekly total."""
+    import league as L
+    S_ = _slots()
+    locked = L.week_locked(now_ms)
+    tot = {}
+    for p in players:
+        slot = A.slot_name(p["slot"])
+        if slot == "IR" or p["injury"] in A.BAD_INJURY or (locked and slot not in ("F", "D", "G", "UTIL")):
+            continue
+        n = sum(1 for sp in periods if games_on(games, p["team_id"], sp, now_ms))
+        if n:
+            per = p["outlook"] * (start_prob(p, standings) if p["group"] == "G" else 1.0)
+            tot[id(p)] = (p, n, per * n)
+    rows = sorted(tot.values(), key=lambda r: -r[2])
+    fwd = [r for r in rows if r[0]["group"] == "F"]
+    dfn = [r for r in rows if r[0]["group"] == "D"]
+    gks = [r for r in rows if r[0]["group"] == "G"][:S_["G"]]
+    rest = sorted(fwd[S_["F"]:] + dfn[S_["D"]:], key=lambda r: -r[2])
+    used = fwd[:S_["F"]] + dfn[:S_["D"]] + rest[:S_["UTIL"]]
+    mu = sum(r[2] for r in used + gks)
+    var = sum(r[1] for r in used) * SKATER_SD ** 2 + sum(r[1] * start_prob(r[0], standings) for r in gks) * GOALIE_SD ** 2
+    return mu, var
+
+
 def expected_remaining(players, periods, games, now_ms, standings):
-    """Expected points + variance for the rest of the week, using the best lineup each day."""
+    """Expected points + variance for the rest of the week, using the best lineup each day (weekly-lineup leagues:
+    one lineup for the week, _weekly_remaining)."""
+    import league as L
+    if L.weekly() and L.WEEK:
+        return _weekly_remaining(players, periods, games, now_ms, standings)
     mu = var = 0.0
     for sp in periods:
         avail = [p for p in players

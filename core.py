@@ -510,7 +510,7 @@ def room_plan(base, entries, ndays, nxt_games, mine, ir_free):
         o = outs[k] if k < len(outs) else None
         act.append({"back": STR._brief(b["p"]), "out": STR._brief(o[0]["p"]) if o else None,
                     "how": o[1] if o else None, "pts": round(o[2], 1) if o else 0.0,
-                    "gb": sum(1 for v in b["v"] if v > 0)})
+                    "gb": sum(1 for v in STR.raw(b["v"]) if v > 0)})
     for o in outs[len(order):]:                           # a returning player who is himself the drop
         if o[0].get("ret"):
             act.append({"back": None, "out": STR._brief(o[0]["p"]), "how": "drop", "pts": round(o[2], 1), "gb": 0})
@@ -538,7 +538,8 @@ def tail_values(p, game, ndays, standings, starters, lineup_goalie=False):
     if q.get("inj") in A.BAD_INJURY:
         share = LT.back_share(q)
         q = {**q, "inj": "ACTIVE"}
-    full = STR._base_values(q, game, ndays + NEXT_DAYS, standings, starters, lineup_goalie=lineup_goalie)
+    full = STR.weekly(p, STR._base_values(q, game, ndays + NEXT_DAYS, standings, starters, lineup_goalie=lineup_goalie),
+                      game)                               # weekly-lineup leagues: next week's lineup is set once too
     return [round(x * share, 3) for x in full[ndays:]]
 
 
@@ -554,13 +555,13 @@ def build_inputs(mine, fas, game, ndays, standings, starters, pending=None, tail
     sk = sorted((x for x in cand if x["grp"] != "G"), key=lambda x: -sum(x["v"]))[:POOL_SK]
     gk = sorted((x for x in cand if x["grp"] == "G"), key=lambda x: -sum(x["v"]))[:POOL_G]
     pool = [x for x in sk + gk if sum(x["v"]) > 0]
-    ref = max([STR.STATE["ref"]] + [sum(1 for v in e["v"] if v > 0) for e in entries + pool if e["grp"] != "G"])
+    ref = max([STR.STATE["ref"]] + [sum(1 for v in STR.raw(e["v"]) if v > 0) for e in entries + pool if e["grp"] != "G"])
     base = []
     for e in entries:
         v = e["v"]
         if e["join"] > 0 or e["leave"] < INF:               # a pending claim: he only counts on the days he is on your roster
             v = [x if e["join"] <= d < e["leave"] else 0.0 for d, x in enumerate(v)]
-        gl = sum(1 for x in v if x > 0)
+        gl = sum(1 for x in STR.raw(v) if x > 0)
         ok, bar = STR.drop_rule(e["p"], gl, ref)
         claimed = e["p"]["id"] in touched
         if claimed:
@@ -701,11 +702,13 @@ def plan(mine, fas, game, ndays, days, standings, starters, moves_left, nxt_game
             mv = {"t": t, "day": days[t], "add": STR._brief(x["p"]), "drop": STR._brief(y["p"]),
                   "gain": round(gain, 2), "cost": c, "nxt": nx, "net": round(gain - c + nx, 2), "marg": marg,
                   "need": M.who(yi)["bar"],
-                  "games": sum(1 for i in range(t, ndays) if x["v"][i] > 0), "waiver": x["waiver"], "tier": tier,
+                  "games": sum(1 for i in range(t, ndays) if STR.raw(x["v"])[i] > 0), "waiver": x["waiver"], "tier": tier,
                   "kept": (xi, t, yi) in keep}
             mv["ga"] = mv["games"]
-            mv["gd"] = sum(1 for i in range(t, ndays) if y["v"][i] > 0) if y["p"]["inj"] not in A.BAD_INJURY else 0
+            mv["gd"] = sum(1 for i in range(t, ndays) if STR.raw(y["v"])[i] > 0) if y["p"]["inj"] not in A.BAD_INJURY else 0
             mv["ca"], mv["cd"] = ca, min(cd, mv["gd"])
+            if L.weekly():                        # a set-once lineup: all of a player's games count, or none do
+                mv["ca"], mv["cd"] = (mv["ga"] if ca else 0), (mv["gd"] if cd else 0)
             mv["pa"], mv["pd"] = _pg(x["v"], t), _pg(y["v"], t)   # per game as the plan values them (reasons)
             mv["ir"] = bool(M.who(yi).get("ir"))
             mv["chain"] = yi < 0                  # drops a player an earlier move on this plan adds
@@ -904,7 +907,7 @@ def confidence(mv, drop_p, healthy, add_p=None):
 
 def _pg(v, t):
     """Points a game from day t on, as the plan values them (opponents, home ice and start chance included)."""
-    g = [x for x in v[t:] if x > 0]
+    g = [x for x in STR.raw(v)[t:] if x > 0]
     return sum(g) / len(g) if g else 0.0
 
 
@@ -1004,11 +1007,11 @@ def hot_note(x, t, ndays, pool, added):
         if val <= 0 or val < HOT_CLOSE * mine:
             continue
         if best is None or r > best[0]:
-            best = (r, cp, sum(1 for i in range(t, ndays) if c["v"][i] > 0))
+            best = (r, cp, sum(1 for i in range(t, ndays) if STR.raw(c["v"])[i] > 0))
     if not best:
         return ""
     r, cp, g = best
-    ga = sum(1 for i in range(t, ndays) if x["v"][i] > 0)
+    ga = sum(1 for i in range(t, ndays) if STR.raw(x["v"])[i] > 0)
     a, h = _last(xp["n"]), cp["n"]
     edge = f"plays {_games(g)} to {a}'s {ga}" if g < ga else "projects lower this week"
     return (f"{h} is hotter lately ({r:.1f} a game) but {edge}. Hot stretches like his usually cool off to a "
@@ -1037,10 +1040,10 @@ def alternatives(M, final, m, days, ndays, healthy):
         c = M.cost[(xi, j)]
         xp, yp = M.pool[xi]["p"], b["p"]
         mv = {"t": t, "day": days[t], "add": STR._brief(xp), "drop": STR._brief(yp), "gain": round(net + c, 2),
-              "cost": c, "net": round(net, 2), "games": sum(1 for i in range(t, ndays) if M.pool[xi]["v"][i] > 0),
+              "cost": c, "net": round(net, 2), "games": sum(1 for i in range(t, ndays) if STR.raw(M.pool[xi]["v"])[i] > 0),
               "waiver": M.pool[xi]["waiver"], "tier": "make" if net >= b["bar"] else "optional"}
         mv["ga"] = mv["games"]
-        mv["gd"] = sum(1 for i in range(t, ndays) if b["v"][i] > 0) if yp["inj"] not in A.BAD_INJURY else 0
+        mv["gd"] = sum(1 for i in range(t, ndays) if STR.raw(b["v"])[i] > 0) if yp["inj"] not in A.BAD_INJURY else 0
         mv["pa"], mv["pd"] = _pg(M.pool[xi]["v"], t), _pg(b["v"], t)
         mv["ir"] = bool(b.get("ir"))
         mv["conf"] = confidence(mv, yp, healthy, xp)
@@ -1053,7 +1056,7 @@ def alternatives(M, final, m, days, ndays, healthy):
 
 def why_drop(y, t, ndays, c, nxt_games, xp):
     p = y["p"]
-    gl = sum(1 for i in range(t, ndays) if y["v"][i] > 0)
+    gl = sum(1 for i in range(t, ndays) if STR.raw(y["v"])[i] > 0)
     out = []
     if p["inj"] in A.BAD_INJURY:
         out.append(f"{p['n']} is listed {p['inj'].replace('_', ' ').lower()}, so he is not scoring for you.")
@@ -1094,6 +1097,9 @@ def matchup_projection(my_players, opp_players, game, ndays, standings, starters
         for d in range(ndays):
             act = [(e["grp"], e["v"][d]) for e in ents if e["join"] <= d < e["leave"] and e["v"][d] > 0]
             mu += STR.day_value(act)
+            if L.weekly():      # a set-once week (streams.weekly): the spread comes from each counted player's real games
+                act = [(e["grp"], STR.raw(e["v"])[d]) for e in ents if e["join"] <= d < e["leave"] and sum(e["v"]) > 0
+                       and STR.raw(e["v"])[d] > 0]
             nf, nd = sum(1 for g, _ in act if g == "F"), sum(1 for g, _ in act if g == "D")
             filled = (min(nf, SLOTS["F"]) + min(nd, SLOTS["D"])
                       + min(SLOTS["UTIL"], max(0, nf - SLOTS["F"]) + max(0, nd - SLOTS["D"])))

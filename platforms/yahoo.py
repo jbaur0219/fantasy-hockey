@@ -229,6 +229,15 @@ def _weeks_from(js):
 
 
 # ---------------------------------------------------------------- the adapter
+
+def yahoo_weekly(deadline):
+    """Yahoo's weekly_deadline setting: empty / "intraday" for daily lineups (Daily - Tomorrow / Daily - Today), a day of
+    the week (a number or name) or "weekly" when the league sets lineups once a week."""
+    d = str(deadline or "").strip().lower()
+    if not d or d in ("intraday", "daily", "0", "none", "null", "false"):
+        return False
+    return d.isdigit() or "week" in d or d[:3] in ("mon", "tue", "wed", "thu", "fri", "sat", "sun")
+
 class Yahoo(Platform):
     name = "yahoo"
 
@@ -339,8 +348,10 @@ class Yahoo(Platform):
                "matchupLimitPerScoringPeriod": False}
         if _i(st.get("waiver_time")) is not None:
             acq["waiverHours"] = 24 * _i(st.get("waiver_time"))
-        notes.append("Yahoo locks each player at his own game; the plan still treats the day's first puck drop as the "
-                     "deadline")
+        weekly = yahoo_weekly(st.get("weekly_deadline"))
+        if not weekly:
+            notes.append("Yahoo locks each player at his own game; the plan still treats the day's first puck drop as the "
+                         "deadline")
 
         # ESPN's numbers for every NHL player, re-scored in this league's points
         pool = self._espn_pool(base)
@@ -445,7 +456,7 @@ class Yahoo(Platform):
         self._league = {
             "id": lk, "settings": {
                 "name": lname,
-                "rosterSettings": {"lineupSlotCounts": counts, "lineupLocktimeType": "YAHOO_PER_GAME"},
+                "rosterSettings": {"lineupSlotCounts": counts, "lineupLocktimeType": "YAHOO_WEEKLY" if weekly else "YAHOO_PER_GAME"},
                 "scoringSettings": {"scoringType": "H2H_POINTS", "scoringItems": scoring},
                 "acquisitionSettings": acq,
                 "draftSettings": {"keeperCount": keepers},       # Yahoo has no league setting: most keepers on a team
