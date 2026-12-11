@@ -65,7 +65,9 @@ LT_EDGE = 3.0
 # we made it dynamic to where it would adjust moves and risk based on the situation"). When you are SAFE_WIN to win, this
 # week's points barely change the result, so a move that drops the better player for after this week must pay back his
 # whole gap (longterm.gap), not the discounted cost that assumes you can pick him up again. Moves still on the list that
-# add under LEAN_NET are labelled optional in their reason.
+# add under LEAN_NET are labelled optional in their reason. Only with SAFE_DAYS or fewer days left in the matchup (user,
+# same day: "lots can happen being 85% in the beginning of the week").
+SAFE_DAYS = 3
 # The other side of it (user, 2026-11-27: use the scouting logic "on the back end to make the risk feature more accurate",
 # "taking more chances when im behind"). When you are this unlikely to win, a small move (under the show bar, at least
 # BEHIND_FLOOR net points) is shown anyway if it raises your win chance by BEHIND_DP: extra games add swing, and swing is
@@ -598,6 +600,7 @@ def plan(mine, fas, game, ndays, days, standings, starters, moves_left, nxt_game
     a move Strong. nxt_games: {team: games} over the long-term horizon after this matchup (longterm.HORIZON_DAYS).
     risk: {"lead", "sd", "p"} from matchup_projection before any move (see SAFE_WIN); None skips the check."""
     t0 = time.time()
+    risk_late = risk if ndays <= SAFE_DAYS else None   # ease off only near the end of the week (SAFE_DAYS)
     entries, base, pool = (build_inputs(mine, fas, game, ndays, standings, starters, pending=pending, tail=True) if tail
                            else build_inputs(mine, fas, game, ndays, standings, starters, pending=pending))
     keep_ids = set(keep_ids or ())
@@ -665,7 +668,7 @@ def plan(mine, fas, game, ndays, days, standings, starters, moves_left, nxt_game
         # the bar is cleared on the number you see (net) as well as the move's worth inside the whole plan (marg): a
         # producer's drop can't ride on later moves (a second stream, a later add that benches his last game)
         worth = min(mv["marg"], mv["net"])
-        if ahead_hold(mv, risk, nxt_games) or ahead_keep_better(mv, risk, nxt_games, max(OPTIONAL_MIN, bar - slack)):
+        if ahead_hold(mv, risk, nxt_games) or ahead_keep_better(mv, risk_late, nxt_games, max(OPTIONAL_MIN, bar - slack)):
             return False
         if worth >= need - slack and round(mv["net"], 1) >= max(OPTIONAL_MIN, bar - slack):
             mv["behind_only"] = False
@@ -728,7 +731,7 @@ def plan(mine, fas, game, ndays, days, standings, starters, moves_left, nxt_game
                 xv = pool[xi].get("vt") or []
                 yv = M.who(yi).get("vt") or []
                 mv["gan"], mv["gdn"] = sum(1 for v in xv if v > 0), sum(1 for v in yv if v > 0)
-            mv["ahead"] = ahead_note(mv, risk, nxt_games) or optional_note(mv, risk)
+            mv["ahead"] = ahead_note(mv, risk, nxt_games) or optional_note(mv, risk_late)
             mv["conf"] = confidence(mv, y["p"], healthy, x["p"])
             if with_reasons:
                 mv["why1"] = headline(mv, x["p"], y["p"])

@@ -46,6 +46,17 @@ class AheadKeepBetter(unittest.TestCase):
         self.assertAlmostEqual(LT.cost(y, x, FUT), round(gap * (LT.FIX_SHARE + (1 - LT.FIX_SHARE) * LT.gone_chance(y)), 3))
 
 
+class OnlyLateInTheWeek(unittest.TestCase):
+    def test_ease_off_waits_for_the_last_three_days(self):
+        # user, 2026-12-11: "Maybe like 85% with 3 or less days to go?"
+        import inspect
+        self.assertEqual(C.SAFE_DAYS, 3)
+        src = inspect.getsource(C.plan)
+        self.assertIn("risk if ndays <= SAFE_DAYS else None", src)
+        self.assertIn("ahead_keep_better(mv, risk_late", src)
+        self.assertIn("optional_note(mv, risk_late)", src)
+
+
 class OptionalNote(unittest.TestCase):
     def test_small_move_is_optional_when_safe(self):
         self.assertEqual(C.optional_note({"net": 1.2}, dict(SAFE, p_show=0.93)),
