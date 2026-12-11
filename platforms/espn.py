@@ -32,6 +32,7 @@ def settings_from(league, league_id=""):
         raise ValueError("no lineup slots in the league settings")
     lineup = {"F": 0, "D": 0, "UTIL": 0, "G": 0}
     pos_slots, bench, ir = 0, 0, 0
+    fwd_pos = {}
     for k, v in counts.items():
         sid, n = _int(k), _int(v, 0) or 0
         if sid is None or n <= 0:
@@ -40,6 +41,7 @@ def settings_from(league, league_id=""):
         if name in FWD_POS:
             lineup["F"] += n
             pos_slots += n
+            fwd_pos[name] = fwd_pos.get(name, 0) + n
         elif name in lineup:
             lineup[name] += n
         elif name == "BN":
@@ -82,10 +84,11 @@ def settings_from(league, league_id=""):
                        lock=rs.get("lineupLocktimeType") or rs.get("rosterLocktimeType"))
     notes = []
     if pos_slots:
-        notes.append(f"{pos_slots} C/LW/RW slots counted as forward slots")
+        notes.append(f"{pos_slots} C/LW/RW slots counted as forward slots in the weekly plan (lineup tips respect them)")
     if s.scoring_type and "POINTS" not in str(s.scoring_type).upper():
         notes.append(f"{s.scoring_type} scoring: the model is built for points leagues")
     s.approx = "; ".join(notes) or None
+    s.fwd_pos = fwd_pos
     return s
 
 

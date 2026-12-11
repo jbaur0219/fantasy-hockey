@@ -55,6 +55,10 @@ class Day:
         self.t = min(int(S.get("today") or 0), len(S.get("dates") or [1]) - 1)
         L = (D.get("rules") or {}).get("lineup") or {}
         self.L = {k: (L.get(k) if L.get(k) is not None else d) for k, d in (("F", 9), ("D", 5), ("UTIL", 1), ("G", 2))}
+        P = (D.get("rules") or {}).get("pos") or {}
+        self.P = {k: int(P.get(k) or 0) for k in ("C", "LW", "RW")}   # separate C / LW / RW spots (app.js rdPosN)
+        k = ((D.get("rules") or {}).get("scale") or {}).get("sk")
+        self.swap = TD_SWAP * (float(k) if k and float(k) > 0 else 1.0)  # app.js tdSwap
         C = D.get("clock") or {}
         dates = C.get("dates") or []
         self.fi = dates.index(S["dates"][si]) if S.get("dates") and S["dates"][si] in dates else -1
@@ -78,6 +82,37 @@ class Day:
         if d:
             return d.get(str(p["id"])) or "NA"
         return "NA" if p.get("nx") and self.si <= self.t else p.get("slot")
+
+    def has_pos(self):
+        return sum(self.P.values()) > 0
+
+    def pos(self, p):
+        """app.js rdPos: the C / LW / RW spot he is in that day (None = a plain F spot)."""
+        d = (self.S.get("fp") or {}).get(str(self.si))
+        if d:
+            return d.get(str(p["id"]))
+        if (self.S.get("fl") or {}).get(str(self.si)) and self.si != self.t:
+            return None
+        return p.get("ps")
+
+    def fits_pos(self, b, a):
+        """app.js rdFitsPos: can b take a's spot."""
+        if not self.has_pos() or not a or self.sl(a) != "F":
+            return True
+        ps = self.pos(a)
+        return not ps or not b.get("el") or ps in b["el"]
+
+    def open_f(self, b, took):
+        """app.js rdOpenF: an open forward spot b can fill ('C' | 'LW' | 'RW' | 'F'), or None."""
+        n = {"C": 0, "LW": 0, "RW": 0, "F": 0}
+        for p in self.mine:
+            if self.sl(p) == "F":
+                n[self.pos(p) or "F"] += 1
+        plain = self.L["F"] - sum(self.P.values())
+        for k in ("C", "LW", "RW"):
+            if (not b.get("el") or k in b["el"]) and n[k] + took.get("F:" + k, 0) < self.P[k]:
+                return k
+        return "F" if n["F"] + took.get("F:F", 0) < plain else None
 
     def game(self, p):
         ws = self.S.get("ws") or {}
@@ -134,19 +169,25 @@ def rd_fixes(d):
             if cand and cand.get("empty"):
                 continue
             have = [p for p in d.mine if d.sl(p) == sl]
-            if len(have) + took.get(sl, 0) < d.L.get(sl, 0):
+            if sl == "F" and d.has_pos():
+                op = d.open_f(b, took)
+                if op:
+                    took["F:" + op] = took.get("F:" + op, 0) + 1
+                    cand = {"empty": sl}
+                    continue
+            elif len(have) + took.get(sl, 0) < d.L.get(sl, 0):
                 cand = {"empty": sl}
                 continue
             for a in have:
                 g, st, np = d.state(a)
-                if a["id"] not in used and (not g or np) and (st == "up" or not g) and \
+                if a["id"] not in used and d.fits_pos(b, a) and (not g or np) and (st == "up" or not g) and \
                         (not cand or (a.get("out") or 0) < (cand["a"].get("out") or 0)):
                     cand = {"a": a}
         if not cand:
             continue
         if cand.get("a"):
             used.add(cand["a"]["id"])
-        if cand.get("empty"):
+        if cand.get("empty") and (cand["empty"] != "F" or not d.has_pos()):
             took[cand["empty"]] = took.get(cand["empty"], 0) + 1
         out.append({"b": b, "a": cand.get("a"), "empty": cand.get("empty")})
     return out
@@ -173,7 +214,7 @@ def td_goalies(d):
             x["a"] = a
             g, _, np = d.state(a)
             gain = d.val(b) - (d.val(a) if d.up(a) else 0)
-            if g and not np and gain < TD_SWAP:            # both play ('lower'): needs a real gap
+            if g and not np and gain < d.swap:            # both play ('lower'): needs a real gap
                 continue
         else:
             continue
@@ -198,11 +239,11 @@ def td_fixes(d):
     for b in bench:
         ok, best = fits.get(b.get("grp"), []), None
         for a in mine:
-            if a["id"] in used or d.sl(a) not in ok or not d.up(a):
+            if a["id"] in used or d.sl(a) not in ok or not d.up(a) or not d.fits_pos(b, a):
                 continue
             if best is None or d.val(a) < d.val(best):
                 best = a
-        if best is None or d.val(b) - d.val(best) < TD_SWAP:
+        if best is None or d.val(b) - d.val(best) < d.swap:
             continue
         used.add(b["id"])
         used.add(best["id"])

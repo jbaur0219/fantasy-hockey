@@ -26,6 +26,7 @@ SLOT_NAMES = {0: "F", 1: "F", 2: "F", 3: "F", 4: "D", 5: "G", 6: "UTIL", 7: "BN"
 IR_SLOTS = {8, 9, 10}        # injured reserve (anything not in SLOT_NAMES is treated as IR)
 # ESPN position ids
 POS = {1: "C", 2: "LW", 3: "RW", 4: "D", 5: "G"}
+POS_SLOT = {0: "C", 1: "LW", 2: "RW"}   # leagues with separate C / LW / RW spots: which one (the model still counts them as F)
 BAD_INJURY = {"OUT", "INJURY_RESERVE", "SUSPENSION"}
 
 # ESPN stat ids (verified against real data)
@@ -206,6 +207,10 @@ def parse_player(pl, season, slot=None, status=None):
         "inj_type": (pl.get("injuryDetails") or {}).get("type") if pl.get("injuryStatus") not in (None, "ACTIVE") else None,
         "gp": gp, "applied": applied, "ppg": ppg, "proj_ppg": proj_ppg,
         "recent_ppg": recent_ppg, "recent_gp": r_gp, "flags": [],
+        # forward positions he can fill (C / LW / RW) and the one he is in today, for lineup tips in leagues that
+        # have separate C / LW / RW spots (2026-12-11)
+        "el": [POS_SLOT[s] for s in (pl.get("eligibleSlots") or []) if s in POS_SLOT],
+        "ps": POS_SLOT.get(slot) if isinstance(slot, int) else None,
     }
 
     if group == "G":

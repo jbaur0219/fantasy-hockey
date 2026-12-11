@@ -61,12 +61,26 @@ def _toi(stats):
     return (((stats.get("toiMinutes") or 0) + (stats.get("toiSeconds") or 0) / 60.0) / gp) if gp else None
 
 
-def _df_ppg(s):
+HOME_W = {"goals": 2.0, "assists": 1.0, "powerplayPoints": 0.5, "blocks": 0.5, "shots": 0.1}
+DF_STAT = {"goals": "13", "assists": "14", "powerplayPoints": "38", "blocks": "32", "shots": "29"}   # ESPN stat ids
+
+
+def _weights(grp="F"):
+    """Points per stat for the role averages: the home league's values, or the active league's own values when its
+    scoring is on a different scale (league.scale), so a role's average is in that league's points."""
+    import league as LG
+    if LG.scale()["sk"] == 1.0:
+        return HOME_W
+    st = LG.settings()
+    return {k: st.points(sid, grp) for k, sid in DF_STAT.items()}
+
+
+def _df_ppg(s, grp="F"):
     gp = s.get("gamesPlayed") or 0
     if not gp:
         return None
-    return (2 * (s.get("goals") or 0) + (s.get("assists") or 0) + 0.5 * (s.get("powerplayPoints") or 0)
-            + 0.5 * (s.get("blocks") or 0) + 0.1 * (s.get("shots") or 0)) / gp
+    w = _weights(grp)
+    return sum(w[k] * (s.get(k) or 0) for k in HOME_W) / gp
 
 
 def parse_team(comb):
@@ -109,7 +123,7 @@ def build_priors(teams):
             s, ev = e.get("stats"), e.get("ev")
             if not ev or not s or (s.get("gamesPlayed") or 0) < 5:
                 continue
-            v = _df_ppg(s)
+            v = _df_ppg(s, "D" if str(ev).startswith("d") else "F")
             cells.setdefault((ev, e["pp"]), []).append(v)
             tiers.setdefault(ev, []).append(v)
     mean = lambda xs: sum(xs) / len(xs)
