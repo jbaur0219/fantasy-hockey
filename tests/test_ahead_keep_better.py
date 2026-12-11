@@ -1,0 +1,60 @@
+"""Already winning: ease off (user, 2026-12-11, 93% to win with "drop Nazar for Kartye, +1.6 pts" on the plan: "I thought
+we made it dynamic to where it would adjust moves and risk based on the situation")."""
+import sys
+import unittest
+from pathlib import Path
+
+sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
+import core as C          # noqa: E402
+import longterm as LT     # noqa: E402
+
+SAFE = {"lead": 25.0, "sd": 18.0, "p": 0.93}
+CLOSE = {"lead": 2.0, "sd": 18.0, "p": 0.55}
+FUT = {"CHI": 10, "SEA": 10}
+
+
+def mv(net=1.6, drop_pg=2.0, add_pg=1.5, own=15, ir=False):
+    y = {"tm": "CHI", "grp": "F", "out": drop_pg, "own": own, "inj": "ACTIVE"}    # Nazar: better after this week
+    x = {"tm": "SEA", "grp": "F", "out": add_pg, "inj": "ACTIVE"}                 # Kartye: a few more games now
+    c = LT.cost(y, x, FUT)
+    return {"g": "F", "net": net, "cost": c, "gain": net + c, "ir": ir, "_xp": x, "_yp": y}
+
+
+class AheadKeepBetter(unittest.TestCase):
+    def test_small_gain_for_a_better_player_is_held_when_the_week_is_won(self):
+        m = mv()
+        self.assertGreater(LT.gap(m["_yp"], m["_xp"], FUT), m["cost"])      # the plan assumed he could be re-added
+        self.assertTrue(C.ahead_keep_better(m, SAFE, FUT, C.OPTIONAL_MIN))
+
+    def test_close_week_keeps_it(self):
+        self.assertFalse(C.ahead_keep_better(mv(), CLOSE, FUT, C.OPTIONAL_MIN))
+
+    def test_big_gain_still_shows(self):
+        self.assertFalse(C.ahead_keep_better(mv(net=8.0), SAFE, FUT, C.OPTIONAL_MIN))
+
+    def test_dropping_a_worse_player_is_untouched(self):
+        self.assertFalse(C.ahead_keep_better(mv(drop_pg=1.0, add_pg=1.6), SAFE, FUT, C.OPTIONAL_MIN))
+
+    def test_ir_moves_are_untouched(self):
+        self.assertFalse(C.ahead_keep_better(mv(ir=True), SAFE, FUT, C.OPTIONAL_MIN))
+
+    def test_cost_unchanged_by_the_refactor(self):
+        y = {"tm": "CHI", "grp": "F", "out": 2.0, "own": 50, "inj": "OUT"}
+        x = {"tm": "SEA", "grp": "F", "out": 1.5, "inj": "ACTIVE"}
+        gap = (2.0 * 10 - 1.5 * 10) * LT.INJ_BACK["OUT"]
+        self.assertAlmostEqual(LT.gap(y, x, FUT), gap)
+        self.assertAlmostEqual(LT.cost(y, x, FUT), round(gap * (LT.FIX_SHARE + (1 - LT.FIX_SHARE) * LT.gone_chance(y)), 3))
+
+
+class OptionalNote(unittest.TestCase):
+    def test_small_move_is_optional_when_safe(self):
+        self.assertEqual(C.optional_note({"net": 1.2}, dict(SAFE, p_show=0.93)),
+                         "You're 93% to win already, so this one is optional.")
+
+    def test_no_note_when_close_or_big(self):
+        self.assertEqual(C.optional_note({"net": 1.2}, CLOSE), "")
+        self.assertEqual(C.optional_note({"net": 3.0}, SAFE), "")
+
+
+if __name__ == "__main__":
+    unittest.main()

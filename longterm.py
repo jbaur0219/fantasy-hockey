@@ -76,13 +76,18 @@ def back_share(y):
     return INJ_BACK.get(y.get("inj"), 0.0) if y.get("inj") in A.BAD_INJURY else 1.0
 
 
+def gap(y, x, fut):
+    """Points the dropped player y is worth over the added player x after this week, if you never get him back (>= 0;
+    injured: times back_share)."""
+    gy, gx = fut.get(y["tm"], 0), fut.get(x["tm"], 0)
+    floor = REPLACEMENT.get(y["grp"], 1.45) * (0.5 if y["grp"] == "G" else 1.0)
+    return max(0.0, true_pg(y) * gy - max(true_pg(x), floor) * gx) * back_share(y)
+
+
 def cost(y, x, fut):
     """Points you give up after this week by dropping roster player y and keeping free agent x. An injured player costs
     his healthy value times back_share() (dropping an injured star is not free; a stream-level injured player is)."""
-    gy, gx = fut.get(y["tm"], 0), fut.get(x["tm"], 0)
-    floor = REPLACEMENT.get(y["grp"], 1.45) * (0.5 if y["grp"] == "G" else 1.0)
-    gap = true_pg(y) * gy - max(true_pg(x), floor) * gx
-    c = max(0.0, gap) * (FIX_SHARE + (1 - FIX_SHARE) * gone_chance(y)) * back_share(y)
+    c = gap(y, x, fut) * (FIX_SHARE + (1 - FIX_SHARE) * gone_chance(y))
     return round(c + DY.future_cost(y, x, gone_chance(y)), 3)   # keeper / dynasty: his next seasons too (0 in redraft)
 
 
