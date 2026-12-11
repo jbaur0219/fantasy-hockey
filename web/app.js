@@ -29,6 +29,13 @@ function sentCase(v){v=String(v||'');return v.charAt(0).toUpperCase()+v.slice(1)
 function esc(s){return String(s==null?'':s).replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;').replace(/"/g,'&quot;');}
 function f(x,d){if(x==null||isNaN(x))return '-';return Number(x).toFixed(d==null?2:d);}
 function sgn(x,d){return (x>=0?'+':'')+f(x,d);}
+/* categories / roto leagues (cats.py): the advice's numbers are category values, shown in the league's own terms */
+function cMode(){var m=(D.rules||{}).mode;return m==='each'||m==='most'||m==='roto'?m:'';}
+function gU(v){var m=cMode(),k=(D.rules||{}).k;if(!m||!k)return {n:sgn(v,1),u:'pts'};var x=v/k;
+  if(m==='most')return {n:(x>=0?'+':'')+Math.round(x*100)+'%',u:'to win'};
+  return {n:(x>=0?'+':'')+x.toFixed(2),u:m==='roto'?'roto pts':'cats'};}
+function gT(v){var g=gU(v);return g.n+' '+g.u;}
+function gH(v,sp){var g=gU(v);return g.n+'<small>'+(sp?' ':'')+g.u+'</small>';}
 var ALL={};
 D.mine.concat(D.fas).forEach(function(p){ALL[p.id]=p;});
 D.teams.forEach(function(t){t.players.forEach(function(p){if(!ALL[p.id])ALL[p.id]=p;});});
@@ -445,7 +452,7 @@ function tdRow(x,si,S,chk){
     +(chk?tdBox(k,on):'')
     +'<span class="mvr-av">'+glAv(b,'add','up')+(a?glAv(a,'drop','dn'):'<span class="rav td-e"></span>')+'</span>'
     +'<div class="row-m"><div class="gpr-h"><div class="row-t">Start <a class="pl" data-noav="1" data-id="'+b.id+'">'+esc(wb)+'</a></div>'
-    +(x.gain>=0.05?'<span class="gpr-p">+'+f(x.gain,1)+'<small>pts</small></span>':'')+'</div>'
+    +(x.gain>=0.05?'<span class="gpr-p">'+gH(x.gain)+'</span>':'')+'</div>'
     +'<div class="gpr-d">'+(a?'Bench <a class="pl" data-noav="1" data-id="'+a.id+'">'+esc(wa)+'</a>':'In your open '+(x.empty==='UTIL'?'utility':x.empty)+' spot')+'</div>'
     +'<div class="gpr-w">'+r+'</div>'+ewLineup(x,si,S,k)+'</div></div>';
 }
@@ -1856,7 +1863,7 @@ function streamsRender(){
     h+='<div><span class="big">+'+f(pl.gain,1)+'</span> <span class="muted">projected points from '+pl.moves.length+' of your '+pl.moves_left+' remaining moves (about '+f(pl.base,0)+' to '+f(pl.total,0)+' for the rest of the matchup)</span></div>';
     pl.moves.forEach(function(m,i){
       h+='<div class="step"><div class="num">'+(i+1)+'</div><div><div><b>'+esc(m.day)+'</b>: add <a class="pl" data-id="'+m.add.id+'">'+esc(m.add.n)+'</a> <span class="muted">('+esc(m.add.pos)+', '+esc(m.add.tm)+', '+m.games+' game'+(m.games===1?'':'s')+' left)</span>'+(m.waiver?' <span class="warn">on waivers, claim the day before</span>':'')+'</div>'
-      +'<div>drop <a class="pl" data-id="'+m.drop.id+'">'+esc(m.drop.n)+'</a> <span class="muted">('+esc(m.drop.pos)+', '+esc(m.drop.tm)+')</span> &middot; <span class="good">'+sgn(m.gain,1)+' pts</span></div>'+reasonsHtml(m)+'</div></div>';});
+      +'<div>drop <a class="pl" data-id="'+m.drop.id+'">'+esc(m.drop.n)+'</a> <span class="muted">('+esc(m.drop.pos)+', '+esc(m.drop.tm)+')</span> &middot; <span class="good">'+gT(m.gain)+'</span></div>'+reasonsHtml(m)+'</div></div>';});
   }
   h+=marginalHtml(pl);
   h+='<div class="muted" style="margin-top:8px">The plan checks every free agent on every remaining day against every player you could drop, then picks moves one at a time that add the most points to your best daily lineup. It accounts for how many games each team plays and how tough the opponents are, and stops when a move is not worth it. Stars and anyone producing for you are never suggested as drops. Players who are underperforming for their role, have a light schedule this week, or are on your watch list can be dropped for a normal gain (1+ point after allowing for what you give up). Healthy top-role players can be dropped only for a bigger gain (2+ points). Every forward or defenseman added must be on a top-six line, top-four pair or first power-play unit. Options below the bar are listed separately as marginal. '+(pl.used_known?'':pfN()+' did not report your adds used, so it assumes none. ')+'Later steps assume the earlier ones were made.</div></div>';
@@ -2387,7 +2394,7 @@ function wpMove(m,full){
   if(m.state==='due'||m.state==='waiting')return '<li class="mvli">'+wpPill(m)+mvCard(m)+'</li>';
   var note=(m.agree===false)?' <span class="warn">&middot; today\'s model no longer picks him</span>':'';
   var why=m.why1?'<div class="muted">'+esc(m.why1)+'</div>':((m.why&&m.why[0])?'<div class="muted">'+esc(m.why[0])+'</div>':'');
-  return '<li>'+wpPill(m)+'add <a class="pl" data-id="'+m.add.id+'">'+esc(m.add.n)+'</a> <span class="muted">('+esc(m.add.pos)+', '+esc(m.add.tm)+', '+m.games+' gm)</span>, drop <a class="pl" data-id="'+m.drop.id+'">'+esc(m.drop.n)+'</a> <span class="muted">('+esc(m.drop.pos)+', '+esc(m.drop.tm)+')</span> &middot; <span class="good">'+sgn(m.gain,1)+' pts</span>'+(m.state==='done'?'':note)+why+'</li>';
+  return '<li>'+wpPill(m)+'add <a class="pl" data-id="'+m.add.id+'">'+esc(m.add.n)+'</a> <span class="muted">('+esc(m.add.pos)+', '+esc(m.add.tm)+', '+m.games+' gm)</span>, drop <a class="pl" data-id="'+m.drop.id+'">'+esc(m.drop.n)+'</a> <span class="muted">('+esc(m.drop.pos)+', '+esc(m.drop.tm)+')</span> &middot; <span class="good">'+gT(m.gain)+'</span>'+(m.state==='done'?'':note)+why+'</li>';
 }
 /* ---------- Game plan: one list of moves to make (each one a "make this move"), the details behind a tap ---------- */
 function gpWhy(m){return m.why1||'';}
@@ -2397,7 +2404,7 @@ function gpRow(m,o){
     +(ck?tdBox(ck,on):'')
     +'<span class="mvr-av">'+glAv(m.add,'add')+glAv(m.drop,'drop')+'</span>'
     +'<div class="row-m"><div class="gpr-h"><div class="row-t">Add <a class="pl" data-noav="1" data-id="'+m.add.id+'">'+esc(m.add.n)+'</a></div>'
-    +'<span class="gpr-p">'+sgn(m.gain,1)+'<small>pts</small></span></div>'
+    +'<span class="gpr-p">'+gH(m.gain)+'</span></div>'
     +'<div class="gpr-d">'+(m.ir?'Move ':'Drop ')+'<a class="pl" data-noav="1" data-id="'+m.drop.id+'">'+esc(m.drop.n)+'</a>'+(m.ir?' to IR':'')+'</div>'
     +(gpWhy(m)?'<div class="gpr-w">'+esc(gpWhy(m))+'</div>':'')
     +(ownLine(ALL[m.add.id]||m.add)?'<div class="gpr-o">'+ownLine(ALL[m.add.id]||m.add)+'</div>':'')
@@ -2406,7 +2413,7 @@ function gpRow(m,o){
     +'<div class="rx'+(open?' open':'')+'" id="x-'+key+'"><div class="rxi">'
     +(m.swapped?'<div class="rx-n">Instead of dropping '+esc(m.swapped)+', who you chose to keep.</div>':'')
     +(m.waiver?'<div class="rx-n warn">He is on waivers: put the claim in the day before.</div>':'')
-    +'<div class="rx-n">'+sgn(m.gain,1)+' pts is what this move adds to your lineup this week.'+(m.nxw>=0.5?' He also adds about '+f(m.nxw,1)+' next week while he stays on your roster.':'')+'</div>'
+    +'<div class="rx-n">'+gT(m.gain)+' is what this move adds to your lineup this week.'+(m.nxw>=0.5?' He also adds about '+f(m.nxw,1)+' next week while he stays on your roster.':'')+'</div>'
     +((m.lt&&m.lt.lines&&m.lt.lines.length)?'<div class="rx-n gp-lt">Long term: '+esc(m.lt.lines.join(' '))+'</div>':'')
     +(((m.why_add&&m.why_add.length)||(m.why_drop&&m.why_drop.length))?'<details class="pc-det"><summary>Full reasons</summary>'+reasonsHtml(m)+'</details>':'')
     +'<div class="rx-act">'+keepBtn(m.drop)+cmpBtn(m.add,m.drop)+(o.week?'<button type="button" class="gbtn2" data-go="moves/plan">Whole week</button>':'')+'</div>'
@@ -2472,7 +2479,7 @@ function uiGamePlan(){
   var today=C.dates&&C.dates[fi]===etToday();
   /* summary: what the moves add and what that does to the matchup */
   if(P.moves.length){
-    h+='<div class="grp gp-sum"><div class="gp-t"><div class="gp-k">'+P.moves.length+' move'+(P.moves.length===1?'':'s')+' this week</div><div class="gp-v'+(P.gain>0?' good':'')+'">'+sgn(P.gain||0,1)+'<small> pts</small></div></div>';
+    h+='<div class="grp gp-sum"><div class="gp-t"><div class="gp-k">'+P.moves.length+' move'+(P.moves.length===1?'':'s')+' this week</div><div class="gp-v'+(P.gain>0?' good':'')+'">'+gH(P.gain||0,1)+'</div></div>';
     if(M){var pa=M.p_win_after;
       h+='<div class="gp-t"><div class="gp-k">Win chance</div><div class="gp-v">'+Math.round(M.p_win*100)+'%'+(pa!=null&&P.moves.length&&Math.round(pa*100)!==Math.round(M.p_win*100)?'<span class="gp-ar">&rarr;</span><span class="good">'+Math.round(pa*100)+'%</span>':'')+'</div></div>';}
     h+='</div>';
@@ -2958,13 +2965,53 @@ function glAv(p,badge,ic){
 }
 function glMoveRow(m,day){return gpRow(m,{week:1,chk:day});}
 
+/* Categories, roto and total-points leagues (cats.py): the Today scoreboard. Head-to-head categories show the
+   categories won so far, the win chance and the projected category score, then every category with both sides'
+   projected totals and a plain call (Safe / Leaning you / Toss-up / Leaning them / Out of reach): the close ones are
+   what the moves chase. Roto shows the projected standings place and roto points per category; total points the
+   season total and this week's projection. */
+var C_CALL={safe:['Safe','good'],lean_me:['Leaning you','good'],tossup:['Toss-up',''],lean_them:['Leaning them','warn'],lost:['Out of reach','bad']};
+function cVal(v,id){if(v==null)return '–';return id==='11'?f(v,3).replace(/^0/,''):id==='10'?f(v,2):f(v,0);}
+function cOrd(n){var s=['th','st','nd','rd'],v=n%100;return n+(s[(v-20)%10]||s[v]||s[0]);}
+function cBoard(M){
+  var mp=D.gameplan&&D.gameplan.mp,h='',top='<div class="sb-top">'+(M.over?'':'<span class="sb-live"></span>')+(mp?'Week '+mp+' &middot; ':'')+(M.over?'No games left':M.days_left+' day'+(M.days_left===1?'':'s')+' left')+'</div>';
+  if(M.solo){
+    var R=D.roto,hu=pairHues(todayTeam(true),todayTeam(true))[0],st=' style="--h1:'+hu+';--h2:'+hu+'"';
+    if(R&&R.cats){
+      var mi=(D.teams.filter(function(t){return t.me;})[0]||{}).id;
+      h+='<section class="sb"'+st+'>'+top+'<div class="cb-big"><b>'+(R.rank?cOrd(R.rank):'–')+'</b><span>projected place &middot; '+f((R.points||{})[mi]||0,1)+' roto pts</span></div>'
+        +'<div class="cb-g">'+R.cats.map(function(c){var sh=c.of>1?(c.pts-1)/(c.of-1):0,cl=sh>=0.75?'safe':sh<=0.25?'lost':'tossup';
+          return '<div class="cb-c '+cl+'" aria-label="'+esc(c.n)+'"><b>'+esc(c.l)+'</b><span>'+f(c.pts,1)+'</span><i>of '+c.of+' pts</i></div>';}).join('')+'</div>'
+        +'<div class="sb-ft"><span>Moves go where you can climb the most</span></div></section>';
+    }else{
+      h+='<section class="sb"'+st+'>'+top+'<div class="cb-big"><b>'+f(M.me_now,0)+'</b><span>season points &middot; about '+f(M.proj_me-M.me_now,0)+' more projected this week</span></div></section>';
+    }
+    return h;
+  }
+  var C=M.cats,pw=Math.round(M.p_win*100),me=D.me,op=M.opp_name||'Opponent',ph=pairHues(todayTeam(true),todayTeam(false,M)),h1=ph[0],h2=ph[1];
+  h+='<section class="sb" style="--h1:'+h1+';--h2:'+h2+'">'+top
+    +'<div class="sb-row">'
+    +'<div class="sb-tm"><div class="mono" style="--h:'+h1+'">'+esc(initials(me))+muImg(todayTeam(true))+'</div><div class="sb-n">'+esc(me)+'</div><div class="sb-r">'+esc(D.rec)+'</div></div>'
+    +'<div class="sb-sc"><span class="num'+(M.me_now>=M.opp_now?'':' dim')+'">'+f(M.me_now,0)+'</span><span class="sb-d"></span><span class="num'+(M.me_now>=M.opp_now?' dim':'')+'">'+f(M.opp_now,0)+'</span></div>'
+    +'<div class="sb-tm"><div class="mono" style="--h:'+h2+'">'+esc(initials(op))+muImg(todayTeam(false,M))+'</div><div class="sb-n">'+esc(op)+'</div><div class="sb-r">'+esc(M.opp_rec||'')+'</div></div>'
+    +'</div>'
+    +'<div class="wp"><div class="wp-h"><span>Win probability</span></div>'
+    +'<div class="wp-bar" data-pw="'+pw+'" style="'+wpVars(pw)+'"><i class="a"></i><i class="b"></i></div>'
+    +'<div class="wp-l"><span><b>'+pw+'%</b></span><span><b>'+(100-pw)+'%</b></span></div></div>'
+    +'<div class="cb-g">'+C.cats.map(function(c){var k=C_CALL[c.c]||['',''];
+      return '<div class="cb-c '+c.c+'" aria-label="'+esc(c.n+': '+k[0])+'"><b>'+esc(c.l)+'</b><span>'+cVal(c.me,c.id)+'&ndash;'+cVal(c.opp,c.id)+'</span><i>'+k[0]+'</i></div>';}).join('')+'</div>'
+    +'<div class="sb-ft"><span>Projected categories</span><b>'+Math.round(C.proj_w)+'</b><span>&ndash;</span><b>'+Math.round(C.proj_l)+'</b></div>'
+    +'</section>';
+  return h;
+}
 function uiToday(){
   var C=D.clock,P=(typeof lkPlan==='function'&&D.gameplan)?lkPlan(D.gameplan):null,M=D.matchup,h='';
   if(!C)return;
   var fi=LK.first(),n=C.labels.length,isToday=fi<n&&C.dates[fi]===etToday();
   var age=C.built?(Date.now()-C.built)/3600000:0,H=D.health||{};
   /* scoreboard */
-  if(M){
+  if(M&&(M.cats||M.solo)){h+=cBoard(M);}
+  else if(M){
     var N=muNowMine()||{me:M.me_now,opp:M.opp_now,pm:M.proj_me,po:M.proj_opp,pw:M.p_win};
     var pw=Math.round(N.pw*100),me=D.me,op=M.opp_name||'Opponent',ph=pairHues(todayTeam(true),todayTeam(false,M)),h1=ph[0],h2=ph[1];
     var mp=D.gameplan&&D.gameplan.mp,lead=N.me>=N.opp,mi=muMine();
@@ -3142,7 +3189,7 @@ function ltHtml(lt,open){
 }
 function mvCard(m,o){
   o=o||{};
-  var h='<div class="mv"><div class="mv-top"><b>'+esc(dayShort(m.day))+'</b> <span class="good">'+sgn(m.gain,1)+' pts</span></div>'
+  var h='<div class="mv"><div class="mv-top"><b>'+esc(dayShort(m.day))+'</b> <span class="good">'+gT(m.gain)+'</span></div>'
     +'<div class="mv-sw"><span class="mv-k">Add</span> <a class="pl" data-id="'+m.add.id+'">'+esc(m.add.n)+'</a> <span class="muted">'+esc(m.add.pos)+' '+esc(m.add.tm)+'</span></div>'
     +'<div class="mv-sw"><span class="mv-k">Drop</span> <a class="pl" data-id="'+m.drop.id+'">'+esc(m.drop.n)+'</a> <span class="muted">'+esc(m.drop.pos)+' '+esc(m.drop.tm)+'</span></div>';
   if(m.waiver)h+='<div class="warn" style="font-size:13px">He is on waivers: put the claim in the day before.</div>';
@@ -4481,6 +4528,7 @@ function muWin(g){var a=Math.round(g.pa*100),M=D.matchup;
 function muNowMine(){
   var M=D.matchup;if(!M)return null;
   var r={me:M.me_now,opp:M.opp_now,pm:M.proj_me,po:M.proj_opp,pw:M.p_win};
+  if(M.cats||M.solo)return r;                 /* categories / no opponent: the live points count doesn't apply */
   var S=D.sb,mi=(S&&S.games)?muMine():-1;if(mi<0||S.done)return r;
   var g0=S.games[mi],g=muG(g0,S);if(g===g0)return r;
   var me=null;D.teams.forEach(function(t){if(t.me)me=t.id;});
@@ -4499,7 +4547,7 @@ function muNowMine(){
 function ncdf(z){var t=1/(1+0.2316419*Math.abs(z)),d=0.3989423*Math.exp(-z*z/2),p=d*t*(0.3193815+t*(-0.3565638+t*(1.781478+t*(-1.821256+t*1.330274))));return z>0?1-p:p;}
 /* Today's scoreboard follows the live count between builds, patched in place (numbers, who leads, win bar, projected) */
 function sbLive(){
-  var el=document.querySelector('section.sb'),N=muNowMine();if(!el||!N)return;
+  var el=document.querySelector('section.sb'),N=muNowMine();if(!el||!N||D.matchup.cats||D.matchup.solo)return;
   var nm=el.querySelectorAll('.sb-sc .num'),pw=Math.round(N.pw*100),lead=N.me>=N.opp;
   if(nm.length===2){[N.me,N.opp].forEach(function(v,i){var s=f(v,1);if(nm[i].textContent!==s){nm[i].textContent=s;nm[i].setAttribute('data-cu',v);}});
     nm[0].classList.toggle('dim',!lead);nm[1].classList.toggle('dim',lead);}

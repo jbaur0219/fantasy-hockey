@@ -1846,3 +1846,16 @@ body.nophoto .rkv-r+.rkv-r:before{left:44px}
 .grp>.st-out{justify-content:center;color:var(--red)}.st-out .row-m{flex:none}.st-out .row-t{color:var(--red);text-align:center}
 .st-dim .row-t{color:var(--label2)}
 .st-t{font-size:34px;letter-spacing:-.4px;padding:4px 4px 2px}
+
+/* categories / roto scoreboard (cBoard in app.js) */
+.cb-big{display:flex;flex-direction:column;align-items:center;gap:4px;padding:10px 0 4px}
+.cb-big b{font-size:44px;font-weight:700;color:#fff;font-variant-numeric:tabular-nums;letter-spacing:-.5px}
+.cb-big span{font-size:13px;color:rgba(255,255,255,.6);text-align:center}
+.cb-g{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:6px;margin-top:12px}
+.cb-c{display:flex;flex-direction:column;align-items:center;gap:1px;padding:7px 4px 6px;border-radius:12px;background:rgba(255,255,255,.08);min-width:0}
+.cb-c b{font-size:11px;font-weight:600;letter-spacing:.04em;color:rgba(255,255,255,.6)}
+.cb-c span{font-size:15px;font-weight:600;color:#fff;font-variant-numeric:tabular-nums;white-space:nowrap}
+.cb-c i{font-style:normal;font-size:11px;color:rgba(255,255,255,.55);white-space:nowrap}
+.cb-c.safe,.cb-c.lean_me{background:rgba(48,209,88,.2)}.cb-c.safe i,.cb-c.lean_me i{color:#30d158}
+.cb-c.lean_them{background:rgba(255,159,10,.18)}.cb-c.lean_them i{color:#ff9f0a}
+.cb-c.lost{background:rgba(255,69,58,.18)}.cb-c.lost i{color:#ff6961}

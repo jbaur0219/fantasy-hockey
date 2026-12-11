@@ -99,9 +99,12 @@ def page_data():
     s = STATE["settings"]
     out = {"known": STATE["known"], "platform": s.platform, "lineup": dict(s.lineup), "bench": s.bench, "ir": s.ir,
            "approx": s.approx, "note": STATE["note"]}
+    if s.mode == "total":
+        out["mode"] = "total"
     if cats():                                          # categories / roto only: points leagues' page data is unchanged
         import cats as CT
         out["mode"] = s.mode
+        out["k"] = round(CT.STATE["k"], 4) if CT.STATE["ready"] else None
         out["cats"] = [{"id": c["id"], "l": CT.label(c["id"]), "n": CT.name(c["id"]), "rev": bool(c.get("rev"))}
                        for c in cats()]
     return out
