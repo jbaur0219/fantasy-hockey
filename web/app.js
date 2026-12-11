@@ -2832,19 +2832,20 @@ function sheetOpen(){
   requestAnimationFrame(function(){spSet(1);});
   if(!bx._dr){bx._dr=1;sheetDrag(bx);}
 }
-function sheetClose(){
+function sheetClose(dur){
   var m=document.getElementById('modal'),bx=m.querySelector('.box'),de=document.documentElement;
   if(!SH.open){m.classList.remove('open');return;}
-  SH.open=false;
+  SH.open=false;dur=typeof dur==='number'?dur:0;
   de.classList.add('sh-anim');spSet(0);
-  if(bx){bx.style.transition='';bx.style.transform='translateY(105%)';}
+  /* after a pull, the slide out keeps the finger's speed (dur from sheetDrag) instead of restarting a slow ease */
+  if(bx){bx.style.transition=dur?'transform '+dur.toFixed(2)+'s cubic-bezier(.25,.6,.35,1)':'';bx.style.transform='translateY(105%)';}
   m.classList.add('fading');
   SH.closing_busy=true;
   SH.closing=setTimeout(function(){
     SH.closing_busy=false;
     m.classList.remove('open','fading');de.classList.remove('sheet-on','sh-anim');spSet(null);
     var w=document.querySelector('.wrap');w.style.transformOrigin='';
-    if(bx)bx.style.transform='';
+    if(bx){bx.style.transform='';bx.style.transition='';}
     glPin();setTimeout(glPin,250);
   },RM?0:480);
 }
@@ -2884,32 +2885,57 @@ window.addEventListener('pageshow',glReset);
 document.addEventListener('focusout',function(e){
   if(e.target&&/^(INPUT|SELECT|TEXTAREA)$/.test(e.target.tagName))setTimeout(function(){glReset();window.scrollTo(window.pageXOffset||0,window.pageYOffset||0);},120);
 });
+/* Pull a sheet down to close it, like a native iOS sheet: it moves as one piece, 1:1 with the finger, stretches a little if
+   pulled up, and on release closes or springs back depending on distance AND speed.
+   2026-12-11 fix (blank panel above the content on a slow pull): the sheet is its own scroll box, and the old code only took
+   over after 3 px. On a slow pull the first touchmoves were left to iOS, which started its own rubber-band of the sheet's
+   content (scrollTop < 0); after that preventDefault no longer works, the old "scrollTop > 0" test passed, and both motions
+   ran at once: the sheet slid down AND its content bounced down inside it, leaving an empty strip above the header.
+   Now a touch that starts at the top turns that bounce off for the touch (overscroll-behavior-y:none) and claims the very
+   first downward move, so iOS never starts its own scroll; and a drag never starts while the content is bounced. */
 function sheetDrag(bx){
-  var de=document.documentElement,y0=null,x0=0,dy=0,t=[],drag=false,H=1;
-  function start(y,x){y0=y;x0=x||0;dy=0;t=[[y,performance.now()]];drag=false;bx._vdrag=false;H=bx.offsetHeight||1;}
+  var de=document.documentElement,y0=null,x0=0,dy=0,t=[],drag=false,H=1,top=false,hx=false,mouse=false;
+  function start(y,x,tg,m){y0=y;x0=x||0;dy=0;t=[[y,performance.now()]];drag=false;bx._vdrag=false;H=bx.offsetHeight||1;mouse=!!m;
+    top=bx.scrollTop<=0;hx=!!(tg&&muScrollsX(tg,bx));
+    if(top)bx.style.overscrollBehaviorY='none';}
   function move(y,ev,x){
     if(y0==null)return;
-    var d=y-y0;
-    /* a sideways swipe (matchup paging) is not a pull-down */
-    if(!drag){if(bx._swx||bx.scrollTop>0||d<=2||(x!=null&&Math.abs(x-x0)>=d))return;drag=true;bx._vdrag=true;y0=y;d=0;bx.style.transition='none';de.classList.remove('sh-anim');}
+    var d=y-y0,ax=x!=null?Math.abs(x-x0):0;
+    if(!drag){
+      if(bx._swx||!top||d<=0)return;                                   /* sideways paging, or scrolling the content */
+      if(bx.scrollTop>0){top=false;bx.style.overscrollBehaviorY='';return;}
+      if(ax>=d)return;                                                  /* more sideways than down: not a pull */
+      if(hx&&(d<8||ax*1.5>d))return;                                    /* inside a sideways-scrolling row: be sure first */
+      if(ev&&ev.cancelable)ev.preventDefault();                         /* claim it before iOS starts its own scroll */
+      if(d<3&&!mouse)return;
+      if(bx.scrollTop<0)bx.scrollTop=0;
+      drag=true;bx._vdrag=true;bx.style.transition='none';de.classList.remove('sh-anim');
+    }
     if(ev&&ev.cancelable)ev.preventDefault();
-    dy=d;t.push([y,performance.now()]);if(t.length>5)t.shift();
+    dy=d;t.push([y,performance.now()]);if(t.length>6)t.shift();
     var tr=dy>=0?dy:-Math.pow(-dy,0.72);
-    bx.style.transform='translateY('+tr+'px)';
+    bx.style.transform='translate3d(0,'+tr.toFixed(1)+'px,0)';
     spSet(Math.max(0,Math.min(1,1-Math.max(0,dy)/H)).toFixed(3));
   }
   function end(){
-    if(y0==null)return;y0=null;
+    if(y0==null)return;y0=null;bx.style.overscrollBehaviorY='';
     if(!drag)return;drag=false;bx._vdrag=false;
-    var a=t[0],b=t[t.length-1],v=(b&&a&&b[1]>a[1])?(b[0]-a[0])/(b[1]-a[1]):0;
-    bx.style.transition='';de.classList.add('sh-anim');
-    if(dy>H*0.28||v>0.45){sheetClose();}
-    else{bx.style.transform='';spSet(1);}
+    /* speed over the last ~80 ms only, so a pull that slows down before release isn't read as a flick */
+    var b=t[t.length-1],a=t[0],now=performance.now();
+    for(var i=t.length-1;i>=0;i--){if(b[1]-t[i][1]>80)break;a=t[i];}
+    var v=(b&&a&&b[1]>a[1]&&now-b[1]<100)?(b[0]-a[0])/(b[1]-a[1]):0;
+    de.classList.add('sh-anim');
+    if(v>-0.2&&(dy>H*0.25||v>0.5||(v>0.25&&dy>50))){
+      /* carry the finger's speed into the slide out: a fast flick leaves fast, a slow release glides */
+      var rest=Math.max(0,H-dy),dur=v>0.05?Math.max(0.2,Math.min(0.45,rest/(v*1000)*1.8)):0.45;
+      sheetClose(dur);
+    }
+    else{bx.style.transition='';bx.style.transform='';spSet(1);}
   }
-  bx.addEventListener('touchstart',function(e){if(e.touches.length===1)start(e.touches[0].clientY,e.touches[0].clientX);},{passive:true});
+  bx.addEventListener('touchstart',function(e){if(e.touches.length===1)start(e.touches[0].clientY,e.touches[0].clientX,e.target);},{passive:true});
   bx.addEventListener('touchmove',function(e){move(e.touches[0].clientY,e,e.touches[0].clientX);},{passive:false});
   bx.addEventListener('touchend',end);bx.addEventListener('touchcancel',end);
-  bx.addEventListener('pointerdown',function(e){if(e.pointerType==='mouse'&&e.target.closest('.grab,.mhead'))start(e.clientY);});
+  bx.addEventListener('pointerdown',function(e){if(e.pointerType==='mouse'&&e.target.closest('.grab,.mhead'))start(e.clientY,null,null,1);});
   window.addEventListener('pointermove',function(e){if(e.pointerType==='mouse')move(e.clientY,null);});
   window.addEventListener('pointerup',function(e){if(e.pointerType==='mouse')end();});
 }
