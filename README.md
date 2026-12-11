@@ -53,7 +53,7 @@ FH_RECORD=snap.json.gz python build.py                    # a real build that al
 sh tools/replay.sh snap.json.gz plan_state.json out.html  # rebuild offline from it, exactly (one-file page)
 python tools/compare.py before.html after.html             # page code + data differences
 python tools/smoke.py out.html shots/                      # every tab at iPhone size, script errors, screenshots
-python -m unittest discover tests
+python -m pytest -q tests                                 # also runs on GitHub for every PR (Tests check)
 ```
 
 Secrets: `ESPN_2` and `SWID` (ESPN login cookies), `PUSH_CONFIG` (push alerts). The league and team default to
