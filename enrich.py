@@ -156,6 +156,9 @@ def load(season):
     _merge(gk, nhl_report("goalie/summary", sid), "goalieFullName", {"gamesStarted": "gs", "gamesPlayed": "gp",
                                                                      "goalsAgainstAverage": "gaa"})
     _merge(gk, nhl_report("goalie/advanced", sid), "goalieFullName", {"qualityStartsPct": "qs"})
+    # age and draft pick, for keeper and dynasty leagues (dynasty.py); harmless anywhere else
+    _merge(sk, nhl_report("skater/bios", sid), "skaterFullName", {"birthDate": "bd", "draftOverall": "dpk"})
+    _merge(gk, nhl_report("goalie/bios", sid), "goalieFullName", {"birthDate": "bd", "draftOverall": "dpk"})
     for row in moneypuck("skaters", season - 1):
         d = sk.get(int(float(row["playerId"])))
         if d is not None:
@@ -258,12 +261,33 @@ def _finish(p):
     p["flags"] = flags
 
 
+def age_from(bd, today=None):
+    """Age in years (one decimal) from an NHL.com birth date 'YYYY-MM-DD', or None."""
+    import datetime as dt
+    try:
+        b = dt.date.fromisoformat(str(bd)[:10])
+    except (TypeError, ValueError):
+        return None
+    t = today or dt.date.today()
+    return round((t - b).days / 365.25, 1)
+
+
+def _bio(p, c):
+    age = age_from(c.get("bd"))
+    if age is not None and 16 <= age <= 50:
+        p["age"] = age
+    pk = c.get("dpk")
+    if isinstance(pk, (int, float)) and pk > 0:
+        p["dpk"] = int(pk)
+
+
 def _wrapped_parse(pl, season, slot=None, status=None):
     p = _orig_parse(pl, season, slot=slot, status=status)
     try:
         c = _find(p["group"], pl.get("fullName"), pl.get("proTeamId"))
         if c is not None:
             STATE["matched"] += 1
+            _bio(p, c)
             if p["group"] == "G":
                 _enrich_goalie(p, c, pl, season)
             else:

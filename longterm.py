@@ -18,6 +18,7 @@ the same way for the plan (core.py), the move cards and the Try a swap tester:
 The verdict is None / Small / Real by that cost. Every move's net gain on the site already has it taken off.
 """
 import analyze as A
+import dynasty as DY
 
 HORIZON_DAYS = 21          # the three weeks after this matchup
 FIX_SHARE = 0.35           # share of the gap you lose even if he is still a free agent (a move to fix, and the risk)
@@ -81,7 +82,8 @@ def cost(y, x, fut):
     gy, gx = fut.get(y["tm"], 0), fut.get(x["tm"], 0)
     floor = REPLACEMENT.get(y["grp"], 1.45) * (0.5 if y["grp"] == "G" else 1.0)
     gap = true_pg(y) * gy - max(true_pg(x), floor) * gx
-    return round(max(0.0, gap) * (FIX_SHARE + (1 - FIX_SHARE) * gone_chance(y)) * back_share(y), 3)
+    c = max(0.0, gap) * (FIX_SHARE + (1 - FIX_SHARE) * gone_chance(y)) * back_share(y)
+    return round(c + DY.future_cost(y, x, gone_chance(y)), 3)   # keeper / dynasty: his next seasons too (0 in redraft)
 
 
 def verdict(c):
@@ -158,7 +160,11 @@ def assess(y, x, fut, c=None):
         else:
             lines.append(f"{d} is rostered in only {own:.0f}% of ESPN leagues, so he'll likely still be there if you "
                          f"want him back (it costs a move).")
+    dyl = DY.why(y)                                   # keeper / dynasty leagues only
+    if dyl:
+        lines.append(dyl)
     v = verdict(c)
+    sp = sp + (" and the next seasons" if DY.future_cost(y, x, gone_chance(y)) > 0 else "")
     if v == "none":
         lines.append("Bottom line: no real long-term downside.")
     elif v == "small":

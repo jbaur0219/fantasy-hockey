@@ -24,6 +24,7 @@ from pathlib import Path
 import analyze as A
 import core as C
 import dashboard as D
+import dynasty as DY
 import edge as EDG
 import enrich as E
 import gamelog as GL
@@ -52,7 +53,7 @@ import streams as STR
 import weekplan as WK
 
 _base_slim = SB.slim
-EXTRA = ("toi", "pp", "ixg", "gx", "xgf", "gs", "qs", "gsax", "h60", "b60", "own_chg")
+EXTRA = ("toi", "pp", "ixg", "gx", "xgf", "gs", "qs", "gsax", "h60", "b60", "own_chg", "age", "dpk")
 
 
 NHL_OK = {"on": False}
@@ -65,6 +66,10 @@ def slim_full(p, standings):
         for k in EXTRA:
             if p.get(k) is not None:
                 d[k] = SB.r3(p[k])
+    if DY.active():                                        # keeper / dynasty: long-term per game (Trade lab)
+        v = DY.dv(d)
+        if v is not None:
+            d["dv"] = SB.r3(v)
     ns = S.not_starting(p)
     if ns:
         d["ns"] = ns                                       # another goalie is in net today: the page shows no projection
@@ -451,6 +456,13 @@ def _main():
     except Exception as e:                              # keep the defaults; the health badge says so
         L.install(L.DEFAULT, known=False, note=f"{type(e).__name__}: {e}")
     print(" ", L.summary())
+    try:                                                # keeper / dynasty (dynasty.py); redraft changes nothing
+        _ls = L.settings()
+        DY.install(league, sum(_ls.lineup.values()) + _ls.bench)
+    except Exception as e:
+        DY.reset()
+        print(f"  league type unread, treated as redraft ({type(e).__name__}: {e})")
+    print(" ", DY.summary())
     standings = D.load_nhl_standings()
     abbr, _ = D.schedule_maps(data["schedules"])
     mp_now = (league.get("status") or {}).get("currentMatchupPeriod")
@@ -496,6 +508,9 @@ def _main():
     site_data["v"] = now_ms                                 # data version: the open app reloads when this changes
     site_data["scoring"] = scoring_weights(league)          # ESPN stat id -> points, for live points during games
     site_data["rules"] = L.page_data()                      # the league settings the model used
+    site_data["rules"]["dyn"] = DY.page_data()              # league type: Settings > League type, Trade lab values
+    if DY.active():
+        site_data["dyn"] = DY.trade_weight(sum(L.settings().lineup.values()) + L.settings().bench)
     try:                                                    # the betting line each goalie value used, per game: every
         import odds as ODDS                                 # screen that shows a win chance reads it (app.js gmWinOf)
         site_data["wl"] = {"|".join(k): v for k, v in ODDS.STATE["by_game"].items()}
@@ -555,6 +570,13 @@ def _main():
     except Exception as e:
         print(f"  tomorrow's roster skipped ({type(e).__name__}: {e})")
         site_data["mine"] = real_mine
+    try:                                                # keeper / dynasty: who is too valuable to stream
+        DY.mark(site_data["mine"])
+        if DY.active():
+            _kn = {p["id"]: p["n"] for p in site_data["mine"]}
+            print(f"  protected long term: {', '.join(sorted(_kn[i] for i in DY.MODE['keep_ids'] if i in _kn)) or 'none'}")
+    except Exception as e:
+        print(f"  long-term protection skipped ({type(e).__name__}: {e})")
     try:
         site_data["planner"] = PL.build(cfg, data, league, standings, now_ms, site_data)
     except Exception as e:
