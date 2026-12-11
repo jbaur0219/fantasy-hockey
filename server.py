@@ -40,6 +40,8 @@ Settings (environment variables)
                          in Settings (Friends > Open sign-ups), off by default, and only works with AUTH=1.
   AUTH=1                 require sign-in for the app, its data and every API. Off (the default) the app works as
                          before; only the owner pages (/admin/backtest, /admin/lifetime, /admin/selfcheck, /admin/accuracy) need sign-in.
+  SENTRY_DSN, BUILD_HEARTBEAT_URL   optional error reports and build heartbeat (monitor.py); off when unset.
+  GET /health            tiny "is the server up" answer for an outside uptime check (Better Stack); no sign-in.
 """
 import gzip
 import json
@@ -59,6 +61,7 @@ from urllib.parse import parse_qs, unquote, urlparse
 
 import auth as AUTHM
 import espn_link as ELM
+import monitor as MON
 
 # Friends' teams (rollout phase 1, 2026-12-10): friends in the owner's league each get the app for their own team.
 #   - The owner makes an invite for a team (/admin/invite); the account it makes is tied to that team (auth.py).
@@ -103,7 +106,9 @@ LOCK = threading.Lock()
 PUB = threading.RLock()                     # one publish at a time (full builds and quick app-code updates)
 ST = {"building": None, "queued": None, "pending": {}, "last_start": 0.0, "last_error": None, "alerted_day": None,
       "login": False, "login_alert_day": None, "held_alert_at": 0.0, "morning_at": 0.0, "reminded_day": None,
-      "team_keep": {}, "team_want": set(), "team_reminded": {}, "team_why": {}}
+      "team_keep": {}, "team_want": set(), "team_reminded": {}, "team_why": {},
+      "fail_streak": 0, "fail_alert_at": 0.0}
+FAIL_ALERT_AFTER = 3                        # failed builds in a row before the "updates are failing" push
 GZ = {}
 ET = None
 
@@ -475,6 +480,25 @@ def login_failed(tail):
               "The app keeps showing the last update until then.")
 
 
+def build_failed(reason, code, tail):
+    """Tell the owner when updates keep failing, long before the 14-hour "not updating" alert: a failed morning build
+    at once, any other build after FAIL_ALERT_AFTER failures in a row. At most one push every 6 hours; an expired ESPN
+    sign-in has its own alert. Every failure also goes to Sentry when SENTRY_DSN is set."""
+    ST["fail_streak"] += 1
+    MON.message(f"Build failed: {reason.split(' ')[0]} (exit {code})", key=f"build:{code}",
+                reason=reason, streak=ST["fail_streak"], log_tail=tail[-1200:])
+    if ST["login"] or time.time() - ST["fail_alert_at"] < 6 * 3600:
+        return False
+    if not (reason.startswith("morning") or ST["fail_streak"] >= FAIL_ALERT_AFTER):
+        return False
+    ST["fail_alert_at"] = time.time()
+    what = "This morning's update" if reason.startswith("morning") else f"The last {ST['fail_streak']} updates"
+    alert("Fantasy Hockey: updates are failing",
+          f"{what} failed, so the app is still showing the earlier data. It keeps trying by itself. "
+          "If it lasts, check the Railway logs.")
+    return True
+
+
 def gate(site, team=None):
     """(publish?, reason) using the same rule as the workflow's publish check."""
     sys.path.insert(0, str(CODE / "tools"))
@@ -689,8 +713,10 @@ def do_build(reason, keep):
         ST["last_error"] = f"{reason}: build failed (exit {code})"
         log(f"build FAILED ({code}) after {time.time() - t0:.0f}s\n{tail}")
         login_failed(tail)
+        build_failed(reason, code, tail)
         return False
     ST["login"] = False
+    ST["fail_streak"] = 0
     ok, why, held = gate(site)
     if not ok:
         ST["last_error"] = f"{reason}: held back ({why})"
@@ -715,6 +741,7 @@ def do_build(reason, keep):
         shutil.copyfile(work / "snapshot.json.gz", DATA / "last_snapshot.json.gz")
     accuracy_now(site)                            # before publish(), which moves the folder
     publish(site)
+    MON.heartbeat()                               # Better Stack heartbeat: builds are going through
     injury_alerts_for(work)
     extra_alerts_for(work)
     ST["last_error"] = None
@@ -868,6 +895,8 @@ def do_team_build(team, reason, snapshot, ref=None, login=None):
     if code != 0 or not (site / "index.html").exists():
         tail = (work / "build.log").read_text(encoding="utf-8", errors="replace")[-600:]
         log(f"team {team} build FAILED ({code}) after {time.time() - t0:.0f}s\n{tail}")
+        MON.message(f"Friend's team build failed (exit {code})", key=f"team-build:{team}:{code}",
+                    team=str(team), reason=reason, log_tail=tail)
         return False
     ok, why, _ = gate(site, team)
     if not ok:
@@ -1199,6 +1228,15 @@ def loop():
 
 
 # ---------------------------------------------------------------- web
+class Server(ThreadingHTTPServer):
+    def handle_error(self, request, client_address):
+        """A request that crashed: logged as before, and sent to Sentry when SENTRY_DSN is set."""
+        err = sys.exc_info()[1]
+        if err is not None and not isinstance(err, (ConnectionError, TimeoutError)):
+            MON.exception(err, "request")
+        super().handle_error(request, client_address)
+
+
 TEXT = {".html", ".js", ".css", ".json", ".webmanifest", ".svg"}
 WAIT = (b"<!doctype html><meta charset=utf-8><meta name=viewport content='width=device-width,initial-scale=1'>"
         b"<meta http-equiv=refresh content=10><body style='font-family:-apple-system,sans-serif;padding:40px;"
@@ -1525,7 +1563,7 @@ def league_teams(include_me=False):
 
 # Reachable without signing in even when AUTH=1: the sign-in page and its API, plus what iOS needs to put the app on the
 # home screen (manifest, icons, service worker). None of these carry league data.
-OPEN_PATHS = {"/login", "/join", "/api/login", "/api/signup", "/api/logout", "/api/me", "/manifest.webmanifest", "/sw.js",
+OPEN_PATHS = {"/health", "/login", "/join", "/api/login", "/api/signup", "/api/logout", "/api/me", "/manifest.webmanifest", "/sw.js",
               "/icon.svg"}
 
 
@@ -1716,7 +1754,7 @@ class Handler(BaseHTTPRequestHandler):
         if route not in ("/api/refresh", "/api/subscribe", "/api/login", "/api/signup", "/api/logout", "/api/invite",
                          "/api/alerts/test", "/api/espn", "/api/autopilot", "/api/users/remove", "/api/team",
                          "/api/team/remove", "/api/connect/yahoo/teams", "/api/connect/espn", "/api/connect/espn/teams",
-                         "/api/connect/espn/forget", "/api/signups"):
+                         "/api/connect/espn/forget", "/api/signups", "/api/client-error"):
             return self.json({"error": "not found"}, 404)
         try:
             n = int(self.headers.get("Content-Length") or 0)
@@ -1734,6 +1772,9 @@ class Handler(BaseHTTPRequestHandler):
         # so another site can't start builds or link phones; AUTH=1 is what keeps out someone with the address).
         if not self.same_origin():
             return self.json({"error": "forbidden"}, 403)
+        if route == "/api/client-error":                     # the app's script errors -> Sentry (off without SENTRY_DSN)
+            MON.client_error(body)
+            return self.json({"ok": True})
         if route == "/api/login":
             tok, why = AU.login(str(body.get("name") or "")[:64], str(body.get("password") or "")[:200],
                                 self.client_ip())
@@ -1860,6 +1901,9 @@ class Handler(BaseHTTPRequestHandler):
 
     def do_GET(self):
         path = unquote(urlparse(self.path).path)
+        if path == "/health":                       # outside uptime check (Better Stack): up or not, nothing else
+            age = data_age_min()
+            return self.json({"ok": True, "age_min": None if age is None else round(age)})
         if path == "/connect/espn":                 # Connect ESPN (espn_link.py): works signed out with a connect token
             return self.send(200, ELM.CONNECT_PAGE.encode(), "text/html; charset=utf-8", {"Cache-Control": "no-store"})
         if path in ("/api/connect/espn", "/api/connect/espn/teams"):
@@ -1996,8 +2040,9 @@ def main():
         log(f"shell update failed: {e}")
     threading.Thread(target=hot_loop, daemon=True).start()
     threading.Thread(target=loop, daemon=True).start()
-    log(f"serving on port {PORT}; data in {DATA}; alerts {'on' if SEND_ALERTS else 'OFF'}")
-    ThreadingHTTPServer(("", PORT), Handler).serve_forever()
+    log(f"serving on port {PORT}; data in {DATA}; alerts {'on' if SEND_ALERTS else 'OFF'}; "
+        f"error reports {'on' if MON.init() else 'off'}")
+    Server(("", PORT), Handler).serve_forever()
 
 
 if __name__ == "__main__":

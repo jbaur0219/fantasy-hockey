@@ -1,3 +1,20 @@
+/* Script errors on a phone go to the server (POST api/client-error), which passes them to Sentry only when the
+   operator set SENTRY_DSN; otherwise the server drops them. At most 3 a page load, never the same one twice, nothing
+   personal: the message, file, line, stack and which tab was open. Never shows anything to the user. */
+(function(){
+  var sent={},n=0;
+  function rep(msg,src,line,stack){
+    try{
+      var k=msg+'|'+src+'|'+line;if(sent[k]||n>=3)return;sent[k]=1;n++;
+      fetch('api/client-error',{method:'POST',headers:{'Content-Type':'application/json'},keepalive:true,
+        body:JSON.stringify({msg:String(msg||'').slice(0,300),src:String(src||'').split('?')[0].slice(-120),line:line||'',
+          stack:String(stack||'').slice(0,2000),page:(location.hash||'').slice(0,60),
+          v:(document.querySelector('script[src*="app."]')||{}).src||''})}).catch(function(){});
+    }catch(e){}
+  }
+  window.addEventListener('error',function(e){if(e&&e.message)rep(e.message,e.filename,e.lineno,e.error&&e.error.stack);});
+  window.addEventListener('unhandledrejection',function(e){var r=e&&e.reason;rep('Unhandled: '+((r&&r.message)||r),'','',r&&r.stack);});
+})();
 
 (function(){
 var D=JSON.parse(document.getElementById('data').textContent);
