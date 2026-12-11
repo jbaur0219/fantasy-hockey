@@ -4180,10 +4180,10 @@ function glChart(rows,proj,n){
   s+='<line x1="0" x2="'+W+'" y1="'+y0+'" y2="'+y0+'" class="glc-base"/>';
   r.forEach(function(x,i){
     var v=x[3],h=Math.max(2,Math.abs(v)*sc),X=x0+i*(bw+gap),Y=v>=0?y0-h:y0;
-    var c=v<0?'neg':(proj!=null&&v>=proj?'hi':'lo');
+    var c=x.lv?'live':(v<0?'neg':(proj!=null&&v>=proj?'hi':'lo'));
     s+='<rect x="'+X+'" y="'+Y+'" width="'+bw+'" height="'+h+'" rx="'+Math.min(6,bw/3)+'" class="glc-'+c+'" style="animation-delay:'+(i*35)+'ms"/>';
-    s+='<text x="'+(X+bw/2)+'" y="'+(v>=0?Y-5:Y+h+11)+'" class="glc-v">'+glPts(v)+'</text>';
-    s+='<text x="'+(X+bw/2)+'" y="'+(H-6)+'" class="glc-d">'+esc(glFmt(x[0],{month:'numeric',day:'numeric'}))+'</text>';
+    s+='<text x="'+(X+bw/2)+'" y="'+(v>=0?Y-5:Y+h+11)+'" class="glc-v'+(x.lv?' glc-lv':'')+'">'+glPts(v)+'</text>';
+    s+='<text x="'+(X+bw/2)+'" y="'+(H-6)+'" class="glc-d'+(x.lv?' glc-lv':'')+'">'+(x.lv?'Live':esc(glFmt(x[0],{month:'numeric',day:'numeric'})))+'</text>';
   });
   if(proj!=null&&proj>0){var py=y0-proj*sc;s+='<line x1="0" x2="'+W+'" y1="'+py+'" y2="'+py+'" class="glc-proj"/>';}
   return s+'</svg>';
@@ -4229,7 +4229,9 @@ function glPane(p,all){
   var n5=Math.min(5,rows.length),say=d==null?'':(d>=0.4&&hot*2>n5?'Hot: beating his projection lately.':(d<=-0.4&&hot*2<n5?'Cold: below his projection lately.':(d>=0.4?'Streaky: a big game or two is lifting his average.':(d<=-0.4?'Up and down, and below his projection overall.':'Steady: close to his projection lately.'))));
   h+='<div class="gl-say">'+say
     +' '+hot+' of his last '+n5+' '+(isG?'appearances':'games')+' were at or above it. Best: '+glPts(best[3])+' '+glOpp(best)+' on '+esc(glFmt(best[0],{month:'short',day:'numeric'}))+'.</div>';
-  h+='<div class="pc-h">Fantasy points, last '+Math.min(10,rows.length)+' '+(isG?'appearances':'games')+'</div><div class="glc-w">'+glChart(rows,p.out,10)+'<div class="glc-lg"><span><i class="sw-hi"></i>At or above projection</span><span><i class="sw-pj"></i>Projected '+f(p.out,1)+'</span></div></div>';
+  /* tonight's game is the rightmost bar while it's on, marked Live and kept out of the averages (user, 2026-12-11) */
+  var lv=all_[0]&&all_[0].lv?all_[0]:null,cr=lv?[lv].concat(rows.slice(0,9)):rows;
+  h+='<div class="pc-h">Fantasy points, last '+Math.min(10,cr.length)+' '+(isG?'appearances':'games')+'</div><div class="glc-w">'+glChart(cr,p.out,10)+'<div class="glc-lg"><span><i class="sw-hi"></i>At or above projection</span><span><i class="sw-pj"></i>Projected '+f(p.out,1)+'</span>'+(lv?'<span><i class="sw-lv"></i>Live</span>':'')+'</div></div>';
   h+='<div class="pc-h">Game log</div>'+glTable(p,all_,all);
   return h;
 }

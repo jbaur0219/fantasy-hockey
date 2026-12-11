@@ -787,10 +787,16 @@ td{border-bottom:.5px solid var(--sep)!important}tr:last-child td{border-bottom:
 .gl-nx{display:flex;align-items:center;gap:8px;font-size:14px;color:var(--label2);margin:0 2px 8px}
 .gl-nx svg{width:16px;height:16px;flex:none}.gl-nx svg .s{stroke:currentColor;stroke-width:2.2;fill:none;stroke-linecap:round}.gl-nx b{color:var(--label);font-weight:600}
 .glt{table-layout:fixed}
-.glc-lg{display:flex;justify-content:center;gap:16px;font-size:12px;color:var(--label2);margin:6px 0 2px}
+.glc-lg{display:flex;flex-wrap:wrap;justify-content:center;gap:4px 16px;font-size:12px;color:var(--label2);margin:6px 0 2px}
 .glc-lg i{display:inline-block;vertical-align:middle;margin-right:6px}
 .glc-lg .sw-hi{width:10px;height:10px;border-radius:3px;background:var(--green)}
 .glc-lg .sw-pj{width:16px;height:0;border-top:2px dashed var(--tint)}
+/* the live game's bar: see-through red with a dashed edge so it reads as not final, breathing softly */
+.glc-live{fill:color-mix(in srgb,var(--red) 22%,transparent);stroke:var(--red);stroke-width:1.5;stroke-dasharray:3 2}
+.glc rect.glc-live{animation:barUp .55s var(--spring) both,glcLv 2s ease-in-out .6s infinite}
+@keyframes glcLv{50%{opacity:.55}}
+.glc-v.glc-lv,.glc-d.glc-lv{fill:var(--red);font-weight:700}
+.glc-lg .sw-lv{width:10px;height:10px;border-radius:3px;box-sizing:border-box;border:1.5px dashed var(--red);background:color-mix(in srgb,var(--red) 22%,transparent)}
 .cm-act .cm-try{border:0!important;box-shadow:none!important}
 
 /* Long term (stream impact after this week) */
