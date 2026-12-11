@@ -2856,6 +2856,14 @@ function bandFling(v){
   if(t&&v>0)BAND.anim2=t.animate(kt,{duration:dur,easing:'linear'});
 }
 function bandStop(){if(BAND.anim){BAND.anim.cancel();BAND.anim=null;}if(BAND.anim2){BAND.anim2.cancel();BAND.anim2=null;}}
+/* the text caret floats off its field while the page or a sheet moves (iOS paints it at the old spot): hide it for the whole drag/scroll, show it again once everything is still */
+(function(){var t=0,h=document.documentElement;
+  function hide(){if(!/^(INPUT|TEXTAREA)$/.test((document.activeElement||{}).tagName||''))return;h.classList.add('nocaret');clearTimeout(t);}
+  function show(){clearTimeout(t);t=setTimeout(function(){h.classList.remove('nocaret');},180);}
+  document.addEventListener('touchmove',hide,{passive:true,capture:true});
+  document.addEventListener('scroll',function(){hide();show();},{passive:true,capture:true});
+  ['touchend','touchcancel'].forEach(function(ev){document.addEventListener(ev,show,{passive:true,capture:true});});
+})();
 /* a touch during the spring: freeze it where it is and let it settle back, never snap */
 document.addEventListener('touchstart',function(){
   if(!BAND.anim||BAND.anim.playState!=='running')return;

@@ -1865,3 +1865,5 @@ body.nophoto .rkv-r+.rkv-r:before{left:44px}
 .cb-c.safe,.cb-c.lean_me{background:rgba(48,209,88,.2)}.cb-c.safe i,.cb-c.lean_me i{color:#30d158}
 .cb-c.lean_them{background:rgba(255,159,10,.18)}.cb-c.lean_them i{color:#ff9f0a}
 .cb-c.lost{background:rgba(255,69,58,.18)}.cb-c.lost i{color:#ff6961}
+
+html.nocaret input,html.nocaret textarea{caret-color:transparent}
