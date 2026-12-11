@@ -40,6 +40,9 @@ Settings (environment variables)
                          in Settings (Friends > Open sign-ups), off by default, and only works with AUTH=1.
   AUTH=1                 require sign-in for the app, its data and every API. Off (the default) the app works as
                          before; only the owner pages (/admin/backtest, /admin/lifetime, /admin/selfcheck, /admin/accuracy) need sign-in.
+  BACKUP_ENDPOINT, BACKUP_BUCKET, BACKUP_KEY_ID, BACKUP_SECRET   nightly encrypted backup of the volume to off-site
+                         storage (backup.py; needs CREDS_KEY too). Status: /admin/backups. An empty volume is restored
+                         from the newest backup on boot (BACKUP_RESTORE=0 turns that off).
   SENTRY_DSN, BUILD_HEARTBEAT_URL   optional error reports and build heartbeat (monitor.py); off when unset.
   GET /health            tiny "is the server up" answer for an outside uptime check (Better Stack); no sign-in.
 """
@@ -1200,6 +1203,32 @@ def hot_loop():
         time.sleep(HOT_EVERY)
 
 
+BACKUP_HOUR = int(os.environ.get("BACKUP_HOUR") or 4)   # ET; overnight, between the last and first builds
+
+
+def backup_tick():
+    """Once a night (about 4 AM ET, never mid-build): pack, encrypt and upload the volume (backup.py). Two failed
+    nights in a row send one alert a day. Never breaks the server."""
+    import backup as BK
+    now = et_now()
+    today = now.date()
+    if not (BACKUP_HOUR <= now.hour < BACKUP_HOUR + 3) or ST["building"] or BK.done_today(DATA, today):
+        return None
+    if not BK.config():
+        BK.run(DATA, today)                                     # records "not set up" once a day, no network
+        return None
+    res = BK.run(DATA, today)
+    if res.get("ok"):
+        log(f"backup: {'unchanged, skipped' if res.get('skipped') else 'uploaded'} {res.get('name')} "
+            f"({int(res.get('bytes') or 0) / 1024:.0f} KB); removed {len(res.get('deleted') or [])} old")
+    else:
+        log(f"backup FAILED ({res.get('fails')} night(s) in a row): {res.get('error')}")
+        if res.get("fails", 0) >= 2:
+            alert("Fantasy Hockey \u00b7 Backups failing",
+                  f"The nightly backup failed {res['fails']} nights in a row. See /admin/backups.", "fh-backup")
+    return res
+
+
 def loop():
     import scheduler
     scheduler.build_titles, scheduler.start = sched_titles, sched_start
@@ -1224,6 +1253,10 @@ def loop():
             stale_alert()
         except Exception as e:
             log(f"stale check failed: {e}")
+        try:
+            backup_tick()
+        except Exception as e:
+            log(f"backup check failed: {type(e).__name__}: {e}")
         time.sleep(TICK)
 
 
@@ -1419,6 +1452,9 @@ def owner_page(name):
     if name == "accuracy":
         import accuracy as AC
         return AC.report(DATA / "accuracy")
+    if name == "backups":
+        import backup as BK
+        return BK.report(DATA)
     if name == "espn":
         p = DATA / "espn_writes.json"
         return p.read_text(encoding="utf-8") if p.exists() else "No changes made in ESPN from the app yet."
@@ -2017,6 +2053,12 @@ class Handler(BaseHTTPRequestHandler):
 
 
 def main():
+    DATA.mkdir(parents=True, exist_ok=True)
+    try:
+        import backup as BK
+        BK.auto_restore(DATA, log)                # a brand-new empty volume gets last night's backup first
+    except Exception as e:
+        log(f"restore check failed: {type(e).__name__}: {e}")
     seed_state()
     try:
         n, m = AU.migrate(), migrate_team_dirs()
