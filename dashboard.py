@@ -344,6 +344,25 @@ def start_prob(p, standings):
     return clamp(w, 0.2, 0.9)
 
 
+# Back-to-backs (backtest 2026-12-11, docs/goalie-b2b-and-assists-2026-12-11.md): a goalie almost never starts both
+# nights (2 of 88 this season), so on the second night the usual starter is usually resting. Season share is right for
+# every other game.
+B2B_A, B2B_B = 0.82, 0.75          # second night, first night's starter unknown: chance = A - B x season share
+B2B_REST, B2B_FRESH = 0.05, 0.85   # second night when we know who starts the first: he rests, the other goalie starts
+
+
+def b2b_start(base, second_night, started_first=None):
+    """Start chance for one game. base = his season share (start_prob); second_night = his team also played the day
+    before; started_first = True / False when we know whether he starts that first night (Daily Faceoff), else None."""
+    if not second_night:
+        return base
+    if started_first is True:
+        return B2B_REST
+    if started_first is False:
+        return B2B_FRESH if base >= 0.25 else 0.6
+    return clamp(B2B_A - B2B_B * base, 0.15, 0.9)
+
+
 def _slots():
     import league as L
     return L.SLOTS
@@ -356,8 +375,9 @@ def expected_remaining(players, periods, games, now_ms, standings):
         avail = [p for p in players
                  if A.slot_name(p["slot"]) != "IR" and p["injury"] not in A.BAD_INJURY
                  and games_on(games, p["team_id"], sp, now_ms)]
-        gks = sorted(((p["outlook"] * start_prob(p, standings), start_prob(p, standings))
-                      for p in avail if p["group"] == "G"), reverse=True)[:_slots()["G"]]
+        gsp = [(p, b2b_start(start_prob(p, standings), bool(games_on(games, p["team_id"], sp - 1))))
+               for p in avail if p["group"] == "G"]
+        gks = sorted(((p["outlook"] * w, w) for p, w in gsp), reverse=True)[:_slots()["G"]]
         for ev, w in gks:
             mu += ev
             var += w * GOALIE_SD ** 2

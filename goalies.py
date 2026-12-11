@@ -3,7 +3,8 @@
 GOALIE CALLS (READ-ONLY): start / bench for each of your goalies on every day left in the matchup.
 
   - Expected points if he starts: his outlook, nudged for opponent strength and home ice (same as before).
-  - Chance he starts: Daily Faceoff's confirmed / expected starter for today; otherwise his share of team starts.
+  - Chance he starts: Daily Faceoff's confirmed / expected starter for today; otherwise his share of team starts, except
+    on the second night of a back-to-back, when the usual starter usually rests (dashboard.b2b_start).
   - The call compares your goalies who play that day: the best two by (points if he starts x chance he starts) are
     START, anyone else BENCH. A goalie expected to cost you points (negative) is BENCH.
   - Each row says how sure the start is: confirmed, expected, usual starter, split, or usually the backup.
@@ -15,7 +16,7 @@ import odds as O
 import starters as S
 
 
-def _status(p, i, sp_chance, today=0):
+def _status(p, i, sp_chance, today=0, b2b=False):
     s = S.STATE["by_team"].get(p["team"]) if i == today else None
     if s:
         if E.norm(s["name"]) == E.norm(p["name"]):
@@ -24,6 +25,10 @@ def _status(p, i, sp_chance, today=0):
                 return 1.0, "confirmed starter", True
             return 1.0, ("likely starter, not confirmed yet" if st == "Likely" else "expected starter, not confirmed yet"), True
         return 0.0, f"not starting ({s['name'].split()[-1]} in net)", True
+    if b2b and sp_chance < 0.3:
+        return sp_chance, "second night of a back-to-back, so he will likely rest", False
+    if b2b and sp_chance >= 0.6:
+        return sp_chance, "second night of a back-to-back, so he will likely get this one", False
     if sp_chance >= 0.6:
         return sp_chance, "usual starter", False
     if sp_chance >= 0.4:
@@ -52,7 +57,10 @@ def build(mine, sp, games, abbr, standings, now_ms, ndays, slots=2):
                     pw = D.clamp(pw, 0.15, 0.85)
                 e = p["outlook"] + _win_pts() * (pw - s_me)
                 spc = D.start_prob(p, standings)
-                st, conf, sure = _status(p, i, spc, today)
+                if i != today and D.games_on(games, p["team_id"], sp + i - 1):     # second night of a back-to-back
+                    s1 = S.STATE["by_team"].get(p["team"]) if i - 1 == today else None
+                    spc = D.b2b_start(spc, True, (E.norm(s1["name"]) == E.norm(p["name"])) if s1 else None)
+                st, conf, sure = _status(p, i, spc, today, b2b=i != today and bool(D.games_on(games, p["team_id"], sp + i - 1)))
                 day, tm = D.fmt_game(g.get("date", 0))
                 r = {"day": day, "time": tm, "opp": opp, "home": home, "p": pw, "e": e, "sp": round(st, 2),
                      "ev": round(e * st, 2), "conf": conf, "sure": sure, "started": g.get("date", 0) <= now_ms}

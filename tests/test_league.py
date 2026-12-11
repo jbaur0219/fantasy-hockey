@@ -139,7 +139,7 @@ class Scoring(unittest.TestCase):
         L.reset()
 
     def pl(self):
-        st = {"13": 10, "29": 50, "30": 10}                  # 10 goals on 50 shots in 10 games: shooting hot
+        st = {"13": 10, "14": 3.4, "29": 50, "30": 10}       # 10 goals on 50 shots in 10 games: shooting hot; assists at the usual rate
         return {"id": 1, "fullName": "Hot Shooter", "defaultPositionId": 1, "proTeamId": 1, "injuryStatus": "ACTIVE",
                 "stats": [{"id": "002027", "stats": st, "appliedTotal": 30.0}]}
 

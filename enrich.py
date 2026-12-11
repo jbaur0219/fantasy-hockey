@@ -218,7 +218,8 @@ def _enrich_skater(p, c):
         shrunk = (g + A.SHOT_PRIOR * A.LEAGUE_SHOOTING_PCT) / (sog + A.SHOT_PRIOR) * sog if (sog or g) else 0
         exp_g = XG_WEIGHT * ixg + (1 - XG_WEIGHT) * shrunk
         import league as L
-        p["exp_ppg"] = (p["applied"] - L.settings().goal_points(p.get("group", "F")) * (g - exp_g)) / gp
+        p["exp_ppg"] = (p["applied"] - L.settings().goal_points(p.get("group", "F")) * (g - exp_g)
+                        - L.settings().assist_points(p.get("group", "F")) * (p.get("ax") or 0.0)) / gp
         p["ixg"] = ixg
         p["gx"] = g - ixg
         if c.get("ogx") is not None:
