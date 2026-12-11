@@ -16,6 +16,13 @@ import requests
 # ----------------------------------------------------------------------------
 LEAGUE_SHOOTING_PCT = 0.10   # typical NHL shooting percentage
 SHOT_PRIOR = 80              # "how many shots before I trust a player's own shooting %"
+# Assist luck (backtest 2026-12-11, docs/goalie-b2b-and-assists-2026-12-11.md): assists per 60 minutes are regressed
+# toward the league rate for his position, trusting his own rate more as his minutes grow. With no ice time, per game
+# instead.
+ASSIST_PRIOR_MIN = 400                      # minutes of league-average assists mixed in
+LEAGUE_A60 = {"F": 1.28, "D": 0.93}         # assists per 60 minutes, this season's regulars
+ASSIST_PRIOR_GP, LEAGUE_APG = 10, {"F": 0.34, "D": 0.31}
+S_TOI = 26                                  # season time on ice, seconds (ESPN)
 GAMES_PRIOR_SKATER = 15      # how much weight ESPN's projection gets (in games)
 GAMES_PRIOR_GOALIE = 8
 FREE_AGENT_LIMIT = 300       # how many free agents/waiver players to look at
@@ -180,6 +187,20 @@ def attach_returns(site_data, raw_players):
     return n
 
 
+def assist_luck(a, toi_sec, gp, group):
+    """Assists above (+) or below (-) what we'd expect: his assists per 60 minutes pulled toward the league rate for
+    his position by ASSIST_PRIOR_MIN minutes. Without ice time, his assists per game pulled toward the league's."""
+    g = "D" if group == "D" else "F"
+    if not gp:
+        return 0.0
+    if toi_sec and toi_sec > 0:
+        mins = toi_sec / 60.0
+        exp_a = (a + ASSIST_PRIOR_MIN * LEAGUE_A60[g] / 60.0) / (mins + ASSIST_PRIOR_MIN) * mins
+    else:
+        exp_a = (a + ASSIST_PRIOR_GP * LEAGUE_APG[g]) / (gp + ASSIST_PRIOR_GP) * gp
+    return a - exp_a
+
+
 def parse_player(pl, season, slot=None, status=None):
     pos = POS.get(pl.get("defaultPositionId"), "?")
     group = "G" if pos == "G" else ("D" if pos == "D" else "F")
@@ -232,6 +253,11 @@ def parse_player(pl, season, slot=None, status=None):
                   "sh_pct": (g / sog) if sog else None,
                   "exp_ppg": (exp_pts / gp) if gp else None})
         prior = GAMES_PRIOR_SKATER
+
+    if group != "G" and gp:
+        import league as L
+        p["ax"] = assist_luck(p["a"], num(cs, S_TOI), gp, group)        # assists above what his minutes usually give
+        p["exp_ppg"] -= L.settings().assist_points(group) * p["ax"] / gp
 
     # OUTLOOK = what we expect going forward, per game.
     # Start from ESPN's projection, then move toward the player's "luck-adjusted" results
