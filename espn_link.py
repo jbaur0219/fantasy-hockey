@@ -16,7 +16,9 @@ How a person connects (the page is /connect/espn, server.py):
 
 Storage: DATA_DIR/espn_links.json  {account: {"c": <Fernet token of {"s2","swid"}>, "at": seconds, "swid": "{..}"}}.
 The key is CREDS_KEY (Railway Variables, a Fernet key) or, without it, DATA_DIR/creds.key made on first use (0600).
-With the key in Railway a copy of the volume alone can't be used to sign in to anyone's ESPN.
+With the key in Railway a copy of the volume alone can't be used to sign in to anyone's ESPN. Adding CREDS_KEY after
+creds.key was made keeps logins (and connect bookmarks) made with creds.key working: they still open with the old key,
+and anything saved from then on uses CREDS_KEY.
 """
 import base64
 import hashlib
@@ -151,14 +153,23 @@ class Links:
                     f.write(Fernet.generate_key())
             return p.read_bytes().strip()
 
+    def _old_key(self):
+        """The volume's own creds.key when CREDS_KEY took over from it: logins saved before still open (2026-12-11)."""
+        p = self.dir / "creds.key"
+        if os.environ.get("CREDS_KEY", "").strip() and p.exists():
+            k = p.read_bytes().strip()
+            return k if k and k != self._key() else None
+        return None
+
     def fernet(self):
         if self._f is None:
-            from cryptography.fernet import Fernet
-            self._f = Fernet(self._key())
+            from cryptography.fernet import Fernet, MultiFernet
+            old = self._old_key()
+            self._f = MultiFernet([Fernet(self._key()), Fernet(old)]) if old else Fernet(self._key())
         return self._f
 
-    def _mac_key(self):
-        return hashlib.sha256(b"fh-connect-token|" + self._key()).digest()
+    def _mac_key(self, key=None):
+        return hashlib.sha256(b"fh-connect-token|" + (key or self._key())).digest()
 
     # ------------------------------------------------------------ connect tokens (name the account in the bookmark)
     def token(self, name):
@@ -177,8 +188,8 @@ class Links:
             msg, sig = raw[:-19], raw[-18:]
             if raw[-19:-18] != b".":
                 return None
-            want = hmac.new(self._mac_key(), msg, hashlib.sha256).digest()[:18]
-            if not hmac.compare_digest(sig, want):
+            keys = [self._mac_key()] + ([self._mac_key(self._old_key())] if self._old_key() else [])
+            if not any(hmac.compare_digest(sig, hmac.new(k, msg, hashlib.sha256).digest()[:18]) for k in keys):
                 return None
             name, day = msg.decode().rsplit(".", 1)
             if self.now() // 86400 - int(day) > TOKEN_DAYS:
