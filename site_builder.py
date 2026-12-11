@@ -31,6 +31,8 @@ def slim(p, standings):
         d.update({"g": int(p.get("g", 0)), "a": int(p.get("a", 0)), "sog": int(p.get("sog", 0)),
                   "hit": int(p.get("hit", 0)), "blk": int(p.get("blk", 0)), "ppp": int(p.get("ppp", 0)),
                   "shp": r3(p.get("sh_pct"))})
+    if p.get("cr") is not None:
+        d["cr"] = p["cr"]            # categories / roto leagues only: each category per game (cats.py)
     if p.get("ret"):
         d["ret"] = p["ret"]          # ESPN's expected return (injured players only)
     if p.get("inj_type"):
@@ -72,6 +74,7 @@ def build_site_data(cfg, data, league, standings, now_ms):
     return {
         "league": ctx["league_name"], "me": ctx["my_name"], "rec": ctx["my_rec"], "updated": ctx["updated"],
         "matchup": ctx["matchup"],
+        **({"roto": ctx["roto"]} if ctx.get("roto") else {}),
         "goalies": [{"p": slim(g["p"], standings), "rows": g["rows"]} for g in ctx["goalies"]],
         "moves": [{"add": slim(m["add"], standings), "drop": slim(m["drop"], standings),
                    "gain": r3(m["gain"]), "wk": r3(m["week_gain"])} for m in ctx["moves"]],

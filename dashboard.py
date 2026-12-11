@@ -10,6 +10,7 @@ from pathlib import Path
 import requests
 
 import analyze as A
+import league as L
 
 # ---------------------------------------------------------------------------
 # Settings
@@ -448,6 +449,98 @@ def ir_back_alerts(mine, sp, games):
 # ---------------------------------------------------------------------------
 # Main
 # ---------------------------------------------------------------------------
+def _cat_rec(p):
+    """A raw player record in the shape cats.team_week reads."""
+    return {"grp": p["group"], "cr": p.get("cr") or {}, "inj": p.get("injury"),
+            "slot": "IR" if A.slot_name(p.get("slot")) == "IR" and p.get("slot") is not None else "", "_raw": p}
+
+
+def _score_by_stat(side):
+    out = {}
+    for sid, v in (((side or {}).get("cumulativeScore") or {}).get("scoreByStat") or {}).items():
+        sc = (v or {}).get("score") if isinstance(v, dict) else v
+        if sc is not None:
+            try:
+                out[str(sid)] = float(sc)
+            except (TypeError, ValueError):
+                pass
+    return out
+
+
+def category_matchup(mine, opp_players, my_side, opp_side, periods, games, now_ms, standings, elapsed, over):
+    """A categories league's matchup: categories won so far, each category's projection and chance, the
+    projected category score and the chance to win the matchup (cats.py). Also leaves the weights the advice
+    uses in CAT_STATE."""
+    import cats as CT
+    cats = L.cats()
+    S_ = _slots()
+
+    def dg(p):
+        tid = p["_raw"]["team_id"]
+        return [i for i, spx in enumerate(periods) if games_on(games, tid, spx, now_ms)]
+
+    sprob = lambda p: start_prob(p["_raw"], standings)
+    me, op = [_cat_rec(p) for p in mine], [_cat_rec(p) for p in opp_players]
+    nm = CT.norms(me + op, cats)
+    rest_me = CT.team_week(me, dg, S_, cats, nm, sprob)
+    rest_op = CT.team_week(op, dg, S_, cats, nm, sprob)
+    now_me, now_op = _score_by_stat(my_side), _score_by_stat(opp_side)
+    est = max(0, elapsed) * S_["G"] * CT.EST_START
+    odds = CT.category_odds(cats, now_me, now_op, rest_me, rest_op, (est, est))
+    if over:                                             # nothing left to play: each category is what it is now
+        for o in odds:
+            o["sd"] = 0.0
+            o["p"] = 1.0 if o["p"] > 0.5 else 0.0 if o["p"] < 0.5 else 0.5
+    summ = CT.summary(odds, L.mode())
+    for r in summ["cats"]:
+        r["now_me"], r["now_opp"] = now_me.get(r["id"]), now_op.get(r["id"])
+    CAT_STATE.update(odds=odds, w=CT.weights(odds, L.mode()), norm=nm)
+    cs_me, cs_op = (my_side or {}).get("cumulativeScore") or {}, (opp_side or {}).get("cumulativeScore") or {}
+    won, lost = float(cs_me.get("wins") or 0), float(cs_op.get("wins") or cs_me.get("losses") or 0)
+    return {"me_now": won, "opp_now": lost, "proj_me": summ["proj_w"], "proj_opp": summ["proj_l"],
+            "p_win": summ["p_win"] if not over else (1.0 if won > lost else 0.0 if lost > won else 0.5),
+            "cats": summ}
+
+
+def roto_context(league, my_id, sp):
+    """A roto league's standings: every team's season totals (ESPN's valuesByStat), projected to the end of the
+    season at each team's pace so far, roto points per category and the weight of one more unit (cats.roto)."""
+    import cats as CT
+    cats = L.cats()
+    totals = {}
+    for t in league.get("teams") or []:
+        vb = t.get("valuesByStat") or {}
+        if vb:
+            totals[t.get("id")] = {str(k): float(v or 0) for k, v in vb.items()}
+    if my_id not in totals or len(totals) < 2:
+        return None
+    played = max(1, sp - min(GAME_SPS or {sp}))
+    left = max(0, max(GAME_SPS or {sp}) - sp + 1)
+    pace, var = {}, {}
+    for tid, tot in totals.items():
+        pace[tid] = {}
+        for c in cats:
+            cid = c["id"]
+            if cid in CT.RATIO:
+                pace[tid][cid] = tot.get(cid)
+            else:
+                pace[tid][cid] = tot.get(cid, 0.0) / played * left
+    for c in cats:
+        cid = c["id"]
+        if cid in CT.RATIO:
+            v = abs(totals[my_id].get(cid) or 0.0)
+            var[cid] = (0.004 if cid == CT.SV_PCT else 0.15 * max(v, 1.0)) ** 2 * min(1.0, left / max(played + left, 1))
+        else:
+            var[cid] = max(abs(pace[my_id].get(cid) or 0.0), 1.0) * CT._disp(cid)
+    out = CT.roto(cats, totals, my_id, pace, var)
+    CAT_STATE.update(w=out.pop("w"), odds=[], roto=True)
+    out["days_left"] = left
+    return out
+
+
+CAT_STATE = {"odds": [], "w": {}, "norm": {}}       # the live matchup's category weights, for the advice (cats.py)
+
+
 def build_context(cfg, data, league, standings, now_ms):
     season, my_id = cfg["season"], cfg["team"]
     abbr, games = schedule_maps(data["schedules"])
@@ -489,6 +582,19 @@ def build_context(cfg, data, league, standings, now_ms):
                    "p_win": p_win, "over": over, "days_left": len(periods),
                    "days_total": length, "move_limit": move_limit(league, matchup_game_days(league, mp, length)),
                    "opp_name": team_label(teams.get(opp_id, {})), "opp_rec": f"{ow}-{ol}-{ot}", "opp_id": opp_id}
+        if L.mode() in ("each", "most") and L.cats():      # categories league: the score is categories, not points
+            try:
+                matchup.update(category_matchup(mine, opp_players, my_side, opp_side, periods, games, now_ms,
+                                                 standings, sp - start, over))
+            except Exception as e:                       # the page shows the platform's score without projections
+                print(f"  category projection skipped ({type(e).__name__}: {e})")
+
+    roto = None
+    if L.mode() == "roto" and L.cats():                  # roto: the whole league's season totals, not one opponent
+        try:
+            roto = roto_context(league, my_id, sp)
+        except Exception as e:
+            print(f"  roto standings skipped ({type(e).__name__}: {e})")
 
     standings_rows = []
     for tid, t in teams.items():
@@ -502,6 +608,7 @@ def build_context(cfg, data, league, standings, now_ms):
         "my_rec": f"{w}-{l}-{t_}",
         "updated": datetime.now(et_zone()).strftime("%a %b %d, %I:%M %p ET").replace(" 0", " "),
         "matchup": matchup,
+        "roto": roto,
         "goalies": goalie_decisions(mine, sp, games, abbr, standings, now_ms),
         "moves": moves,
         "alerts": lineup_alerts(mine, sp, games, now_ms),

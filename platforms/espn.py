@@ -60,6 +60,13 @@ def settings_from(league, league_id=""):
         for slot, pts in (it.get("pointsOverrides") or {}).items():
             overrides.setdefault(str(slot), {})[str(sid)] = float(pts or 0)
 
+    cats = []
+    stype = sc.get("scoringType") or "H2H_POINTS"
+    if "POINTS" not in str(stype).upper():              # categories / roto: every scoring item is a category
+        for it in sc.get("scoringItems") or []:
+            if it.get("statId") is not None:
+                cats.append({"id": str(it["statId"]), "rev": bool(it.get("isReverseItem"))})
+
     acq = st.get("acquisitionSettings") or {}
     wk = _int(acq.get("matchupAcquisitionLimit"))
     season = _int(acq.get("acquisitionLimit"))
@@ -77,14 +84,12 @@ def settings_from(league, league_id=""):
 
     s = LeagueSettings(platform="espn", league_id=str(league_id), name=st.get("name") or "", lineup=lineup,
                        bench=bench, ir=ir, scoring=scoring or LeagueSettings().scoring, overrides=overrides,
-                       scoring_type=sc.get("scoringType") or "H2H_POINTS", moves=moves,
+                       scoring_type=stype, moves=moves, cats=cats,
                        waiver_hours=_int(acq.get("waiverHours")), matchup_weeks=weeks,
                        lock=rs.get("lineupLocktimeType") or rs.get("rosterLocktimeType"))
     notes = []
     if pos_slots:
         notes.append(f"{pos_slots} C/LW/RW slots counted as forward slots")
-    if s.scoring_type and "POINTS" not in str(s.scoring_type).upper():
-        notes.append(f"{s.scoring_type} scoring: the model is built for points leagues")
     s.approx = "; ".join(notes) or None
     return s
 

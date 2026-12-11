@@ -40,6 +40,17 @@ def settings():
     return STATE["settings"]
 
 
+def mode():
+    """'points' for head-to-head points leagues (the model's home); 'each' / 'most' / 'roto' / 'total' otherwise."""
+    return STATE["settings"].mode
+
+
+def cats():
+    """The scored categories of a categories or roto league ([] in a points league)."""
+    s = STATE["settings"]
+    return list(s.cats) if s.mode in ("each", "most", "roto") else []
+
+
 def goal_points():
     """Points for a goal (skaters), used to swap real goals for expected goals in the luck adjustment."""
     return STATE["settings"].goal_points()
@@ -64,5 +75,11 @@ def summary():
 def page_data():
     """The small summary the app shows (and the health badge uses)."""
     s = STATE["settings"]
-    return {"known": STATE["known"], "platform": s.platform, "lineup": dict(s.lineup), "bench": s.bench, "ir": s.ir,
-            "approx": s.approx, "note": STATE["note"]}
+    out = {"known": STATE["known"], "platform": s.platform, "lineup": dict(s.lineup), "bench": s.bench, "ir": s.ir,
+           "approx": s.approx, "note": STATE["note"]}
+    if cats():                                          # categories / roto only: points leagues' page data is unchanged
+        import cats as CT
+        out["mode"] = s.mode
+        out["cats"] = [{"id": c["id"], "l": CT.label(c["id"]), "n": CT.name(c["id"]), "rev": bool(c.get("rev"))}
+                       for c in cats()]
+    return out

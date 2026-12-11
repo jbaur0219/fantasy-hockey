@@ -242,6 +242,10 @@ def parse_player(pl, season, slot=None, status=None):
         p["outlook"] = 0.0
 
     p["flags"] = make_flags(p)
+    import league as L
+    if L.cats():                          # categories / roto league: each category per game (cats.py)
+        import cats as CT
+        p["cr"] = CT.rates(pl, season, group, L.cats())
     return p
 
 
