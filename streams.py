@@ -282,6 +282,10 @@ def eff_out(p):
 
 
 def _with_eff(p):
+    if p.get("cw") is not None:                            # categories / roto: this week's category value (cats.py)
+        q = dict(p)
+        q["out"] = p["cw"]
+        return q
     if p.get("grp") == "G":
         return p
     q = dict(p)
@@ -424,10 +428,11 @@ def _drop_reasons(p, gl, ref):
         out.append(f"On your watch list: {note}")
     if underperforming(p):
         form, exp = _form(p), p.get("rp")
-        txt = f"Producing {form:.2f} pts/game recently"
-        if exp:
+        txt = "Producing less than his role usually gives" if L.cats() else f"Producing {form:.2f} pts/game recently"
+        if exp and not L.cats():
             txt += f" against about {exp:.2f} for a typical {p.get('rl') or 'player in his role'}"
-        out.append(txt + ", so the role is not turning into points.")
+        out.append(txt + (", so the role isn't turning into category stats." if L.cats() else
+                          ", so the role is not turning into points."))
     if p["inj"] not in A.BAD_INJURY and light_week(gl, ref):
         out.append(f"Light week: {gl} game{'s' if gl != 1 else ''} left while the busiest teams have {ref}.")
     return out
@@ -486,10 +491,10 @@ def audit(site_data, game, ndays, days, standings, starters):
         if under and not stars:
             tags.append({"k": "under", "t": "Underperforming"})
             form, exp = _form(p), p.get("rp")
-            txt = f"Scoring {form:.2f} pts/game"
-            if p.get("ppg") is not None and p.get("rec") is not None:
+            txt = "Producing less in your categories than his role usually gives" if L.cats() else f"Scoring {form:.2f} pts/game"
+            if p.get("ppg") is not None and p.get("rec") is not None and not L.cats():
                 txt += f" (season {p['ppg']:.2f}, last 15 days {p['rec']:.2f})"
-            if exp:
+            if exp and not L.cats():
                 txt += f" against about {exp:.2f} for a typical {p.get('rl') or 'player in his role'}"
             why.append(txt + ".")
             sev += 3
@@ -614,4 +619,4 @@ def install():
 def _win_pts():
     """This league's points for a goalie win (league.py; 4 when the settings can't be read)."""
     import league as L
-    return L.settings().win_points()
+    return L.win_points()

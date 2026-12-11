@@ -222,6 +222,8 @@ def record_of(t):
 def find_matchup(league, team_id):
     mp = (league.get("status") or {}).get("currentMatchupPeriod")
     for m in league.get("schedule", []):
+        if not isinstance(m.get("home"), dict) or not isinstance(m.get("away"), dict):
+            continue                                     # a bye, or a roto / total-points league (no opponents)
         if m.get("matchupPeriodId") == mp and team_id in (m["home"].get("teamId"), m["away"].get("teamId")):
             mine, theirs = (m["home"], m["away"]) if m["home"].get("teamId") == team_id else (m["away"], m["home"])
             return mp, m, mine, theirs
@@ -491,6 +493,12 @@ def category_matchup(mine, opp_players, my_side, opp_side, periods, games, now_m
         for o in odds:
             o["sd"] = 0.0
             o["p"] = 1.0 if o["p"] > 0.5 else 0.0 if o["p"] < 0.5 else 0.5
+    allg = lambda p: [i for i, spx in enumerate(range(periods[0] - max(0, elapsed), periods[-1] + 1))
+                      if games_on(games, p["_raw"]["team_id"], spx)] if periods else []
+    full = CT.category_odds(cats, {}, {}, CT.team_week(me, allg, S_, cats, nm, sprob),
+                            CT.team_week(op, allg, S_, cats, nm, sprob))
+    odds0 = CT.neutral_odds(full)                        # an even week: values that look past this one
+    CAT_STATE.update(odds0=odds0, w0=CT.weights(odds0, L.mode()))
     summ = CT.summary(odds, L.mode())
     for r in summ["cats"]:
         r["now_me"], r["now_opp"] = now_me.get(r["id"]), now_op.get(r["id"])
@@ -500,6 +508,23 @@ def category_matchup(mine, opp_players, my_side, opp_side, periods, games, now_m
     return {"me_now": won, "opp_now": lost, "proj_me": summ["proj_w"], "proj_opp": summ["proj_l"],
             "p_win": summ["p_win"] if not over else (1.0 if won > lost else 0.0 if lost > won else 0.5),
             "cats": summ}
+
+
+def solo_week(mine, games, sp, now_ms, standings, league, my_id):
+    """Roto and total-points leagues have no weekly opponent, but moves still come in weekly batches: plan the rest
+    of this Monday-Sunday week. `solo` tells every screen there is no opponent (no win chance to show)."""
+    global CUR_DAYS
+    wd = datetime.fromtimestamp(now_ms / 1000, et_zone()).weekday()      # Monday 0
+    n = 7 - wd
+    periods = list(range(sp, sp + n))
+    CUR_DAYS = n
+    mu, _ = expected_remaining(mine, periods, games, now_ms, standings)
+    me = next((t for t in league.get("teams") or [] if t.get("id") == my_id), {})
+    _, _, _, pf = record_of(me)
+    return {"solo": True, "me_now": float(pf or 0), "opp_now": 0.0, "proj_me": float(pf or 0) + mu, "proj_opp": 0.0,
+            "p_win": 0.5, "over": not games_remaining(games, periods, now_ms), "days_left": n, "days_total": 7,
+            "move_limit": move_limit(league, sum(1 for spx in periods if spx in GAME_SPS) or n),
+            "opp_name": None, "opp_rec": None, "opp_id": None}
 
 
 def roto_context(league, my_id, sp):
@@ -533,7 +558,15 @@ def roto_context(league, my_id, sp):
         else:
             var[cid] = max(abs(pace[my_id].get(cid) or 0.0), 1.0) * CT._disp(cid)
     out = CT.roto(cats, totals, my_id, pace, var)
-    CAT_STATE.update(w=out.pop("w"), odds=[], roto=True)
+    ratio = []                                           # the ratio categories' current level and weight, per start
+    for c in cats:
+        if c["id"] in CT.RATIO:
+            starts = (played + left) * _slots()["G"] * CT.EST_START
+            den = starts * (CT.SA_PER_START if c["id"] == CT.SV_PCT else 1.0)
+            ratio.append({"id": c["id"], "me": totals[my_id].get(c["id"]), "den_me": den, "p": 0.5, "sd": 1.0,
+                          "rev": bool(c.get("rev"))})
+    CAT_STATE.update(w=out.pop("w"), odds=ratio, odds0=ratio, roto=True)
+    CAT_STATE["w0"] = CAT_STATE["w"]
     out["days_left"] = left
     return out
 
@@ -541,8 +574,32 @@ def roto_context(league, my_id, sp):
 CAT_STATE = {"odds": [], "w": {}, "norm": {}}       # the live matchup's category weights, for the advice (cats.py)
 
 
+def install_categories(mine, fas, others=()):
+    """Hand this build's category weights to the advice (cats.install) and value every player read so far in
+    categories (cats.revalue). Players read later (other rosters) are valued as they are read."""
+    import cats as CT
+    CT.reset()
+    if not CAT_STATE.get("w"):
+        return None
+    k = CT.install(L.cats(), CAT_STATE["w"], CAT_STATE.get("odds") or [], CAT_STATE.get("w0") or CAT_STATE["w"],
+                   CAT_STATE.get("odds0"), fas)
+    import roles as R
+    for p in list(mine) + list(fas) + list(others):
+        CT.revalue(p)
+        p.pop("role_prior", None)                        # role priors are in points: not used in categories
+        p.pop("outlook_before_role", None)
+        if p["group"] != "G" and ("ev" in p or p.get("rl") == "Off lines"):
+            p["cls"] = R.classify(p)                     # "producing" now reads the category values
+        p["flags"] = A.make_flags(p)
+    return k
+
+
 def build_context(cfg, data, league, standings, now_ms):
     season, my_id = cfg["season"], cfg["team"]
+    import cats as CT
+    CT.reset()                                           # a build for another league may have run in this process
+    CAT_STATE.clear()
+    CAT_STATE.update(odds=[], w={}, norm={})
     abbr, games = schedule_maps(data["schedules"])
     sp = data["roster"].get("scoringPeriodId", 1)
     mine, fas = A.build_players(data, cfg)
@@ -589,12 +646,25 @@ def build_context(cfg, data, league, standings, now_ms):
             except Exception as e:                       # the page shows the platform's score without projections
                 print(f"  category projection skipped ({type(e).__name__}: {e})")
 
+    if matchup is None and L.mode() in ("roto", "total"):
+        matchup = solo_week(mine, games, sp, now_ms, standings, league, my_id)
+
     roto = None
     if L.mode() == "roto" and L.cats():                  # roto: the whole league's season totals, not one opponent
         try:
             roto = roto_context(league, my_id, sp)
         except Exception as e:
             print(f"  roto standings skipped ({type(e).__name__}: {e})")
+
+    if L.cats():                                         # categories / roto: value every player in categories
+        if not (matchup and matchup.get("cats")) and not roto:
+            CAT_STATE.update(w={}, w0={})
+        try:
+            k = install_categories(mine, fas, opp_players if m else ())
+            if k:
+                print(f"  category values on (scale {k:.2f})")
+        except Exception as e:
+            print(f"  category values skipped ({type(e).__name__}: {e})")
 
     standings_rows = []
     for tid, t in teams.items():

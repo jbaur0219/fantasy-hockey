@@ -729,7 +729,7 @@ def plan(mine, fas, game, ndays, days, standings, starters, moves_left, nxt_game
                 nw = next_note(mv, x["p"], y["p"])
                 if nw:
                     mv["why1"] += " " + nw
-                hot = hot_note(x, t, ndays, M.pool, {q[0][0] for q in order})
+                hot = "" if L.cats() else hot_note(x, t, ndays, M.pool, {q[0][0] for q in order})
                 if hot:
                     mv["why1"] += " " + hot
                 if reasons:
@@ -937,7 +937,7 @@ def headline(mv, xp, yp):
         else:
             who = f"{a} plays for {xp['tm']}."
         rec = xp.get("rec")
-        if rec is not None and rec >= 2.0 and (xp.get("gp") or 0) >= 5:
+        if rec is not None and rec >= 2.0 and (xp.get("gp") or 0) >= 5 and not L.cats():
             who = who[:-1] + f" and is scoring {rec:.1f} pts a game lately."
     if mv.get("chain"):
         # a second stream: the player you added earlier this week is done (or nearly), so his spot goes to the next one
@@ -961,6 +961,9 @@ def headline(mv, xp, yp):
     elif ga > gd:
         why = f"{_games(ga)} left this week; {d} has {gd}."
         why = why[0].upper() + why[1:]
+    elif L.cats():                                       # categories: the edge is in the categories (cat_note)
+        why = f"Both play {ga} more, and {a} does more in the categories you can still win." if ga == gd else \
+            f"{a} does more in the categories you can still win, enough to beat {d}'s extra game."
     else:
         pa, pd = mv.get("pa", per_game(xp)), mv.get("pd", per_game(yp))
         if ga == gd and round(pa, 1) == round(pd, 1):
@@ -971,9 +974,29 @@ def headline(mv, xp, yp):
         else:
             why = f"{a} projects {pa:.1f} pts a game to {d}'s {pd:.1f}, enough to beat {d}'s extra game."
     out = who + " " + why
+    if L.cats():
+        out += cat_note(mv, xp, yp)
     if day_to_day(xp):
         out += f" {a} is day-to-day: check he's playing before you add him."
     return out
+
+
+def cat_note(mv, xp, yp):
+    """Categories / roto: the categories a move helps most this week, in plain words (cats.why)."""
+    import cats as CT
+    if mv.get("ir") or yp.get("inj") in A.BAD_INJURY:
+        helps = CT.why(xp.get("cr"), {}, xp["grp"], yp["grp"], mv.get("ca", mv["ga"]), 0)
+    else:
+        helps = CT.why(xp.get("cr"), yp.get("cr"), xp["grp"], yp["grp"], mv.get("ca", mv["ga"]), mv.get("cd", mv["gd"]))
+    if not helps:
+        return ""
+    names = [h[0] for h in helps]
+    close = all(h[2] in ("tossup", "lean_me", "lean_them") for h in helps)
+    what = " and ".join(names)
+    if L.mode() == "roto":
+        return f" Biggest help: {what}, where you can still climb the standings."
+    return f" Biggest help: {what}" + (", which are still up for grabs." if close and len(names) > 1 else
+                                        ", which is still up for grabs." if close else ".")
 
 
 HOT_GAP = 0.8      # a free agent this much hotter lately (pts a game) than the pick is "obviously hot"
@@ -1061,14 +1084,14 @@ def why_drop(y, t, ndays, c, nxt_games, xp):
         where = "on your bench" if p["slot"] == "BN" else f"in your {p['slot']} slot"
         role = STR._role_text(p)
         out.append(f"{p['n']} ({role}), currently {where}.")
-        if p.get("ppg") is not None:
+        if p.get("ppg") is not None and not L.cats():
             out.append(f"Scoring {p['ppg']:.2f} pts/game this season"
                        + (f" ({p['rec']:.2f} over the last 15 days)" if p.get("rec") is not None else "") + ".")
         out.append("No games left this week from that day on." if gl == 0 else
                    (f"Only {gl} game{'s' if gl != 1 else ''} left this week." if gl <= 2 else f"{gl} games left this week."))
         out += [r for r in STR._drop_reasons(p, gl, STR.STATE["ref"]) if not r.startswith("Light week")][:2]
         if c >= 0.05:
-            out.append(f"Long-term cost already counted: about {c:.1f} pts over the next three weeks "
+            out.append(f"Long-term cost already counted: about {L.gain_text(c, plus=False)} over the next three weeks "
                        f"(see Long term).")
         else:
             out.append("No long-term cost: see Long term.")

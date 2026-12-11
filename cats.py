@@ -126,6 +126,24 @@ def rates(pl, season, group, cats):
     return out
 
 
+def lines(pl, season, group, cats):
+    """Each stat line on its own (season, projected, last 15 days) as per-game rates, for revalue():
+    (season, projection, recent, games, projected games, recent games, prior)."""
+    by = {s.get("id"): s for s in pl.get("stats") or []}
+    res = []
+    for key in (f"00{season}", f"10{season}", f"02{season}"):
+        st = (by.get(key) or {}).get("stats") or {}
+        n = _f(st.get(S_GP))
+        res.append(({sid: _f(st.get(sid)) / n for sid in needed(cats) if sid not in RATIO} if n else {}, n))
+    (s, gp), (pj, pgp), (rc, rgp) = res
+    if group == "G":
+        for d in (s, pj, rc):
+            if d and not d.get(SA):
+                d[SA] = SA_PER_START
+                d.setdefault(SV, SA_PER_START * 0.9)
+    return s, pj, rc, gp, pgp, rgp, (PRIOR_G if group == "G" else PRIOR_SK)
+
+
 def contrib(cr, cid, group):
     """What one game (start) of a player with rates cr adds to category cid: (amount, its parts for a ratio)."""
     if cid == SV_PCT:
@@ -426,3 +444,130 @@ def roto(cats, totals, my_id, pace_rest, my_rest_var):
     rank = sorted(teams, key=lambda t: -pts[t])
     return {"cats": out_rows, "points": {t: round(v, 1) for t, v in pts.items()},
             "rank": rank.index(my_id) + 1 if my_id in rank else None, "w": w}
+
+
+# ------------------------------------------------------------------ the advice's single number per player
+# The advice engine (core, streams, planner, drops, trades) works on one number per player per game. In a categories
+# or roto league that number is the player's line valued with category weights, put on the same scale as a points
+# league's points so the engine's bars keep their meaning:
+#   week value ("cw")   this week's weights: chases the close categories, ignores the decided ones. Drives every
+#                       day value this week (streams._with_eff), so moves, streams and lineup calls follow it.
+#   neutral value       weights for an even matchup (every category a toss-up). Drives everything that looks past
+#                       this week: outlook, season / recent / projected per game, drop protection, long-term cost,
+#                       trades. A star stays a star in a week where his categories are already won.
+# Scale (STATE["k"]): the best free agents' neutral value per game is set to REF_FA, what a typical free agent
+# gives per game in the points model (streams.REPLACEMENT["F"]), so a 1.0 bar means about two-thirds of a
+# streamer's game in an even week.
+REF_FA, REF_POOL = 1.45, 30
+STATE = {"ready": False, "k": 1.0, "w": {}, "w0": {}, "odds": {}, "odds0": {}, "cats": []}
+
+
+def neutral_odds(odds):
+    """The same categories with every one a toss-up (p = 0.5), keeping each one's spread."""
+    out = []
+    for o in odds:
+        q = dict(o)
+        q["p"] = 0.5
+        out.append(q)
+    return out
+
+
+def line_value(cr, group, w, ob, cats=None):
+    return STATE["k"] * value_per_game(cr, group, w, ob, cats or STATE["cats"])
+
+
+def install(cats, w, odds, w0=None, odds0=None, fas=()):
+    """Make these weights the advice's for this build; set the scale from the free agents (raw records with crl)."""
+    ob = {o["id"]: o for o in odds}
+    ob0 = {o["id"]: o for o in (odds0 if odds0 is not None else odds)}
+    STATE.update(cats=list(cats), w=dict(w), w0=dict(w0 if w0 is not None else w), odds=ob, odds0=ob0, k=1.0,
+                 ready=True)
+    vals = sorted((value_per_game(p.get("cr") or {}, p["group"], STATE["w0"], ob0, cats)
+                   for p in fas if p.get("group") in ("F", "D") and p.get("injury") in ("ACTIVE", None)),
+                  reverse=True)[:REF_POOL]
+    vals = [v for v in vals if v > 0]
+    STATE["k"] = REF_FA / (sum(vals) / len(vals)) if vals else 1.0
+    return STATE["k"]
+
+
+def reset():
+    STATE.update(ready=False, k=1.0, w={}, w0={}, odds={}, odds0={}, cats=[])
+
+
+def win_value():
+    """This week's value of one goalie win, on the advice's scale (0 when wins aren't a category)."""
+    return STATE["k"] * (STATE["w"].get("1") or 0.0) if STATE["ready"] else 0.0
+
+
+def revalue(p):
+    """Turn a raw player record's points fields into category values (see above). No-op until install()."""
+    if not STATE["ready"] or "crl" not in p:
+        return p
+    g, (s, pj, rc, gp, pgp, rgp, prior) = p["group"], p["crl"]
+    w0, ob0 = STATE["w0"], STATE["odds0"]
+    ppg = line_value(s, g, w0, ob0) if gp else None
+    proj = line_value(pj, g, w0, ob0) if pgp else None
+    rec = line_value(rc, g, w0, ob0) if rgp else None
+    p.update(ppg=ppg, exp_ppg=ppg, proj_ppg=proj, recent_ppg=rec, applied=(ppg or 0.0) * gp)
+    if ppg is not None and proj is not None:
+        p["outlook"] = (gp * ppg + prior * proj) / (gp + prior)
+    else:
+        p["outlook"] = ppg if ppg is not None else (proj or 0.0)
+    p["cw"] = line_value(p.get("cr") or {}, g, STATE["w"], STATE["odds"])
+    return p
+
+
+def why(add_cr, drop_cr, group_add, group_drop, games_add, games_drop, top=2):
+    """The categories a swap helps most this week, by this week's weights: [(label, gain on the advice's scale)]."""
+    if not STATE["ready"]:
+        return []
+    out = []
+    for c in STATE["cats"]:
+        cid = c["id"]
+        wt = STATE["w"].get(cid) or 0.0
+        o = STATE["odds"].get(cid) or {}
+        ga = value_per_game(add_cr or {}, group_add, {cid: wt}, STATE["odds"], [c]) * games_add
+        gd = value_per_game(drop_cr or {}, group_drop, {cid: wt}, STATE["odds"], [c]) * games_drop
+        d = STATE["k"] * (ga - gd)
+        if d > 0.05:
+            out.append((name(cid), round(d, 2), call(o.get("p", 0.5))))
+    out.sort(key=lambda x: -x[1])
+    return out[:top]
+
+
+def after_moves(swaps):
+    """The week's category odds once the plan's moves are made, by redoing each category with what the moves add
+    (not the straight-line sum of the weights, which overstates a week of several moves).
+    swaps: [(add cr, add group, add games that count, drop cr, drop group, drop games that count)].
+    Returns (expected categories won, chance to win the matchup) or None."""
+    if not STATE["ready"] or not STATE["odds"]:
+        return None
+    ps = []
+    for c in STATE["cats"]:
+        cid, o = c["id"], STATE["odds"].get(c["id"])
+        if not o:
+            continue
+        if o["sd"] <= 0:
+            ps.append(o["p"])
+            continue
+        me, var = o["me"], o["sd"] ** 2
+        if cid in RATIO:
+            num, den = (me or 0.0) * (o.get("den_me") or 0.0), o.get("den_me") or 0.0
+            for ac, ag, an, dc, dg, dn in swaps:
+                a, pa = contrib(ac or {}, cid, ag)
+                d, pd = contrib(dc or {}, cid, dg)
+                num += a * an - d * dn
+                den += (pa or 0) * an - (pd or 0) * dn
+            me = num / den if den > 0 else me
+        else:
+            for ac, ag, an, dc, dg, dn in swaps:
+                a, _ = contrib(ac or {}, cid, ag)
+                d, _ = contrib(dc or {}, cid, dg)
+                me += a * an - d * dn
+                var += _disp(cid) * (max(0.0, a) * an - max(0.0, d) * dn) if cid != "15" else PM_VAR * (an - dn)
+        if me is None or o["opp"] is None:
+            ps.append(o["p"])
+            continue
+        diff = (o["opp"] - me) if o["rev"] else (me - o["opp"])
+        ps.append(Phi(diff / math.sqrt(max(var, 0.25))))
+    return round(sum(ps), 1), round(min(0.99, max(0.01, matchup_win(ps))), 3)

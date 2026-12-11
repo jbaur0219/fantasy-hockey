@@ -51,13 +51,35 @@ def cats():
     return list(s.cats) if s.mode in ("each", "most", "roto") else []
 
 
+def gain_text(x, plus=True):
+    """A gain on the advice's scale, in the league's own terms: "+3.2 pts" in a points league; in a categories league
+    the categories it adds ("+0.3 cats"), the matchup win chance in a most-categories league ("+4% to win"), roto
+    standings points in roto ("+0.4 roto pts")."""
+    sign = "+" if plus and x >= 0 else ""
+    m = mode()
+    if not cats():
+        return f"{sign}{x:.1f} pts"
+    import cats as CT
+    k = CT.STATE["k"] if CT.STATE["ready"] else 0
+    u = x / k if k else 0.0
+    if m == "most":
+        return f"{sign}{u * 100:.0f}% to win"
+    if m == "roto":
+        return f"{sign}{u:.2f} roto pts"
+    return f"{sign}{u:.2f} cats"
+
+
 def goal_points():
     """Points for a goal (skaters), used to swap real goals for expected goals in the luck adjustment."""
     return STATE["settings"].goal_points()
 
 
 def win_points():
-    """Points for a goalie win (used to turn a goalie's win chance into fantasy points)."""
+    """Points for a goalie win (used to turn a goalie's win chance into fantasy points). In a categories or roto
+    league: this week's value of a win in the Wins category, on the advice's scale (cats.py)."""
+    if cats():
+        import cats as CT
+        return CT.win_value()
     return STATE["settings"].win_points()
 
 

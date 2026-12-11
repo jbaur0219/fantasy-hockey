@@ -33,6 +33,8 @@ def slim(p, standings):
                   "shp": r3(p.get("sh_pct"))})
     if p.get("cr") is not None:
         d["cr"] = p["cr"]            # categories / roto leagues only: each category per game (cats.py)
+        if p.get("cw") is not None:
+            d["cw"] = r3(p["cw"])    # ...and this week's value of one game, on the advice's scale
     if p.get("ret"):
         d["ret"] = p["ret"]          # ESPN's expected return (injured players only)
     if p.get("inj_type"):

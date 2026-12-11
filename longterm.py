@@ -162,9 +162,15 @@ def assess(y, x, fut, c=None):
     if v == "none":
         lines.append("Bottom line: no real long-term downside.")
     elif v == "small":
-        lines.append(f"Bottom line: a small long-term cost, about {c:.1f} pts over {sp}. "
+        lines.append(f"Bottom line: a small long-term cost, about {_amt(c)} over {sp}. "
                      f"It's already taken off this move's gain.")
     else:
-        lines.append(f"Bottom line: a real long-term cost, about {c:.1f} pts over {sp}. "
+        lines.append(f"Bottom line: a real long-term cost, about {_amt(c)} over {sp}. "
                      f"It's already taken off this move's gain, so only make it if this week matters a lot.")
     return {"v": v, "pts": round(c, 1), "lines": lines, "gy": gy, "gx": gx}
+
+
+def _amt(c):
+    """A cost in the league's own terms (league.gain_text without the sign)."""
+    import league as L
+    return L.gain_text(c, plus=False)
