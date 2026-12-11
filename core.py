@@ -61,6 +61,13 @@ HOLD_SLACK = 0.5          # a move already on the plan stays until it falls this
 SAFE_WIN = 0.85
 SAFE_DP = 0.01
 LT_EDGE = 3.0
+# Any move, not just goalies (user, 2026-12-11, 93% to win with "drop Nazar for Kartye, +1.6 pts" on the plan: "I thought
+# we made it dynamic to where it would adjust moves and risk based on the situation"). When you are SAFE_WIN to win, this
+# week's points barely change the result, so a move that drops the better player for after this week must pay back his
+# whole gap (longterm.gap), not the discounted cost that assumes you can pick him up again. Moves still on the list that
+# add under LEAN_NET are labelled optional in their reason. Only with SAFE_DAYS or fewer days left in the matchup (user,
+# same day: "lots can happen being 85% in the beginning of the week").
+SAFE_DAYS = 3
 # The other side of it (user, 2026-11-27: use the scouting logic "on the back end to make the risk feature more accurate",
 # "taking more chances when im behind"). When you are this unlikely to win, a small move (under the show bar, at least
 # BEHIND_FLOOR net points) is shown anyway if it raises your win chance by BEHIND_DP: extra games add swing, and swing is
@@ -593,6 +600,7 @@ def plan(mine, fas, game, ndays, days, standings, starters, moves_left, nxt_game
     a move Strong. nxt_games: {team: games} over the long-term horizon after this matchup (longterm.HORIZON_DAYS).
     risk: {"lead", "sd", "p"} from matchup_projection before any move (see SAFE_WIN); None skips the check."""
     t0 = time.time()
+    risk_late = risk if ndays <= SAFE_DAYS else None   # ease off only near the end of the week (SAFE_DAYS)
     entries, base, pool = (build_inputs(mine, fas, game, ndays, standings, starters, pending=pending, tail=True) if tail
                            else build_inputs(mine, fas, game, ndays, standings, starters, pending=pending))
     keep_ids = set(keep_ids or ())
@@ -660,7 +668,7 @@ def plan(mine, fas, game, ndays, days, standings, starters, moves_left, nxt_game
         # the bar is cleared on the number you see (net) as well as the move's worth inside the whole plan (marg): a
         # producer's drop can't ride on later moves (a second stream, a later add that benches his last game)
         worth = min(mv["marg"], mv["net"])
-        if ahead_hold(mv, risk, nxt_games):
+        if ahead_hold(mv, risk, nxt_games) or ahead_keep_better(mv, risk_late, nxt_games, max(OPTIONAL_MIN, bar - slack)):
             return False
         if worth >= need - slack and round(mv["net"], 1) >= max(OPTIONAL_MIN, bar - slack):
             mv["behind_only"] = False
@@ -723,7 +731,7 @@ def plan(mine, fas, game, ndays, days, standings, starters, moves_left, nxt_game
                 xv = pool[xi].get("vt") or []
                 yv = M.who(yi).get("vt") or []
                 mv["gan"], mv["gdn"] = sum(1 for v in xv if v > 0), sum(1 for v in yv if v > 0)
-            mv["ahead"] = ahead_note(mv, risk, nxt_games)
+            mv["ahead"] = ahead_note(mv, risk, nxt_games) or optional_note(mv, risk_late)
             mv["conf"] = confidence(mv, y["p"], healthy, x["p"])
             if with_reasons:
                 mv["why1"] = headline(mv, x["p"], y["p"])
@@ -844,6 +852,27 @@ def ahead_hold(mv, risk, nxt_games):
     if dp is not None and dp >= SAFE_DP:
         return False
     return lt_edge(mv, nxt_games) < LT_EDGE
+
+
+def ahead_keep_better(mv, risk, nxt_games, need):
+    """True when you are already very likely to win and the move only clears the bar because its long-term cost assumes
+    you could pick the dropped player up again: counted with his whole gap after this week, it falls short."""
+    if not risk or mv.get("ir") or (risk.get("p") or 0) < SAFE_WIN:
+        return False
+    xp, yp = mv.get("_xp"), mv.get("_yp")
+    if not xp or not yp or not nxt_games:
+        return False
+    full = LT.gap(yp, xp, nxt_games)
+    if full <= (mv.get("cost") or 0.0):
+        return False
+    return round(mv.get("net", 0.0) + (mv.get("cost") or 0.0) - full, 1) < need
+
+
+def optional_note(mv, risk):
+    """The sentence a small move gets when the week is already very likely won: make it or skip it."""
+    if not risk or mv.get("ir") or (risk.get("p") or 0) < SAFE_WIN or round(mv.get("net", 0.0), 1) >= LEAN_NET:
+        return ""
+    return f"You're {int(round(risk.get('p_show', risk['p']) * 100))}% to win already, so this one is optional."
 
 
 def behind_keep(mv, risk):
