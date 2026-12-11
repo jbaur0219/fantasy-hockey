@@ -10,7 +10,8 @@ How a player is valued on a given day
   - Points per game = his outlook blended with recent form (season + last 15 days), nudged up against weak opponents
     and down against strong ones (at most +/- 15%), plus a small home-ice bump. Watch-listed players count at 85%.
   - Day-to-day players count at 75%, players ruled out at 0.
-  - Goalies: expected points for the start x his chance to start (confirmed starters count 100% / 0% today).
+  - Goalies: expected points for the start x his chance to start (confirmed starters count 100% / 0% today; on the
+    second night of a back-to-back the usual starter usually rests, see dashboard.b2b_start).
 
 Who can be dropped (drop_rule)
   - Never: stars (projected 2.5+), anyone producing for you (1.9+ pts/game this season or 2.2+ over 15 days), and that
@@ -140,6 +141,7 @@ def make_game_fn(abbr, games, sp, now_ms, scoring=False):
         import odds as O
         return O.p_win(tm, opp, home, g.get("date"))
     game.line = line
+    game.b2b = lambda tm, i: bool(games.get(tid_of.get(tm), {}).get(str(sp + i - 1)))   # played the day before day i
     game.today = D.today_index(games, sp, now_ms)          # the day today's starting goalies are for
     game.sp, game.now, game.scoring = sp, now_ms, scoring   # read by weekly() for weekly-lineup leagues
     return game
@@ -179,9 +181,14 @@ def _base_values(p, game, ndays, standings, starters, lineup_goalie=False):
             st = p.get("sp") or 0.5
             # (review B1, 2026-11-25: your own goalies' start chance is no longer floored at 50%; a goalie only
             # scores when he starts, whoever rosters him)
-            s = starters.get(p["tm"]) if i == getattr(game, "today", 0) else None
+            today = getattr(game, "today", 0)
+            s = starters.get(p["tm"]) if i == today else None
             if s:
                 st = 1.0 if E.norm(s["name"]) == E.norm(p["n"]) else 0.0
+            elif hasattr(game, "b2b") and game.b2b(p["tm"], i):
+                # second night of a back-to-back: the goalie who starts the first night almost always rests
+                s1 = starters.get(p["tm"]) if i - 1 == today else None
+                st = D.b2b_start(st, True, (E.norm(s1["name"]) == E.norm(p["n"])) if s1 else None)
             v[i] = max(0.0, e * st * fac)
         else:
             m, _ = _mult(p["tm"], opp, home, standings)

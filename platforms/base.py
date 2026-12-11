@@ -9,7 +9,7 @@ Every adapter is READ-ONLY: it never adds, drops, trades or changes anything on 
 """
 from dataclasses import dataclass, field
 
-STAT_GOAL, STAT_WIN = "13", "1"          # ESPN stat ids; other adapters translate their own ids to these
+STAT_GOAL, STAT_WIN, STAT_ASSIST = "13", "1", "14"          # ESPN stat ids; other adapters translate their own ids to these
 GROUP_SLOT = {"F": "3", "D": "4", "G": "5"}   # ESPN lineup slot used for per-position scoring overrides
 
 
@@ -47,6 +47,9 @@ class LeagueSettings:
 
     def goal_points(self, grp="F"):
         return self.points(STAT_GOAL, grp)
+
+    def assist_points(self, grp="F"):
+        return self.points(STAT_ASSIST, grp)
 
     def win_points(self):
         return self.points(STAT_WIN, "G")

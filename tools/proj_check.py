@@ -43,7 +43,7 @@ def games_of(pl, season, gi, by_tp, abbr):
         date, home, away = g
         is_home = home == tid
         out[gid] = {"d": date, "pts": float(s.get("appliedTotal") or 0), "g": float(st.get("13") or 0),
-                    "sog": float(st.get("29") or 0), "toi": float(st.get("26") or 0), "home": is_home,
+                    "sog": float(st.get("29") or 0), "toi": float(st.get("26") or 0), "a": float(st.get("14") or 0), "home": is_home,
                     "tm": tid, "opp": away if is_home else home}
     return sorted(out.values(), key=lambda r: r["d"])
 
@@ -70,7 +70,8 @@ def goal_value(players):
     return diffs[len(diffs) // 2] if diffs else 2.0
 
 
-def outlook(prior_games, pj, gv, games_prior=A.GAMES_PRIOR_SKATER, shot_prior=A.SHOT_PRIOR, luck=True):
+def outlook(prior_games, pj, gv, games_prior=A.GAMES_PRIOR_SKATER, shot_prior=A.SHOT_PRIOR, luck=True, assists=True,
+            grp="F"):
     gp = len(prior_games)
     if not gp:
         return pj or 0.0
@@ -80,6 +81,8 @@ def outlook(prior_games, pj, gv, games_prior=A.GAMES_PRIOR_SKATER, shot_prior=A.
     if luck:
         exp_g = (g + shot_prior * A.LEAGUE_SHOOTING_PCT) / (sog + shot_prior) * sog if sog or g else 0
         base = (applied - gv * (g - exp_g)) / gp
+        if assists:                                   # lucky assists (analyze.assist_luck); assists are 1 pt here
+            base -= A.assist_luck(sum(x["a"] for x in prior_games), sum(x["toi"] for x in prior_games), gp, grp) / gp
     else:
         base = applied / gp
     if pj is None:
@@ -119,7 +122,7 @@ def rows(players, gv, **kw):
             wk = [g for g in p["games"] if t0 <= g["d"] < t0 + 7 * DAY]
             if not wk or len(prior) < 3:
                 continue
-            o = outlook(prior, p["pj"], gv, **kw)
+            o = outlook(prior, p["pj"], gv, grp=p["grp"], **kw)
             e = eff(prior, o, t0, fw)
             out.append({"t0": t0, "p": p, "proj": e, "act": sum(g["pts"] for g in wk) / len(wk), "n": len(wk),
                         "wk": wk, "prior": prior, "own": p["own"] or 0, "grp": p["grp"]})
@@ -267,6 +270,7 @@ def main(path):
     out += ["", "## One change at a time (error, lower is better; bias)"]
     tests = [("app today", {}),
              ("no luck adjustment", {"luck": False}),
+             ("no assist luck adjustment", {"assists": False}),
              ("shot prior 40", {"shot_prior": 40}), ("shot prior 160", {"shot_prior": 160}),
              ("ESPN projection weight 8 games", {"games_prior": 8}),
              ("ESPN projection weight 25 games", {"games_prior": 25}),
