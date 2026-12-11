@@ -70,7 +70,10 @@ function injBox(p,cls,st){
    per week over the next 4 weeks. Trades are then judged on both (poTrade). */
 var VMODE='';
 function poWk(tm){var P=D.playoffs,g=P&&P.teams&&P.teams[tm];return g?g.reduce(function(a,b){return a+b;},0)/g.length:0;}
-function val(p){var g=VMODE==='po'?poWk(p.tm):(VMODE==='ros'&&D.gros&&D.gros[p.tm]!=null)?D.gros[p.tm]/(D.grosw||1):(D.g28&&D.g28[p.tm]!=null)?D.g28[p.tm]/4:p.g7;return p.grp==='G'?(p.out||0)*g*(p.sp||0.5):(p.out||0)*g;}
+/* keeper / dynasty leagues (D.dyn, dynasty.py): trades blend this season's per game with the long-term one (p.dv), the future
+   seasons weighted D.dyn.w weeks next to the weeks left. Redraft leagues have no D.dyn: per game is p.out, as always. */
+function dynPg(p){var o=p.out||0;if(VMODE!=='ros'||!D.dyn||p.dv==null)return o;var lt=p.grp==='G'?p.dv/(p.sp||0.5):p.dv,R=D.grosw||1,w=D.dyn.w||0;return (R*o+w*lt)/(R+w);}
+function val(p){var g=VMODE==='po'?poWk(p.tm):(VMODE==='ros'&&D.gros&&D.gros[p.tm]!=null)?D.gros[p.tm]/(D.grosw||1):(D.g28&&D.g28[p.tm]!=null)?D.g28[p.tm]/4:p.g7;var o=dynPg(p);return p.grp==='G'?o*g*(p.sp||0.5):o*g;}
 function lineup(players){
   var a=players.filter(function(p){return p.slot!=='IR'&&!isInj(p);});
   function by(g){return a.filter(function(p){return p.grp===g;}).sort(function(x,y){return val(y)-val(x);});}
@@ -1194,7 +1197,7 @@ function runTradeIn(){
     +(po?'<div class="tl-po"><span>In your playoffs</span>You '+delta(po[0])+' &middot; '+esc(t.name)+' '+delta(po[1])+' <span class="muted">pts/wk</span></div>':'')
     +'<div class="tl-verdict v-'+vc+'">'+esc(v)+'</div>'
     +'<div class="tl-sum"><div><span>You give</span>'+tlNames(give,mine)+'</div><div><span>You get</span>'+tlNames(get,theirs)+'</div></div>'+note
-    +'<details class="tl-how"><summary>How this is calculated</summary><div class="muted">Points per week over the rest of the season: each player\'s projected points per game times his team\'s games, using each team\'s best lineup (9 F, 5 D, 1 UTIL, 2 G). Goalies count only the share of games they are expected to start. A roster spot a trade opens is filled with a typical free agent, not the best one. It does not know what a manager actually needs, so treat it as a starting point.</div></details>';
+    +'<details class="tl-how"><summary>How this is calculated</summary><div class="muted">Points per week over the rest of the season: each player\'s projected points per game times his team\'s games, using each team\'s best lineup (9 F, 5 D, 1 UTIL, 2 G). Goalies count only the share of games they are expected to start. A roster spot a trade opens is filled with a typical free agent, not the best one. '+(D.dyn?'In your '+D.dyn.kind+' league each player\'s next '+(D.dyn.kind==='keeper'?'season':'seasons')+' count too, from his age and draft pick: young players rise, players past 30 fade. ':'')+'It does not know what a manager actually needs, so treat it as a starting point.</div></details>';
 }
 /* ---------- trading block + trade finder ---------- */
 var TF={id:null,q:'',team:'',mode:'p'};
@@ -3623,6 +3626,7 @@ var CFG_TERMS=[['Projected pts/game','What we expect a player to score per game 
   ['Keep','Tap Keep on any suggested drop and that player is never suggested as a drop for the rest of the matchup week. The plan picks the next best drop instead.'],
   ['Track record','Each suggested move is scored after its games. A move you made counts what the added player scored in your lineup minus what the dropped player scored after he left. A move you skipped shows what the two players scored from that day to the end of the week.'],
   ['Long-term cost','What a stream costs you after this week. It compares the two players per game with hot and cold streaks taken out, over their teams\' games in the next 3 weeks, and counts more when the player you drop is widely rostered (someone will likely claim him). No / Small / Real is shown on every move and in Try a swap. Every move\'s gain already has it taken off.'],
+  ['League type','Settings, League type. In a keeper or dynasty league the app also looks at the next seasons, from age and draft pick: the players you would keep are never suggested as stream drops, dropping anyone else also counts what he is worth later, and the Trade lab weighs the long run. Redraft leagues look at this season only.'],
   ['Easy / hard opponent','How good the other NHL team is (from the standings). Easy opponents give a small boost.'],
   ['Power','On League > Standings: teams ranked by what their best lineup should score a week over the next 4 weeks.'],
   ['G vs xG','Goals minus expected goals (MoneyPuck.com). Above zero means he is finishing above what his chances deserve and may cool off; below zero means he is due to score more.'],
@@ -3642,6 +3646,7 @@ var CFG_IC={
   bell:['#ff3b30',CFG_G('<path d="M12 3.5a5.5 5.5 0 0 0-5.5 5.5v3.8L5 16h14l-1.5-3.2V9A5.5 5.5 0 0 0 12 3.5z" fill="currentColor" stroke="none"/><path d="M10 18.5a2 2 0 0 0 4 0" />')],
   photo:['#007aff',CFG_G('<rect x="3.5" y="5" width="17" height="14" rx="2.5"/><circle cx="9" cy="10" r="1.6" fill="currentColor"/><path d="M4 17l5-4.5 3.5 3 3-2.5 4.5 4"/>')],
   book:['#8e8e93',CFG_G('<path d="M12 6.5C10 5 7 4.5 4 5v13.5c3-.5 6 0 8 1.5 2-1.5 5-2 8-1.5V5c-3-.5-6 0-8 1.5zM12 6.5V20"/>')],
+  hour:['#ff9500',CFG_G('<path d="M7 3.5h10M7 20.5h10M8 3.5c0 4.5 8 4.5 8 8.5s-8 4-8 8.5M16 3.5c0 4.5-8 4.5-8 8.5"/>')],
   pulse:['#34c759',CFG_G('<path d="M3 12h4l2.5-6 5 12 2.5-6h4"/>')],
   espn:['#d9241a','<b>E</b>'],yahoo:['#6a2ee0','<b>Y</b>']};
 function cfgIc(k,bg){var c=CFG_IC[k];return '<span class="st-ic" style="background:'+(bg||(c?c[0]:'#8e8e93'))+'">'+(c?c[1]:'<b>'+esc(k)+'</b>')+'</span>';}
@@ -3655,6 +3660,11 @@ function cfgAlerts(){
   if(!(('serviceWorker' in navigator)&&('PushManager' in window)&&('Notification' in window)))return 'Not set up';
   return {granted:'On',denied:'Blocked',default:'Off'}[Notification.permission]||'Off';
 }
+/* League type (keeper and dynasty leagues, dynasty.py): read from the league, or set here when it can't be read */
+var LK_N={auto:'Automatic',redraft:'Redraft',keeper:'Keeper',dynasty:'Dynasty'};
+function lkRules(){return (D.rules&&D.rules.dyn)||{kind:'redraft',read:'redraft'};}
+function lkNow(){var R=lkRules();return CFG.lk&&CFG.lk!=='auto'?CFG.lk:(CFG.lk==='auto'?(R.read||'redraft'):(R.kind||'redraft'));}
+function lkName(k){var R=lkRules();return (LK_N[k]||'Redraft')+(k==='keeper'&&R.keepers&&k===R.kind?' ('+R.keepers+')':'');}
 function cfgHtml(){
   var me=null;(D.teams||[]).forEach(function(t){if(t.me)me=t;});
   var u=CFG.me,tn=(me?me.name:D.me)||'',name=u?u.name:tn,sub=u?[tn,D.rec,u.role==='owner'?'League owner':''].filter(Boolean).map(esc).join(' &middot; '):esc(D.rec||'');
@@ -3684,6 +3694,8 @@ function cfgHtml(){
     +(al==='On'?cfgRow('<span class="st-blue">Send a test alert</span>','<span class="st-v" id="stTest"></span>',{tag:'button',attr:' data-set="test"',cls:'st-ind'}):''),
     al==='Blocked'?'Turn them back on in iPhone Settings, Notifications, Fantasy Hockey.':(al==='Off'?'Turn them on from the card on Today.':(al==='Not set up'?'Add the app to your Home Screen (Share, Add to Home Screen) and open it from there to get alerts.':'')));
   h+=cfgSec('Display','<label class="row st-r st-hi">'+cfgIc('photo')+'<div class="row-m"><div class="row-t">Player photos</div></div><input type="checkbox" id="phSw"'+(UI.photos?' checked':'')+'></label>');
+  h+=cfgSec('League',cfgRow('League type','<span class="st-v">'+esc(lkName(lkNow()))+'</span>',{tag:'button',attr:' data-set="kind"',go:1,ic:cfgIc('hour')}),
+    lkNow()==='redraft'?'':'The app also looks at the next seasons for this league.');
   var lv=cfgHealth();
   h+=cfgSec('Help',cfgRow('What the terms mean','',{tag:'button',attr:' data-set="terms"',go:1,ic:cfgIc('book')})
     +cfgRow('Data health','<span class="st-v">'+(lv[0]==='good'?'All good':lv[0]==='warn'?'Some missing':'Missing')+'</span>',{tag:'button',attr:' data-set="health"',go:1,ic:cfgIc('pulse')}),
@@ -3726,6 +3738,14 @@ function cfgPage(k){
       +(C.yahoo?cfgRow('Yahoo','',{tag:'button',attr:' data-go="'+esc(C.yahoo)+'"',sub:'Sign in with Yahoo',go:1,ic:cfgIc('yahoo')})
         :cfgRow('<span class="st-v">Yahoo</span>','<span class="st-v">Coming soon</span>',{ic:cfgIc('yahoo'),cls:'st-dim'})),
       'Every hockey team you have there shows up. Head-to-head points leagues only for now.');
+  }else if(k==='kind'){
+    var R=lkRules(),cur=CFG.lk||(R.set?R.kind:'auto');
+    h+='<div class="st-t">League type</div>';
+    h+=cfgSec('',[['auto','Automatic','Read from your league: '+lkName(R.read||'redraft')],['redraft','Redraft','Everyone is drafted again next season'],
+        ['keeper','Keeper','You keep a few players each season'],['dynasty','Dynasty','You keep your whole roster year to year']].map(function(o){
+      return cfgRow(esc(o[1]),cur===o[0]?'<span class="st-ok"><svg viewBox="0 0 28 28"><path class="s" d="M7 14.6l4.6 4.6L21.2 9.2"/></svg></span>':'',{tag:'button',attr:' data-lk="'+o[0]+'"',sub:esc(o[2])});}).join(''),
+      CFG.lkErr?'<span class="st-red">'+esc(CFG.lkErr)+'</span>':(CFG.lk&&CFG.lk!==(R.set?R.kind:'auto')?'Updating your advice. It takes a minute or two.'
+        :'Keeper and dynasty leagues also count the next seasons, from age and draft pick: players worth keeping are never suggested as stream drops, and the Trade lab weighs the long run.'));
   }else if(k==='terms'){
     h+='<div class="st-t">What the terms mean</div>'+cfgSec('',CFG_TERMS.filter(function(t){return pfIsEspn()||t[0]!=='Do it in ESPN';}).map(function(t){return cfgRow('<b>'+esc(t[0])+'</b>','',{sub:esc(t[1]),cls:'st-term'});}).join(''));
   }else{
@@ -3747,6 +3767,8 @@ function cfgOpen(back){
     if(was!==JSON.stringify([CFG.me,CFG.auth]))cfgRepaint();
   }).catch(function(){});
 }
+function lkPaint(){var st=document.querySelector('#modal.open .st-box .st');
+  if(st&&!st.querySelector('.st-acct')){var x=document.createElement('div');x.innerHTML=cfgPage('kind');uiMorph(st,x.querySelector('.st').innerHTML);}}
 function cfgRepaint(){
   var st=document.querySelector('#modal.open .st-box .st');
   if(st&&st.querySelector('.st-acct')){var x=document.createElement('div');x.innerHTML=cfgHtml();uiMorph(st,x.querySelector('.st').innerHTML);cfgWire();}
@@ -3808,9 +3830,16 @@ document.addEventListener('click',function(e){
         CFG.sw=null;CFG.swErr=(j&&j.error)||'Couldn’t switch.';cfgRepaint();})
       .catch(function(){CFG.sw=null;CFG.swErr='No connection.';cfgRepaint();});
     return;}
+  var lk=e.target&&e.target.closest&&e.target.closest('#modal [data-lk]');
+  if(lk){var kd=lk.getAttribute('data-lk'),was=CFG.lk;CFG.lk=kd;CFG.lkErr='';lkPaint();
+    fetch('/api/league-kind',{method:'POST',credentials:'same-origin',headers:{'Content-Type':'application/json'},body:JSON.stringify({kind:kd})})
+      .then(function(r){return r.json().catch(function(){return {ok:false,error:'The server didn’t answer properly.'};});})
+      .then(function(j){if(!(j&&j.ok)){CFG.lk=was;CFG.lkErr=(j&&j.error)||'Couldn’t change it.';}lkPaint();})
+      .catch(function(){CFG.lk=was;CFG.lkErr='No connection.';lkPaint();});
+    return;}
   var t=e.target&&e.target.closest&&e.target.closest('#modal [data-set]');if(!t)return;
   var k=t.getAttribute('data-set');
-  if(k==='terms'||k==='health'||k==='add'){cfgShow(cfgPage(k),'r');return;}
+  if(k==='terms'||k==='health'||k==='add'||k==='kind'){CFG.lkErr='';cfgShow(cfgPage(k),'r');return;}
   if(k==='refer'){CFG.ref={};cfgShow(cfgPage('refer'),'r');return;}
   if(k==='users'){CFG.rm=null;CFG.uerr='';cfgShow(cfgPage('users'),'r');usersLoad();return;}
   if(k==='refsend'){var R=CFG.ref||{},m=document.getElementById('refMsg'),

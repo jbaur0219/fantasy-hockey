@@ -700,6 +700,7 @@ def do_build(reason, keep):
     work.mkdir(parents=True)
     env = build_env()
     env["FH_KEEP"] = keep or ""
+    env["FH_LEAGUE_KIND"] = league_kind()
     env["FH_RECORD"] = str(work / "snapshot.json.gz")
     t0 = time.time()
     log(f"build start: {reason}")
@@ -877,7 +878,8 @@ def do_team_build(team, reason, snapshot, ref=None, login=None):
     with LOCK:
         keep = ST["team_keep"].pop(team, "")
         ST["team_want"].discard(team)
-    env.update(TEAM_ID=str(team), FH_STATE_DIR=str(state), FH_FRIEND="1", FH_KEEP=keep or "")
+    env.update(TEAM_ID=str(team), FH_STATE_DIR=str(state), FH_FRIEND="1", FH_KEEP=keep or "",
+               FH_LEAGUE_KIND=league_kind(team))
     if ref is not None:                       # another league: its own league, season and login; nothing shared
         env.update(TEAM_ID=str(ref["team"]), LEAGUE_ID=str(ref["league"]), PLATFORM=str(ref.get("platform") or "espn"),
                    SEASON=str(ref.get("season") or HOME["season"]), **(login or {}))
@@ -1352,6 +1354,21 @@ def espn_change(req, who, team=None, cookies=None, ref=None):
         EW_LOCK.release()
 
 
+LEAGUE_KIND = "league_kind.json"   # {"kind": auto | redraft | keeper | dynasty}, set in Settings > League type
+LEAGUE_KINDS = ("auto", "redraft", "keeper", "dynasty")
+
+
+def league_kind(team=None):
+    k = str((read_json(tdir(team) / LEAGUE_KIND, {}) or {}).get("kind") or "auto")
+    return k if k in LEAGUE_KINDS else "auto"
+
+
+def league_kind_save(kind, team=None):
+    d = tdir(team)
+    d.mkdir(parents=True, exist_ok=True)
+    write_atomic(d / LEAGUE_KIND, json.dumps({"kind": kind}))
+
+
 AUTOPILOT = "autopilot.json"   # {"on", "by", "runs"}: the owner's in DATA_DIR, a friend's in their team folder
 
 
@@ -1790,7 +1807,7 @@ class Handler(BaseHTTPRequestHandler):
         if route not in ("/api/refresh", "/api/subscribe", "/api/login", "/api/signup", "/api/logout", "/api/invite",
                          "/api/alerts/test", "/api/espn", "/api/autopilot", "/api/users/remove", "/api/team",
                          "/api/team/remove", "/api/connect/yahoo/teams", "/api/connect/espn", "/api/connect/espn/teams",
-                         "/api/connect/espn/forget", "/api/signups", "/api/client-error"):
+                         "/api/connect/espn/forget", "/api/signups", "/api/client-error", "/api/league-kind"):
             return self.json({"error": "not found"}, 404)
         try:
             n = int(self.headers.get("Content-Length") or 0)
@@ -1926,6 +1943,14 @@ class Handler(BaseHTTPRequestHandler):
             return self.json(dict(autopilot_info(me, team), ok=True))
         if AUTH_ON and not me:
             return self.json({"error": "sign in"}, 401)
+        if route == "/api/league-kind":                     # Settings > League type (keeper / dynasty), this team only
+            team = self.team(me)
+            kind = str(body.get("kind") or "auto").lower()
+            if kind not in LEAGUE_KINDS:
+                return self.json({"ok": False, "error": "Unknown league type."}, 400)
+            league_kind_save(kind, team)
+            log(f"league type{'' if team is None else f' team {team}'} set to {kind} by {me and me['name']}")
+            return self.json(dict(request_refresh("league type", None, True, team), ok=True, kind=kind))
         if route == "/api/subscribe":
             return self.json({"ok": add_sub(body, me and me["name"])})
         if route == "/api/alerts/test":

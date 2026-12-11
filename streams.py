@@ -25,6 +25,7 @@ from pathlib import Path
 
 import analyze as A
 import dashboard as D
+import dynasty as DY
 import enrich as E
 import league as L
 import planner as PL
@@ -317,6 +318,8 @@ def light_week(gl, ref):
 
 def drop_rule(p, gl, ref):
     """(can he be dropped?, net points a move must clear)."""
+    if DY.protected(p):                                  # keeper / dynasty: a player worth keeping is never a stream drop
+        return False, 0.0
     if p["inj"] in A.BAD_INJURY:
         # Hurt is not the same as droppable: a player you would never drop healthy (a star, or producing for you) keeps
         # that protection while he is out, unless ESPN says he is done for the season. With no open IR spot the plan
