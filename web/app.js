@@ -77,7 +77,10 @@ function injBox(p,cls,st){
    per week over the next 4 weeks. Trades are then judged on both (poTrade). */
 var VMODE='';
 function poWk(tm){var P=D.playoffs,g=P&&P.teams&&P.teams[tm];return g?g.reduce(function(a,b){return a+b;},0)/g.length:0;}
-function val(p){var g=VMODE==='po'?poWk(p.tm):(VMODE==='ros'&&D.gros&&D.gros[p.tm]!=null)?D.gros[p.tm]/(D.grosw||1):(D.g28&&D.g28[p.tm]!=null)?D.g28[p.tm]/4:p.g7;return p.grp==='G'?(p.out||0)*g*(p.sp||0.5):(p.out||0)*g;}
+/* keeper / dynasty leagues (D.dyn, dynasty.py): trades blend this season's per game with the long-term one (p.dv), the future
+   seasons weighted D.dyn.w weeks next to the weeks left. Redraft leagues have no D.dyn: per game is p.out, as always. */
+function dynPg(p){var o=p.out||0;if(VMODE!=='ros'||!D.dyn||p.dv==null)return o;var lt=p.grp==='G'?p.dv/(p.sp||0.5):p.dv,R=D.grosw||1,w=D.dyn.w||0;return (R*o+w*lt)/(R+w);}
+function val(p){var g=VMODE==='po'?poWk(p.tm):(VMODE==='ros'&&D.gros&&D.gros[p.tm]!=null)?D.gros[p.tm]/(D.grosw||1):(D.g28&&D.g28[p.tm]!=null)?D.g28[p.tm]/4:p.g7;var o=dynPg(p);return p.grp==='G'?o*g*(p.sp||0.5):o*g;}
 function lineup(players){
   var a=players.filter(function(p){return p.slot!=='IR'&&!isInj(p);});
   function by(g){return a.filter(function(p){return p.grp===g;}).sort(function(x,y){return val(y)-val(x);});}
@@ -201,6 +204,21 @@ function rdLineup(){var L=(D.rules&&D.rules.lineup)||{};return {F:L.F!=null?L.F:
 function rdKnown(i,S){return !!(S&&S.fl&&S.fl[String(i)])||i===rdT(S);}
 /* a player's spot on day i: that day's ESPN lineup when it was read ('NA' = not on your roster that day, e.g. added or
    dropped after today's lock); otherwise his current spot. nx = joins your roster tomorrow (nextroster.py). */
+/* Leagues with separate C / LW / RW spots (2026-12-11): those spots count as F everywhere, but a lineup tip may only put a
+   forward into a spot he is eligible for. rdPos = the C / LW / RW spot he is in on day i (null = a plain F spot, or a league
+   without them); rdFitsPos = can b take that spot (players with no eligibility list are allowed, as before). */
+function rdPosN(){var P=(D.rules&&D.rules.pos)||{};return {C:+P.C||0,LW:+P.LW||0,RW:+P.RW||0};}
+function rdHasPos(){var P=rdPosN();return P.C+P.LW+P.RW>0;}
+function rdPos(p,i,S){var d=S&&S.fp&&S.fp[String(i)];if(d)return d[String(p.id)]||null;if(S&&S.fl&&S.fl[String(i)]&&i!==rdT(S))return null;return p.ps||null;}
+function rdFitsPos(b,a,i,S){if(!rdHasPos()||!a||rdSl(a,i,S)!=='F')return true;var ps=rdPos(a,i,S);return !ps||!b.el||b.el.indexOf(ps)>=0;}
+/* an open forward spot b can fill on day i (taking spots already filled this pass into account): 'C' | 'LW' | 'RW' | 'F' | null */
+function rdOpenF(b,i,S,mine,took){
+  var L=rdLineup(),P=rdPosN(),n={C:0,LW:0,RW:0,F:0};
+  mine.forEach(function(p){if(rdSl(p,i,S)==='F')n[rdPos(p,i,S)||'F']++;});
+  var plain=L.F-P.C-P.LW-P.RW,ks=['C','LW','RW'];
+  for(var j=0;j<ks.length;j++){var k=ks[j];if((!b.el||b.el.indexOf(k)>=0)&&n[k]+(took['F:'+k]||0)<P[k])return k;}
+  return n.F+(took['F:F']||0)<plain?'F':null;
+}
 function rdSl(p,i,S){var d=S&&S.fl&&S.fl[String(i)];if(d)return d[String(p.id)]||'NA';return p.nx&&i<=rdT(S)?'NA':p.slot;}
 /* your players for the day views: the current roster plus anyone only on a later day's ESPN lineup (sb.xp, slot 'NA',
    so they show only on days whose ESPN lineup has them). 2026-12-01: adds made after Monday's lock were missing from Tuesday. */
@@ -309,13 +327,14 @@ function rdFixes(i,S){
       if(cand&&cand.empty)return;
       var have=mine.filter(function(p){return rdSl(p,i,S)===sl;});
       /* an open spot counts once: two bench players can't both be put in the one empty UTIL (2026-12-07) */
-      if(have.length+(took[sl]||0)<(L[sl]||0)){cand={empty:sl};return;}
+      if(sl==='F'&&rdHasPos()){var op=rdOpenF(b,i,S,mine,took);if(op){took['F:'+op]=(took['F:'+op]||0)+1;cand={empty:sl};return;}}
+      else if(have.length+(took[sl]||0)<(L[sl]||0)){cand={empty:sl};return;}
       have.forEach(function(a){var s=rdState(a,i,S);
-        if(!used[a.id]&&(!s.g||s.np)&&(s.st==='up'||!s.g)&&(!cand||(a.out||0)<(cand.a.out||0)))cand={a:a,s:s};});
+        if(!used[a.id]&&rdFitsPos(b,a,i,S)&&(!s.g||s.np)&&(s.st==='up'||!s.g)&&(!cand||(a.out||0)<(cand.a.out||0)))cand={a:a,s:s};});
     });
     if(!cand)return;
     if(cand.a)used[cand.a.id]=1;
-    if(cand.empty)took[cand.empty]=(took[cand.empty]||0)+1;
+    if(cand.empty&&cand.empty!=='F'||cand.empty&&!rdHasPos())took[cand.empty]=(took[cand.empty]||0)+1;
     out.push({b:b,a:cand.a,why:cand.a?(cand.s.np?(BAD.indexOf(cand.a.inj)>=0?injLabel(cand.a.inj).toLowerCase():'not starting'):'no game'):'',empty:cand.empty});
   });
   return out;
@@ -339,6 +358,8 @@ var TD_GW=0.5;
    few tenths every build, so a 0.1 bar flipped near-ties back and forth and undid lineups the user had just set. A swap
    between two players who both play needs TD_SWAP points; no-game, not-starting, injured and open-spot fixes always show. */
 var TD_SWAP=0.5;
+/* the swap bar in this league's points: the build's scoring scale (league.py; 1 for the home league) */
+function tdSwap(){var k=D.rules&&D.rules.scale&&+D.rules.scale.sk;return TD_SWAP*(k>0?k:1);}
 /* ONE win chance per game, on every screen (user, 2026-12-10, game page "TBL favored, 60% to win" next to Today's
    "Vasilevskiy vs BOS · 55% to win": "I don't like how these percentages are different"). The build publishes the betting
    line its goalie values used (D.wl, "ET date|HOME|AWAY" -> home team's chance, no vig). Goalie rows, To do reasons and the
@@ -387,7 +408,7 @@ function tdGoalies(si,S,W,val){
       x.why=!s.g?'no game':(s.np?(BAD.indexOf(a.inj)>=0?injLabel(a.inj).toLowerCase():'not starting'):'lower');
       x.gain=val(b)-(up(a)?val(a):0);x.vb=val(b);x.va=val(a);
     }else return;
-    if(x.why==='lower'&&x.gain<TD_SWAP)return;
+    if(x.why==='lower'&&x.gain<tdSwap())return;
     res.push(x);
   });
   return res;
@@ -413,8 +434,46 @@ function gCallRow(gc,p,r){
   return Object.assign({},r,{verdict:'BENCH',cls:'bench',conf:(w!=null&&w<TD_GW)?Math.round(w*100)+'% to win, not worth a start':'your other goalies are better bets tonight'});
 }
 function tdPct(w){return w==null?'':Math.round(w*100)+'% to win';}
+/* Weekly-lineup leagues (D.rules.weekly; league.py): the lineup is set once and holds for the whole matchup week, so
+   lineup changes compare each player's points for the WEEK (every game he has left), never one night. They show only
+   before the week's first puck drop (D.rules.wlock), on the first day you can still change; after it nothing can move
+   until next week. Same row shape as the daily fixes (why 'week'), so To do and Roster > Lineup stay one list. */
+function wkly(){return !!(D.rules&&D.rules.weekly);}
+function wkDay(ms){var t=nyIso(ms);if(t===etToday())return '';try{return new Intl.DateTimeFormat('en-US',{timeZone:'America/New_York',weekday:'short'}).format(new Date(ms))+' ';}catch(e){return '';}}
+function wkLocked(){return wkly()&&!!D.rules.wlock&&Date.now()>=D.rules.wlock;}
+function wkGames(p,S){var n=0,t=rdT(S);for(var d=t;d<(S.dates||[]).length;d++){var g=rdGame(p,d,S);if(g&&(!g[0]||g[0]>Date.now()))n++;}return n;}
+function wkVal(p,S,W){
+  var w=W&&W[p.id];if(w&&w.v){var s=0;w.v.forEach(function(x){s+=+x||0;});return s;}
+  return (p.out||0)*wkGames(p,S);
+}
+function wkFixes(si,S){
+  if(wkLocked()||si!==rdT(S)||!rdKnown(si,S))return [];
+  var W={};((D.streams&&D.streams.whatif&&D.streams.whatif.mine)||[]).forEach(function(p){W[p.id]=p;});
+  var L=rdLineup(),mine=rdMine(),fits={F:['F','UTIL'],D:['D','UTIL'],G:['G']},used={},took={},out=[];
+  var val=function(p){return BAD.indexOf(p.inj)>=0?0:wkVal(p,S,W);};
+  var bench=mine.filter(function(p){return rdSl(p,si,S)==='BN'&&BAD.indexOf(p.inj)<0&&val(p)>0;})
+    .sort(function(a,b){return val(b)-val(a);});
+  bench.forEach(function(b){
+    var best=null;
+    (fits[b.grp]||[]).forEach(function(sl){
+      if(best&&best.empty)return;
+      var have=mine.filter(function(p){return rdSl(p,si,S)===sl;});
+      if(sl==='F'&&rdHasPos()){var of=rdOpenF(b,si,S,mine,took);if(of){best={empty:'F',ek:of};return;}}
+      else if(have.length+(took[sl]||0)<(L[sl]||0)){best={empty:sl};return;}
+      have.forEach(function(a){if(!used[a.id]&&rdFitsPos(b,a,si,S)&&(!best||val(a)<val(best.a)))best={a:a};});
+    });
+    if(!best)return;
+    if(best.a&&val(b)-val(best.a)<TD_SWAP)return;
+    if(best.a)used[best.a.id]=1;else{var tk=best.ek?'F:'+best.ek:best.empty;took[tk]=(took[tk]||0)+1;}
+    used[b.id]=1;
+    out.push({b:b,a:best.a,empty:best.empty,why:'week',g:b.grp==='G'?1:0,gain:val(b)-(best.a?val(best.a):0),
+              vb:val(b),va:best.a?val(best.a):0,nb:wkGames(b,S),na:best.a?wkGames(best.a,S):0});
+  });
+  return out;
+}
 function tdFixes(si,S){
   if(!S||si<0)return [];
+  if(wkly())return wkFixes(si,S);
   var W={};((D.streams&&D.streams.whatif&&D.streams.whatif.mine)||[]).forEach(function(p){W[p.id]=p;});
   var val=function(p){return tdVal(p,si,S,W);};
   var out=rdFixes(si,S).map(function(x){return {b:x.b,a:x.a,why:x.why,empty:x.empty,gain:val(x.b)};});
@@ -427,8 +486,8 @@ function tdFixes(si,S){
   var fits={F:['F','UTIL'],D:['D','UTIL']};
   bench.forEach(function(b){
     var ok=fits[b.grp]||[],best=null;
-    mine.forEach(function(a){if(used[a.id]||ok.indexOf(rdSl(a,si,S))<0||!up(a))return;if(!best||val(a)<val(best))best=a;});
-    if(!best||val(b)-val(best)<TD_SWAP)return;
+    mine.forEach(function(a){if(used[a.id]||ok.indexOf(rdSl(a,si,S))<0||!up(a)||!rdFitsPos(b,a,si,S))return;if(!best||val(a)<val(best))best=a;});
+    if(!best||val(b)-val(best)<tdSwap())return;
     used[b.id]=used[best.id]=1;
     out.push({b:b,a:best,why:'lower',gain:val(b)-val(best),vb:val(b),va:val(best)});
   });
@@ -439,7 +498,9 @@ function tdKey(x,si,S){return 'lu'+x.b.id+'-'+(x.a?x.a.id:x.empty)+'@'+(S.dates[
 function tdRow(x,si,S,chk){
   var b=x.b,a=x.a,gb=rdGame(b,si,S),t=rdT(S),wb=lastName(b.n),wa=a?lastName(a.n):'',r;
   var when=gb?(gb[2]?'vs ':'@ ')+esc(gb[1])+(si===t?' at '+etTime(gb[0]):''):'';
-  if(x.g&&x.why==='lower')r='Both play. '+esc(wb)+(x.wb!=null?'’s team is '+Math.round(x.wb*100)+'% to win'+(x.wa!=null?', '+esc(wa)+'’s '+Math.round(x.wa*100)+'%':'')+'.':' projects '+f(x.vb,1)+', '+esc(wa)+' '+f(x.va,1)+'.');
+  if(x.why==='week'){var gw=function(n){return n+(n===1?' game':' games');};
+    r=esc(wb)+' has '+gw(x.nb)+' this week ('+f(x.vb,1)+' pts)'+(a?(BAD.indexOf(a.inj)>=0?'; '+esc(wa)+' is '+injLabel(a.inj).toLowerCase():', '+esc(wa)+' '+gw(x.na)+' ('+f(x.va,1)+')'):'')+'. Your lineup holds all week.';}
+  else if(x.g&&x.why==='lower')r='Both play. '+esc(wb)+(x.wb!=null?'’s team is '+Math.round(x.wb*100)+'% to win'+(x.wa!=null?', '+esc(wa)+'’s '+Math.round(x.wa*100)+'%':'')+'.':' projects '+f(x.vb,1)+', '+esc(wa)+' '+f(x.va,1)+'.');
   else if(x.why==='lower')r='Both play. '+esc(wb)+' projects '+f(x.vb,1)+', '+esc(wa)+' '+f(x.va,1)+'.';
   else if(x.g&&!a)r=esc(wb)+' plays '+when+(x.wb!=null?', '+tdPct(x.wb):'')+'. Your G spot is open.';
   else if(!a)r=esc(wb)+' plays '+when+'. Your '+(x.empty==='UTIL'?'utility':x.empty)+' spot is empty.';
@@ -1183,7 +1244,7 @@ function runTradeIn(){
     +(po?'<div class="tl-po"><span>In your playoffs</span>You '+delta(po[0])+' &middot; '+esc(t.name)+' '+delta(po[1])+' <span class="muted">pts/wk</span></div>':'')
     +'<div class="tl-verdict v-'+vc+'">'+esc(v)+'</div>'
     +'<div class="tl-sum"><div><span>You give</span>'+tlNames(give,mine)+'</div><div><span>You get</span>'+tlNames(get,theirs)+'</div></div>'+note
-    +'<details class="tl-how"><summary>How this is calculated</summary><div class="muted">Points per week over the rest of the season: each player\'s projected points per game times his team\'s games, using each team\'s best lineup (9 F, 5 D, 1 UTIL, 2 G). Goalies count only the share of games they are expected to start. A roster spot a trade opens is filled with a typical free agent, not the best one. It does not know what a manager actually needs, so treat it as a starting point.</div></details>';
+    +'<details class="tl-how"><summary>How this is calculated</summary><div class="muted">Points per week over the rest of the season: each player\'s projected points per game times his team\'s games, using each team\'s best lineup (9 F, 5 D, 1 UTIL, 2 G). Goalies count only the share of games they are expected to start. A roster spot a trade opens is filled with a typical free agent, not the best one. '+(D.dyn?'In your '+D.dyn.kind+' league each player\'s next '+(D.dyn.kind==='keeper'?'season':'seasons')+' count too, from his age and draft pick: young players rise, players past 30 fade. ':'')+'It does not know what a manager actually needs, so treat it as a starting point.</div></details>';
 }
 /* ---------- trading block + trade finder ---------- */
 var TF={id:null,q:'',team:'',mode:'p'};
@@ -1298,11 +1359,42 @@ function suggestForIn(p,tid){
   return {mine:!!ot.me,owner:ot,wins:wins,tilt:tilt,near:near};
 }
 function plist(ps){return ps.map(pl2).join(' + ');}
-function tfSide(ps){return ps.map(function(p){return '<a class="pl tf-p" data-av="1" data-id="'+p.id+'"><span class="tl-av">'+avHtml(p.id,p.tm)+'</span><span class="tf-pn"><b>'+esc(shortName(p.n))+'</b><span>'+esc(p.pos)+' &middot; '+esc(p.tm)+'</span></span></a>';}).join('');}
+/* ---------- Sell high / Buy low (user, 2026-12-11, from the expert-playbook research). Display only: a deal's value
+   already uses each player's luck-adjusted outlook, so the tag explains why the other manager may see him differently;
+   it never changes which deals show or their order. Luck in goals = his goals minus his expected goals, plus 0.6 x his
+   linemates' goals above expected with him on the ice (a skater picks up a point on roughly 6 in 10 of those). Skaters
+   with 12+ games only, and only a clear run (4+ goals either way), so the tag stays rare enough to mean something. */
+var LUCK_GP=12,LUCK_G=4,LUCK_ON=0.6;
+var LUCK_HOW='<div class="muted" style="margin-top:8px">Sell high and Buy low mark players whose scoring is running well above or below their chances (shots and linemates\' finishing), after 12+ games. The points a week above already expect that luck to even out, so these tags don\'t change which deals show: they tell you who the other manager may value differently.</div>';
+function luckOf(p){
+  if(!p||p.grp==='G'||(p.gp||0)<LUCK_GP||p.gx==null)return null;
+  var on=p.ogx!=null?LUCK_ON*p.ogx:0,L=p.gx+on;
+  if(Math.abs(L)<LUCK_G)return null;
+  var hot=L>0,sg=hot?1:-1,why=[];
+  if(sg*p.gx>=1.5)why.push((p.g||0)+' goal'+((p.g||0)===1?'':'s')+' on '+f(p.ixg!=null?p.ixg:(p.g||0)-p.gx,1)+' expected'+(p.shp!=null&&p.sog>=20?' ('+Math.round(p.shp*100)+'% shooting)':''));
+  if(sg*on>=1.5)why.push('linemates '+f(Math.abs(p.ogx),0)+' goals '+(hot?'above':'below')+' expected with him on the ice');
+  if(!why.length)return null;
+  return {hot:hot,why:why.join(', ')+', so his points should '+(hot?'cool off':'pick up')+'.'};
+}
+/* the word depends on whose player he is: yours running hot = Sell high, theirs running cold = Buy low (good news,
+   green); the other two are warnings (orange): don't sell yours low, and theirs is running hot */
+function luckTag(p,mine){
+  var L=luckOf(p);if(!L)return null;
+  var w=mine?(L.hot?'Sell high':'Don’t sell low'):(L.hot?'Running hot':'Buy low');
+  return {w:w,good:mine===L.hot,why:L.why};
+}
+function luckChip(t){return t?'<i class="lk-tag'+(t.good?' good':'')+'">'+t.w+'</i>':'';}
+function tfSide(ps,mine){return ps.map(function(p){return '<a class="pl tf-p" data-av="1" data-id="'+p.id+'"><span class="tl-av">'+avHtml(p.id,p.tm)+'</span><span class="tf-pn"><b>'+esc(shortName(p.n))+'</b><span>'+esc(p.pos)+' &middot; '+esc(p.tm)+'</span>'+luckChip(luckTag(p,mine))+'</span></a>';}).join('');}
+function luckLines(r){
+  /* the chosen player's reason is already under his header: his chip stays on each deal, the line isn't repeated */
+  var sel=TF.mode!=='t'?TF.id:null,L=[];
+  r.give.forEach(function(p){var t=luckTag(p,true);if(t&&p.id!==sel)L.push([p,t]);});r.get.forEach(function(p){var t=luckTag(p,false);if(t&&p.id!==sel)L.push([p,t]);});
+  return L.map(function(x){return '<div class="lk-why"><b class="'+(x[1].good?'good':'')+'">'+x[1].w+':</b> '+esc(shortName(x[0].n))+' has '+esc(x[1].why)+'</div>';}).join('');
+}
 function sugRow(r){
   var net=r.get.length-r.give.length,note=net>0?'You would need to drop '+net:(net<0?'Opens a roster spot':'');
   return '<div class="tf-card"><div class="tf-top"><span class="tf-kind">'+r.kind+'</span><span class="tf-tm">'+esc(r.team.name)+'</span>'+(r.blk?'<i class="tag">on block</i>':'')+(needHelp(r)?'<i class="tag tf-ndt">Helps your '+NEED_W[teamNeeds().weak]+'</i>':'')+'</div>'
-    +'<div class="tf-cols"><div><div class="tf-lb">You give</div>'+tfSide(r.give)+'</div><div><div class="tf-lb">You get</div>'+tfSide(r.get)+'</div></div>'
+    +'<div class="tf-cols"><div><div class="tf-lb">You give</div>'+tfSide(r.give,true)+'</div><div><div class="tf-lb">You get</div>'+tfSide(r.get,false)+'</div></div>'+luckLines(r)
     +'<div class="tf-bot"><div class="tf-nums"><div>You '+delta(r.d1)+' <span class="tf-sep">&middot;</span> Them '+delta(r.d2)+'</div>'
     +'<div class="muted">Points a week'+(note?' &middot; '+note:'')+'</div>'
     +(r.p1!=null?'<div class="muted">Playoffs: you '+sgn(r.p1,1)+', them '+sgn(r.p2,1)+'</div>':'')+'</div>'
@@ -1325,6 +1417,8 @@ function finderRender(){
   var S=suggestFor(p,ownerTeam(p.id)&&ownerTeam(p.id).me?TF.team:''),t='';
   t+='<div class="tf-sel"><span class="tl-av">'+avHtml(p.id,p.tm)+'</span><div class="tf-st"><span>'+(S.mine?'Offers for':'Get')+'</span><b>'+esc(p.n)+'</b><span>'+esc(p.pos)+' &middot; '+esc(p.tm)+' &middot; '+(S.mine?'your team':esc(S.owner.name))+(onBlock(p)?' &middot; on the block':'')+'</span></div>'
     +'<button type="button" class="tf-chg" data-tfclear="1">Change</button></div>';
+  var lt=luckTag(p,S.mine);
+  if(lt)t+='<div class="lk-why lk-sel"><b class="'+(lt.good?'good':'')+'">'+lt.w+':</b> he has '+esc(lt.why)+'</div>';
   if(S.mine)t+='<div class="tl-partner"><label for="tfTeam">Trade partner</label><select id="tfTeam"><option value="">Any team</option>'+D.teams.filter(function(x){return !x.me;}).map(function(x){return '<option value="'+x.id+'"'+(String(x.id)===String(TF.team)?' selected':'')+'>'+esc(x.name)+'</option>';}).join('')+'</select></div>';
   if(S.wins.length){t+='<div class="tfh">Win-win swaps (help both lineups)</div>'+S.wins.map(sugRow).join('');}
   else if(!S.near.length)t+='<div class="tf-none">No trade helps both lineups right now.</div>';
@@ -1335,7 +1429,7 @@ function finderRender(){
   if(S.tilt.length)t+='<div class="tfh">Better for you</div><div class="tf-sub">They may want a sweetener.</div>'+S.tilt.map(sugRow).join('');
   var how='';
   if(poOn())how+='<div class="muted" style="margin-top:8px">Until the trade deadline, a deal\'s playoff weeks count as much as its regular-season weeks: the playoff line is the change per playoff week.</div>';
-  t+='<details class="tl-how"><summary>How these are picked</summary>'+how+'<div class="muted">Includes 1-for-1, 2-for-1 and 1-for-2 deals, using the same estimate as the Trade lab below: points per week over the rest of the season, not just this week (a freed roster spot is filled with a typical free agent; a 2-for-1 must help you by at least 1 point a week). Players on a manager\'s block are ranked higher. Open in lab to tweak a deal.</div></details>';
+  t+='<details class="tl-how"><summary>How these are picked</summary>'+how+'<div class="muted">Includes 1-for-1, 2-for-1 and 1-for-2 deals, using the same estimate as the Trade lab below: points per week over the rest of the season, not just this week (a freed roster spot is filled with a typical free agent; a 2-for-1 must help you by at least 1 point a week). Players on a manager\'s block are ranked higher. Open in lab to tweak a deal.</div>'+LUCK_HOW+'</details>';
   out.innerHTML=t;
 }
 /* ---------- trade finder by team: "pick a team, find the best trades that are fair but work out in my favor"
@@ -1462,7 +1556,7 @@ function tfTeamRender(){
   if(S.yes.length)h+='<div class="tfh">They\'d likely say yes</div><div class="tf-sub">Better for you, and it doesn\'t cost them.</div>'+S.yes.map(sugRow).join('');
   if(S.lean.length)h+='<div class="tfh">Leans your way</div><div class="tf-sub">Costs them a little, so they may want a small sweetener.</div>'+S.lean.map(sugRow).join('');
   if(S.near.length)h+='<div class="tfh">Closest to a fair deal</div><div class="tf-sub">Nothing with '+esc(t.name)+' clearly helps you'+(only?' at '+NEED_W[N.weak]:'')+' without hurting them, so these are the deals where the side that comes out worse loses the least.</div>'+S.near.map(sugRow).join('');
-  h+='<details class="tl-how"><summary>How these are picked</summary><div class="muted">Every 1-for-1, 2-for-1 and 1-for-2 between your roster and theirs, using the same estimate as the Trade lab: points per week over the rest of the season (a freed roster spot is filled with a typical free agent). A deal shows when it helps you by at least 0.5 a week (1.0 for an uneven deal), helps you more than them, and costs them no more than about 1 point a week. The best player in a deal is never one you give away for less, and your core players are never thrown in as extras. Open in lab to tweak a deal.</div></details>';
+  h+='<details class="tl-how"><summary>How these are picked</summary><div class="muted">Every 1-for-1, 2-for-1 and 1-for-2 between your roster and theirs, using the same estimate as the Trade lab: points per week over the rest of the season (a freed roster spot is filled with a typical free agent). A deal shows when it helps you by at least 0.5 a week (1.0 for an uneven deal), helps you more than them, and costs them no more than about 1 point a week. The best player in a deal is never one you give away for less, and your core players are never thrown in as extras. Open in lab to tweak a deal.</div>'+LUCK_HOW+'</details>';
   out.innerHTML=h;
 }
 function tfMode(m){
@@ -1924,6 +2018,11 @@ var LK=(function(){
     var el=document.getElementById('lockbar');
     if(!el||!C)return;
     var n=C.dates.length,k=count(),fi=first();
+    if(wkly()&&D.rules.wlock){            /* weekly-lineup league: one lock for the whole week (league.py) */
+      el.innerHTML='<div class="lk-ln">'+(wkLocked()?'Lineups are set for this week. Moves you make now count from next week.'
+        :'Set your lineup before '+wkDay(D.rules.wlock)+etTime(D.rules.wlock)+'. It holds all week.')+'</div>';
+      return;
+    }
     if(!k){el.innerHTML='';return;}
     /* one quiet line, not a warning card (2026-12-10 polish pass: an amber card with a lock emoji showed every evening, and its
        "this was made before puck drop, it updates itself" sentence was the kind of updating banner the rules rule out) */
@@ -3652,6 +3751,7 @@ var CFG_TERMS=[['Projected pts/game','What we expect a player to score per game 
   ['Keep','Tap Keep on any suggested drop and that player is never suggested as a drop for the rest of the matchup week. The plan picks the next best drop instead.'],
   ['Track record','Each suggested move is scored after its games. A move you made counts what the added player scored in your lineup minus what the dropped player scored after he left. A move you skipped shows what the two players scored from that day to the end of the week.'],
   ['Long-term cost','What a stream costs you after this week. It compares the two players per game with hot and cold streaks taken out, over their teams\' games in the next 3 weeks, and counts more when the player you drop is widely rostered (someone will likely claim him). No / Small / Real is shown on every move and in Try a swap. Every move\'s gain already has it taken off.'],
+  ['League type','Settings, League type. In a keeper or dynasty league the app also looks at the next seasons, from age and draft pick: the players you would keep are never suggested as stream drops, dropping anyone else also counts what he is worth later, and the Trade lab weighs the long run. Redraft leagues look at this season only.'],
   ['Easy / hard opponent','How good the other NHL team is (from the standings). Easy opponents give a small boost.'],
   ['Power','On League > Standings: teams ranked by what their best lineup should score a week over the next 4 weeks.'],
   ['G vs xG','Goals minus expected goals (MoneyPuck.com). Above zero means he is finishing above what his chances deserve and may cool off; below zero means he is due to score more.'],
@@ -3671,6 +3771,8 @@ var CFG_IC={
   bell:['#ff3b30',CFG_G('<path d="M12 3.5a5.5 5.5 0 0 0-5.5 5.5v3.8L5 16h14l-1.5-3.2V9A5.5 5.5 0 0 0 12 3.5z" fill="currentColor" stroke="none"/><path d="M10 18.5a2 2 0 0 0 4 0" />')],
   photo:['#007aff',CFG_G('<rect x="3.5" y="5" width="17" height="14" rx="2.5"/><circle cx="9" cy="10" r="1.6" fill="currentColor"/><path d="M4 17l5-4.5 3.5 3 3-2.5 4.5 4"/>')],
   book:['#8e8e93',CFG_G('<path d="M12 6.5C10 5 7 4.5 4 5v13.5c3-.5 6 0 8 1.5 2-1.5 5-2 8-1.5V5c-3-.5-6 0-8 1.5zM12 6.5V20"/>')],
+  hour:['#ff9500',CFG_G('<path d="M7 3.5h10M7 20.5h10M8 3.5c0 4.5 8 4.5 8 8.5s-8 4-8 8.5M16 3.5c0 4.5-8 4.5-8 8.5"/>')],
+  up:['#34c759',CFG_G('<path d="M12 19V5M6 11l6-6 6 6"/>')],
   pulse:['#34c759',CFG_G('<path d="M3 12h4l2.5-6 5 12 2.5-6h4"/>')],
   espn:['#d9241a','<b>E</b>'],yahoo:['#6a2ee0','<b>Y</b>']};
 function cfgIc(k,bg){var c=CFG_IC[k];return '<span class="st-ic" style="background:'+(bg||(c?c[0]:'#8e8e93'))+'">'+(c?c[1]:'<b>'+esc(k)+'</b>')+'</span>';}
@@ -3684,6 +3786,11 @@ function cfgAlerts(){
   if(!(('serviceWorker' in navigator)&&('PushManager' in window)&&('Notification' in window)))return 'Not set up';
   return {granted:'On',denied:'Blocked',default:'Off'}[Notification.permission]||'Off';
 }
+/* League type (keeper and dynasty leagues, dynasty.py): read from the league, or set here when it can't be read */
+var LK_N={auto:'Automatic',redraft:'Redraft',keeper:'Keeper',dynasty:'Dynasty'};
+function lkRules(){return (D.rules&&D.rules.dyn)||{kind:'redraft',read:'redraft'};}
+function lkNow(){var R=lkRules();return CFG.lk&&CFG.lk!=='auto'?CFG.lk:(CFG.lk==='auto'?(R.read||'redraft'):(R.kind||'redraft'));}
+function lkName(k){var R=lkRules();return (LK_N[k]||'Redraft')+(k==='keeper'&&R.keepers&&k===R.kind?' ('+R.keepers+')':'');}
 function cfgHtml(){
   var me=null;(D.teams||[]).forEach(function(t){if(t.me)me=t;});
   var u=CFG.me,tn=(me?me.name:D.me)||'',name=u?u.name:tn,sub=u?[tn,D.rec,u.role==='owner'?'League owner':''].filter(Boolean).map(esc).join(' &middot; '):esc(D.rec||'');
@@ -3709,10 +3816,15 @@ function cfgHtml(){
       ?'Anyone can make an account and connect their own ESPN or Yahoo league. '+(SU.used||0)+' of '+(SU.cap||0)+' spots used.'
       :'Off: only people you invite can join. On: anyone can sign up with their own league. Yours stays invite-only.'));}
   var al=cfgAlerts();
+  var pr=CFG.apr;
   h+=cfgSec('Alerts',cfgRow('Alerts on this phone','<span class="st-v">'+esc(al)+'</span>',{ic:cfgIc('bell')})
+    +(al==='On'&&pr?'<label class="row st-r st-hi">'+cfgIc('up')+'<div class="row-m"><div class="row-t">Line promotions</div></div><input type="checkbox" id="prSw"'+(pr.promo?' checked':'')+'></label>':'')
     +(al==='On'?cfgRow('<span class="st-blue">Send a test alert</span>','<span class="st-v" id="stTest"></span>',{tag:'button',attr:' data-set="test"',cls:'st-ind'}):''),
-    al==='Blocked'?'Turn them back on in iPhone Settings, Notifications, Fantasy Hockey.':(al==='Off'?'Turn them on from the card on Today.':(al==='Not set up'?'Add the app to your Home Screen (Share, Add to Home Screen) and open it from there to get alerts.':'')));
+    al==='Blocked'?'Turn them back on in iPhone Settings, Notifications, Fantasy Hockey.':(al==='Off'?'Turn them on from the card on Today.':(al==='Not set up'?'Add the app to your Home Screen (Share, Add to Home Screen) and open it from there to get alerts.'
+      :(pr?'Line promotions: one alert when a good free agent moves up to a top-six line or the first power-play unit, so you can take a look. At most one a day.'+(CFG.prErr?' <span class="st-red">'+esc(CFG.prErr)+'</span>':''):''))));
   h+=cfgSec('Display','<label class="row st-r st-hi">'+cfgIc('photo')+'<div class="row-m"><div class="row-t">Player photos</div></div><input type="checkbox" id="phSw"'+(UI.photos?' checked':'')+'></label>');
+  h+=cfgSec('League',cfgRow('League type','<span class="st-v">'+esc(lkName(lkNow()))+'</span>',{tag:'button',attr:' data-set="kind"',go:1,ic:cfgIc('hour')}),
+    lkNow()==='redraft'?'':'The app also looks at the next seasons for this league.');
   var lv=cfgHealth();
   h+=cfgSec('Help',cfgRow('What the terms mean','',{tag:'button',attr:' data-set="terms"',go:1,ic:cfgIc('book')})
     +cfgRow('Data health','<span class="st-v">'+(lv[0]==='good'?'All good':lv[0]==='warn'?'Some missing':'Missing')+'</span>',{tag:'button',attr:' data-set="health"',go:1,ic:cfgIc('pulse')}),
@@ -3755,6 +3867,14 @@ function cfgPage(k){
       +(C.yahoo?cfgRow('Yahoo','',{tag:'button',attr:' data-go="'+esc(C.yahoo)+'"',sub:'Sign in with Yahoo',go:1,ic:cfgIc('yahoo')})
         :cfgRow('<span class="st-v">Yahoo</span>','<span class="st-v">Coming soon</span>',{ic:cfgIc('yahoo'),cls:'st-dim'})),
       'Every hockey team you have there shows up. Head-to-head points leagues only for now.');
+  }else if(k==='kind'){
+    var R=lkRules(),cur=CFG.lk||(R.set?R.kind:'auto');
+    h+='<div class="st-t">League type</div>';
+    h+=cfgSec('',[['auto','Automatic','Read from your league: '+lkName(R.read||'redraft')],['redraft','Redraft','Everyone is drafted again next season'],
+        ['keeper','Keeper','You keep a few players each season'],['dynasty','Dynasty','You keep your whole roster year to year']].map(function(o){
+      return cfgRow(esc(o[1]),cur===o[0]?'<span class="st-ok"><svg viewBox="0 0 28 28"><path class="s" d="M7 14.6l4.6 4.6L21.2 9.2"/></svg></span>':'',{tag:'button',attr:' data-lk="'+o[0]+'"',sub:esc(o[2])});}).join(''),
+      CFG.lkErr?'<span class="st-red">'+esc(CFG.lkErr)+'</span>':(CFG.lk&&CFG.lk!==(R.set?R.kind:'auto')?'Updating your advice. It takes a minute or two.'
+        :'Keeper and dynasty leagues also count the next seasons, from age and draft pick: players worth keeping are never suggested as stream drops, and the Trade lab weighs the long run.'));
   }else if(k==='terms'){
     h+='<div class="st-t">What the terms mean</div>'+cfgSec('',CFG_TERMS.filter(function(t){return pfIsEspn()||t[0]!=='Do it in ESPN';}).map(function(t){return cfgRow('<b>'+esc(t[0])+'</b>','',{sub:esc(t[1]),cls:'st-term'});}).join(''));
   }else{
@@ -3769,6 +3889,8 @@ function cfgOpen(back){
   cfgShow(cfgHtml(),back?'l':null);
   fetch('/api/autopilot',{cache:'no-store',credentials:'same-origin'}).then(function(r){return r.ok?r.json():null;}).then(function(j){
     if(!j||JSON.stringify(j)===JSON.stringify(CFG.ap))return;CFG.ap=j;cfgRepaint();}).catch(function(){});
+  fetch('/api/alerts/prefs',{cache:'no-store',credentials:'same-origin'}).then(function(r){return r.ok?r.json():null;}).then(function(j){
+    if(!j||JSON.stringify(j)===JSON.stringify(CFG.apr))return;CFG.apr=j;cfgRepaint();}).catch(function(){});
   fetch('/api/me',{cache:'no-store',credentials:'same-origin'}).then(function(r){return r.ok?r.json():null;}).then(function(j){
     if(!j)return;var was=JSON.stringify([CFG.me,CFG.auth]);CFG.me=j.user||null;CFG.auth=!!j.auth;CFG.connect=j.connect||null;
     if(CFG.me&&D.friend)try{localStorage.setItem('fh_espn',CFG.me.espn&&CFG.me.espn.linked?'1':'0');}catch(e){}
@@ -3776,6 +3898,8 @@ function cfgOpen(back){
     if(was!==JSON.stringify([CFG.me,CFG.auth]))cfgRepaint();
   }).catch(function(){});
 }
+function lkPaint(){var st=document.querySelector('#modal.open .st-box .st');
+  if(st&&!st.querySelector('.st-acct')){var x=document.createElement('div');x.innerHTML=cfgPage('kind');uiMorph(st,x.querySelector('.st').innerHTML);}}
 function cfgRepaint(){
   var st=document.querySelector('#modal.open .st-box .st');
   if(st&&st.querySelector('.st-acct')){var x=document.createElement('div');x.innerHTML=cfgHtml();uiMorph(st,x.querySelector('.st').innerHTML);cfgWire();}
@@ -3798,6 +3922,12 @@ function cfgWire(){
       .then(function(r){return r.json().catch(function(){return {error:'The server didn’t answer properly.'};});})
       .then(function(j){su.disabled=false;if(j&&j.ok&&CFG.me){CFG.me.signups=j;}else{su.checked=!on;CFG.suErr=(j&&j.error)||'Couldn’t change it.';}cfgRepaint();})
       .catch(function(){su.disabled=false;su.checked=!on;CFG.suErr='No connection.';cfgRepaint();});});}
+  var ps=document.getElementById('prSw');
+  if(ps&&!ps._w){ps._w=1;ps.addEventListener('change',function(){var on=ps.checked;ps.disabled=true;CFG.prErr='';
+    fetch('/api/alerts/prefs',{method:'POST',credentials:'same-origin',headers:{'Content-Type':'application/json'},body:JSON.stringify({promo:on})})
+      .then(function(r){return r.json().catch(function(){return {error:'The server didn’t answer properly.'};});})
+      .then(function(j){ps.disabled=false;if(j&&j.ok){CFG.apr={promo:j.promo};}else{ps.checked=!on;CFG.prErr=(j&&j.error)||'Couldn’t change it.';}cfgRepaint();})
+      .catch(function(){ps.disabled=false;ps.checked=!on;CFG.prErr='No connection.';cfgRepaint();});});}
   var sw=document.getElementById('phSw');
   if(sw&&!sw._w){sw._w=1;sw.addEventListener('change',function(){UI.photos=sw.checked;try{localStorage.setItem('fh_photos',UI.photos?'on':'off');}catch(x){}uiPhotos();});}
 }
@@ -3837,9 +3967,16 @@ document.addEventListener('click',function(e){
         CFG.sw=null;CFG.swErr=(j&&j.error)||'Couldn’t switch.';cfgRepaint();})
       .catch(function(){CFG.sw=null;CFG.swErr='No connection.';cfgRepaint();});
     return;}
+  var lk=e.target&&e.target.closest&&e.target.closest('#modal [data-lk]');
+  if(lk){var kd=lk.getAttribute('data-lk'),was=CFG.lk;CFG.lk=kd;CFG.lkErr='';lkPaint();
+    fetch('/api/league-kind',{method:'POST',credentials:'same-origin',headers:{'Content-Type':'application/json'},body:JSON.stringify({kind:kd})})
+      .then(function(r){return r.json().catch(function(){return {ok:false,error:'The server didn’t answer properly.'};});})
+      .then(function(j){if(!(j&&j.ok)){CFG.lk=was;CFG.lkErr=(j&&j.error)||'Couldn’t change it.';}lkPaint();})
+      .catch(function(){CFG.lk=was;CFG.lkErr='No connection.';lkPaint();});
+    return;}
   var t=e.target&&e.target.closest&&e.target.closest('#modal [data-set]');if(!t)return;
   var k=t.getAttribute('data-set');
-  if(k==='terms'||k==='health'||k==='add'){cfgShow(cfgPage(k),'r');return;}
+  if(k==='terms'||k==='health'||k==='add'||k==='kind'){CFG.lkErr='';cfgShow(cfgPage(k),'r');return;}
   if(k==='refer'){CFG.ref={};cfgShow(cfgPage('refer'),'r');return;}
   if(k==='users'){CFG.rm=null;CFG.uerr='';cfgShow(cfgPage('users'),'r');usersLoad();return;}
   if(k==='refsend'){var R=CFG.ref||{},m=document.getElementById('refMsg'),
@@ -5247,12 +5384,15 @@ function uiMorph(el,html){
 /* ---------- Live: tonight's games and roughly how many points your starters have scored so far ----------
    From ESPN's public scoreboard (the NHL's own feed blocks browser apps). It refreshes every 45 s while a game you
    care about is on and the app is open. Points use your league's scoring for goals, assists, shots, hits, blocks,
-   saves, goals against, wins and shutouts; power-play and short-handed points show up after the next full update. */
+   penalty minutes, plus/minus, faceoffs, saves, goals against, wins and shutouts, plus power-play and short-handed points
+   from the scoring plays. */
 var LIVE={ev:[],pts:{},done:{},fin:{},at:0,tm:null,err:0};
 var LV_URL='https://site.api.espn.com/apis/site/v2/sports/hockey/nhl/';
 var LV_AL={LA:'LAK',NJ:'NJD',SJ:'SJS',TB:'TBL',UTAH:'UTA',WAS:'WSH',MON:'MTL',CLB:'CBJ',CLS:'CBJ',NAS:'NSH',NSH:'NSH',VEG:'VGK',WIN:'WPG'};
-var LV_SK={goals:'13',assists:'14',shotsTotal:'29',hits:'31',blockedShots:'32'};
-var LV_LB={goals:'Goals',assists:'Assists',shotsTotal:'Shots on goal',hits:'Hits',blockedShots:'Blocked shots'};
+/* skater box score columns and the ESPN fantasy stat each one scores as. PIM, +/- and faceoffs were added 2026-12-11 so a
+   league that scores them sees them live, not only after the next full update (each counts only if the league gives it points). */
+var LV_SK={goals:'13',assists:'14',shotsTotal:'29',hits:'31',blockedShots:'32',penaltyMinutes:'17',plusMinus:'15',faceoffsWon:'23',faceoffsLost:'24'};
+var LV_LB={goals:'Goals',assists:'Assists',shotsTotal:'Shots on goal',hits:'Hits',blockedShots:'Blocked shots',penaltyMinutes:'Penalty minutes',plusMinus:'Plus/minus',faceoffsWon:'Faceoffs won',faceoffsLost:'Faceoffs lost'};
 /* time on ice from a box score row ("16:56") in seconds; 0 when ESPN leaves it out */
 function lvToi(k,st){var i=k.indexOf('timeOnIce');if(i<0)return 0;var m=String(st[i]||'').match(/^(\d+):(\d\d)$/);return m?(+m[1])*60+(+m[2]):0;}
 function lvAb(a){a=String(a||'').toUpperCase();return LV_AL[a]||a;}
@@ -5304,17 +5444,25 @@ function lvBox(e,sm){
   });
   /* power-play points (2026-11-28: Robertson's 2 PPP were missing on the game page while ESPN counted them). The box score has
      no PPP column, so they come from the scoring plays: every skater credited on a power-play goal gets one. */
-  var wp=lvW('38');
-  if(wp)((sm&&sm.plays)||[]).forEach(function(pl){
-    if(!pl.scoringPlay||!lvPP(pl))return;
-    (pl.participants||[]).forEach(function(x){
-      if(x.type&&/goalie/i.test(x.type))return;
-      var id=+(x.athlete&&x.athlete.id),L=LIVE.pts[id];if(!L||L.gk)return;
-      L.p+=wp;var o=L.ln.filter(function(l){return l.l==='Power-play points';})[0];
-      if(o){o.n++;o.pts+=wp;}else L.ln.push({l:'Power-play points',n:1,pts:wp});
+  /* short-handed points (stat 39) come from the scoring plays the same way (2026-12-11) */
+  [['38',lvPP,'Power-play points'],['39',lvSH,'Short-handed points']].forEach(function(k){
+    var wp=lvW(k[0]);
+    if(wp)((sm&&sm.plays)||[]).forEach(function(pl){
+      if(!pl.scoringPlay||!k[1](pl))return;
+      (pl.participants||[]).forEach(function(x){
+        if(x.type&&/goalie/i.test(x.type))return;
+        var id=+(x.athlete&&x.athlete.id),L=LIVE.pts[id];if(!L||L.gk)return;
+        L.p+=wp;var o=L.ln.filter(function(l){return l.l===k[2];})[0];
+        if(o){o.n++;o.pts+=wp;}else L.ln.push({l:k[2],n:1,pts:wp});
+      });
     });
   });
   if(e.st==='post'&&!LIVE.fin[e.id])LIVE.fin[e.id]=Date.now();
+}
+/* was this scoring play short-handed? (not an empty-net or shootout goal) */
+function lvSH(pl){
+  var st=pl.strength||{},t=[st.text,st.abbreviation,st.name,pl.type&&pl.type.text,pl.type&&pl.type.abbreviation].join(' ');
+  return /short[- ]?hand|\bshg?\b/i.test(t)||/\(SHG\)|short[- ]handed goal/i.test(pl.text||'');
 }
 /* did the game go past regulation? (more than 3 period scores, or ESPN's status says OT / SO) */
 function lvOT(e){return (e.h.ls||[]).length>3||(e.a.ls||[]).length>3||/\b(OT|SO)\b/i.test(e.det||'');}

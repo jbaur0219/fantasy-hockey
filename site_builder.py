@@ -31,6 +31,10 @@ def slim(p, standings):
         d.update({"g": int(p.get("g", 0)), "a": int(p.get("a", 0)), "sog": int(p.get("sog", 0)),
                   "hit": int(p.get("hit", 0)), "blk": int(p.get("blk", 0)), "ppp": int(p.get("ppp", 0)),
                   "shp": r3(p.get("sh_pct"))})
+    if p["group"] == "F" and p.get("el"):
+        d["el"] = p["el"]            # C / LW / RW spots he can fill
+    if p.get("ps"):
+        d["ps"] = p["ps"]            # the C / LW / RW spot he is in today
     if p.get("cr") is not None:
         d["cr"] = p["cr"]            # categories / roto leagues only: each category per game (cats.py)
         if p.get("cw") is not None:

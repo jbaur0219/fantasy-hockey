@@ -52,6 +52,8 @@ def _plays(games, tid_of, tm, sp, now_ms):
 
 
 def _locked(games, sp, now_ms):
+    if L.weekly() and L.week_of(sp) is not None:          # weekly-lineup league: the week locks as one
+        return L.week_of(sp)[0] == 0 and L.week_locked(now_ms)
     starts = [g.get("date") for gl in games.values() for g in gl.get(str(sp), []) if g.get("date")]
     return bool(starts) and now_ms >= min(starts)
 

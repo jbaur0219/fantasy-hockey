@@ -155,6 +155,13 @@ def _roster_players(subs):
     return _players(ro.get("players") or {})
 
 
+def is_keeper(v):
+    """Yahoo's is_keeper on a rostered player: 1 / "1", or {"status": ..., "kept": ...} with either set."""
+    if isinstance(v, dict):
+        return any(str(v.get(k) or "").lower() in ("1", "true") for k in ("status", "kept"))
+    return str(v or "").lower() in ("1", "true")
+
+
 def _logo(meta):
     for lg in meta.get("team_logos") or []:
         url = ((lg or {}).get("team_logo") or {}).get("url")
@@ -222,6 +229,15 @@ def _weeks_from(js):
 
 
 # ---------------------------------------------------------------- the adapter
+
+def yahoo_weekly(deadline):
+    """Yahoo's weekly_deadline setting: empty / "intraday" for daily lineups (Daily - Tomorrow / Daily - Today), a day of
+    the week (a number or name) or "weekly" when the league sets lineups once a week."""
+    d = str(deadline or "").strip().lower()
+    if not d or d in ("intraday", "daily", "0", "none", "null", "false"):
+        return False
+    return d.isdigit() or "week" in d or d[:3] in ("mon", "tue", "wed", "thu", "fri", "sat", "sun")
+
 class Yahoo(Platform):
     name = "yahoo"
 
@@ -332,8 +348,10 @@ class Yahoo(Platform):
                "matchupLimitPerScoringPeriod": False}
         if _i(st.get("waiver_time")) is not None:
             acq["waiverHours"] = 24 * _i(st.get("waiver_time"))
-        notes.append("Yahoo locks each player at his own game; the plan still treats the day's first puck drop as the "
-                     "deadline")
+        weekly = yahoo_weekly(st.get("weekly_deadline"))
+        if not weekly:
+            notes.append("Yahoo locks each player at his own game; the plan still treats the day's first puck drop as the "
+                         "deadline")
 
         # ESPN's numbers for every NHL player, re-scored in this league's points
         pool = self._espn_pool(base)
@@ -373,17 +391,19 @@ class Yahoo(Platform):
 
         # every team's roster today
         _, rs = _league_parts(self.y(f"league/{lk}/teams/roster"))
-        rteams = []
+        rteams, keepers = [], 0
         for tm, tsubs in _teams(rs):
             tid = _team_num(tm)
             if tid is None:
                 continue
-            entries = []
+            entries, kept = [], 0
             for pm, psubs in _roster_players(tsubs):
+                kept += 1 if is_keeper(pm.get("is_keeper")) else 0
                 sel = _flat(psubs.get("selected_position") or {})
                 slot = YAHOO_SLOT.get(str(sel.get("position") or "BN").upper(), 7)
                 pl = player(pm)
                 entries.append({"playerId": pl["id"], "lineupSlotId": slot, "playerPoolEntry": {"player": pl}})
+            keepers = max(keepers, kept)
             rteams.append({"id": tid, "name": names.get(tid) or str(tm.get("name") or f"Team {tid}"),
                            "logo": _logo(tm), "roster": {"entries": entries}})
             if tid not in names:
@@ -436,9 +456,10 @@ class Yahoo(Platform):
         self._league = {
             "id": lk, "settings": {
                 "name": lname,
-                "rosterSettings": {"lineupSlotCounts": counts, "lineupLocktimeType": "YAHOO_PER_GAME"},
+                "rosterSettings": {"lineupSlotCounts": counts, "lineupLocktimeType": "YAHOO_WEEKLY" if weekly else "YAHOO_PER_GAME"},
                 "scoringSettings": {"scoringType": "H2H_POINTS", "scoringItems": scoring},
                 "acquisitionSettings": acq,
+                "draftSettings": {"keeperCount": keepers},       # Yahoo has no league setting: most keepers on a team
                 "scheduleSettings": {"matchupPeriods": periods, "matchupPeriodDays": mp_days,
                                      "playoffStartWeek": _i(st.get("playoff_start_week"))}},
             "status": {"currentMatchupPeriod": cur_week, "latestScoringPeriod": sp_today},

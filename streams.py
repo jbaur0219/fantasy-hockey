@@ -25,6 +25,7 @@ from pathlib import Path
 
 import analyze as A
 import dashboard as D
+import dynasty as DY
 import enrich as E
 import league as L
 import planner as PL
@@ -98,9 +99,12 @@ def make_game_fn(abbr, games, sp, now_ms, scoring=False):
     locked = {}
 
     def day_locked(i):
-        """No adds once the first game of the day (any NHL game) has started, so the whole day is off the table."""
+        """No adds once the first game of the day (any NHL game) has started, so the whole day is off the table.
+        Weekly-lineup leagues: no add counts for any day of this matchup week once its first game has started."""
         if scoring:
             return False
+        if L.weekly() and L.week_of(sp + i) is not None:
+            return L.week_of(sp + i)[0] == 0 and L.week_locked(now_ms)
         if i not in locked:
             starts = [g.get("date") for gl in games.values() for g in gl.get(str(sp + i), []) if g.get("date")]
             locked[i] = bool(starts) and now_ms >= min(starts)
@@ -137,6 +141,7 @@ def make_game_fn(abbr, games, sp, now_ms, scoring=False):
         return O.p_win(tm, opp, home, g.get("date"))
     game.line = line
     game.today = D.today_index(games, sp, now_ms)          # the day today's starting goalies are for
+    game.sp, game.now, game.scoring = sp, now_ms, scoring   # read by weekly() for weekly-lineup leagues
     return game
 
 
@@ -184,6 +189,52 @@ def _base_values(p, game, ndays, standings, starters, lineup_goalie=False):
     return v
 
 
+class WeekValues(list):
+    """A weekly-lineup league's per-day values (see weekly()). .raw keeps the day-by-day values, so game counts and
+    per-game numbers in reasons stay real."""
+    raw = None
+
+
+STARTER_SLOTS = ("F", "D", "G", "UTIL", "C", "LW", "RW")
+
+
+def raw(v):
+    """The day-by-day values behind v (the same list outside weekly-lineup leagues)."""
+    return getattr(v, "raw", None) or v
+
+
+def weekly(p, v, game):
+    """Weekly-lineup leagues (league.weekly): a lineup is set once for the whole matchup week, so a player is worth his
+    whole week or nothing, never a day here and there.
+      - A week not locked yet: each week's points are moved onto its first day in the plan. day_value then picks the
+        best lineup ONCE from weekly totals (the set-once lineup), and adds can only land on a week's first day.
+      - This week once locked: only players in a starting spot score (bench and IR count nothing), and nobody added
+        now counts (the add game function is locked for the week).
+    Daily leagues get v back unchanged."""
+    sp = getattr(game, "sp", None)
+    if not L.weekly() or sp is None or not L.WEEK:
+        return v
+    out = WeekValues(v)
+    out.raw = list(v)
+    locked = L.week_locked(getattr(game, "now", 0) or 0)
+    segs = {}
+    for i in range(len(v)):
+        w = L.week_of(sp + i)
+        if w is not None:
+            segs.setdefault(w[0], []).append(i)
+    for wk, idx in segs.items():
+        if wk == 0 and locked:
+            if p.get("slot") not in STARTER_SLOTS:
+                for i in idx:
+                    out[i] = 0.0
+            continue
+        tot = sum(v[i] for i in idx)
+        for i in idx:
+            out[i] = 0.0
+        out[idx[0]] = tot
+    return out
+
+
 def values(p, game, ndays, standings, starters, lineup_goalie=False):
     """Per-day expected points, with recent form blended in. Also notes his games left (used by the drop rules)."""
     v = _base_values(_with_eff(p), game, ndays, standings, starters, lineup_goalie=lineup_goalie)
@@ -192,7 +243,7 @@ def values(p, game, ndays, standings, starters, lineup_goalie=False):
         p["_gl"] = n                                       # games left this week (used by the drop rules)
         if n > STATE["ref"]:
             STATE["ref"] = n                               # the busiest team's games left so far
-    return v
+    return weekly(p, v, game)
 
 
 def day_value(active):
@@ -321,6 +372,8 @@ def light_week(gl, ref):
 
 def drop_rule(p, gl, ref):
     """(can he be dropped?, net points a move must clear)."""
+    if DY.protected(p):                                  # keeper / dynasty: a player worth keeping is never a stream drop
+        return False, 0.0
     if p["inj"] in A.BAD_INJURY:
         # Hurt is not the same as droppable: a player you would never drop healthy (a star, or producing for you) keeps
         # that protection while he is out, unless ESPN says he is done for the season. With no open IR spot the plan
