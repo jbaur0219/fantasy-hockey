@@ -164,7 +164,7 @@ def notify_texts(site_data, now_ms):
 
     def line(m):
         out = f"move {m['drop']['n']} to IR" if m.get("ir") else f"drop {m['drop']['n']}"
-        return f"add {m['add']['n']} ({m['add']['tm']}), {out} (+{m['gain']:.1f} pts)"
+        return f"add {m['add']['n']} ({m['add']['tm']}), {out} ({L.gain_text(m['gain'])})"
 
     today = [m for m in moves if first_open is not None and m.get("t") == first_open]
     claims = [m for m in moves if m.get("waiver") and first_open is not None and m.get("t") == first_open + 1]
@@ -253,7 +253,7 @@ def injury_alerts(site_data, now_ms):
                 act = f"{'Move' if mv.get('ir') else 'Drop'} {p['n']}{' to IR' if mv.get('ir') else ''} and add {mv['add']['n']}"
             else:
                 act = f"Next move: add {mv['add']['n']}, drop {mv['drop']['n']}"
-            body = f"{head} {act} ({mv['add']['tm']}) {when} (+{mv['gain']:.1f} pts)."
+            body = f"{head} {act} ({mv['add']['tm']}) {when} ({L.gain_text(mv['gain'])})."
         else:
             body = f"{head} No pickup beats keeping him this week, so no move is needed."
         out[str(p["id"])] = {"title": f"Fantasy Hockey \u00b7 {p['n']} {INJURY_WORD[p['inj']].replace('is ', '')}",
@@ -304,10 +304,10 @@ def extra_alerts(site_data, now_ms):
                 for a in act) + ". "
         if mv:
             parts = [f"{x['day'].split()[0]}: add {x['add']['n']} ({x['add']['tm']}), drop {x['drop']['n']} "
-                     f"(+{x['gain']:.1f})" for x in mv[:3]]
+                     + (f"({L.gain_text(x['gain'])})" if L.cats() else f"(+{x['gain']:.1f})") for x in mv[:3]]
             more = f" and {len(mv) - 3} more" if len(mv) > 3 else ""
             body = (f"Next week starts tomorrow. {first}Your plan has {len(mv)} move{'s' if len(mv) != 1 else ''}"
-                    f" (+{pv['gain']:.1f} pts): " + "; ".join(parts) + more + ".")
+                    f" ({L.gain_text(pv['gain'])}): " + "; ".join(parts) + more + ".")
         else:
             body = f"Next week starts tomorrow. {first}No move is worth making yet; check again Monday morning."
         out["lookahead"] = {"mp": wp["mp"], "title": "Fantasy Hockey \u00b7 Next week's plan", "body": body}

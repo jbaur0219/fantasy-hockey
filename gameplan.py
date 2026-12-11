@@ -70,7 +70,9 @@ def build(cfg, data, league, standings, now_ms, site_data, prev=None):
                                   ir_free=irf, pending=pend, keep_ids=kept)
     except Exception as e:
         print(f"  IR room read skipped ({type(e).__name__}: {e})")
-    if m:
+    cats_lg = bool(L.cats())                             # categories / roto: the week's weights already chase or punt
+    solo = bool(m and m.get("solo"))                    # roto / total points: no opponent this week
+    if m and not cats_lg and not solo:                   # each category, so the points lead/behind read is skipped
         try:                                             # the matchup as it stands before any move (core.SAFE_WIN)
             opp0 = next((t for t in site_data.get("teams", []) if t["id"] == m.get("opp_id")), None)
             r0 = C.matchup_projection(site_data["mine"], opp0["players"] if opp0 else [], game, ndays, standings,
@@ -128,7 +130,23 @@ def build(cfg, data, league, standings, now_ms, site_data, prev=None):
             "next_games": nxt, "fut": fut, "fut_days": LT.HORIZON_DAYS, "fut_po": 1 if LT.PLAYOFF["days"] else 0, "cautious": cautious, "mp": mp, "kept": sorted(kept), "healthy": healthy}
     plan["unused"] = max(0, moves_left - len(plan["moves"]))
     plan["ir_free"] = D.ir_free(league, site_data["mine"])
-    if m:
+    if solo:                                             # no opponent: no win chance, just the week's plan
+        plan["matchup"] = {"solo": True, "me_now": round(m["me_now"], 1), "proj_me": round(m["proj_me"], 1),
+                           "days_left": m["days_left"]}
+    elif m and cats_lg:                                  # categories: the score and odds are categories (dashboard)
+        import cats as CT
+        by_id = {p["id"]: p for p in site_data["mine"] + site_data["fas"]}
+        swaps = []
+        for mv in plan["moves"]:                         # what each move adds, in each category, in games that count
+            x, y = by_id.get(mv["add"]["id"]) or {}, by_id.get(mv["drop"]["id"]) or {}
+            swaps.append((x.get("cr"), x.get("grp"), mv.get("ca", mv.get("ga", 0)),
+                          {} if mv.get("ir") else y.get("cr"), y.get("grp"), mv.get("cd", mv.get("gd", 0))))
+        aft = None if m.get("over") or not swaps else CT.after_moves(swaps)
+        plan["matchup"] = {"opp": m.get("opp_name"), "me_now": m["me_now"], "opp_now": m["opp_now"],
+                           "proj_me": m["proj_me"], "proj_opp": m["proj_opp"], "p_win": round(m["p_win"], 3),
+                           "p_win_after": aft[1] if aft else None, "cats_after": aft[0] if aft else None,
+                           "days_left": m["days_left"]}
+    elif m:
         # one projection model for the whole site: same daily-lineup values as the plan, for both teams
         opp = next((t for t in site_data.get("teams", []) if t["id"] == m.get("opp_id")), None)
         try:

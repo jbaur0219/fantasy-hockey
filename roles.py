@@ -308,7 +308,7 @@ def _apply(p, pl):
     p["toi5"] = toi5
     p["tr"] = (toi5 - toi) if (toi is not None and toi5 is not None) else None
     pri = STATE["prior"]["cell"].get((ev, pp)) or STATE["prior"]["tier"].get(ev)
-    if pri is not None:
+    if pri is not None and p.get("cw") is None:          # (categories leagues: role priors are in points, so skipped)
         prior = pri + HIT_ADJ[p["group"]]
         w = W_BASE + W_SMALL * max(0, (10 - p["gp"]) / 10.0)
         mult = 1.0 if p["tr"] is None else max(1 - TREND_CAP, min(1 + TREND_CAP, 1 + TREND_PER_MIN * p["tr"]))

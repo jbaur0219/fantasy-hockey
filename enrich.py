@@ -302,6 +302,10 @@ def _wrapped_parse(pl, season, slot=None, status=None):
         else:
             STATE["missed"].append(pl.get("fullName"))
         _finish(p)
+        if p.get("cw") is not None:         # categories / roto: the values are category values (cats.py), not points
+            import cats as CT
+            CT.revalue(p)
+            p["flags"] = A.make_flags(p)
     except Exception:                       # never let a data hiccup break the site
         STATE["errors"] += 1
     return p

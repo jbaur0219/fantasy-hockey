@@ -63,7 +63,7 @@ def _stream(site_data, sp, abbr, games, standings, now_ms, ndays):
                 if p.get("svp") and p["gp"] >= 5:
                     pw += D.clamp((p["svp"] - 0.905) * 2.0, -0.05, 0.05)
                 pw = D.clamp(pw, 0.15, 0.85)
-                e = (p["out"] or 0) + _win_pts() * (pw - s_me)
+                e = (p["cw"] if p.get("cw") is not None else (p["out"] or 0)) + _win_pts() * (pw - s_me)
                 st = None
                 if i == today and S.STATE["by_team"].get(p["tm"]):
                     starter = S.STATE["by_team"][p["tm"]]
@@ -107,4 +107,4 @@ def build(cfg, data, league, standings, now_ms, site_data):
 def _win_pts():
     """This league's points for a goalie win (league.py; 4 when the settings can't be read)."""
     import league as L
-    return L.settings().win_points()
+    return L.win_points()

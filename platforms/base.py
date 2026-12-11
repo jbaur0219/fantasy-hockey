@@ -33,11 +33,19 @@ class LeagueSettings:
     lock: str = None                                         # the platform's lineup lock rule, as it names it
     approx: str = None                                       # anything the model approximates for this league
     fwd_pos: dict = field(default_factory=dict)              # separate C / LW / RW spots ({"C": 2, ...}); also in lineup F
+    # categories / roto leagues: the scored categories, [{"id": ESPN stat id, "rev": True when lower is better}]
+    cats: list = field(default_factory=list)
 
     @property
     def weekly(self):
         """True when lineups lock once a week (set the lineup once for the whole matchup) instead of every day."""
         return is_weekly(self.lock)
+
+    @property
+    def mode(self):
+        """'points' (head-to-head points), 'each' / 'most' (head-to-head categories), 'roto' or 'total'."""
+        import cats as CT
+        return CT.mode_of(self.scoring_type)
 
     def points(self, stat, grp=None):
         stat = str(stat)
