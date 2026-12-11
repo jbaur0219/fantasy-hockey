@@ -94,7 +94,8 @@ def nhl_report(report, season_id):
     return rows
 
 
-MP_KEEP = ("playerId", "situation", "I_F_xGoals", "onIce_xGoalsPercentage", "xGoals", "goals")
+MP_KEEP = ("playerId", "situation", "I_F_xGoals", "onIce_xGoalsPercentage", "xGoals", "goals",
+           "I_F_goals", "OnIce_F_goals", "OnIce_F_xGoals")   # on-ice: teammates' finishing luck (Trade finder tags)
 MP_STALE_H = 72             # a saved MoneyPuck copy older than this is flagged in the data check
 
 
@@ -164,6 +165,9 @@ def load(season):
         if d is not None:
             d["ixg"] = fnum(row.get("I_F_xGoals"))
             d["xgf"] = fnum(row.get("onIce_xGoalsPercentage"))
+            og, oxg, ig, ixg = (fnum(row.get(k)) for k in ("OnIce_F_goals", "OnIce_F_xGoals", "I_F_goals", "I_F_xGoals"))
+            if None not in (og, oxg, ig, ixg):
+                d["ogx"] = (og - ig) - (oxg - ixg)   # teammates' goals vs expected with him on the ice (assist luck)
     for row in moneypuck("goalies", season - 1):
         d = gk.get(int(float(row["playerId"])))
         xg, g = fnum(row.get("xGoals")), fnum(row.get("goals"))
@@ -217,6 +221,8 @@ def _enrich_skater(p, c):
         p["exp_ppg"] = (p["applied"] - L.settings().goal_points(p.get("group", "F")) * (g - exp_g)) / gp
         p["ixg"] = ixg
         p["gx"] = g - ixg
+        if c.get("ogx") is not None:
+            p["ogx"] = c["ogx"]
 
 
 def _enrich_goalie(p, c, pl, season):

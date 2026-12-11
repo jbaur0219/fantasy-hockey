@@ -53,7 +53,7 @@ import streams as STR
 import weekplan as WK
 
 _base_slim = SB.slim
-EXTRA = ("toi", "pp", "ixg", "gx", "xgf", "gs", "qs", "gsax", "h60", "b60", "own_chg", "age", "dpk")
+EXTRA = ("toi", "pp", "ixg", "gx", "ogx", "xgf", "gs", "qs", "gsax", "h60", "b60", "own_chg", "age", "dpk")
 
 
 NHL_OK = {"on": False}
@@ -312,7 +312,37 @@ def extra_alerts(site_data, now_ms):
             body = f"Next week starts tomorrow. {first}No move is worth making yet; check again Monday morning."
         out["lookahead"] = {"mp": wp["mp"], "title": "Fantasy Hockey \u00b7 Next week's plan", "body": body}
     out["playoffs"] = playoff_alert(site_data, now_ms)
+    out["promo"] = promo_state(site_data)
     return out
+
+
+PROMO_TOP_FA = 40         # a promoted free agent is only worth an alert if he's among the best 40 healthy skaters left
+
+
+def promo_top(grp, ev, ppu):
+    """A role worth an alert: a forward on one of the top two lines (top six), or anyone on the first power-play unit."""
+    return ppu == 1 or (grp == "F" and ev in ("F1", "F2"))
+
+
+def promo_state(site_data):
+    """Line promotions (user, 2026-12-11: "the app could be a little more interactive in sending notifications"). Every
+    healthy free-agent skater with a known line role, with whether that role is top six / PP1. The server keeps the
+    last build's roles and sends one push when a good free agent moves up into one (server.promo_alert). None when the
+    line data didn't load, so a missing Daily Faceoff page never looks like a promotion."""
+    if R.health()["state"] not in ("live", "cached"):
+        return None
+    plan = {(m.get("add") or {}).get("id") for m in (site_data.get("gameplan") or {}).get("moves") or []}
+    sk = [p for p in site_data.get("fas") or [] if p.get("grp") in ("F", "D") and p.get("rl")
+          and p.get("rl") != "Not listed" and p.get("inj") not in INJURY_WORD and p.get("inj") != "DAY_TO_DAY"]
+    best = sorted((p.get("out") or 0 for p in sk), reverse=True)
+    bar = best[PROMO_TOP_FA - 1] if len(best) >= PROMO_TOP_FA else (best[-1] if best else 0)
+    fa = {}
+    for p in sk:
+        ev, ppu = p.get("ev"), int(p.get("ppu") or 0)
+        fa[str(p["id"])] = {"n": p["n"], "tm": p.get("tm"), "pos": p.get("pos"), "top": promo_top(p["grp"], ev, ppu),
+                            "role": R.phrase(ev, ppu), "out": p.get("out") or 0, "ok": (p.get("out") or 0) >= bar,
+                            "own": p.get("own"), "g7": p.get("g7") or 0, "plan": p["id"] in plan}
+    return {"fa": fa}
 
 
 def _short_day(iso, fmt="%b %-d"):

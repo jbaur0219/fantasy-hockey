@@ -1846,3 +1846,9 @@ body.nophoto .rkv-r+.rkv-r:before{left:44px}
 .grp>.st-out{justify-content:center;color:var(--red)}.st-out .row-m{flex:none}.st-out .row-t{color:var(--red);text-align:center}
 .st-dim .row-t{color:var(--label2)}
 .st-t{font-size:34px;letter-spacing:-.4px;padding:4px 4px 2px}
+/* Sell high / Buy low tags in the Trade finder: green = good for you, orange = a warning */
+.lk-tag{display:block;align-self:flex-start;margin-top:3px;font-style:normal;font-size:11px;font-weight:700;line-height:16px;padding:0 7px;border-radius:999px;white-space:nowrap;color:var(--orange,#ff9500);background:color-mix(in srgb,var(--orange,#ff9500) 14%,transparent)}
+.lk-tag.good{color:var(--green);background:color-mix(in srgb,var(--green) 14%,transparent)}
+.lk-why{font-size:13px;line-height:1.35;color:var(--label2);margin:2px 0 8px}
+.lk-why b{font-weight:600;color:var(--orange,#ff9500)}.lk-why b.good{color:var(--green)}
+.lk-sel{margin:-4px 2px 14px;font-size:14px}
