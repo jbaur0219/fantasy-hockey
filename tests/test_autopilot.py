@@ -16,8 +16,8 @@ ROOT = Path(__file__).resolve().parents[1]
 NOW = 1796000000000                                  # a Sunday morning, Eastern
 DAY = AP.et_date(NOW)
 PREV, NEXT = AP.et_date(NOW - 864e5), AP.et_date(NOW + 864e5)
-JS_FUNCS = ["nyIso", "lvAb", "gmLine", "injLabel", "rdLineup", "rdKnown", "rdSl", "rdMine", "rdT", "rdGame", "rdLv", "rdState", "rdFixes",
-            "tdVal", "tdWin", "tdGoalies", "wkly", "tdFixes", "ewLuOK"]
+JS_FUNCS = ["nyIso", "lvAb", "gmLine", "injLabel", "rdLineup", "rdKnown", "rdPosN", "rdHasPos", "rdPos", "rdFitsPos", "rdOpenF", "rdSl", "rdMine", "rdT", "rdGame", "rdLv", "rdState", "rdFixes",
+            "tdSwap", "tdVal", "tdWin", "tdGoalies", "wkly", "tdFixes", "ewLuOK"]
 JS_VARS = ["INJ_TXT", "BAD", "TD_GW", "TD_SWAP", "LV_AL", "WL_C"]
 
 
@@ -202,3 +202,59 @@ def test_a_published_betting_line_is_the_win_chance_everywhere():
     assert d.win(g) == 0.6
     D["wl"] = {}
     assert AP.Day(D, AP.today_index(D, NOW), NOW).win(g) == 0.55
+
+
+def positional(D, rng):
+    """Turn a random case into a league with separate C / LW / RW spots (2 of its 3 F spots), random eligibility,
+    sometimes a scoring scale."""
+    D["rules"]["pos"] = {"C": 1, "LW": 1}
+    if rng.random() < 0.5:
+        D["rules"]["scale"] = {"sk": rng.choice([0.5, 2.0]), "g": 1.0}
+    left = ["C", "LW"]
+    fp = {}
+    for p in D["mine"]:
+        if p["grp"] == "F":
+            p["el"] = rng.sample(["C", "LW", "RW"], rng.randint(1, 3))
+        if p["slot"] == "F" and left:
+            p["ps"] = left.pop(0)
+            fp[str(p["id"])] = p["ps"]
+    if D["sb"].get("fl") and rng.random() < 0.7:
+        D["sb"]["fp"] = {str(D["sb"]["today"]): fp}
+    return D
+
+
+def test_same_changes_as_the_to_do_list_in_c_lw_rw_leagues():
+    rng = random.Random(11)
+    cases = [positional(random_case(rng), rng) for _ in range(400)]
+    js = js_fixes(cases)
+    py = [py_fixes(D) for D in cases]
+    bad = [i for i in range(len(cases)) if js[i] != py[i]]
+    assert not bad, f"{len(bad)} of {len(cases)} differ; first: js {js[bad[0]]} py {py[bad[0]]}"
+    assert sum(1 for x in py if x) > 100
+
+
+def test_a_winger_never_replaces_the_center_in_a_c_spot():
+    # 2026-12-11: in a league with separate C / LW / RW spots a lineup tip may only use a spot the player can fill
+    mine = [player(1, "F", "F", "B", 0.5), player(2, "F", "F", "A", 2.0), player(3, "F", "F", "A", 2.0),
+            player(4, "D", "D", "A", 1.0), player(5, "D", "D", "A", 1.0), player(6, "F", "UTIL", "A", 2.0),
+            player(7, "G", "G", "A", 3.0), player(8, "G", "G", "A", 3.0), player(9, "F", "BN", "A", 1.8)]
+    mine[0].update(ps="C", el=["C"])
+    mine[8].update(el=["LW"])
+    D = league(mine, {"A": NOW + 3600e3, "B": None})
+    D["rules"]["pos"] = {"C": 1}
+    D["sb"]["fp"] = {"1": {"1": "C"}}
+    assert AP.plan(D, NOW) is None                  # Last1 has no game, but Last9 can't play center
+    mine[8]["el"] = ["C", "LW"]
+    assert AP.plan(D, NOW)["moves"] == [{"start": 9, "bench": 1, "spot": None}]
+
+
+def test_swap_bar_follows_the_scoring_scale():
+    mine = [player(1, "F", "F", "A", 1.0), player(2, "F", "F", "A", 1.0), player(3, "F", "F", "A", 1.0),
+            player(4, "D", "D", "A", 1.0), player(5, "D", "D", "A", 1.0), player(6, "F", "UTIL", "A", 1.0),
+            player(7, "G", "G", "A", 3.0), player(8, "G", "G", "A", 3.0), player(9, "F", "BN", "A", 1.0)]
+    vals = {i: 1.0 for i in range(1, 9)}
+    vals[9] = 1.6
+    D = league(mine, {"A": NOW + 3600e3}, vals=vals)
+    assert AP.plan(D, NOW)                           # +0.6 clears 0.5 at the home scale
+    D["rules"]["scale"] = {"sk": 2.0, "g": 1.0}
+    assert AP.plan(D, NOW) is None                   # ...but not 1.0 in a league that scores twice as much

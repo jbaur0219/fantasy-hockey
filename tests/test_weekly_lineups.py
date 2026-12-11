@@ -165,7 +165,7 @@ mk(NOW - 1); res.push(tdFixes(0, D.sb).length);
 D.rules = {lineup: {F: 9, D: 0, UTIL: 0, G: 0}}; res.push(wkly());
 process.stdout.write(JSON.stringify(res));
 """
-    funcs = ["nyIso", "lvAb", "injLabel", "rdLineup", "rdKnown", "rdSl", "rdMine", "rdT", "rdGame", "wkly", "wkLocked",
+    funcs = ["nyIso", "lvAb", "injLabel", "rdLineup", "rdKnown", "rdPosN", "rdHasPos", "rdPos", "rdFitsPos", "rdOpenF", "rdSl", "rdMine", "rdT", "rdGame", "wkly", "wkLocked",
              "wkGames", "wkVal", "wkFixes", "tdFixes"]
     res = _js(funcs, ["INJ_TXT", "BAD", "TD_SWAP", "LV_AL"], body)
     assert res[0] == [[20, 0, "week"]]        # 7 games x 1.5 beats 1 game x 2: start him, bench an F

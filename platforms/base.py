@@ -32,6 +32,7 @@ class LeagueSettings:
     matchup_weeks: dict = field(default_factory=dict)      # {matchup period: number of NHL weeks}
     lock: str = None                                         # the platform's lineup lock rule, as it names it
     approx: str = None                                       # anything the model approximates for this league
+    fwd_pos: dict = field(default_factory=dict)              # separate C / LW / RW spots ({"C": 2, ...}); also in lineup F
 
     @property
     def weekly(self):

@@ -194,6 +194,21 @@ function rdLineup(){var L=(D.rules&&D.rules.lineup)||{};return {F:L.F!=null?L.F:
 function rdKnown(i,S){return !!(S&&S.fl&&S.fl[String(i)])||i===rdT(S);}
 /* a player's spot on day i: that day's ESPN lineup when it was read ('NA' = not on your roster that day, e.g. added or
    dropped after today's lock); otherwise his current spot. nx = joins your roster tomorrow (nextroster.py). */
+/* Leagues with separate C / LW / RW spots (2026-12-11): those spots count as F everywhere, but a lineup tip may only put a
+   forward into a spot he is eligible for. rdPos = the C / LW / RW spot he is in on day i (null = a plain F spot, or a league
+   without them); rdFitsPos = can b take that spot (players with no eligibility list are allowed, as before). */
+function rdPosN(){var P=(D.rules&&D.rules.pos)||{};return {C:+P.C||0,LW:+P.LW||0,RW:+P.RW||0};}
+function rdHasPos(){var P=rdPosN();return P.C+P.LW+P.RW>0;}
+function rdPos(p,i,S){var d=S&&S.fp&&S.fp[String(i)];if(d)return d[String(p.id)]||null;if(S&&S.fl&&S.fl[String(i)]&&i!==rdT(S))return null;return p.ps||null;}
+function rdFitsPos(b,a,i,S){if(!rdHasPos()||!a||rdSl(a,i,S)!=='F')return true;var ps=rdPos(a,i,S);return !ps||!b.el||b.el.indexOf(ps)>=0;}
+/* an open forward spot b can fill on day i (taking spots already filled this pass into account): 'C' | 'LW' | 'RW' | 'F' | null */
+function rdOpenF(b,i,S,mine,took){
+  var L=rdLineup(),P=rdPosN(),n={C:0,LW:0,RW:0,F:0};
+  mine.forEach(function(p){if(rdSl(p,i,S)==='F')n[rdPos(p,i,S)||'F']++;});
+  var plain=L.F-P.C-P.LW-P.RW,ks=['C','LW','RW'];
+  for(var j=0;j<ks.length;j++){var k=ks[j];if((!b.el||b.el.indexOf(k)>=0)&&n[k]+(took['F:'+k]||0)<P[k])return k;}
+  return n.F+(took['F:F']||0)<plain?'F':null;
+}
 function rdSl(p,i,S){var d=S&&S.fl&&S.fl[String(i)];if(d)return d[String(p.id)]||'NA';return p.nx&&i<=rdT(S)?'NA':p.slot;}
 /* your players for the day views: the current roster plus anyone only on a later day's ESPN lineup (sb.xp, slot 'NA',
    so they show only on days whose ESPN lineup has them). 2026-12-01: adds made after Monday's lock were missing from Tuesday. */
@@ -302,13 +317,14 @@ function rdFixes(i,S){
       if(cand&&cand.empty)return;
       var have=mine.filter(function(p){return rdSl(p,i,S)===sl;});
       /* an open spot counts once: two bench players can't both be put in the one empty UTIL (2026-12-07) */
-      if(have.length+(took[sl]||0)<(L[sl]||0)){cand={empty:sl};return;}
+      if(sl==='F'&&rdHasPos()){var op=rdOpenF(b,i,S,mine,took);if(op){took['F:'+op]=(took['F:'+op]||0)+1;cand={empty:sl};return;}}
+      else if(have.length+(took[sl]||0)<(L[sl]||0)){cand={empty:sl};return;}
       have.forEach(function(a){var s=rdState(a,i,S);
-        if(!used[a.id]&&(!s.g||s.np)&&(s.st==='up'||!s.g)&&(!cand||(a.out||0)<(cand.a.out||0)))cand={a:a,s:s};});
+        if(!used[a.id]&&rdFitsPos(b,a,i,S)&&(!s.g||s.np)&&(s.st==='up'||!s.g)&&(!cand||(a.out||0)<(cand.a.out||0)))cand={a:a,s:s};});
     });
     if(!cand)return;
     if(cand.a)used[cand.a.id]=1;
-    if(cand.empty)took[cand.empty]=(took[cand.empty]||0)+1;
+    if(cand.empty&&cand.empty!=='F'||cand.empty&&!rdHasPos())took[cand.empty]=(took[cand.empty]||0)+1;
     out.push({b:b,a:cand.a,why:cand.a?(cand.s.np?(BAD.indexOf(cand.a.inj)>=0?injLabel(cand.a.inj).toLowerCase():'not starting'):'no game'):'',empty:cand.empty});
   });
   return out;
@@ -332,6 +348,8 @@ var TD_GW=0.5;
    few tenths every build, so a 0.1 bar flipped near-ties back and forth and undid lineups the user had just set. A swap
    between two players who both play needs TD_SWAP points; no-game, not-starting, injured and open-spot fixes always show. */
 var TD_SWAP=0.5;
+/* the swap bar in this league's points: the build's scoring scale (league.py; 1 for the home league) */
+function tdSwap(){var k=D.rules&&D.rules.scale&&+D.rules.scale.sk;return TD_SWAP*(k>0?k:1);}
 /* ONE win chance per game, on every screen (user, 2026-12-10, game page "TBL favored, 60% to win" next to Today's
    "Vasilevskiy vs BOS · 55% to win": "I don't like how these percentages are different"). The build publishes the betting
    line its goalie values used (D.wl, "ET date|HOME|AWAY" -> home team's chance, no vig). Goalie rows, To do reasons and the
@@ -380,7 +398,7 @@ function tdGoalies(si,S,W,val){
       x.why=!s.g?'no game':(s.np?(BAD.indexOf(a.inj)>=0?injLabel(a.inj).toLowerCase():'not starting'):'lower');
       x.gain=val(b)-(up(a)?val(a):0);x.vb=val(b);x.va=val(a);
     }else return;
-    if(x.why==='lower'&&x.gain<TD_SWAP)return;
+    if(x.why==='lower'&&x.gain<tdSwap())return;
     res.push(x);
   });
   return res;
@@ -430,12 +448,13 @@ function wkFixes(si,S){
     (fits[b.grp]||[]).forEach(function(sl){
       if(best&&best.empty)return;
       var have=mine.filter(function(p){return rdSl(p,si,S)===sl;});
-      if(have.length+(took[sl]||0)<(L[sl]||0)){best={empty:sl};return;}
-      have.forEach(function(a){if(!used[a.id]&&(!best||val(a)<val(best.a)))best={a:a};});
+      if(sl==='F'&&rdHasPos()){var of=rdOpenF(b,si,S,mine,took);if(of){best={empty:'F',ek:of};return;}}
+      else if(have.length+(took[sl]||0)<(L[sl]||0)){best={empty:sl};return;}
+      have.forEach(function(a){if(!used[a.id]&&rdFitsPos(b,a,si,S)&&(!best||val(a)<val(best.a)))best={a:a};});
     });
     if(!best)return;
     if(best.a&&val(b)-val(best.a)<TD_SWAP)return;
-    if(best.a)used[best.a.id]=1;else took[best.empty]=(took[best.empty]||0)+1;
+    if(best.a)used[best.a.id]=1;else{var tk=best.ek?'F:'+best.ek:best.empty;took[tk]=(took[tk]||0)+1;}
     used[b.id]=1;
     out.push({b:b,a:best.a,empty:best.empty,why:'week',g:b.grp==='G'?1:0,gain:val(b)-(best.a?val(best.a):0),
               vb:val(b),va:best.a?val(best.a):0,nb:wkGames(b,S),na:best.a?wkGames(best.a,S):0});
@@ -457,8 +476,8 @@ function tdFixes(si,S){
   var fits={F:['F','UTIL'],D:['D','UTIL']};
   bench.forEach(function(b){
     var ok=fits[b.grp]||[],best=null;
-    mine.forEach(function(a){if(used[a.id]||ok.indexOf(rdSl(a,si,S))<0||!up(a))return;if(!best||val(a)<val(best))best=a;});
-    if(!best||val(b)-val(best)<TD_SWAP)return;
+    mine.forEach(function(a){if(used[a.id]||ok.indexOf(rdSl(a,si,S))<0||!up(a)||!rdFitsPos(b,a,si,S))return;if(!best||val(a)<val(best))best=a;});
+    if(!best||val(b)-val(best)<tdSwap())return;
     used[b.id]=used[best.id]=1;
     out.push({b:b,a:best,why:'lower',gain:val(b)-val(best),vb:val(b),va:val(best)});
   });
@@ -5243,12 +5262,15 @@ function uiMorph(el,html){
 /* ---------- Live: tonight's games and roughly how many points your starters have scored so far ----------
    From ESPN's public scoreboard (the NHL's own feed blocks browser apps). It refreshes every 45 s while a game you
    care about is on and the app is open. Points use your league's scoring for goals, assists, shots, hits, blocks,
-   saves, goals against, wins and shutouts; power-play and short-handed points show up after the next full update. */
+   penalty minutes, plus/minus, faceoffs, saves, goals against, wins and shutouts, plus power-play and short-handed points
+   from the scoring plays. */
 var LIVE={ev:[],pts:{},done:{},fin:{},at:0,tm:null,err:0};
 var LV_URL='https://site.api.espn.com/apis/site/v2/sports/hockey/nhl/';
 var LV_AL={LA:'LAK',NJ:'NJD',SJ:'SJS',TB:'TBL',UTAH:'UTA',WAS:'WSH',MON:'MTL',CLB:'CBJ',CLS:'CBJ',NAS:'NSH',NSH:'NSH',VEG:'VGK',WIN:'WPG'};
-var LV_SK={goals:'13',assists:'14',shotsTotal:'29',hits:'31',blockedShots:'32'};
-var LV_LB={goals:'Goals',assists:'Assists',shotsTotal:'Shots on goal',hits:'Hits',blockedShots:'Blocked shots'};
+/* skater box score columns and the ESPN fantasy stat each one scores as. PIM, +/- and faceoffs were added 2026-12-11 so a
+   league that scores them sees them live, not only after the next full update (each counts only if the league gives it points). */
+var LV_SK={goals:'13',assists:'14',shotsTotal:'29',hits:'31',blockedShots:'32',penaltyMinutes:'17',plusMinus:'15',faceoffsWon:'23',faceoffsLost:'24'};
+var LV_LB={goals:'Goals',assists:'Assists',shotsTotal:'Shots on goal',hits:'Hits',blockedShots:'Blocked shots',penaltyMinutes:'Penalty minutes',plusMinus:'Plus/minus',faceoffsWon:'Faceoffs won',faceoffsLost:'Faceoffs lost'};
 /* time on ice from a box score row ("16:56") in seconds; 0 when ESPN leaves it out */
 function lvToi(k,st){var i=k.indexOf('timeOnIce');if(i<0)return 0;var m=String(st[i]||'').match(/^(\d+):(\d\d)$/);return m?(+m[1])*60+(+m[2]):0;}
 function lvAb(a){a=String(a||'').toUpperCase();return LV_AL[a]||a;}
@@ -5300,17 +5322,25 @@ function lvBox(e,sm){
   });
   /* power-play points (2026-11-28: Robertson's 2 PPP were missing on the game page while ESPN counted them). The box score has
      no PPP column, so they come from the scoring plays: every skater credited on a power-play goal gets one. */
-  var wp=lvW('38');
-  if(wp)((sm&&sm.plays)||[]).forEach(function(pl){
-    if(!pl.scoringPlay||!lvPP(pl))return;
-    (pl.participants||[]).forEach(function(x){
-      if(x.type&&/goalie/i.test(x.type))return;
-      var id=+(x.athlete&&x.athlete.id),L=LIVE.pts[id];if(!L||L.gk)return;
-      L.p+=wp;var o=L.ln.filter(function(l){return l.l==='Power-play points';})[0];
-      if(o){o.n++;o.pts+=wp;}else L.ln.push({l:'Power-play points',n:1,pts:wp});
+  /* short-handed points (stat 39) come from the scoring plays the same way (2026-12-11) */
+  [['38',lvPP,'Power-play points'],['39',lvSH,'Short-handed points']].forEach(function(k){
+    var wp=lvW(k[0]);
+    if(wp)((sm&&sm.plays)||[]).forEach(function(pl){
+      if(!pl.scoringPlay||!k[1](pl))return;
+      (pl.participants||[]).forEach(function(x){
+        if(x.type&&/goalie/i.test(x.type))return;
+        var id=+(x.athlete&&x.athlete.id),L=LIVE.pts[id];if(!L||L.gk)return;
+        L.p+=wp;var o=L.ln.filter(function(l){return l.l===k[2];})[0];
+        if(o){o.n++;o.pts+=wp;}else L.ln.push({l:k[2],n:1,pts:wp});
+      });
     });
   });
   if(e.st==='post'&&!LIVE.fin[e.id])LIVE.fin[e.id]=Date.now();
+}
+/* was this scoring play short-handed? (not an empty-net or shootout goal) */
+function lvSH(pl){
+  var st=pl.strength||{},t=[st.text,st.abbreviation,st.name,pl.type&&pl.type.text,pl.type&&pl.type.abbreviation].join(' ');
+  return /short[- ]?hand|\bshg?\b/i.test(t)||/\(SHG\)|short[- ]handed goal/i.test(pl.text||'');
 }
 /* did the game go past regulation? (more than 3 period scores, or ESPN's status says OT / SO) */
 function lvOT(e){return (e.h.ls||[]).length>3||(e.a.ls||[]).length>3||/\b(OT|SO)\b/i.test(e.det||'');}
