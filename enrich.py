@@ -94,7 +94,8 @@ def nhl_report(report, season_id):
     return rows
 
 
-MP_KEEP = ("playerId", "situation", "I_F_xGoals", "onIce_xGoalsPercentage", "xGoals", "goals")
+MP_KEEP = ("playerId", "situation", "I_F_xGoals", "onIce_xGoalsPercentage", "xGoals", "goals",
+           "I_F_goals", "OnIce_F_goals", "OnIce_F_xGoals")   # on-ice: teammates' finishing luck (Trade finder tags)
 MP_STALE_H = 72             # a saved MoneyPuck copy older than this is flagged in the data check
 
 
@@ -156,11 +157,17 @@ def load(season):
     _merge(gk, nhl_report("goalie/summary", sid), "goalieFullName", {"gamesStarted": "gs", "gamesPlayed": "gp",
                                                                      "goalsAgainstAverage": "gaa"})
     _merge(gk, nhl_report("goalie/advanced", sid), "goalieFullName", {"qualityStartsPct": "qs"})
+    # age and draft pick, for keeper and dynasty leagues (dynasty.py); harmless anywhere else
+    _merge(sk, nhl_report("skater/bios", sid), "skaterFullName", {"birthDate": "bd", "draftOverall": "dpk"})
+    _merge(gk, nhl_report("goalie/bios", sid), "goalieFullName", {"birthDate": "bd", "draftOverall": "dpk"})
     for row in moneypuck("skaters", season - 1):
         d = sk.get(int(float(row["playerId"])))
         if d is not None:
             d["ixg"] = fnum(row.get("I_F_xGoals"))
             d["xgf"] = fnum(row.get("onIce_xGoalsPercentage"))
+            og, oxg, ig, ixg = (fnum(row.get(k)) for k in ("OnIce_F_goals", "OnIce_F_xGoals", "I_F_goals", "I_F_xGoals"))
+            if None not in (og, oxg, ig, ixg):
+                d["ogx"] = (og - ig) - (oxg - ixg)   # teammates' goals vs expected with him on the ice (assist luck)
     for row in moneypuck("goalies", season - 1):
         d = gk.get(int(float(row["playerId"])))
         xg, g = fnum(row.get("xGoals")), fnum(row.get("goals"))
@@ -214,6 +221,8 @@ def _enrich_skater(p, c):
         p["exp_ppg"] = (p["applied"] - L.settings().goal_points(p.get("group", "F")) * (g - exp_g)) / gp
         p["ixg"] = ixg
         p["gx"] = g - ixg
+        if c.get("ogx") is not None:
+            p["ogx"] = c["ogx"]
 
 
 def _enrich_goalie(p, c, pl, season):
@@ -258,12 +267,33 @@ def _finish(p):
     p["flags"] = flags
 
 
+def age_from(bd, today=None):
+    """Age in years (one decimal) from an NHL.com birth date 'YYYY-MM-DD', or None."""
+    import datetime as dt
+    try:
+        b = dt.date.fromisoformat(str(bd)[:10])
+    except (TypeError, ValueError):
+        return None
+    t = today or dt.date.today()
+    return round((t - b).days / 365.25, 1)
+
+
+def _bio(p, c):
+    age = age_from(c.get("bd"))
+    if age is not None and 16 <= age <= 50:
+        p["age"] = age
+    pk = c.get("dpk")
+    if isinstance(pk, (int, float)) and pk > 0:
+        p["dpk"] = int(pk)
+
+
 def _wrapped_parse(pl, season, slot=None, status=None):
     p = _orig_parse(pl, season, slot=slot, status=status)
     try:
         c = _find(p["group"], pl.get("fullName"), pl.get("proTeamId"))
         if c is not None:
             STATE["matched"] += 1
+            _bio(p, c)
             if p["group"] == "G":
                 _enrich_goalie(p, c, pl, season)
             else:

@@ -599,6 +599,60 @@ SWING = 0.15                 # win chance has to move this much (15 points) sinc
 SWING_MAX_PER_DAY = 3
 
 
+PROMO_HOURS = (9, 22)        # line-promotion pushes only go out 9 AM to 10 PM Eastern
+PROMO_AGAIN_DAYS = 21        # the same player is never pushed twice within three weeks
+ALERT_PREFS = "alert_prefs.json"
+
+
+def alert_prefs(team=None):
+    """Settings > Alerts switches for this team. Line promotions are on unless turned off."""
+    st = read_json(tdir(team) / ALERT_PREFS, {}) or {}
+    return {"promo": st.get("promo", True) is not False}
+
+
+def promo_alert(pr, seen, team=None):
+    """One push when a good free agent moves up to a top-six line or the first power-play unit (user, 2026-12-11).
+    Written as discovery, not an order: who he is, his new role and why he's interesting, and the call stays yours
+    (Jack: the game plan "takes out alot of the wonder about adding free agents"). Rare by design: a role change is
+    only seen against the last build's roles (the first look just records them), the player must be among the best
+    free agents left (build.promo_state), not already in your game plan, at most one push a day, never the same player
+    twice in three weeks, only in the daytime, and only with the Settings switch on (roles are still tracked while
+    it's off, so turning it back on never pushes an old promotion)."""
+    if not pr or not isinstance(pr.get("fa"), dict):
+        return
+    now = et_now()
+    if not PROMO_HOURS[0] <= now.hour < PROMO_HOURS[1]:
+        return                                                   # leave the old roles: a night promotion is sent at 9 AM
+    today = now.strftime("%Y-%m-%d")
+    base, sent = seen.get("roles"), {}
+    for pid, d in (seen.get("promo_sent") or {}).items():              # forget pushes older than three weeks
+        try:
+            if (now.date() - datetime.strptime(d, "%Y-%m-%d").date()).days < PROMO_AGAIN_DAYS:
+                sent[pid] = d
+        except (TypeError, ValueError):
+            pass
+    fa = pr["fa"]
+    if isinstance(base, dict) and seen.get("promo_day") != today and alert_prefs(team)["promo"]:
+        up = [(pid, x) for pid, x in fa.items() if x.get("top") and pid in base and not base[pid][0]
+              and x.get("ok") and not x.get("plan") and pid not in sent]
+        if up:
+            pid, x = max(up, key=lambda kv: kv[1].get("out") or 0)
+            was = base[pid][1]
+            facts = ["He's a free agent in your league"]
+            if x.get("own") is not None:
+                facts.append(f"rostered in {x['own']:.0f}% of leagues")
+            if x.get("g7"):
+                facts.append(f"{x['g7']} game{'s' if x['g7'] != 1 else ''} in the next 7 days")
+            alert(f"Fantasy Hockey \u00b7 {x['n']} moves up",
+                  f"{x['n']} ({x['tm']}, {x['pos']}) is now on the {x['role']}"
+                  + (f", up from the {was}" if was and was != "no line role" else "") + ". "
+                  + ", ".join(facts) + ". Worth a look?", "fh-promo", team)
+            sent[pid] = today
+            seen["promo_day"] = today
+    seen["roles"] = {pid: [bool(x.get("top")), x.get("role")] for pid, x in fa.items()}
+    seen["promo_sent"] = sent
+
+
 def extra_alerts_for(work, team=None):
     """Lineup problems, matchup swings in the last two days, next week's plan on the last evening of a matchup, and the
     two playoff-trade pushes (Feb 1, the day before the trade deadline; after 10 AM).
@@ -640,6 +694,7 @@ def extra_alerts_for(work, team=None):
         if la and et_now().hour >= 17 and seen.get("lookahead") != la["mp"]:
             alert(la["title"], la["body"], "fh-lookahead", team)
             seen["lookahead"] = la["mp"]
+        promo_alert(st.get("promo"), seen, team)
         po = st.get("playoffs")                                   # playoff trades: Feb 1 and the deadline's eve
         if po and et_now().hour >= 10 and po["key"] not in (seen.get("playoffs") or []):
             alert(po["title"], po["body"], "fh-playoffs", team)
@@ -700,6 +755,7 @@ def do_build(reason, keep):
     work.mkdir(parents=True)
     env = build_env()
     env["FH_KEEP"] = keep or ""
+    env["FH_LEAGUE_KIND"] = league_kind()
     env["FH_RECORD"] = str(work / "snapshot.json.gz")
     t0 = time.time()
     log(f"build start: {reason}")
@@ -877,7 +933,8 @@ def do_team_build(team, reason, snapshot, ref=None, login=None):
     with LOCK:
         keep = ST["team_keep"].pop(team, "")
         ST["team_want"].discard(team)
-    env.update(TEAM_ID=str(team), FH_STATE_DIR=str(state), FH_FRIEND="1", FH_KEEP=keep or "")
+    env.update(TEAM_ID=str(team), FH_STATE_DIR=str(state), FH_FRIEND="1", FH_KEEP=keep or "",
+               FH_LEAGUE_KIND=league_kind(team))
     if ref is not None:                       # another league: its own league, season and login; nothing shared
         env.update(TEAM_ID=str(ref["team"]), LEAGUE_ID=str(ref["league"]), PLATFORM=str(ref.get("platform") or "espn"),
                    SEASON=str(ref.get("season") or HOME["season"]), **(login or {}))
@@ -1352,6 +1409,21 @@ def espn_change(req, who, team=None, cookies=None, ref=None):
         EW_LOCK.release()
 
 
+LEAGUE_KIND = "league_kind.json"   # {"kind": auto | redraft | keeper | dynasty}, set in Settings > League type
+LEAGUE_KINDS = ("auto", "redraft", "keeper", "dynasty")
+
+
+def league_kind(team=None):
+    k = str((read_json(tdir(team) / LEAGUE_KIND, {}) or {}).get("kind") or "auto")
+    return k if k in LEAGUE_KINDS else "auto"
+
+
+def league_kind_save(kind, team=None):
+    d = tdir(team)
+    d.mkdir(parents=True, exist_ok=True)
+    write_atomic(d / LEAGUE_KIND, json.dumps({"kind": kind}))
+
+
 AUTOPILOT = "autopilot.json"   # {"on", "by", "runs"}: the owner's in DATA_DIR, a friend's in their team folder
 
 
@@ -1788,9 +1860,9 @@ class Handler(BaseHTTPRequestHandler):
     def do_POST(self):
         route = urlparse(self.path).path
         if route not in ("/api/refresh", "/api/subscribe", "/api/login", "/api/signup", "/api/logout", "/api/invite",
-                         "/api/alerts/test", "/api/espn", "/api/autopilot", "/api/users/remove", "/api/team",
+                         "/api/alerts/test", "/api/alerts/prefs", "/api/espn", "/api/autopilot", "/api/users/remove", "/api/team",
                          "/api/team/remove", "/api/connect/yahoo/teams", "/api/connect/espn", "/api/connect/espn/teams",
-                         "/api/connect/espn/forget", "/api/signups", "/api/client-error"):
+                         "/api/connect/espn/forget", "/api/signups", "/api/client-error", "/api/league-kind"):
             return self.json({"error": "not found"}, 404)
         try:
             n = int(self.headers.get("Content-Length") or 0)
@@ -1926,10 +1998,29 @@ class Handler(BaseHTTPRequestHandler):
             return self.json(dict(autopilot_info(me, team), ok=True))
         if AUTH_ON and not me:
             return self.json({"error": "sign in"}, 401)
+        if route == "/api/league-kind":                     # Settings > League type (keeper / dynasty), this team only
+            team = self.team(me)
+            kind = str(body.get("kind") or "auto").lower()
+            if kind not in LEAGUE_KINDS:
+                return self.json({"ok": False, "error": "Unknown league type."}, 400)
+            league_kind_save(kind, team)
+            log(f"league type{'' if team is None else f' team {team}'} set to {kind} by {me and me['name']}")
+            return self.json(dict(request_refresh("league type", None, True, team), ok=True, kind=kind))
         if route == "/api/subscribe":
             return self.json({"ok": add_sub(body, me and me["name"])})
         if route == "/api/alerts/test":
             return self.json(send_test(self.team(me)))
+        if route == "/api/alerts/prefs":                          # Settings > Alerts switches
+            team = self.team(me)
+            if me and not AUTHM.is_operator(me) and team is None:
+                return self.json(dict(alert_prefs(team), ok=False, error="Only the team's owner can change its alerts."), 403)
+            st = read_json(tdir(team) / ALERT_PREFS, {}) or {}
+            if "promo" in body:
+                st["promo"] = bool(body.get("promo"))
+            d = tdir(team)
+            d.mkdir(parents=True, exist_ok=True)
+            write_atomic(d / ALERT_PREFS, json.dumps(st))
+            return self.json(dict(alert_prefs(team), ok=True))
         keep = body.get("keep")
         keep = None if keep in (None, "") else str(keep)[:300]
         self.json(request_refresh(str(body.get("reason") or "")[:40], keep, bool(body.get("force")),
@@ -2005,6 +2096,8 @@ class Handler(BaseHTTPRequestHandler):
             return self.json({"key": vapid()["public"]})
         if path == "/api/alerts":
             return self.json(alerts_info(team))
+        if path == "/api/alerts/prefs":
+            return self.json(alert_prefs(team))
         if path == "/api/gamelog":
             return self.json(*gamelog_api(parse_qs(urlparse(self.path).query).get("ids", [""])[0]))
         if path.startswith("/api/"):

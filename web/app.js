@@ -70,7 +70,10 @@ function injBox(p,cls,st){
    per week over the next 4 weeks. Trades are then judged on both (poTrade). */
 var VMODE='';
 function poWk(tm){var P=D.playoffs,g=P&&P.teams&&P.teams[tm];return g?g.reduce(function(a,b){return a+b;},0)/g.length:0;}
-function val(p){var g=VMODE==='po'?poWk(p.tm):(VMODE==='ros'&&D.gros&&D.gros[p.tm]!=null)?D.gros[p.tm]/(D.grosw||1):(D.g28&&D.g28[p.tm]!=null)?D.g28[p.tm]/4:p.g7;return p.grp==='G'?(p.out||0)*g*(p.sp||0.5):(p.out||0)*g;}
+/* keeper / dynasty leagues (D.dyn, dynasty.py): trades blend this season's per game with the long-term one (p.dv), the future
+   seasons weighted D.dyn.w weeks next to the weeks left. Redraft leagues have no D.dyn: per game is p.out, as always. */
+function dynPg(p){var o=p.out||0;if(VMODE!=='ros'||!D.dyn||p.dv==null)return o;var lt=p.grp==='G'?p.dv/(p.sp||0.5):p.dv,R=D.grosw||1,w=D.dyn.w||0;return (R*o+w*lt)/(R+w);}
+function val(p){var g=VMODE==='po'?poWk(p.tm):(VMODE==='ros'&&D.gros&&D.gros[p.tm]!=null)?D.gros[p.tm]/(D.grosw||1):(D.g28&&D.g28[p.tm]!=null)?D.g28[p.tm]/4:p.g7;var o=dynPg(p);return p.grp==='G'?o*g*(p.sp||0.5):o*g;}
 function lineup(players){
   var a=players.filter(function(p){return p.slot!=='IR'&&!isInj(p);});
   function by(g){return a.filter(function(p){return p.grp===g;}).sort(function(x,y){return val(y)-val(x);});}
@@ -1234,7 +1237,7 @@ function runTradeIn(){
     +(po?'<div class="tl-po"><span>In your playoffs</span>You '+delta(po[0])+' &middot; '+esc(t.name)+' '+delta(po[1])+' <span class="muted">pts/wk</span></div>':'')
     +'<div class="tl-verdict v-'+vc+'">'+esc(v)+'</div>'
     +'<div class="tl-sum"><div><span>You give</span>'+tlNames(give,mine)+'</div><div><span>You get</span>'+tlNames(get,theirs)+'</div></div>'+note
-    +'<details class="tl-how"><summary>How this is calculated</summary><div class="muted">Points per week over the rest of the season: each player\'s projected points per game times his team\'s games, using each team\'s best lineup (9 F, 5 D, 1 UTIL, 2 G). Goalies count only the share of games they are expected to start. A roster spot a trade opens is filled with a typical free agent, not the best one. It does not know what a manager actually needs, so treat it as a starting point.</div></details>';
+    +'<details class="tl-how"><summary>How this is calculated</summary><div class="muted">Points per week over the rest of the season: each player\'s projected points per game times his team\'s games, using each team\'s best lineup (9 F, 5 D, 1 UTIL, 2 G). Goalies count only the share of games they are expected to start. A roster spot a trade opens is filled with a typical free agent, not the best one. '+(D.dyn?'In your '+D.dyn.kind+' league each player\'s next '+(D.dyn.kind==='keeper'?'season':'seasons')+' count too, from his age and draft pick: young players rise, players past 30 fade. ':'')+'It does not know what a manager actually needs, so treat it as a starting point.</div></details>';
 }
 /* ---------- trading block + trade finder ---------- */
 var TF={id:null,q:'',team:'',mode:'p'};
@@ -1349,11 +1352,42 @@ function suggestForIn(p,tid){
   return {mine:!!ot.me,owner:ot,wins:wins,tilt:tilt,near:near};
 }
 function plist(ps){return ps.map(pl2).join(' + ');}
-function tfSide(ps){return ps.map(function(p){return '<a class="pl tf-p" data-av="1" data-id="'+p.id+'"><span class="tl-av">'+avHtml(p.id,p.tm)+'</span><span class="tf-pn"><b>'+esc(shortName(p.n))+'</b><span>'+esc(p.pos)+' &middot; '+esc(p.tm)+'</span></span></a>';}).join('');}
+/* ---------- Sell high / Buy low (user, 2026-12-11, from the expert-playbook research). Display only: a deal's value
+   already uses each player's luck-adjusted outlook, so the tag explains why the other manager may see him differently;
+   it never changes which deals show or their order. Luck in goals = his goals minus his expected goals, plus 0.6 x his
+   linemates' goals above expected with him on the ice (a skater picks up a point on roughly 6 in 10 of those). Skaters
+   with 12+ games only, and only a clear run (4+ goals either way), so the tag stays rare enough to mean something. */
+var LUCK_GP=12,LUCK_G=4,LUCK_ON=0.6;
+var LUCK_HOW='<div class="muted" style="margin-top:8px">Sell high and Buy low mark players whose scoring is running well above or below their chances (shots and linemates\' finishing), after 12+ games. The points a week above already expect that luck to even out, so these tags don\'t change which deals show: they tell you who the other manager may value differently.</div>';
+function luckOf(p){
+  if(!p||p.grp==='G'||(p.gp||0)<LUCK_GP||p.gx==null)return null;
+  var on=p.ogx!=null?LUCK_ON*p.ogx:0,L=p.gx+on;
+  if(Math.abs(L)<LUCK_G)return null;
+  var hot=L>0,sg=hot?1:-1,why=[];
+  if(sg*p.gx>=1.5)why.push((p.g||0)+' goal'+((p.g||0)===1?'':'s')+' on '+f(p.ixg!=null?p.ixg:(p.g||0)-p.gx,1)+' expected'+(p.shp!=null&&p.sog>=20?' ('+Math.round(p.shp*100)+'% shooting)':''));
+  if(sg*on>=1.5)why.push('linemates '+f(Math.abs(p.ogx),0)+' goals '+(hot?'above':'below')+' expected with him on the ice');
+  if(!why.length)return null;
+  return {hot:hot,why:why.join(', ')+', so his points should '+(hot?'cool off':'pick up')+'.'};
+}
+/* the word depends on whose player he is: yours running hot = Sell high, theirs running cold = Buy low (good news,
+   green); the other two are warnings (orange): don't sell yours low, and theirs is running hot */
+function luckTag(p,mine){
+  var L=luckOf(p);if(!L)return null;
+  var w=mine?(L.hot?'Sell high':'Don’t sell low'):(L.hot?'Running hot':'Buy low');
+  return {w:w,good:mine===L.hot,why:L.why};
+}
+function luckChip(t){return t?'<i class="lk-tag'+(t.good?' good':'')+'">'+t.w+'</i>':'';}
+function tfSide(ps,mine){return ps.map(function(p){return '<a class="pl tf-p" data-av="1" data-id="'+p.id+'"><span class="tl-av">'+avHtml(p.id,p.tm)+'</span><span class="tf-pn"><b>'+esc(shortName(p.n))+'</b><span>'+esc(p.pos)+' &middot; '+esc(p.tm)+'</span>'+luckChip(luckTag(p,mine))+'</span></a>';}).join('');}
+function luckLines(r){
+  /* the chosen player's reason is already under his header: his chip stays on each deal, the line isn't repeated */
+  var sel=TF.mode!=='t'?TF.id:null,L=[];
+  r.give.forEach(function(p){var t=luckTag(p,true);if(t&&p.id!==sel)L.push([p,t]);});r.get.forEach(function(p){var t=luckTag(p,false);if(t&&p.id!==sel)L.push([p,t]);});
+  return L.map(function(x){return '<div class="lk-why"><b class="'+(x[1].good?'good':'')+'">'+x[1].w+':</b> '+esc(shortName(x[0].n))+' has '+esc(x[1].why)+'</div>';}).join('');
+}
 function sugRow(r){
   var net=r.get.length-r.give.length,note=net>0?'You would need to drop '+net:(net<0?'Opens a roster spot':'');
   return '<div class="tf-card"><div class="tf-top"><span class="tf-kind">'+r.kind+'</span><span class="tf-tm">'+esc(r.team.name)+'</span>'+(r.blk?'<i class="tag">on block</i>':'')+(needHelp(r)?'<i class="tag tf-ndt">Helps your '+NEED_W[teamNeeds().weak]+'</i>':'')+'</div>'
-    +'<div class="tf-cols"><div><div class="tf-lb">You give</div>'+tfSide(r.give)+'</div><div><div class="tf-lb">You get</div>'+tfSide(r.get)+'</div></div>'
+    +'<div class="tf-cols"><div><div class="tf-lb">You give</div>'+tfSide(r.give,true)+'</div><div><div class="tf-lb">You get</div>'+tfSide(r.get,false)+'</div></div>'+luckLines(r)
     +'<div class="tf-bot"><div class="tf-nums"><div>You '+delta(r.d1)+' <span class="tf-sep">&middot;</span> Them '+delta(r.d2)+'</div>'
     +'<div class="muted">Points a week'+(note?' &middot; '+note:'')+'</div>'
     +(r.p1!=null?'<div class="muted">Playoffs: you '+sgn(r.p1,1)+', them '+sgn(r.p2,1)+'</div>':'')+'</div>'
@@ -1376,6 +1410,8 @@ function finderRender(){
   var S=suggestFor(p,ownerTeam(p.id)&&ownerTeam(p.id).me?TF.team:''),t='';
   t+='<div class="tf-sel"><span class="tl-av">'+avHtml(p.id,p.tm)+'</span><div class="tf-st"><span>'+(S.mine?'Offers for':'Get')+'</span><b>'+esc(p.n)+'</b><span>'+esc(p.pos)+' &middot; '+esc(p.tm)+' &middot; '+(S.mine?'your team':esc(S.owner.name))+(onBlock(p)?' &middot; on the block':'')+'</span></div>'
     +'<button type="button" class="tf-chg" data-tfclear="1">Change</button></div>';
+  var lt=luckTag(p,S.mine);
+  if(lt)t+='<div class="lk-why lk-sel"><b class="'+(lt.good?'good':'')+'">'+lt.w+':</b> he has '+esc(lt.why)+'</div>';
   if(S.mine)t+='<div class="tl-partner"><label for="tfTeam">Trade partner</label><select id="tfTeam"><option value="">Any team</option>'+D.teams.filter(function(x){return !x.me;}).map(function(x){return '<option value="'+x.id+'"'+(String(x.id)===String(TF.team)?' selected':'')+'>'+esc(x.name)+'</option>';}).join('')+'</select></div>';
   if(S.wins.length){t+='<div class="tfh">Win-win swaps (help both lineups)</div>'+S.wins.map(sugRow).join('');}
   else if(!S.near.length)t+='<div class="tf-none">No trade helps both lineups right now.</div>';
@@ -1386,7 +1422,7 @@ function finderRender(){
   if(S.tilt.length)t+='<div class="tfh">Better for you</div><div class="tf-sub">They may want a sweetener.</div>'+S.tilt.map(sugRow).join('');
   var how='';
   if(poOn())how+='<div class="muted" style="margin-top:8px">Until the trade deadline, a deal\'s playoff weeks count as much as its regular-season weeks: the playoff line is the change per playoff week.</div>';
-  t+='<details class="tl-how"><summary>How these are picked</summary>'+how+'<div class="muted">Includes 1-for-1, 2-for-1 and 1-for-2 deals, using the same estimate as the Trade lab below: points per week over the rest of the season, not just this week (a freed roster spot is filled with a typical free agent; a 2-for-1 must help you by at least 1 point a week). Players on a manager\'s block are ranked higher. Open in lab to tweak a deal.</div></details>';
+  t+='<details class="tl-how"><summary>How these are picked</summary>'+how+'<div class="muted">Includes 1-for-1, 2-for-1 and 1-for-2 deals, using the same estimate as the Trade lab below: points per week over the rest of the season, not just this week (a freed roster spot is filled with a typical free agent; a 2-for-1 must help you by at least 1 point a week). Players on a manager\'s block are ranked higher. Open in lab to tweak a deal.</div>'+LUCK_HOW+'</details>';
   out.innerHTML=t;
 }
 /* ---------- trade finder by team: "pick a team, find the best trades that are fair but work out in my favor"
@@ -1513,7 +1549,7 @@ function tfTeamRender(){
   if(S.yes.length)h+='<div class="tfh">They\'d likely say yes</div><div class="tf-sub">Better for you, and it doesn\'t cost them.</div>'+S.yes.map(sugRow).join('');
   if(S.lean.length)h+='<div class="tfh">Leans your way</div><div class="tf-sub">Costs them a little, so they may want a small sweetener.</div>'+S.lean.map(sugRow).join('');
   if(S.near.length)h+='<div class="tfh">Closest to a fair deal</div><div class="tf-sub">Nothing with '+esc(t.name)+' clearly helps you'+(only?' at '+NEED_W[N.weak]:'')+' without hurting them, so these are the deals where the side that comes out worse loses the least.</div>'+S.near.map(sugRow).join('');
-  h+='<details class="tl-how"><summary>How these are picked</summary><div class="muted">Every 1-for-1, 2-for-1 and 1-for-2 between your roster and theirs, using the same estimate as the Trade lab: points per week over the rest of the season (a freed roster spot is filled with a typical free agent). A deal shows when it helps you by at least 0.5 a week (1.0 for an uneven deal), helps you more than them, and costs them no more than about 1 point a week. The best player in a deal is never one you give away for less, and your core players are never thrown in as extras. Open in lab to tweak a deal.</div></details>';
+  h+='<details class="tl-how"><summary>How these are picked</summary><div class="muted">Every 1-for-1, 2-for-1 and 1-for-2 between your roster and theirs, using the same estimate as the Trade lab: points per week over the rest of the season (a freed roster spot is filled with a typical free agent). A deal shows when it helps you by at least 0.5 a week (1.0 for an uneven deal), helps you more than them, and costs them no more than about 1 point a week. The best player in a deal is never one you give away for less, and your core players are never thrown in as extras. Open in lab to tweak a deal.</div>'+LUCK_HOW+'</details>';
   out.innerHTML=h;
 }
 function tfMode(m){
@@ -3668,6 +3704,7 @@ var CFG_TERMS=[['Projected pts/game','What we expect a player to score per game 
   ['Keep','Tap Keep on any suggested drop and that player is never suggested as a drop for the rest of the matchup week. The plan picks the next best drop instead.'],
   ['Track record','Each suggested move is scored after its games. A move you made counts what the added player scored in your lineup minus what the dropped player scored after he left. A move you skipped shows what the two players scored from that day to the end of the week.'],
   ['Long-term cost','What a stream costs you after this week. It compares the two players per game with hot and cold streaks taken out, over their teams\' games in the next 3 weeks, and counts more when the player you drop is widely rostered (someone will likely claim him). No / Small / Real is shown on every move and in Try a swap. Every move\'s gain already has it taken off.'],
+  ['League type','Settings, League type. In a keeper or dynasty league the app also looks at the next seasons, from age and draft pick: the players you would keep are never suggested as stream drops, dropping anyone else also counts what he is worth later, and the Trade lab weighs the long run. Redraft leagues look at this season only.'],
   ['Easy / hard opponent','How good the other NHL team is (from the standings). Easy opponents give a small boost.'],
   ['Power','On League > Standings: teams ranked by what their best lineup should score a week over the next 4 weeks.'],
   ['G vs xG','Goals minus expected goals (MoneyPuck.com). Above zero means he is finishing above what his chances deserve and may cool off; below zero means he is due to score more.'],
@@ -3687,6 +3724,8 @@ var CFG_IC={
   bell:['#ff3b30',CFG_G('<path d="M12 3.5a5.5 5.5 0 0 0-5.5 5.5v3.8L5 16h14l-1.5-3.2V9A5.5 5.5 0 0 0 12 3.5z" fill="currentColor" stroke="none"/><path d="M10 18.5a2 2 0 0 0 4 0" />')],
   photo:['#007aff',CFG_G('<rect x="3.5" y="5" width="17" height="14" rx="2.5"/><circle cx="9" cy="10" r="1.6" fill="currentColor"/><path d="M4 17l5-4.5 3.5 3 3-2.5 4.5 4"/>')],
   book:['#8e8e93',CFG_G('<path d="M12 6.5C10 5 7 4.5 4 5v13.5c3-.5 6 0 8 1.5 2-1.5 5-2 8-1.5V5c-3-.5-6 0-8 1.5zM12 6.5V20"/>')],
+  hour:['#ff9500',CFG_G('<path d="M7 3.5h10M7 20.5h10M8 3.5c0 4.5 8 4.5 8 8.5s-8 4-8 8.5M16 3.5c0 4.5-8 4.5-8 8.5"/>')],
+  up:['#34c759',CFG_G('<path d="M12 19V5M6 11l6-6 6 6"/>')],
   pulse:['#34c759',CFG_G('<path d="M3 12h4l2.5-6 5 12 2.5-6h4"/>')],
   espn:['#d9241a','<b>E</b>'],yahoo:['#6a2ee0','<b>Y</b>']};
 function cfgIc(k,bg){var c=CFG_IC[k];return '<span class="st-ic" style="background:'+(bg||(c?c[0]:'#8e8e93'))+'">'+(c?c[1]:'<b>'+esc(k)+'</b>')+'</span>';}
@@ -3700,6 +3739,11 @@ function cfgAlerts(){
   if(!(('serviceWorker' in navigator)&&('PushManager' in window)&&('Notification' in window)))return 'Not set up';
   return {granted:'On',denied:'Blocked',default:'Off'}[Notification.permission]||'Off';
 }
+/* League type (keeper and dynasty leagues, dynasty.py): read from the league, or set here when it can't be read */
+var LK_N={auto:'Automatic',redraft:'Redraft',keeper:'Keeper',dynasty:'Dynasty'};
+function lkRules(){return (D.rules&&D.rules.dyn)||{kind:'redraft',read:'redraft'};}
+function lkNow(){var R=lkRules();return CFG.lk&&CFG.lk!=='auto'?CFG.lk:(CFG.lk==='auto'?(R.read||'redraft'):(R.kind||'redraft'));}
+function lkName(k){var R=lkRules();return (LK_N[k]||'Redraft')+(k==='keeper'&&R.keepers&&k===R.kind?' ('+R.keepers+')':'');}
 function cfgHtml(){
   var me=null;(D.teams||[]).forEach(function(t){if(t.me)me=t;});
   var u=CFG.me,tn=(me?me.name:D.me)||'',name=u?u.name:tn,sub=u?[tn,D.rec,u.role==='owner'?'League owner':''].filter(Boolean).map(esc).join(' &middot; '):esc(D.rec||'');
@@ -3725,10 +3769,15 @@ function cfgHtml(){
       ?'Anyone can make an account and connect their own ESPN or Yahoo league. '+(SU.used||0)+' of '+(SU.cap||0)+' spots used.'
       :'Off: only people you invite can join. On: anyone can sign up with their own league. Yours stays invite-only.'));}
   var al=cfgAlerts();
+  var pr=CFG.apr;
   h+=cfgSec('Alerts',cfgRow('Alerts on this phone','<span class="st-v">'+esc(al)+'</span>',{ic:cfgIc('bell')})
+    +(al==='On'&&pr?'<label class="row st-r st-hi">'+cfgIc('up')+'<div class="row-m"><div class="row-t">Line promotions</div></div><input type="checkbox" id="prSw"'+(pr.promo?' checked':'')+'></label>':'')
     +(al==='On'?cfgRow('<span class="st-blue">Send a test alert</span>','<span class="st-v" id="stTest"></span>',{tag:'button',attr:' data-set="test"',cls:'st-ind'}):''),
-    al==='Blocked'?'Turn them back on in iPhone Settings, Notifications, Fantasy Hockey.':(al==='Off'?'Turn them on from the card on Today.':(al==='Not set up'?'Add the app to your Home Screen (Share, Add to Home Screen) and open it from there to get alerts.':'')));
+    al==='Blocked'?'Turn them back on in iPhone Settings, Notifications, Fantasy Hockey.':(al==='Off'?'Turn them on from the card on Today.':(al==='Not set up'?'Add the app to your Home Screen (Share, Add to Home Screen) and open it from there to get alerts.'
+      :(pr?'Line promotions: one alert when a good free agent moves up to a top-six line or the first power-play unit, so you can take a look. At most one a day.'+(CFG.prErr?' <span class="st-red">'+esc(CFG.prErr)+'</span>':''):''))));
   h+=cfgSec('Display','<label class="row st-r st-hi">'+cfgIc('photo')+'<div class="row-m"><div class="row-t">Player photos</div></div><input type="checkbox" id="phSw"'+(UI.photos?' checked':'')+'></label>');
+  h+=cfgSec('League',cfgRow('League type','<span class="st-v">'+esc(lkName(lkNow()))+'</span>',{tag:'button',attr:' data-set="kind"',go:1,ic:cfgIc('hour')}),
+    lkNow()==='redraft'?'':'The app also looks at the next seasons for this league.');
   var lv=cfgHealth();
   h+=cfgSec('Help',cfgRow('What the terms mean','',{tag:'button',attr:' data-set="terms"',go:1,ic:cfgIc('book')})
     +cfgRow('Data health','<span class="st-v">'+(lv[0]==='good'?'All good':lv[0]==='warn'?'Some missing':'Missing')+'</span>',{tag:'button',attr:' data-set="health"',go:1,ic:cfgIc('pulse')}),
@@ -3771,6 +3820,14 @@ function cfgPage(k){
       +(C.yahoo?cfgRow('Yahoo','',{tag:'button',attr:' data-go="'+esc(C.yahoo)+'"',sub:'Sign in with Yahoo',go:1,ic:cfgIc('yahoo')})
         :cfgRow('<span class="st-v">Yahoo</span>','<span class="st-v">Coming soon</span>',{ic:cfgIc('yahoo'),cls:'st-dim'})),
       'Every hockey team you have there shows up. Head-to-head points leagues only for now.');
+  }else if(k==='kind'){
+    var R=lkRules(),cur=CFG.lk||(R.set?R.kind:'auto');
+    h+='<div class="st-t">League type</div>';
+    h+=cfgSec('',[['auto','Automatic','Read from your league: '+lkName(R.read||'redraft')],['redraft','Redraft','Everyone is drafted again next season'],
+        ['keeper','Keeper','You keep a few players each season'],['dynasty','Dynasty','You keep your whole roster year to year']].map(function(o){
+      return cfgRow(esc(o[1]),cur===o[0]?'<span class="st-ok"><svg viewBox="0 0 28 28"><path class="s" d="M7 14.6l4.6 4.6L21.2 9.2"/></svg></span>':'',{tag:'button',attr:' data-lk="'+o[0]+'"',sub:esc(o[2])});}).join(''),
+      CFG.lkErr?'<span class="st-red">'+esc(CFG.lkErr)+'</span>':(CFG.lk&&CFG.lk!==(R.set?R.kind:'auto')?'Updating your advice. It takes a minute or two.'
+        :'Keeper and dynasty leagues also count the next seasons, from age and draft pick: players worth keeping are never suggested as stream drops, and the Trade lab weighs the long run.'));
   }else if(k==='terms'){
     h+='<div class="st-t">What the terms mean</div>'+cfgSec('',CFG_TERMS.filter(function(t){return pfIsEspn()||t[0]!=='Do it in ESPN';}).map(function(t){return cfgRow('<b>'+esc(t[0])+'</b>','',{sub:esc(t[1]),cls:'st-term'});}).join(''));
   }else{
@@ -3785,6 +3842,8 @@ function cfgOpen(back){
   cfgShow(cfgHtml(),back?'l':null);
   fetch('/api/autopilot',{cache:'no-store',credentials:'same-origin'}).then(function(r){return r.ok?r.json():null;}).then(function(j){
     if(!j||JSON.stringify(j)===JSON.stringify(CFG.ap))return;CFG.ap=j;cfgRepaint();}).catch(function(){});
+  fetch('/api/alerts/prefs',{cache:'no-store',credentials:'same-origin'}).then(function(r){return r.ok?r.json():null;}).then(function(j){
+    if(!j||JSON.stringify(j)===JSON.stringify(CFG.apr))return;CFG.apr=j;cfgRepaint();}).catch(function(){});
   fetch('/api/me',{cache:'no-store',credentials:'same-origin'}).then(function(r){return r.ok?r.json():null;}).then(function(j){
     if(!j)return;var was=JSON.stringify([CFG.me,CFG.auth]);CFG.me=j.user||null;CFG.auth=!!j.auth;CFG.connect=j.connect||null;
     if(CFG.me&&D.friend)try{localStorage.setItem('fh_espn',CFG.me.espn&&CFG.me.espn.linked?'1':'0');}catch(e){}
@@ -3792,6 +3851,8 @@ function cfgOpen(back){
     if(was!==JSON.stringify([CFG.me,CFG.auth]))cfgRepaint();
   }).catch(function(){});
 }
+function lkPaint(){var st=document.querySelector('#modal.open .st-box .st');
+  if(st&&!st.querySelector('.st-acct')){var x=document.createElement('div');x.innerHTML=cfgPage('kind');uiMorph(st,x.querySelector('.st').innerHTML);}}
 function cfgRepaint(){
   var st=document.querySelector('#modal.open .st-box .st');
   if(st&&st.querySelector('.st-acct')){var x=document.createElement('div');x.innerHTML=cfgHtml();uiMorph(st,x.querySelector('.st').innerHTML);cfgWire();}
@@ -3814,6 +3875,12 @@ function cfgWire(){
       .then(function(r){return r.json().catch(function(){return {error:'The server didn’t answer properly.'};});})
       .then(function(j){su.disabled=false;if(j&&j.ok&&CFG.me){CFG.me.signups=j;}else{su.checked=!on;CFG.suErr=(j&&j.error)||'Couldn’t change it.';}cfgRepaint();})
       .catch(function(){su.disabled=false;su.checked=!on;CFG.suErr='No connection.';cfgRepaint();});});}
+  var ps=document.getElementById('prSw');
+  if(ps&&!ps._w){ps._w=1;ps.addEventListener('change',function(){var on=ps.checked;ps.disabled=true;CFG.prErr='';
+    fetch('/api/alerts/prefs',{method:'POST',credentials:'same-origin',headers:{'Content-Type':'application/json'},body:JSON.stringify({promo:on})})
+      .then(function(r){return r.json().catch(function(){return {error:'The server didn’t answer properly.'};});})
+      .then(function(j){ps.disabled=false;if(j&&j.ok){CFG.apr={promo:j.promo};}else{ps.checked=!on;CFG.prErr=(j&&j.error)||'Couldn’t change it.';}cfgRepaint();})
+      .catch(function(){ps.disabled=false;ps.checked=!on;CFG.prErr='No connection.';cfgRepaint();});});}
   var sw=document.getElementById('phSw');
   if(sw&&!sw._w){sw._w=1;sw.addEventListener('change',function(){UI.photos=sw.checked;try{localStorage.setItem('fh_photos',UI.photos?'on':'off');}catch(x){}uiPhotos();});}
 }
@@ -3853,9 +3920,16 @@ document.addEventListener('click',function(e){
         CFG.sw=null;CFG.swErr=(j&&j.error)||'Couldn’t switch.';cfgRepaint();})
       .catch(function(){CFG.sw=null;CFG.swErr='No connection.';cfgRepaint();});
     return;}
+  var lk=e.target&&e.target.closest&&e.target.closest('#modal [data-lk]');
+  if(lk){var kd=lk.getAttribute('data-lk'),was=CFG.lk;CFG.lk=kd;CFG.lkErr='';lkPaint();
+    fetch('/api/league-kind',{method:'POST',credentials:'same-origin',headers:{'Content-Type':'application/json'},body:JSON.stringify({kind:kd})})
+      .then(function(r){return r.json().catch(function(){return {ok:false,error:'The server didn’t answer properly.'};});})
+      .then(function(j){if(!(j&&j.ok)){CFG.lk=was;CFG.lkErr=(j&&j.error)||'Couldn’t change it.';}lkPaint();})
+      .catch(function(){CFG.lk=was;CFG.lkErr='No connection.';lkPaint();});
+    return;}
   var t=e.target&&e.target.closest&&e.target.closest('#modal [data-set]');if(!t)return;
   var k=t.getAttribute('data-set');
-  if(k==='terms'||k==='health'||k==='add'){cfgShow(cfgPage(k),'r');return;}
+  if(k==='terms'||k==='health'||k==='add'||k==='kind'){CFG.lkErr='';cfgShow(cfgPage(k),'r');return;}
   if(k==='refer'){CFG.ref={};cfgShow(cfgPage('refer'),'r');return;}
   if(k==='users'){CFG.rm=null;CFG.uerr='';cfgShow(cfgPage('users'),'r');usersLoad();return;}
   if(k==='refsend'){var R=CFG.ref||{},m=document.getElementById('refMsg'),
