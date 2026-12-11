@@ -235,6 +235,8 @@ def today_index(D, now_ms):
 def plan(D, now_ms):
     """Today's lineup changes as the request "Set lineup for the week" sends for one day ({kind: 'day', ...}), or None."""
     S = D.get("sb") or {}
+    if (D.get("rules") or {}).get("weekly"):
+        return None                     # weekly-lineup league: the To do list's set-once changes (app.js wkFixes) need a tap
     si = today_index(D, now_ms)
     if si is None or S.get("sp0") is None or S.get("done") or S.get("over"):
         return None

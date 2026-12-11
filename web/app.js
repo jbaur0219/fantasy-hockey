@@ -406,8 +406,45 @@ function gCallRow(gc,p,r){
   return Object.assign({},r,{verdict:'BENCH',cls:'bench',conf:(w!=null&&w<TD_GW)?Math.round(w*100)+'% to win, not worth a start':'your other goalies are better bets tonight'});
 }
 function tdPct(w){return w==null?'':Math.round(w*100)+'% to win';}
+/* Weekly-lineup leagues (D.rules.weekly; league.py): the lineup is set once and holds for the whole matchup week, so
+   lineup changes compare each player's points for the WEEK (every game he has left), never one night. They show only
+   before the week's first puck drop (D.rules.wlock), on the first day you can still change; after it nothing can move
+   until next week. Same row shape as the daily fixes (why 'week'), so To do and Roster > Lineup stay one list. */
+function wkly(){return !!(D.rules&&D.rules.weekly);}
+function wkDay(ms){var t=nyIso(ms);if(t===etToday())return '';try{return new Intl.DateTimeFormat('en-US',{timeZone:'America/New_York',weekday:'short'}).format(new Date(ms))+' ';}catch(e){return '';}}
+function wkLocked(){return wkly()&&!!D.rules.wlock&&Date.now()>=D.rules.wlock;}
+function wkGames(p,S){var n=0,t=rdT(S);for(var d=t;d<(S.dates||[]).length;d++){var g=rdGame(p,d,S);if(g&&(!g[0]||g[0]>Date.now()))n++;}return n;}
+function wkVal(p,S,W){
+  var w=W&&W[p.id];if(w&&w.v){var s=0;w.v.forEach(function(x){s+=+x||0;});return s;}
+  return (p.out||0)*wkGames(p,S);
+}
+function wkFixes(si,S){
+  if(wkLocked()||si!==rdT(S)||!rdKnown(si,S))return [];
+  var W={};((D.streams&&D.streams.whatif&&D.streams.whatif.mine)||[]).forEach(function(p){W[p.id]=p;});
+  var L=rdLineup(),mine=rdMine(),fits={F:['F','UTIL'],D:['D','UTIL'],G:['G']},used={},took={},out=[];
+  var val=function(p){return BAD.indexOf(p.inj)>=0?0:wkVal(p,S,W);};
+  var bench=mine.filter(function(p){return rdSl(p,si,S)==='BN'&&BAD.indexOf(p.inj)<0&&val(p)>0;})
+    .sort(function(a,b){return val(b)-val(a);});
+  bench.forEach(function(b){
+    var best=null;
+    (fits[b.grp]||[]).forEach(function(sl){
+      if(best&&best.empty)return;
+      var have=mine.filter(function(p){return rdSl(p,si,S)===sl;});
+      if(have.length+(took[sl]||0)<(L[sl]||0)){best={empty:sl};return;}
+      have.forEach(function(a){if(!used[a.id]&&(!best||val(a)<val(best.a)))best={a:a};});
+    });
+    if(!best)return;
+    if(best.a&&val(b)-val(best.a)<TD_SWAP)return;
+    if(best.a)used[best.a.id]=1;else took[best.empty]=(took[best.empty]||0)+1;
+    used[b.id]=1;
+    out.push({b:b,a:best.a,empty:best.empty,why:'week',g:b.grp==='G'?1:0,gain:val(b)-(best.a?val(best.a):0),
+              vb:val(b),va:best.a?val(best.a):0,nb:wkGames(b,S),na:best.a?wkGames(best.a,S):0});
+  });
+  return out;
+}
 function tdFixes(si,S){
   if(!S||si<0)return [];
+  if(wkly())return wkFixes(si,S);
   var W={};((D.streams&&D.streams.whatif&&D.streams.whatif.mine)||[]).forEach(function(p){W[p.id]=p;});
   var val=function(p){return tdVal(p,si,S,W);};
   var out=rdFixes(si,S).map(function(x){return {b:x.b,a:x.a,why:x.why,empty:x.empty,gain:val(x.b)};});
@@ -432,7 +469,9 @@ function tdKey(x,si,S){return 'lu'+x.b.id+'-'+(x.a?x.a.id:x.empty)+'@'+(S.dates[
 function tdRow(x,si,S,chk){
   var b=x.b,a=x.a,gb=rdGame(b,si,S),t=rdT(S),wb=lastName(b.n),wa=a?lastName(a.n):'',r;
   var when=gb?(gb[2]?'vs ':'@ ')+esc(gb[1])+(si===t?' at '+etTime(gb[0]):''):'';
-  if(x.g&&x.why==='lower')r='Both play. '+esc(wb)+(x.wb!=null?'’s team is '+Math.round(x.wb*100)+'% to win'+(x.wa!=null?', '+esc(wa)+'’s '+Math.round(x.wa*100)+'%':'')+'.':' projects '+f(x.vb,1)+', '+esc(wa)+' '+f(x.va,1)+'.');
+  if(x.why==='week'){var gw=function(n){return n+(n===1?' game':' games');};
+    r=esc(wb)+' has '+gw(x.nb)+' this week ('+f(x.vb,1)+' pts)'+(a?(BAD.indexOf(a.inj)>=0?'; '+esc(wa)+' is '+injLabel(a.inj).toLowerCase():', '+esc(wa)+' '+gw(x.na)+' ('+f(x.va,1)+')'):'')+'. Your lineup holds all week.';}
+  else if(x.g&&x.why==='lower')r='Both play. '+esc(wb)+(x.wb!=null?'’s team is '+Math.round(x.wb*100)+'% to win'+(x.wa!=null?', '+esc(wa)+'’s '+Math.round(x.wa*100)+'%':'')+'.':' projects '+f(x.vb,1)+', '+esc(wa)+' '+f(x.va,1)+'.');
   else if(x.why==='lower')r='Both play. '+esc(wb)+' projects '+f(x.vb,1)+', '+esc(wa)+' '+f(x.va,1)+'.';
   else if(x.g&&!a)r=esc(wb)+' plays '+when+(x.wb!=null?', '+tdPct(x.wb):'')+'. Your G spot is open.';
   else if(!a)r=esc(wb)+' plays '+when+'. Your '+(x.empty==='UTIL'?'utility':x.empty)+' spot is empty.';
@@ -1917,6 +1956,11 @@ var LK=(function(){
     var el=document.getElementById('lockbar');
     if(!el||!C)return;
     var n=C.dates.length,k=count(),fi=first();
+    if(wkly()&&D.rules.wlock){            /* weekly-lineup league: one lock for the whole week (league.py) */
+      el.innerHTML='<div class="lk-ln">'+(wkLocked()?'Lineups are set for this week. Moves you make now count from next week.'
+        :'Set your lineup before '+wkDay(D.rules.wlock)+etTime(D.rules.wlock)+'. It holds all week.')+'</div>';
+      return;
+    }
     if(!k){el.innerHTML='';return;}
     /* one quiet line, not a warning card (2026-12-10 polish pass: an amber card with a lock emoji showed every evening, and its
        "this was made before puck drop, it updates itself" sentence was the kind of updating banner the rules rule out) */

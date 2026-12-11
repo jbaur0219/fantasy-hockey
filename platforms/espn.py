@@ -8,7 +8,8 @@ Settings come from the league's mSettings view (already fetched by build.py):
   settings.acquisitionSettings               matchupAcquisitionLimit (-1 none), matchupLimitPerScoringPeriod,
                                              acquisitionLimit (season, -1 none), waiverHours
   settings.scheduleSettings.matchupPeriods   {matchup period: [NHL weeks]}
-  settings.rosterSettings.lineupLocktimeType the lock rule, as ESPN names it (kept for display only)
+  settings.rosterSettings.lineupLocktimeType the lock rule, as ESPN names it; one with WEEK in it
+                                             means lineups lock once a week (LeagueSettings.weekly)
 """
 from platforms.base import LeagueSettings, Platform
 

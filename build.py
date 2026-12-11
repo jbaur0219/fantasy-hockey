@@ -451,6 +451,11 @@ def _main():
     except Exception as e:                              # keep the defaults; the health badge says so
         L.install(L.DEFAULT, known=False, note=f"{type(e).__name__}: {e}")
     print(" ", L.summary())
+    try:                                                # weekly-lineup leagues: the week locks at its first puck drop
+        if D.set_week(league, cfg["team"], D.schedule_maps(data["schedules"])[1]):
+            print(f"  weekly lineups: periods {L.WEEK['start']}-{L.WEEK['end']}, lock {L.WEEK['lock']}")
+    except Exception as e:
+        print(f"  weekly lock skipped ({type(e).__name__}: {e})")
     standings = D.load_nhl_standings()
     abbr, _ = D.schedule_maps(data["schedules"])
     mp_now = (league.get("status") or {}).get("currentMatchupPeriod")

@@ -17,7 +17,7 @@ NOW = 1796000000000                                  # a Sunday morning, Eastern
 DAY = AP.et_date(NOW)
 PREV, NEXT = AP.et_date(NOW - 864e5), AP.et_date(NOW + 864e5)
 JS_FUNCS = ["nyIso", "lvAb", "gmLine", "injLabel", "rdLineup", "rdKnown", "rdSl", "rdMine", "rdT", "rdGame", "rdLv", "rdState", "rdFixes",
-            "tdVal", "tdWin", "tdGoalies", "tdFixes", "ewLuOK"]
+            "tdVal", "tdWin", "tdGoalies", "wkly", "tdFixes", "ewLuOK"]
 JS_VARS = ["INJ_TXT", "BAD", "TD_GW", "TD_SWAP", "LV_AL", "WL_C"]
 
 
