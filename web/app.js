@@ -5417,7 +5417,6 @@ function lvLineup(t){
 }
 function lvOpp(){var M=D.matchup;if(!M)return [];var t=(D.teams||[]).filter(function(x){return x.id===M.opp_id;})[0];return t?lvLineup(t):[];}
 function lvW(id){var S=D.scoring||{};return +S[id]||0;}
-function lvMineIn(e){var a=[e.h.ab,e.a.ab];return (D.mine||[]).filter(function(p){return a.indexOf(lvAb(p.tm))>=0;});}
 function lvBox(e,sm){
   var bp=(sm&&sm.boxscore&&sm.boxscore.players)||[];
   bp.forEach(function(t){
@@ -5509,7 +5508,7 @@ function lvGet(id){
   return {p:sp,s:L.s,g:L.g,ln:ln,espn:true,gk:L.gk};
 }
 function lvSum(list){var s=0,n=0;lvStarters(list).forEach(function(p){var L=lvGet(p.id);if(L){s+=L.p;n++;}});return {s:s,n:n};}
-/* ---------- Tonight (Today tab): one tile per game that matters to your matchup, Apple Sports style (2026-11-25) ----------
+/* ---------- Tonight (Today tab): one tile per NHL game of the day, Apple Sports style (2026-11-25; every game since 2026-12-11) ----------
    A sideways row of game tiles so Today stays short: both teams' logos, puck drop / live score / final, your players in
    that game with their gray projection (or live points), and the opponent's starters in the same game. The header sums
    tonight for both sides. Tapping a tile opens the matchup sheet (both full lineups). Projections and "not playing" use
@@ -5568,9 +5567,11 @@ function lvTile(e,mi){
     +'<span class="tn-ps">'+ps+'</span>'+op+'</button>';
 }
 function lvHtml(){
+  /* EVERY NHL game of the day gets a tile, whoever is in it (user, 2026-12-11: NYI at CAR was live and missing because
+     only games with your players or your opponent's starters were kept). Never filter this list. */
   var me=lvMe(),them=lvStarters(lvOpp());
-  var evs=LIVE.ev.filter(function(e){return lvIn(me,e).length||lvIn(them,e).length;});
-  if(!evs.some(function(e){return lvIn(me,e).length;}))return '';
+  var evs=LIVE.ev.slice();
+  if(!evs.length)return '';
   var on=evs.some(function(e){return e.st==='in';}),any=evs.some(function(e){return e.st!=='pre';}),M=D.matchup;
   var mi=(typeof muMine==='function'&&D.sb)?muMine():-1;
   var o={in:0,pre:1,post:2};
@@ -5882,7 +5883,8 @@ function gmHtml(e){
 }
 function lvLater(ms){clearTimeout(LIVE.tm);LIVE.tm=setTimeout(lvFetch,ms);}
 function lvNext(){
-  var mine=LIVE.ev.filter(function(e){return lvMineIn(e).length;}),now=Date.now();
+  /* every game's score is on screen, so any live game keeps the refresh going, not only games with your players (2026-12-11) */
+  var mine=LIVE.ev,now=Date.now();
   if(mine.some(function(e){return e.st==='in';}))return lvLater(45000);
   var pre=mine.filter(function(e){return e.st==='pre';}).map(function(e){return e.start;});
   if(pre.length){var s=Math.min.apply(null,pre);return lvLater(s-now<20*60000?90000:Math.min(15*60000,s-now-10*60000));}
@@ -5892,7 +5894,7 @@ function lvJ(r){if(!r.ok)throw new Error(r.status);return r.json();}
 function lvFetch(){
   if(document.hidden){LIVE.wait=true;return;}
   LIVE.wait=false;
-  fetch(LV_URL+'scoreboard?dates='+lvDay(Date.now()-5*3600000)).then(lvJ).then(function(s){
+  fetch(LV_URL+'scoreboard?limit=100&dates='+lvDay(Date.now()-5*3600000)).then(lvJ).then(function(s){
     LIVE.ev=(s.events||[]).map(function(e){
       var c=(e.competitions||[])[0]||{},cs=c.competitors||[];
       var side=function(w){var x=cs.filter(function(q){return q.homeAway===w;})[0]||{},T=x.team||{};return {ab:lvAb(T.abbreviation),sc:+x.score||0,w:!!x.winner,lg:T.logo||'',nm:T.shortDisplayName||T.name||'',c:T.color||'',c2:T.alternateColor||'',ls:(x.linescores||[]).map(function(l){return l.displayValue!=null?l.displayValue:l.value;}),rec:((x.records||[])[0]||{}).summary||''};};
