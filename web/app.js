@@ -1255,20 +1255,25 @@ function runTradeIn(){
 /* ---------- trading block + trade finder ---------- */
 var TF={id:null,q:'',team:'',mode:'p'};
 function pl2(p){return '<a class="pl" data-id="'+p.id+'">'+esc(p.n)+'</a> <span class="muted">'+esc(p.pos)+'</span>';}
+/* matchup-sheet style rows (2026-12-13): the whole row finds offers; pts/game and games sit in two columns
+   labeled once per team, instead of a sentence and a big gray button */
 function blockRender(){
-  var h='',n=0;
+  var h='',n=0,g28=!!D.g28;
   D.teams.forEach(function(t){
     if(t.me||!t.block||!t.block.length)return;
     var ps=t.players.filter(function(p){return t.block.indexOf(p.id)>=0;});
     if(!ps.length)return;
     n+=ps.length;
-    h+='<div class="tfh">'+esc(t.name)+'</div>';
+    h+='<div class="tfh tb-h"><span>'+esc(t.name)+'</span><span class="tb-c">Pts/gm</span><span class="tb-c tb-g">Gms</span></div><div class="listbox tl-list">';
     ps.sort(function(a,b){return b.out-a.out;}).forEach(function(p){
-      h+='<div class="tfr"><div class="sm">'+pl2(p)+' <span class="muted">'+esc(p.tm)+'</span><div class="muted">'+f(p.out)+' projected pts/game &middot; '+((D.g28&&D.g28[p.tm]!=null)?D.g28[p.tm]+' games next 4 weeks':p.g7+' games next 7 days')+'</div></div>'
-        +'<div class="sr"><button type="button" class="chip-btn" data-tf="'+p.id+'">Find offers</button></div></div>';});
+      var gm=(D.g28&&D.g28[p.tm]!=null)?D.g28[p.tm]:p.g7;
+      h+='<button type="button" class="tl-row tf-hit tb-r" data-tf="'+p.id+'"><span class="tl-av">'+avHtml(p.id,p.tm)+'</span>'
+        +'<span class="tl-nm"><b>'+esc(p.n)+'</b><span>'+esc(p.pos)+' &middot; '+esc(p.tm)+' &middot; <em class="tb-go">Find offers</em></span></span>'
+        +'<b class="tb-v">'+f(p.out)+'</b><span class="tb-v tb-g">'+(gm==null?'&ndash;':gm)+'</span><span class="tf-chev"></span></button>';});
+    h+='</div>';
   });
   if(!n)h='<div class="muted">Nobody in your league has players on the trading block right now.</div>';
-  else h+='<div class="muted" style="margin-top:8px">These are the players other managers have marked as available in '+pfN()+'. Tap Find offers to see trades that would help you without hurting them.</div>';
+  else h+='<div class="rd-note" style="padding:10px 2px 0">Players other managers marked as available in '+pfN()+'. Gms = games in the next '+(g28?'4 weeks':'7 days')+'. Tap one to see trades that help you without hurting them.</div>';
   $('#blockOut').innerHTML=h;
 }
 var BC={};
