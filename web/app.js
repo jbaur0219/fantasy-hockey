@@ -3760,21 +3760,16 @@ document.addEventListener('click',function(e){
   if(e.target.closest('[data-wmx]'))wmClose();
 });
 
-/* ---------- First-time tour (user, 2026-12-13: a friend who started using the app said "I don't really know how to use it") ----------
-   Four swipeable cards the first time the app opens on a phone: Today, Moves, how to act on a suggestion, the rest of the tabs.
-   Skippable at any step, shown once (localStorage fh_tour), reopened from Settings > Help > Take the tour. Never on top of a
-   sheet or the week-result moment. For the first 7 days Today also leads with a "Start here" row (tdNext in uiToday). */
-var TOUR=[
-  {c:'#007aff',ic:'<path d="M3 11l9-8 9 8v9a1 1 0 0 1-1 1h-5v-6H9v6H4a1 1 0 0 1-1-1z"/>',t:'Today',s:'Your week at a glance',
-   l:['The scoreboard is your matchup and your chance to win. Tap it for the full head-to-head.','Under it, To do is your checklist for today: everything worth doing before the first puck drops.','Tonight shows every NHL game and how your players are doing in it.']},
-  {c:'#34c759',ic:'<path d="M7 4L3 8l4 4M3 8h14M17 20l4-4-4-4M21 16H7"/>',t:'Moves',s:'What to add, drop and start',
-   l:['Game plan lists the pickups that earn you the most points this week, day by day.','Each one says who to add, who to drop and why. Tap it to see the reasoning.','Swap lab and Streams are there when you want to dig deeper.']},
-  {c:'#ff9500',ic:'<path d="M5 12.5l4.5 4.5L19 7"/>',t:'Acting on a suggestion',s:'You stay in control',
-   l:['Make the move in your fantasy app, then tap the circle next to it on To do to check it off.','If your account is linked, some moves have a Do it in ESPN button that makes the change after you confirm.','Nothing ever changes in your league unless you tap.']},
-  {c:'#5856d6',ic:'<path d="M5 21V10M12 21V3M19 21v-7"/>',t:'Everything else',s:'Roster, Players and League',
-   l:['Roster shows your lineup day by day, with who plays and who sits.','Players finds free agents and ranks everyone.','League has every matchup, the standings and the trade lab. The person button at the top left opens Settings, and you can replay this tour there.']}
-];
-var TR={open:false,i:0};
+/* ---------- First-time tour (user, 2026-12-13) ----------
+   v1 (a friend: "I don't really know how to use it") was four info cards. v2 (user, same day: "its so basic and the explanations
+   are way too long and not captivating... Make it more interactive and actually how to use the app") walks the REAL app: a
+   spotlight cuts a hole in a dim layer over the actual element, a glass tip says it in a few words, and on tap steps the person
+   taps the real thing (the matchup, the Moves tab, a move, Trade lab) to go on. Four clear panes around the hole block every
+   other touch (a stray tap nudges the tip); inside the hole the app works as normal, sheets and pull-downs included. A step
+   whose element isn't there (no moves this week, a roto league, no trade finder) is skipped, so ESPN, Yahoo and friends'
+   teams all get a tour that fits. Shown once per phone (fh_tour), replayed from Settings > Help > Take the tour, ?tour forces
+   it. Never on top of a sheet or the week-result moment. The rAF loop runs only while the tour is open. */
+var TR={open:false,i:-1,st:null,e:null,busy:0,raf:0,lr:null,tw:0,steps:null,tok:0};
 function tourSeen(){try{return localStorage.getItem('fh_tour')==='1';}catch(e){return true;}}
 function tourMark(){try{localStorage.setItem('fh_tour','1');}catch(e){}}
 function tourMaybe(){
@@ -3787,42 +3782,205 @@ function tourMaybe(){
     tourShow();
   },900);
 }
+function trQ(s){var l=document.querySelectorAll(s);for(var i=0;i<l.length;i++){var r=l[i].getBoundingClientRect();if(r.width&&r.height)return l[i];}return null;}
+function trSheet(){return typeof SH!=='undefined'&&!!SH.open;}
+function trSheetGone(){return typeof SH==='undefined'||(!SH.open&&!SH.closing_busy);}
+function trTop(){if((window.pageYOffset||0)>2)window.scrollTo({top:0,behavior:RM?'auto':'smooth'});}
+function trInto(e,cap){   /* bring a page element up to just under the nav bar, leaving room for the tip below it */
+  if(!e)return;var r=e.getBoundingClientRect(),h=Math.min(r.height,cap||1e9),vh=window.innerHeight;
+  if(r.top>=96&&r.top+h<=vh-250)return;
+  window.scrollTo({top:Math.max(0,(window.pageYOffset||0)+r.top-108),behavior:RM?'auto':'smooth'});
+}
+function trSteps(){
+  var pf=pfN();
+  var mvKey=function(e){var k=e&&e.getAttribute('data-exp'),x=k&&document.getElementById('x-'+k);return x;};
+  return [
+    {hero:'hi'},
+    {el:function(){return trQ('#s-today-main section.sb');},pre:trTop,cap:300,
+     tap:function(e){return e.hasAttribute('data-mu');},
+     t:'Your matchup, live',s:function(e){return e.hasAttribute('data-mu')?'Win odds move with every goal. Tap it.':'It moves with every goal, all week.';},
+     done:trSheet},
+    {need:trSheet,el:function(){return trQ('#modal .box');},free:1,pos:'bottom',pad:0,
+     t:'Every player, every day',s:'Swipe down to close.',done:trSheetGone,next:function(){closeModal();}},
+    {el:function(){return trQ('#tdSec')||trQ('#s-today-main [data-ut="Today"] .sec');},cap:280,
+     pre:function(e){if(UI.view!=='today')showTab('today');trInto(e,280);},
+     t:'Your daily to-do',s:'Everything worth doing before puck drop. Check it off as you go.'},
+    {el:function(){return trQ('#bn-moves');},pre:trTop,pad:3,tap:1,
+     t:'Your game plan',s:'Tap Moves.',done:function(){return UI.view==='moves';}},
+    {el:function(){return trQ('#s-moves-plan .gpr');},pre:function(e){trInto(e);},tap:1,row:1,plus:mvKey,
+     t:'The best pickups, ranked',s:'Who to add, who to drop. Tap one to see why.',
+     then:{t:'That’s the why',s:'Make the move in '+pf+', then check it off.'}},
+    {need:function(){return !trQ('#s-moves-plan .gpr');},el:function(){return trQ('#s-moves-plan [data-ut="This week\'s moves"]');},cap:260,
+     pre:function(e){if(UI.view!=='moves')showTab('moves/plan');trInto(e,260);},
+     t:'The best pickups, ranked',s:'Your moves land here the moment they’re worth it.'},
+    {el:function(){return trQ('#bn-league');},pre:trTop,pad:3,tap:1,
+     t:'Trades that work',s:'Tap League.',done:function(){return UI.view==='league';}},
+    {need:function(){return UI.view!=='league'||UI.sub.league!=='trade';},el:function(){return trQ('#snav [data-go="league/trade"]');},pre:trTop,pad:2,tap:1,
+     t:'Trades that work',s:'Now tap Trade lab.',done:function(){return UI.view==='league'&&UI.sub.league==='trade';}},
+    {el:function(){return trQ('#s-league-trade [data-ut="Trade finder"]');},cap:300,pre:function(e){trInto(e,300);},
+     t:'Deals they’ll say yes to',s:'Trades that help you and that they’d actually accept.'},
+    {el:function(){return trQ('#bn-players');},pad:3,
+     t:'Find anyone',s:'Every free agent and ranking, one tap away.'},
+    {hero:'end'}
+  ];
+}
+function trV(x,e){return typeof x==='function'?x(e):x;}
 function tourShow(){
-  if(TR.open)return;TR.open=true;TR.i=0;
-  var el=document.createElement('div');el.id='tour';el.className='tour';el.setAttribute('role','dialog');el.setAttribute('aria-modal','true');el.setAttribute('aria-label','Quick tour');
-  var pages=TOUR.map(function(c,i){
-    return '<div class="tr-p" data-i="'+i+'"><span class="tr-ic" style="background:'+c.c+'"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">'+c.ic+'</svg></span>'
-      +'<div class="tr-t">'+esc(c.t)+'</div><div class="tr-s">'+esc(c.s)+'</div><div class="tr-l">'+c.l.map(function(x){return '<p>'+esc(x)+'</p>';}).join('')+'</div></div>';}).join('');
-  el.innerHTML='<button type="button" class="tr-skip" data-tr="skip">Skip</button><div class="tr-trk">'+pages+'</div>'
-    +'<div class="tr-ft"><div class="tr-dots">'+TOUR.map(function(c,i){return '<i'+(i?'':' class="on"')+'></i>';}).join('')+'</div>'
-    +'<button type="button" class="tr-go" data-tr="next">Next</button></div>';
+  if(TR.open||!document.body)return;
+  if(trSheet()&&typeof sheetCloseNow==='function')sheetCloseNow();
+  TR.open=true;TR.i=-1;TR.st=null;TR.e=null;TR.busy=0;TR.lr=null;TR.steps=trSteps();TR.tok++;
+  if(UI.view!=='today')showTab('today');window.scrollTo(0,0);
+  var el=document.createElement('div');el.id='tour';el.className='tq';el.setAttribute('role','dialog');el.setAttribute('aria-modal','true');el.setAttribute('aria-label','Quick tour');
+  el.innerHTML='<div class="tq-hole"></div><div class="tq-ring"></div>'
+    +['t','r','b','l','c'].map(function(k){return '<div class="tq-blk" data-b="'+k+'"></div>';}).join('')
+    +'<div class="tq-tip" aria-live="polite"></div>';
   document.body.appendChild(el);document.documentElement.classList.add('tour-on');
-  var trk=el.querySelector('.tr-trk');
-  trk.addEventListener('scroll',function(){
-    var i=Math.max(0,Math.min(TOUR.length-1,Math.round(trk.scrollLeft/Math.max(1,trk.clientWidth))));
-    if(i!==TR.i)tourSet(i,true);
-  },{passive:true});
-  requestAnimationFrame(function(){requestAnimationFrame(function(){el.classList.add('in');});});
+  $$('.tq-blk',el).forEach(function(b){
+    b.addEventListener('touchmove',function(e){e.preventDefault();},{passive:false});
+    b.addEventListener('wheel',function(e){e.preventDefault();},{passive:false});
+    b.addEventListener('click',trNudge);
+  });
+  el.querySelector('.tq-tip').addEventListener('click',trTipClick);
+  requestAnimationFrame(function(){el.classList.add('in');trGo(0);trLoop();});
 }
-function tourSet(i,fromScroll){
-  var el=document.getElementById('tour');if(!el)return;
-  TR.i=i;
-  var d=el.querySelectorAll('.tr-dots i');for(var k=0;k<d.length;k++)d[k].className=k===i?'on':'';
-  el.querySelector('.tr-go').textContent=i===TOUR.length-1?'Get started':'Next';
-  el.querySelector('.tr-skip').style.opacity=i===TOUR.length-1?'0':'';
-  if(!fromScroll){var trk=el.querySelector('.tr-trk');trk.scrollTo({left:i*trk.clientWidth,behavior:'smooth'});}
+function trGo(i){
+  if(!TR.open)return;
+  var S=TR.steps,s=null,e=null;
+  for(;i<S.length;i++){
+    s=S[i];
+    if(s.need&&!s.need())continue;
+    if(s.hero){e=null;break;}
+    e=s.el&&s.el();if(e)break;
+  }
+  if(i>=S.length){tourClose();return;}
+  /* a sheet the person opened from inside a step (a player name) never sits under the next one */
+  if(!s.free&&trSheet()){closeModal();var tk=TR.tok;setTimeout(function(){if(TR.tok===tk)trGo(i);},520);return;}
+  TR.i=i;TR.st=s;TR.e=e;TR.busy=0;TR.done=0;
+  if(s.pre)s.pre(e);
+  TR.tw=performance.now()+(RM?0:800);TR.lr=null;
+  trTip(s,e);
+  /* the sheet step goes on by itself once the person swipes the sheet away */
+  if(s.free&&s.done){var tk=TR.tok;(function watch(){if(!TR.open||TR.tok!==tk||TR.i!==i||TR.busy)return;
+    if(s.done()){TR.busy=1;trGo(i+1);return;}setTimeout(watch,100);})();}
 }
-function tourClose(){
-  var el=document.getElementById('tour');tourMark();TR.open=false;
-  if(!el)return;
-  el.classList.remove('in');el.classList.add('out');document.documentElement.classList.remove('tour-on');
-  setTimeout(function(){if(el.parentNode)el.parentNode.removeChild(el);},380);
+function trProg(){
+  var S=TR.steps,n=0,k=0;S.forEach(function(x,j){if(!x.hero){n++;if(j<=TR.i)k=n;}});
+  return n?k/n:0;
+}
+function trTip(s,e,again){
+  var root=document.getElementById('tour');if(!root)return;
+  var tip=root.querySelector('.tq-tip'),h='',tap=!s.hero&&!!trV(s.tap,e)&&!again;
+  TR.tap=tap;
+  if(s.hero==='hi'){
+    var me={};try{me=todayTeam(true)||{};}catch(_){}var hu=teamHue(me);
+    h='<div class="tq-hero"><div class="tq-badge" style="--h:'+hu+'"><div class="mono" style="--h:'+hu+'">'+esc(initials(D.me))+muImg(me)+'</div></div>'
+      +'<div class="tq-ht">Let’s win your week</div><div class="tq-hs">A 30-second tour of '+esc(D.me||'your team')+'. Tap along.</div>'
+      +'<button type="button" class="tq-go" data-tq="next">Show me</button><button type="button" class="tq-lnk" data-tq="skip">Not now</button></div>';
+  }else if(s.hero==='end'){
+    var tm={};try{tm=todayTeam(true)||{};}catch(_){}var a=teamHue(tm),b=(a+150)%360,cf='';
+    if(!RM)for(var k=0;k<22;k++){var an=(k/22)*Math.PI*2+Math.random()*.3,d=70+Math.random()*70;
+      cf+='<i style="--x:'+Math.round(Math.cos(an)*d)+'px;--y:'+Math.round(Math.sin(an)*d-20)+'px;--r:'+Math.round(Math.random()*540-270)+'deg;--c:hsl('+(k%2?a:b)+' 85% 58%);--dl:'+(Math.random()*.08).toFixed(2)+'s"></i>';}
+    h='<div class="tq-hero"><div class="tq-done"><div class="tq-cf">'+cf+'</div><svg viewBox="0 0 52 52"><circle cx="26" cy="26" r="24"/><path d="M15 27l7.5 7.5L38 19"/></svg></div>'
+      +'<div class="tq-ht">You’re ready</div><div class="tq-hs">Check Today each day. We’ll do the math.</div>'
+      +'<button type="button" class="tq-go" data-tq="done">Let’s go</button><div class="tq-ft">Replay it anytime in Settings.</div></div>';
+  }else{
+    var t=again?s.then.t:trV(s.t,e),sub=again?s.then.s:trV(s.s,e);
+    h='<div class="tq-bar"><i style="transform:scaleX('+trProg().toFixed(3)+')"></i></div>'
+      +'<div class="tq-t">'+esc(t)+'</div><div class="tq-s">'+esc(sub)+'</div>'
+      +'<div class="tq-f"><button type="button" class="tq-lnk" data-tq="skip">Skip</button>'
+      +(tap?'<span class="tq-hint"><i></i>Tap to try</span>':'<button type="button" class="tq-nx" data-tq="next">Next</button>')+'</div>';
+  }
+  var swap=function(){
+    tip.innerHTML=h;tip.className='tq-tip'+(s.hero?' hero':'')+(s.hero==='end'?' end':'');
+    root.classList.toggle('tapon',tap);root.classList.toggle('isfree',!!s.free);root.classList.toggle('ishero',!!s.hero);
+    TR.lr=null;trFrame(true);
+    void tip.offsetWidth;tip.classList.add('on');
+  };
+  if(tip.classList.contains('on')&&!RM){tip.classList.remove('on');var tk=TR.tok;setTimeout(function(){if(TR.tok===tk&&TR.open)swap();},170);}
+  else swap();
+}
+function trRect(){
+  var s=TR.st,vw=window.innerWidth,vh=window.innerHeight;
+  if(!s)return null;
+  if(s.hero||!TR.e||!TR.e.isConnected)return {x:vw/2,y:vh*.46,w:0,h:0,r:0};
+  var r=TR.e.getBoundingClientRect(),L=r.left,T=r.top,R=r.right,B=r.bottom;
+  var p=s.plus&&TR.done?s.plus(TR.e):null;
+  if(p){var q=p.getBoundingClientRect();if(q.height>1){L=Math.min(L,q.left);R=Math.max(R,q.right);B=Math.max(B,q.bottom);}}
+  var pad=s.pad!=null?s.pad:6,cs=getComputedStyle(TR.e),rad=parseFloat(cs.borderTopLeftRadius)||0;
+  var h=B-T+pad*2;if(s.cap)h=Math.min(h,s.cap+pad*2);
+  if(s.free){L=0;R=vw;pad=0;h=Math.max(0,Math.min(vh,B)-T);}
+  var w=R-L+pad*2;
+  return {x:L-pad,y:T-pad,w:w,h:h,r:Math.min(Math.max(rad+pad,s.pad!=null?0:18),h/2,w/2,28)};
+}
+function trFrame(force){
+  var root=document.getElementById('tour');if(!root||!TR.st)return;
+  var R=trRect();if(!R)return;
+  var L=TR.lr;
+  if(!force&&L&&Math.abs(L.x-R.x)<.5&&Math.abs(L.y-R.y)<.5&&Math.abs(L.w-R.w)<.5&&Math.abs(L.h-R.h)<.5)return;
+  TR.lr=R;
+  var anim=performance.now()<TR.tw,ho=root.querySelector('.tq-hole'),ri=root.querySelector('.tq-ring'),vw=window.innerWidth,vh=window.innerHeight;
+  root.classList.toggle('mv',anim&&!RM);
+  [ho,ri].forEach(function(x){x.style.transform='translate('+R.x.toFixed(1)+'px,'+R.y.toFixed(1)+'px)';x.style.width=R.w.toFixed(1)+'px';x.style.height=R.h.toFixed(1)+'px';x.style.borderRadius=R.r.toFixed(1)+'px';});
+  var b=root.querySelectorAll('.tq-blk'),y2=R.y+R.h,x2=R.x+R.w;
+  var box=function(el,x,y,w,h){el.style.left=x+'px';el.style.top=y+'px';el.style.width=Math.max(0,w)+'px';el.style.height=Math.max(0,h)+'px';};
+  box(b[0],0,0,vw,Math.max(0,R.y));
+  /* the hole itself only takes touches on a tap step (and the sheet step): a Next step's element is for looking at, so a stray
+     tap can't check off a to-do or keep a player by accident */
+  if(TR.tap||TR.st.free)box(b[4],0,0,0,0);else box(b[4],R.x,R.y,R.w,R.h);box(b[2],0,y2,vw,vh-y2);box(b[3],0,R.y,Math.max(0,R.x),R.h);box(b[1],x2,R.y,vw-x2,R.h);
+  /* the tip: centered for the hero cards, else under the hole when it fits, above it when not */
+  var tip=root.querySelector('.tq-tip'),th=tip.offsetHeight,tw=tip.offsetWidth,sat=parseFloat(getComputedStyle(document.documentElement).getPropertyValue('--sat'))||0,top;
+  if(TR.st.hero)top=Math.round((vh-th)/2-vh*.03);
+  else if(TR.st.pos==='bottom')top=vh-th-Math.max(24,(parseFloat(getComputedStyle(document.documentElement).getPropertyValue('--sab'))||0)+16);
+  else if(vh-y2-14>=th+20)top=y2+14;
+  else if(R.y-14-th>=sat+8)top=R.y-14-th;
+  else top=vh-th-24;
+  top=Math.max(sat+8,Math.min(vh-th-12,top));
+  tip.style.transform='translate('+Math.round((vw-tw)/2)+'px,'+Math.round(top)+'px)';
+  tip.classList.toggle('up',!TR.st.hero&&top<R.y);
+}
+function trLoop(){if(!TR.open)return;TR.raf=requestAnimationFrame(trLoop);trFrame(false);}
+function trTipClick(e){
+  var b=e.target.closest('[data-tq]');if(!b)return;
+  var k=b.getAttribute('data-tq'),s=TR.st;
+  if(k==='skip'){tourClose();return;}
+  if(k==='done'){if(UI.view!=='today')showTab('today');trTop();tourClose();return;}
+  if(k==='next'){if(TR.busy)return;
+    if(s&&s.next){TR.busy=1;s.next();trWait(s,TR.i);return;}
+    trGo(TR.i+1);}
+}
+function trWait(s,i){   /* after a tap (or Next on the sheet step) wait for the app to react, then go on */
+  var t0=performance.now(),tk=TR.tok;
+  (function poll(){
+    if(!TR.open||TR.tok!==tk||TR.i!==i)return;
+    var ok=!s.done||s.done();
+    if(!ok&&performance.now()-t0<2600){setTimeout(poll,60);return;}
+    if(s.then&&!TR.done){TR.done=1;TR.busy=0;TR.tw=performance.now()+(RM?0:800);setTimeout(function(){if(TR.open&&TR.tok===tk&&TR.i===i)trTip(s,TR.e,true);},RM?0:380);return;}
+    setTimeout(function(){if(TR.open&&TR.tok===tk&&TR.i===i)trGo(i+1);},s.free?120:RM?0:320);
+  })();
 }
 document.addEventListener('click',function(e){
-  var b=e.target&&e.target.closest&&e.target.closest('#tour [data-tr]');
-  if(b){var k=b.getAttribute('data-tr');
-    if(k==='skip'){tourClose();return;}
-    if(TR.i>=TOUR.length-1)tourClose();else tourSet(TR.i+1);return;}
+  if(!TR.open||!TR.st||!TR.tap||TR.busy||!TR.e)return;
+  var t=e.target;if(!t||!TR.e.contains(t))return;
+  /* on a move row, a tap on a player's name would open his card: open the row's reasons instead */
+  if(TR.st.row&&t!==TR.e&&t.closest('a,button')&&TR.e.contains(t.closest('a,button'))){e.preventDefault();e.stopPropagation();TR.busy=1;TR.e.click();}
+  TR.busy=1;TR.tap=false;
+  var root=document.getElementById('tour');if(root){root.classList.remove('tapon');var tp=root.querySelector('.tq-tip');if(tp)tp.classList.remove('on');}
+  trWait(TR.st,TR.i);
+},true);
+document.addEventListener('keydown',function(e){if(TR.open&&e.key==='Escape')tourClose();});
+function trNudge(){
+  var root=document.getElementById('tour');if(!root||RM)return;
+  var tp=root.querySelector('.tq-tip');tp.classList.remove('nudge');void tp.offsetWidth;tp.classList.add('nudge');
+  var ri=root.querySelector('.tq-ring');ri.classList.remove('ping');void ri.offsetWidth;ri.classList.add('ping');
+}
+function tourClose(){
+  var el=document.getElementById('tour');tourMark();TR.open=false;TR.st=null;TR.e=null;TR.tok++;cancelAnimationFrame(TR.raf);
+  document.documentElement.classList.remove('tour-on');
+  if(!el)return;
+  el.classList.remove('in');el.classList.add('out');
+  setTimeout(function(){if(el.parentNode)el.parentNode.removeChild(el);},RM?0:420);
+}
+document.addEventListener('click',function(e){
   var g=e.target&&e.target.closest&&e.target.closest('[data-tdgo]');
   if(g){var sc=document.getElementById('tdSec');if(sc){var y=sc.getBoundingClientRect().top+(window.pageYOffset||0)-70;window.scrollTo({top:Math.max(0,y),behavior:'smooth'});}return;}
   var x=e.target&&e.target.closest&&e.target.closest('[data-nxx]');
