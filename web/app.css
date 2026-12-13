@@ -1963,3 +1963,28 @@ html.nocaret input,html.nocaret textarea{caret-color:transparent}
 .nx-x{position:absolute;top:50%;margin-top:-15px;right:8px;width:30px;height:30px;border:0;border-radius:50%;background:transparent;color:var(--label3);font-size:22px;line-height:1;padding:0}
 .nx-x:active{opacity:.5}
 .nx .row-m{padding-right:22px}
+
+/* Streams rows, matchup-sheet style (2026-12-13) */
+.sgh.sx-h{display:flex;justify-content:space-between;align-items:baseline}
+.sgh.sx-h span+span{font-size:12px;color:var(--label3);letter-spacing:.04em}
+.srow.st2{flex-wrap:nowrap!important;align-items:flex-start;gap:12px;padding:12px 0}
+.srow.st2 .av{width:40px!important;height:40px!important;margin:2px 0 0!important;flex:none}
+.srow.st2 .av .tl{display:block!important;width:18px;height:18px;right:-5px;bottom:-4px}
+.srow.st2 .sm{min-width:0;flex:1}
+.sx-n{display:flex;align-items:center;gap:6px;min-width:0}
+.sx-n a.pl{min-width:0;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;font-weight:600;font-size:17px;color:var(--label)}
+.sx-s{font-size:14px;color:var(--label2);margin-top:1px}
+.sx-g{display:flex;flex-wrap:wrap;gap:5px;margin-top:7px}
+.sx-c{display:inline-flex;align-items:center;gap:5px;font-size:13px;font-weight:600;line-height:18px;padding:2px 8px 2px 7px;border-radius:8px;box-shadow:inset 0 0 0 .5px var(--sep);color:var(--label);white-space:nowrap}
+.sx-d{display:inline-block;width:7px;height:7px;border-radius:50%;flex:none}
+.sx-d.ez{background:var(--green)}.sx-d.hd{background:var(--red)}.sx-d.md{background:var(--label3)}
+.sx-t{font-size:13px;margin-top:6px;color:var(--label2)}
+.sx-top{color:var(--tint);font-weight:600}
+.srow.st2 .sr{width:auto!important;flex:none;display:flex;flex-direction:column;align-items:flex-end;gap:8px}
+.sx-v{display:flex;flex-direction:column;align-items:flex-end;min-width:48px}
+.sx-v b{font:700 21px/24px ui-rounded,"SF Pro Rounded",-apple-system,system-ui,sans-serif;font-variant-numeric:tabular-nums}
+.sx-v span{font-size:12px;color:var(--label2)}
+.srow.st2 .sr .chip-btn.sx-sw{min-height:32px;padding:5px 12px;font-size:14px;font-weight:600}
+.sx-key{display:flex;flex-wrap:wrap;gap:12px;font-size:12.5px;color:var(--label2);margin-top:10px}
+.sx-key span{display:inline-flex;align-items:center;gap:5px}
+body.nophoto .srow.st2 .av{display:none!important}
