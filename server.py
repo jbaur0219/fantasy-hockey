@@ -11,7 +11,7 @@ What it does
     already polls version.json, so it reloads itself when the new data lands.
   - The Refresh button and the Keep button call the same endpoint, so no GitHub token is needed.
   - Never lets a broken build replace a good page (the same publish check as the workflow: tools/publish_gate.py).
-  - Sends the morning alert after the new page is live, a reminder with the pre-game build when today's planned moves
+  - Sends the morning alert (the daily matchup update) at 11 AM ET (daily_tick), a reminder with the pre-game build when today's planned moves
     are still not made, and a "site is not updating" alert (when SEND_ALERTS=1).
 
 Where things live (DATA_DIR, a persistent volume in production)
@@ -653,6 +653,72 @@ def promo_alert(pr, seen, team=None):
     seen["promo_sent"] = sent
 
 
+DAILY_HOUR = 11           # the morning push (daily matchup update) goes out at 11 AM Eastern (user, 2026-12-13: "make it
+DAILY_LEAD_MIN = 90       # for like 11am"), or 90 minutes before the day's first puck drop when that comes earlier,
+DAILY_LAST_HOUR = 18      # and never after 6 PM (a server that was down all day skips it rather than send old news)
+DAILY_FILE = "daily_push.json"
+DAILY_SENT = "daily_sent.json"
+
+
+def daily_keep(work, team=None):
+    """After each published build: keep that build's morning text for the 11 AM push, so it carries the newest
+    score and plan (a build at 10:30 beats the 9 AM one)."""
+    p = work / "notify_payload.json"
+    if not p.exists():
+        return
+    try:
+        write_atomic(tdir(team) / DAILY_FILE, json.dumps({"team": team, "p": json.loads(p.read_text(encoding="utf-8"))}))
+    except Exception as e:
+        log(f"daily push not kept: {type(e).__name__}: {e}")
+
+
+def daily_due(pl, now, early_ok=False):
+    """Is this morning text due now? It must be today's; due at DAILY_HOUR, or DAILY_LEAD_MIN before an earlier first
+    puck; never after DAILY_LAST_HOUR. early_ok: a pre-game build asks whether it's owed at all today."""
+    if not isinstance(pl, dict) or pl.get("day") != now.strftime("%Y-%m-%d") or now.hour >= DAILY_LAST_HOUR:
+        return False
+    if early_ok:
+        return True
+    due = now.replace(hour=DAILY_HOUR, minute=0, second=0, microsecond=0)
+    if pl.get("lock"):
+        due = min(due, datetime.fromtimestamp(pl["lock"] / 1000 - DAILY_LEAD_MIN * 60, now.tzinfo))
+    return now >= due
+
+
+def daily_send(team, early_ok=True, now=None):
+    """Send a team's morning push if it is due and hasn't gone out today. True when it went out (or was due and
+    alerts are off). Called every tick (daily_tick) and by the pre-game build, which sends it early instead of a
+    separate move reminder, so an early-game day still gets one push."""
+    now = now or et_now()
+    rec = read_json(tdir(team) / DAILY_FILE)
+    if not isinstance(rec, dict) or not daily_due(rec.get("p"), now, early_ok):
+        return False
+    sent_f = DATA / DAILY_SENT
+    sent = read_json(sent_f, {}) or {}
+    key = "owner" if team is None else tkey(team)
+    today = now.strftime("%Y-%m-%d")
+    if sent.get(key) == today:
+        return False
+    sent[key] = today
+    write_atomic(sent_f, json.dumps(sent))
+    f = tdir(team) / "daily_send.json"
+    write_atomic(f, json.dumps({k: v for k, v in rec["p"].items() if k not in ("day", "lock")}))
+    notify(f, team)
+    if team is None:
+        ST["morning_at"] = time.time()            # the pre-game reminder skips a push this recent
+    log(f"daily push sent{'' if team is None else ' for team ' + str(team)}: {rec['p'].get('title')}")
+    return True
+
+
+def daily_tick():
+    """Every loop tick: send each team's morning push once it is due (11 AM Eastern, or earlier before an early game)."""
+    now = et_now()
+    teams = [None] + [read_json(f, {}).get("team") for f in sorted(TEAMS.glob("*/" + DAILY_FILE))]
+    for t in teams:
+        if t is not None or (DATA / DAILY_FILE).exists():
+            daily_send(t, early_ok=False, now=now)
+
+
 def extra_alerts_for(work, team=None):
     """Lineup problems, matchup swings in the last two days, next week's plan on the last evening of a matchup, and the
     two playoff-trade pushes (Feb 1, the day before the trade deadline; after 10 AM).
@@ -811,9 +877,9 @@ def do_build(reason, keep):
         log(f"shell update after build failed: {e}")
     if reason.startswith("morning"):
         threading.Thread(target=selfcheck_now, daemon=True).start()
-    if reason.startswith("morning") and keep_payload.exists():
-        notify(keep_payload)
-        ST["morning_at"] = time.time()
+    daily_keep(work)                              # the morning push waits for 11 AM (daily_tick), freshest text wins
+    if reason.startswith("pre-game") and daily_send(None):
+        pass                                      # an early first puck: the daily push goes now and covers the moves
     elif reason.startswith("pre-game") and keep_reminder.exists():
         day = et_now().date()
         # once a day, a few hours before puck drop, only for moves still not made (made moves drop off the plan);
@@ -965,8 +1031,9 @@ def do_team_build(team, reason, snapshot, ref=None, login=None):
     publish(site, team)
     injury_alerts_for(work, team)
     extra_alerts_for(work, team)
-    if reason.startswith("morning") and (work / "notify_payload.json").exists():
-        notify(work / "notify_payload.json", team)
+    daily_keep(work, team)
+    if reason.startswith("pre-game") and daily_send(team):
+        pass
     elif reason.startswith("pre-game") and (work / "reminder_payload.json").exists():
         day = et_now().date()
         if ST["team_reminded"].get(team) != day:
@@ -1314,6 +1381,10 @@ def loop():
             backup_tick()
         except Exception as e:
             log(f"backup check failed: {type(e).__name__}: {e}")
+        try:
+            daily_tick()
+        except Exception as e:
+            log(f"daily push check failed: {type(e).__name__}: {e}")
         time.sleep(TICK)
 
 

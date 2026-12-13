@@ -46,68 +46,55 @@ class MatchupUpdate(unittest.TestCase):
         with mock.patch.object(D, "day_locked", return_value=False):
             return B.notify_texts(s, now, pulse)[0]
 
-    def test_title_is_the_score_and_chance(self):
-        now, s = site()
-        m = self.morning(now, s)
-        self.assertEqual(m["title"], "You're up 113.1–91.8 · 74% to win")
+    def test_three_short_lines(self):
+        now, s = site(moves=[mv()])
+        m = self.morning(now, s, {"mp": 10, "days": {"2026-12-16": 0.61}})
+        self.assertEqual(m["title"], "Up 113.1\u201391.8 \u00b7 74% to win (was 61%)")
+        self.assertEqual(m["body"].split("\n"), [
+            "Last night 35.0\u201312.0 \u00b7 Thompson 15.0, Hellebuyck 12.4",
+            "Today before 7:00 PM: add Kartye, drop Nazar (+2.1).",
+            "Games left 18\u201314 \u00b7 projected 168\u2013141 \u00b7 4 moves left"])
         self.assertEqual(m["url"], "./?open=matchup")       # tapping opens your matchup
         self.assertEqual(m["tag"], "fh-daily")              # replaces the morning alert: still one push a day
+        self.assertEqual(m["day"], "2026-12-17")            # the server sends it at 11 AM that day
+        self.assertTrue(m["lock"])
 
-    def test_your_own_players_not_the_league(self):
+    def test_only_counting_players(self):
         now, s = site()
         body = self.morning(now, s)["body"]
-        self.assertIn("You won last night 35.0–12.0", body)
-        self.assertIn("Thompson 15.0 and Hellebuyck 12.4 led you.", body)
-        self.assertIn("Stone was blanked.", body)
-        self.assertNotIn("Off Night", body)                 # no game last night: not blanked, just off
         self.assertNotIn("Bench Guy", body)                 # bench points don't count
         self.assertNotIn("Kucherov", body)                  # their best was below yours: not news
 
     def test_their_star_when_he_beat_yours(self):
         now, s = site(theirs=[[9, "F", 18.5, "Nikita Kucherov", "RW", "TBL"]])
-        self.assertIn("Kucherov had 18.5 for them.", self.morning(now, s)["body"])
-
-    def test_games_left_edge_and_projection(self):
-        now, s = site()
-        self.assertIn("Games left: 18 to 14 (+4). Projected 168–141.", self.morning(now, s)["body"])
+        self.assertIn("\u00b7 their Kucherov 18.5", self.morning(now, s)["body"])
 
     def test_win_chance_movement(self):
         now, s = site()
-        body = self.morning(now, s, {"mp": 10, "days": {"2026-12-16": 0.61}})["body"]
-        self.assertIn("Up from 61%.", body)
-        body = self.morning(now, s, {"mp": 10, "days": {"2026-12-16": 0.73}})["body"]
-        self.assertNotIn("from 73%", body)                  # a point or two isn't news
-        body = self.morning(now, s, {"mp": 9, "days": {"2026-12-16": 0.30}})["body"]
-        self.assertNotIn("from 30%", body)                  # last week's number never counts
+        self.assertNotIn("was", self.morning(now, s, {"mp": 10, "days": {"2026-12-16": 0.73}})["title"])  # not news
+        self.assertNotIn("was", self.morning(now, s, {"mp": 9, "days": {"2026-12-16": 0.30}})["title"])   # last week
 
-    def test_todays_moves_come_second_so_they_show_unexpanded(self):
-        now, s = site(moves=[mv()])
-        last = self.morning(now, s)["body"].split("\n")[1]
-        self.assertIn("Make this move today before 7:00 PM: add Jordan Kartye (SEA), drop Frank Nazar", last)
-        self.assertIn("4 moves left this week", last)
-        self.assertNotIn("Win chance", self.morning(now, s)["body"])   # the title has it
+    def test_several_moves_one_line(self):
+        now, s = site(moves=[mv(), mv("Connor Brown", "Zach Benson", 1.6)])
+        self.assertIn("Today before 7:00 PM: add Kartye, drop Nazar; add Brown, drop Benson (+3.7).",
+                      self.morning(now, s)["body"])
 
     def test_ease_off_when_safely_ahead_late(self):
         now, s = site(p=0.93, days_left=3)
-        self.assertIn("No move needed today: you're safely ahead.", self.morning(now, s)["body"])
+        self.assertIn("Today: nothing to do, you're safely ahead.", self.morning(now, s)["body"])
         now, s = site(p=0.93, days_left=3, moves=[mv(ahead="You're 93% to win already, so this one is optional.")])
-        self.assertIn("You're safely ahead, so that's optional.", self.morning(now, s)["body"])
+        self.assertIn("Optional, you're safely ahead.", self.morning(now, s)["body"])
         now, s = site(p=0.93, days_left=5)                   # early in the week 93% isn't safe
-        self.assertIn("No move to make today.", self.morning(now, s)["body"])
+        self.assertIn("Today: nothing to do.", self.morning(now, s)["body"])
+        self.assertNotIn("safely", self.morning(now, s)["body"])
 
     def test_trailing_and_monday(self):
         now, s = site(me=80.0, them=95.5, p=0.31)
-        self.assertEqual(self.morning(now, s)["title"], "You're down 80.0–95.5 · 31% to win")
+        self.assertEqual(self.morning(now, s)["title"], "Down 80.0\u201395.5 \u00b7 31% to win")
         now, s = site(today=0, me=0.0, them=0.0, p=0.58)
         m = self.morning(now, s)
-        self.assertEqual(m["title"], "New week vs DeAngelos Desciples · 58% to win")
-        self.assertNotIn("led you", m["body"])
-
-    def test_push_stays_short(self):
-        now, s = site(moves=[mv(), mv("Second Guy", "Other Guy")], theirs=[[9, "F", 18.5, "Nikita Kucherov", "RW", "TBL"]])
-        m = self.morning(now, s, {"mp": 10, "days": {"2026-12-16": 0.61}})
-        self.assertLessEqual(len(m["body"].split("\n")), 4)
-        self.assertLessEqual(len(m["title"]), 45)
+        self.assertEqual(m["title"], "New week vs DeAngelos Desciples \u00b7 58% to win")
+        self.assertNotIn("Last night", m["body"])
 
     def test_no_update_for_categories_or_dead_days(self):
         now, s = site()
@@ -115,6 +102,55 @@ class MatchupUpdate(unittest.TestCase):
             self.assertIsNone(B.matchup_update(s, now))
         s["matchup"]["over"] = True
         self.assertIsNone(B.matchup_update(s, now))
+
+
+class SendsAt11(unittest.TestCase):
+    """The morning push goes out at 11 AM Eastern (user, 2026-12-13: "make it for like 11am"), once a day."""
+    def setUp(self):
+        import importlib, os, shutil
+        self.tmp = Path(tempfile.mkdtemp())
+        self.addCleanup(shutil.rmtree, self.tmp, True)
+        os.environ["DATA_DIR"] = str(self.tmp)
+        import server
+        self.S = importlib.reload(server)
+        self.sent = []
+        self.S.notify = lambda f, team=None: self.sent.append(json.loads(Path(f).read_text())["title"])
+
+    def keep(self, lock_h=19):
+        et = D.et_zone()
+        work = self.tmp / "work"
+        work.mkdir(exist_ok=True)
+        lock = int(datetime(2026, 12, 17, lock_h, 0, tzinfo=et).timestamp() * 1000)
+        (work / "notify_payload.json").write_text(json.dumps({"title": "Up 1", "body": "b", "day": "2026-12-17",
+                                                              "lock": lock}))
+        self.S.daily_keep(work)
+
+    def at(self, h, m=0):
+        return datetime(2026, 12, 17, h, m, tzinfo=D.et_zone())
+
+    def test_waits_for_11_then_sends_once(self):
+        self.keep()
+        self.assertFalse(self.S.daily_send(None, early_ok=False, now=self.at(9, 5)))
+        self.assertTrue(self.S.daily_send(None, early_ok=False, now=self.at(11, 0)))
+        self.assertFalse(self.S.daily_send(None, early_ok=False, now=self.at(11, 1)))   # once a day
+        self.assertEqual(self.sent, ["Up 1"])
+        sent = json.loads((self.tmp / "daily_send.json").read_text())
+        self.assertNotIn("day", sent)
+
+    def test_early_game_moves_it_up(self):
+        self.keep(lock_h=12)                                 # 12 PM puck drop: due at 10:30
+        self.assertFalse(self.S.daily_send(None, early_ok=False, now=self.at(10, 29)))
+        self.assertTrue(self.S.daily_send(None, early_ok=False, now=self.at(10, 30)))
+
+    def test_pre_game_build_sends_it_instead_of_a_reminder(self):
+        self.keep(lock_h=13)
+        self.assertTrue(self.S.daily_send(None, now=self.at(9, 0)))
+
+    def test_not_yesterdays_and_not_at_night(self):
+        self.keep()
+        nxt = datetime(2026, 12, 18, 11, 0, tzinfo=D.et_zone())
+        self.assertFalse(self.S.daily_send(None, early_ok=False, now=nxt))
+        self.assertFalse(self.S.daily_send(None, early_ok=False, now=self.at(18, 30)))
 
 
 class Pulse(unittest.TestCase):

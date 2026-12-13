@@ -194,81 +194,75 @@ def record_pulse(site_data, now_ms, path=None):
 
 
 def matchup_update(site_data, now_ms, pulse=None):
-    """The daily matchup update that leads the morning push (user, 2026-12-13, on ESPN's "Daily Matchup Update": the
-    score plus the league's top performers "isn't very helpful"). Everything is about YOUR matchup and what it means:
-      title : where you stand and your chance ("You're up 113.1-91.8 · 74% to win")
-      lines : how the chance moved since before last night's games and who won the night; (the push puts today's
-              to-do here, at the None); your best players last night
-              and anyone who was blanked; the games-left edge and projected final.
-    The morning push adds today's moves under it, so this is one push a day, not a second one. None when there is no
-    head-to-head points matchup to talk about (categories, total points, no matchup, dead days at the end of a week)."""
+    """The daily matchup update (user, 2026-12-13, on ESPN's "Daily Matchup Update" with the score plus the league's top
+    performers: "isn't very helpful"; then "condense the info"). Only YOUR matchup, in three short lines with the morning
+    push's to-do between them:
+      title   : "Up 113.1–91.8 · 74% to win (was 61%)": the score, the chance, and the chance before last night's games
+      night   : "Last night 35.0–12.0 · Thompson 15.0, Hellebuyck 12.4": who won the night and your two best (their best
+                too, only when he beat yours)
+      outlook : "Games left 18–14 · projected 168–141"
+    None when there is no head-to-head points matchup to talk about (categories, total points, no matchup, dead days)."""
     m, sb = site_data.get("matchup"), site_data.get("sb") or {}
     if not m or m.get("solo") or m.get("over") or L.cats() or m.get("opp_id") is None:
         return None
     g = next((x for x in sb.get("games") or [] if x.get("b") == m["opp_id"]), None)
     me_id = g["a"] if g else None
-    opp = m.get("opp_name") or "your opponent"
     me, them = float(m["me_now"]), float(m["opp_now"])
     pct = round(float(m["p_win"]) * 100)
     y = int(sb.get("today") or 0) - 1                   # last night, as a day of this matchup (-1: the week starts today)
-    if y < 0:
-        title = f"New week vs {opp} · {pct}% to win"
-    elif me > them:
-        title = f"You're up {_pts(me)}–{_pts(them)} · {pct}% to win"
-    elif them > me:
-        title = f"You're down {_pts(me)}–{_pts(them)} · {pct}% to win"
-    else:
-        title = f"Tied at {_pts(me)} · {pct}% to win"
-    lines = []
-    if y >= 0:
-        bits = []
+    was = ""
+    if y >= 0 and pulse and pulse.get("mp") == sb.get("mp"):
         yday = (datetime.fromtimestamp(now_ms / 1000, D.et_zone()).date() - timedelta(days=1)).isoformat()
-        base = ((pulse or {}).get("days") or {}).get(yday) if (pulse or {}).get("mp") == sb.get("mp") else None
+        base = (pulse.get("days") or {}).get(yday)
         if base is not None and abs(float(m["p_win"]) - base) >= PULSE_MIN_MOVE:
-            bits.append(f"{'Up' if m['p_win'] > base else 'Down'} from {round(base * 100)}%.")
+            was = f" (was {round(base * 100)}%)"
+    if y < 0:
+        title = f"New week vs {m.get('opp_name') or 'your opponent'} \u00b7 {pct}% to win"
+    elif me == them:
+        title = f"Tied at {_pts(me)} \u00b7 {pct}% to win{was}"
+    else:
+        title = f"{'Up' if me > them else 'Down'} {_pts(me)}\u2013{_pts(them)} \u00b7 {pct}% to win{was}"
+    night = None
+    if y >= 0:
         ad, bd = (g or {}).get("ad") or [], (g or {}).get("bd") or []
         a = ad[y] if y < len(ad) else None
         b = bd[y] if y < len(bd) else None
-        if a is not None and b is not None:
-            if a > b:
-                bits.append(f"You won last night {_pts(a)}–{_pts(b)}.")
-            elif b > a:
-                bits.append(f"They won last night {_pts(b)}–{_pts(a)}.")
-            else:
-                bits.append(f"Last night was a draw at {_pts(a)}.")
-        if bits:
-            lines.append(" ".join(bits))
-        lines.append(None)                               # today's to-do goes here: second, so it shows without expanding
+        bits = [f"Last night {_pts(a)}\u2013{_pts(b)}"] if a is not None and b is not None else []
         day = (sb.get("dp") or {}).get(str(y)) or {}
-        ws = sb.get("ws") or {}
-
-        def played(r):                                   # his NHL team had a game last night
-            row = ws.get(r[5]) or []
-            return y < len(row) and bool(row[y])
-
-        mine = [r for r in day.get(str(me_id), []) if r[1] not in ("BN", "IR")]
-        best = sorted([r for r in mine if (r[2] or 0) > 0], key=lambda r: -r[2])[:2]
-        flat = sorted([r for r in mine if (r[2] or 0) <= 0 and played(r)], key=lambda r: r[2])[:1]
-        say = []
+        count = lambda tid: sorted([r for r in day.get(str(tid), []) if r[1] not in ("BN", "IR") and (r[2] or 0) > 0],
+                                   key=lambda r: -r[2])
+        best, theirs = count(me_id)[:2], count(m["opp_id"])[:1]
         if best:
-            say.append(" and ".join(f"{_last(r[3])} {_pts(r[2])}" for r in best) + " led you.")
-        if flat:
-            say.append(f"{_last(flat[0][3])} was blanked.")
-        theirs = sorted([r for r in day.get(str(m["opp_id"]), []) if r[1] not in ("BN", "IR")], key=lambda r: -(r[2] or 0))
-        if theirs and best and (theirs[0][2] or 0) > best[0][2]:
-            say.append(f"{_last(theirs[0][3])} had {_pts(theirs[0][2])} for them.")
-        if say:
-            lines.append(" ".join(say))
-    tail = []
+            bits.append(", ".join(f"{_last(r[3])} {_pts(r[2])}" for r in best))
+        if theirs and (not best or theirs[0][2] > best[0][2]):
+            bits.append(f"their {_last(theirs[0][3])} {_pts(theirs[0][2])}")
+        night = " \u00b7 ".join(bits) or None
+    out = []
     if g and g.get("al") is not None and g.get("bl") is not None:
-        al, bl = int(g["al"]), int(g["bl"])
-        edge = f" (+{al - bl})" if al > bl else f" ({al - bl})" if bl > al else ", even"
-        tail.append(f"Games left: {al} to {bl}{edge}.")
+        out.append(f"Games left {int(g['al'])}\u2013{int(g['bl'])}")
     if m.get("proj_me") is not None and m.get("proj_opp") is not None:
-        tail.append(f"Projected {float(m['proj_me']):.0f}–{float(m['proj_opp']):.0f}.")
-    if tail:
-        lines.append(" ".join(tail))
-    return {"title": title, "lines": lines}
+        out.append(f"projected {float(m['proj_me']):.0f}\u2013{float(m['proj_opp']):.0f}")
+    return {"title": title, "night": night, "outlook": out}
+
+
+def _todo_line(today, claims, nxt, dl, safe):
+    """The matchup update's to-do line, short: "Today before 7:00 PM: add Kartye, drop Nazar (+2.1)"."""
+    def mv(x):
+        return (f"{_last(x['drop']['n'])} to IR, add {_last(x['add']['n'])}" if x.get("ir")
+                else f"add {_last(x['add']['n'])}, drop {_last(x['drop']['n'])}")
+    if today:
+        gain = sum(float(x.get("gain") or 0) for x in today)
+        s = (f"Today{' before ' + dl if dl else ''}: " + "; ".join(mv(x) for x in today[:3])
+             + (f" (+{gain:.1f})" if gain > 0 else "") + ".")
+        if safe and any("optional" in (x.get("ahead") or "") for x in today):
+            s += " Optional, you're safely ahead."
+    elif safe:
+        s = "Today: nothing to do, you're safely ahead."
+    else:
+        s = "Today: nothing to do." + (f" Next: {nxt['day'].split()[0]}, {mv(nxt)}." if nxt else "")
+    for x in claims[:1]:
+        s += f" Claim {_last(x['add']['n'])} today."
+    return s
 
 
 def notify_texts(site_data, now_ms, pulse=None):
@@ -316,14 +310,7 @@ def notify_texts(site_data, now_ms, pulse=None):
         mu = matchup_update(site_data, now_ms, pulse)
     except Exception as e:                        # an extra: the plain morning alert still goes out
         print(f"  matchup update skipped ({type(e).__name__}: {e})")
-    if mu and not (m and m.get("over")):
-        # Already winning late in the week (core.SAFE_WIN / SAFE_DAYS): say so, so a quiet day reads as a choice
-        safe = float(m["p_win"]) >= C.SAFE_WIN and int(m.get("days_left", 99)) <= C.SAFE_DAYS
-        if safe and not today and parts and parts[0] == "No move to make today.":
-            parts[0] = "No move needed today: you're safely ahead."
-        elif safe and today and any("optional" in (x.get("ahead") or "") for x in today):
-            parts.insert(1, "You're safely ahead, so that's optional.")
-    elif m and not (m.get("over") and not moves):
+    if not mu and m and not (m.get("over") and not moves):
         parts.append(f"Win chance {m['p_win'] * 100:.0f}%.")
     if gp.get("moves_left") is not None and not gp.get("unlimited") and not (m and m.get("over") and not moves):
         parts.append(f"{gp['moves_left']} move{'s' if gp['moves_left'] != 1 else ''} left this week.")
@@ -331,11 +318,21 @@ def notify_texts(site_data, now_ms, pulse=None):
     if h.get("level") == "bad":
         parts.append("Warning: " + " ".join(h.get("items", [])[:1]))
     morning = {"title": f"Fantasy Hockey \u00b7 {label}", "body": " ".join(parts), "url": "./", "tag": "fh-daily"}
-    if mu:                                        # one push a day: the matchup on top, today's to-do as the last line
-        ls = list(mu["lines"])
-        ls.insert(ls.index(None) if None in ls else 0, " ".join(parts))
-        morning = {"title": mu["title"], "body": "\n".join(x for x in ls if x),
-                   "url": "./?open=matchup", "tag": "fh-daily"}
+    if mu:                                        # one push a day: the matchup, with today's to-do in the middle
+        safe = float(m["p_win"]) >= C.SAFE_WIN and int(m.get("days_left", 99)) <= C.SAFE_DAYS   # ease off late, as the plan does
+        nxt = None if today else next((x for x in moves if first_open is None or x.get("t", 0) > first_open), None)
+        todo = _todo_line(today, claims, nxt, dl if is_today else None, safe)
+        if h.get("level") == "bad":
+            todo += " Warning: " + " ".join(h.get("items", [])[:1])
+        out = list(mu["outlook"])
+        if gp.get("moves_left") is not None and not gp.get("unlimited"):
+            out.append(f"{gp['moves_left']} move{'s' if gp['moves_left'] != 1 else ''} left")
+        body = [mu["night"], todo, " \u00b7 ".join(out)]
+        morning = {"title": mu["title"], "body": "\n".join(x for x in body if x), "url": "./?open=matchup", "tag": "fh-daily"}
+    nowd = datetime.fromtimestamp(now_ms / 1000, D.et_zone()).strftime("%Y-%m-%d")
+    morning["day"] = nowd                         # the server sends it at 11 AM that day (server.daily_tick)
+    if clock and clock.get("dates") and clock["dates"][0] == nowd and clock.get("lock") and clock["lock"][0]:
+        morning["lock"] = clock["lock"][0]        # ...or 90 minutes before an earlier first puck drop
     reminder = None
     if today and is_today:
         reminder = {"title": "Fantasy Hockey \u00b7 moves lock " + (dl or "soon"),
