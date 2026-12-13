@@ -18,7 +18,7 @@ Testing: FH_RECORD=snap.json.gz saves every web response; FH_REPLAY=snap.json.gz
 import json
 import os
 import sys
-from datetime import datetime
+from datetime import datetime, timedelta
 from pathlib import Path
 
 import analyze as A
@@ -149,7 +149,123 @@ def _deadline(clock, i):
         return None
 
 
-def notify_texts(site_data, now_ms):
+PULSE_FILE = "pulse.json"     # in the team's history folder: win chance before each day's games, for "up from 61%"
+PULSE_MIN_MOVE = 0.03         # a move smaller than 3 points of win chance isn't news
+
+
+def _last(name):
+    """'Logan Thompson' -> 'Thompson' (the push has little room)."""
+    parts = str(name or "?").split()
+    return parts[-1] if parts else "?"
+
+
+def _pts(x):
+    return f"{float(x or 0):.1f}"
+
+
+def record_pulse(site_data, now_ms, path=None):
+    """Remember today's win chance while today's games haven't started (the last build before puck drop wins), per
+    matchup. Tomorrow's morning update compares with it: "74%, up from 61% before last night's games". Returns the
+    stored record ({"mp": ..., "days": {date: p}})."""
+    import paths as PTH
+    path = Path(path) if path else PTH.state("history") / PULSE_FILE
+    try:
+        rec = json.loads(path.read_text(encoding="utf-8"))
+        if not isinstance(rec, dict):
+            rec = {}
+    except Exception:
+        rec = {}
+    m, sb, clock = site_data.get("matchup"), site_data.get("sb") or {}, site_data.get("clock")
+    mp = sb.get("mp")
+    if not m or mp is None or m.get("over"):
+        return rec
+    if rec.get("mp") != mp:
+        rec = {"mp": mp, "days": {}}
+    today = datetime.fromtimestamp(now_ms / 1000, D.et_zone()).strftime("%Y-%m-%d")
+    if clock and clock.get("dates") and clock["dates"][0] == today and not D.day_locked(clock, 0, now_ms):
+        rec.setdefault("days", {})[today] = round(float(m["p_win"]), 4)
+        rec["days"] = dict(sorted(rec["days"].items())[-10:])
+        try:
+            path.parent.mkdir(parents=True, exist_ok=True)
+            path.write_text(json.dumps(rec), encoding="utf-8")
+        except Exception as e:
+            print(f"  win-chance pulse not saved ({type(e).__name__}: {e})")
+    return rec
+
+
+def matchup_update(site_data, now_ms, pulse=None):
+    """The daily matchup update (user, 2026-12-13, on ESPN's "Daily Matchup Update" with the score plus the league's top
+    performers: "isn't very helpful"; then "condense the info"). Only YOUR matchup, in three short lines with the morning
+    push's to-do between them:
+      title   : "Up 113.1–91.8 · 74% to win (was 61%)": the score, the chance, and the chance before last night's games
+      night   : "Last night 35.0–12.0 · Thompson 15.0, Hellebuyck 12.4": who won the night and your two best (their best
+                too, only when he beat yours)
+      outlook : "Games left 18–14 · projected 168–141"
+    None when there is no head-to-head points matchup to talk about (categories, total points, no matchup, dead days)."""
+    m, sb = site_data.get("matchup"), site_data.get("sb") or {}
+    if not m or m.get("solo") or m.get("over") or L.cats() or m.get("opp_id") is None:
+        return None
+    g = next((x for x in sb.get("games") or [] if x.get("b") == m["opp_id"]), None)
+    me_id = g["a"] if g else None
+    me, them = float(m["me_now"]), float(m["opp_now"])
+    pct = round(float(m["p_win"]) * 100)
+    y = int(sb.get("today") or 0) - 1                   # last night, as a day of this matchup (-1: the week starts today)
+    was = ""
+    if y >= 0 and pulse and pulse.get("mp") == sb.get("mp"):
+        yday = (datetime.fromtimestamp(now_ms / 1000, D.et_zone()).date() - timedelta(days=1)).isoformat()
+        base = (pulse.get("days") or {}).get(yday)
+        if base is not None and abs(float(m["p_win"]) - base) >= PULSE_MIN_MOVE:
+            was = f" (was {round(base * 100)}%)"
+    if y < 0:
+        title = f"New week vs {m.get('opp_name') or 'your opponent'} \u00b7 {pct}% to win"
+    elif me == them:
+        title = f"Tied at {_pts(me)} \u00b7 {pct}% to win{was}"
+    else:
+        title = f"{'Up' if me > them else 'Down'} {_pts(me)}\u2013{_pts(them)} \u00b7 {pct}% to win{was}"
+    night = None
+    if y >= 0:
+        ad, bd = (g or {}).get("ad") or [], (g or {}).get("bd") or []
+        a = ad[y] if y < len(ad) else None
+        b = bd[y] if y < len(bd) else None
+        bits = [f"Last night {_pts(a)}\u2013{_pts(b)}"] if a is not None and b is not None else []
+        day = (sb.get("dp") or {}).get(str(y)) or {}
+        count = lambda tid: sorted([r for r in day.get(str(tid), []) if r[1] not in ("BN", "IR") and (r[2] or 0) > 0],
+                                   key=lambda r: -r[2])
+        best, theirs = count(me_id)[:2], count(m["opp_id"])[:1]
+        if best:
+            bits.append(", ".join(f"{_last(r[3])} {_pts(r[2])}" for r in best))
+        if theirs and (not best or theirs[0][2] > best[0][2]):
+            bits.append(f"their {_last(theirs[0][3])} {_pts(theirs[0][2])}")
+        night = " \u00b7 ".join(bits) or None
+    out = []
+    if g and g.get("al") is not None and g.get("bl") is not None:
+        out.append(f"Games left {int(g['al'])}\u2013{int(g['bl'])}")
+    if m.get("proj_me") is not None and m.get("proj_opp") is not None:
+        out.append(f"projected {float(m['proj_me']):.0f}\u2013{float(m['proj_opp']):.0f}")
+    return {"title": title, "night": night, "outlook": out}
+
+
+def _todo_line(today, claims, nxt, dl, safe):
+    """The matchup update's to-do line, short: "Today before 7:00 PM: add Kartye, drop Nazar (+2.1)"."""
+    def mv(x):
+        return (f"{_last(x['drop']['n'])} to IR, add {_last(x['add']['n'])}" if x.get("ir")
+                else f"add {_last(x['add']['n'])}, drop {_last(x['drop']['n'])}")
+    if today:
+        gain = sum(float(x.get("gain") or 0) for x in today)
+        s = (f"Today{' before ' + dl if dl else ''}: " + "; ".join(mv(x) for x in today[:3])
+             + (f" (+{gain:.1f})" if gain > 0 else "") + ".")
+        if safe and any("optional" in (x.get("ahead") or "") for x in today):
+            s += " Optional, you're safely ahead."
+    elif safe:
+        s = "Today: nothing to do, you're safely ahead."
+    else:
+        s = "Today: nothing to do." + (f" Next: {nxt['day'].split()[0]}, {mv(nxt)}." if nxt else "")
+    for x in claims[:1]:
+        s += f" Claim {_last(x['add']['n'])} today."
+    return s
+
+
+def notify_texts(site_data, now_ms, pulse=None):
     """(morning alert, pre-game reminder or None). Every move on the plan is one to make, so the alert names them all."""
     clock = site_data.get("clock")
     gp = site_data.get("gameplan") or {}
@@ -189,7 +305,12 @@ def notify_texts(site_data, now_ms):
         now = [x for x in pv.get("moves") or [] if x.get("now")]
         if now:                                   # leftover moves set up next week (weekplan.next_week)
             parts.append(f"Use this week's leftover moves now for next week: " + "; ".join(line(x) for x in now[:3]) + ".")
-    elif m:
+    mu = None
+    try:
+        mu = matchup_update(site_data, now_ms, pulse)
+    except Exception as e:                        # an extra: the plain morning alert still goes out
+        print(f"  matchup update skipped ({type(e).__name__}: {e})")
+    if not mu and m and not (m.get("over") and not moves):
         parts.append(f"Win chance {m['p_win'] * 100:.0f}%.")
     if gp.get("moves_left") is not None and not gp.get("unlimited") and not (m and m.get("over") and not moves):
         parts.append(f"{gp['moves_left']} move{'s' if gp['moves_left'] != 1 else ''} left this week.")
@@ -197,6 +318,21 @@ def notify_texts(site_data, now_ms):
     if h.get("level") == "bad":
         parts.append("Warning: " + " ".join(h.get("items", [])[:1]))
     morning = {"title": f"Fantasy Hockey \u00b7 {label}", "body": " ".join(parts), "url": "./", "tag": "fh-daily"}
+    if mu:                                        # one push a day: the matchup, with today's to-do in the middle
+        safe = float(m["p_win"]) >= C.SAFE_WIN and int(m.get("days_left", 99)) <= C.SAFE_DAYS   # ease off late, as the plan does
+        nxt = None if today else next((x for x in moves if first_open is None or x.get("t", 0) > first_open), None)
+        todo = _todo_line(today, claims, nxt, dl if is_today else None, safe)
+        if h.get("level") == "bad":
+            todo += " Warning: " + " ".join(h.get("items", [])[:1])
+        out = list(mu["outlook"])
+        if gp.get("moves_left") is not None and not gp.get("unlimited"):
+            out.append(f"{gp['moves_left']} move{'s' if gp['moves_left'] != 1 else ''} left")
+        body = [mu["night"], todo, " \u00b7 ".join(out)]
+        morning = {"title": mu["title"], "body": "\n".join(x for x in body if x), "url": "./?open=matchup", "tag": "fh-daily"}
+    nowd = datetime.fromtimestamp(now_ms / 1000, D.et_zone()).strftime("%Y-%m-%d")
+    morning["day"] = nowd                         # the server sends it at 11 AM that day (server.daily_tick)
+    if clock and clock.get("dates") and clock["dates"][0] == nowd and clock.get("lock") and clock["lock"][0]:
+        morning["lock"] = clock["lock"][0]        # ...or 90 minutes before an earlier first puck drop
     reminder = None
     if today and is_today:
         reminder = {"title": "Fantasy Hockey \u00b7 moves lock " + (dl or "soon"),
@@ -436,7 +572,12 @@ def write_notify_payload(site_data, now_ms):
     """The morning push notification (notify_payload.json) and, when today has moves, the pre-game reminder
     (reminder_payload.json). The server sends the reminder with the pre-game build; the plan only lists moves you
     have not made yet, so a move you already made is never in it."""
-    morning, reminder = notify_texts(site_data, now_ms)
+    try:
+        pulse = record_pulse(site_data, now_ms)
+    except Exception as e:
+        print(f"  win-chance pulse skipped ({type(e).__name__}: {e})")
+        pulse = None
+    morning, reminder = notify_texts(site_data, now_ms, pulse)
     Path("notify_payload.json").write_text(json.dumps(morning), encoding="utf-8")
     print(f"  alert text: {morning['title']} | {morning['body']}")
     rp = Path("reminder_payload.json")

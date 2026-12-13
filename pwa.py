@@ -84,7 +84,11 @@ self.addEventListener('notificationclick', function (e) {
   var target = new URL((e.notification.data && e.notification.data.url) || './', self.registration.scope).href;
   e.waitUntil(self.clients.matchAll({ type: 'window', includeUncontrolled: true }).then(function (list) {
     for (var i = 0; i < list.length; i++) {
-      if (list[i].url.indexOf(self.registration.scope) === 0 && 'focus' in list[i]) { return list[i].focus(); }
+      if (list[i].url.indexOf(self.registration.scope) === 0 && 'focus' in list[i]) {
+        var c = list[i], open = /[?&]open=(\w+)/.exec(target);
+        if (open) { try { c.postMessage({ fh: 'open', what: open[1] }); } catch (x) {} }   // e.g. the matchup update opens your matchup
+        return c.focus();
+      }
     }
     return self.clients.openWindow(target);
   }));

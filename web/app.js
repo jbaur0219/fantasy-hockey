@@ -6474,6 +6474,25 @@ $('#sub').textContent=D.league+' \u00b7 record '+D.rec+' \u00b7 updated '+D.upda
 [['overview',overview],['rosterRender',rosterRender],['faRender',faRender],['tradeInit',tradeInit],['leagueRender',leagueRender],
  ['plannerRender',plannerRender],['gameplanRender',gameplanRender],['streamsRender',streamsRender]].forEach(function(x){bootSafe(x[1],x[0]);});
 LK.start();
+/* ---------- a push that names a screen opens it (the morning matchup update: ?open=matchup) ----------
+   Cold start: the address carries ?open=..., which is then wiped so a reload doesn't reopen it. App already running:
+   the service worker posts {fh:'open'} to it. Only "matchup" for now: your own matchup sheet (yours is always first). */
+function pushOpen(what){
+  if(what!=='matchup'||!(D.sb&&D.sb.games&&D.sb.games.length))return;
+  if(SH.open&&document.getElementById('muPage')){muGo(0);return;}
+  showTab('today');
+  setTimeout(function(){muOpen(0);},250);
+}
+function pushOpenStart(){
+  var m=/[?&]open=(\w+)/.exec(location.search);
+  if(m){
+    try{history.replaceState(null,'',location.pathname+location.search.replace(/([?&])open=\w+&?/,'$1').replace(/[?&]$/,'')+location.hash);}catch(e){}
+    setTimeout(function(){pushOpen(m[1]);},400);
+  }
+  if('serviceWorker' in navigator){
+    navigator.serviceWorker.addEventListener('message',function(e){var d=e.data||{};if(d.fh==='open')pushOpen(d.what);});
+  }
+}
 /* ---------- no pinch zoom, double-tap zoom, text selection or image drag (iOS ignores the viewport tag) ---------- */
 (function(){
   var stop=function(e){e.preventDefault();};
@@ -6487,6 +6506,7 @@ bootSafe(appStart,'appStart');
 bootSafe(uiStart,'uiStart');bootSafe(psInit,'psInit');bootSafe(function(){showTab((location.hash||'').slice(1));},'showTab');bootSafe(rkvInit,'rkvInit');
 bootSafe(ewResume,'ewResume');bootSafe(espnSync,'espnSync');
 bootSafe(updStart,'updStart');bootSafe(lvStart,'lvStart');
+bootSafe(pushOpenStart,'pushOpenStart');
 bootSafe(wmMaybe,'wmMaybe');bootSafe(tourMaybe,'tourMaybe');bootSafe(cfgReturn,'cfgReturn');
 window.FH_UP=1;try{sessionStorage.removeItem('fh_boot');}catch(e){}   /* the loader's watchdog: the app has drawn */
 })();

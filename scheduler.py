@@ -4,7 +4,7 @@ Decides whether the site should be rebuilt right now, and starts the build if so
 
 Runs every 10 minutes from watch.py (the Watcher workflow). Four triggers, each at most once per day:
 
-  morning   : from 8:50 AM Eastern -> rebuild, so the site is fresh by 9 AM every day (also sends the morning alert)
+  morning   : from 8:50 AM Eastern -> rebuild, so the site is fresh by 9 AM every day (the morning alert itself goes out at 11 AM, server.daily_tick)
   post-game : every NHL game on that day's slate is over -> rebuild (the build waits ~10 min so stats can settle)
   pre-game  : we are inside the 4 hours before that day's first puck drop -> rebuild (injuries, goalie news, lines)
   lock      : the day's first puck has dropped -> rebuild, so the site drops that day (nobody can be added once the
