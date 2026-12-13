@@ -1867,3 +1867,29 @@ body.nophoto .rkv-r+.rkv-r:before{left:44px}
 .cb-c.lost{background:rgba(255,69,58,.18)}.cb-c.lost i{color:#ff6961}
 
 html.nocaret input,html.nocaret textarea{caret-color:transparent}
+
+/* ---------- First-time tour (tourShow in app.js) and the "Start here" row on Today ---------- */
+.tour{position:fixed;inset:0;z-index:95;background:var(--bg);color:var(--label);display:flex;flex-direction:column;opacity:0;transition:opacity .38s var(--ease);touch-action:pan-x}
+.tour.in{opacity:1}.tour.out{opacity:0;transition-duration:.3s}
+html.tour-on,html.tour-on body{overflow:hidden}
+.tr-skip{position:absolute;top:calc(var(--sat) + 14px);right:12px;z-index:2;border:0;background:transparent;color:var(--tint);font:600 17px/22px -apple-system,system-ui,sans-serif;padding:8px 12px;transition:opacity .25s var(--ease)}
+.tr-skip:active,.tr-go:active{opacity:.5;transition-duration:0s}
+.tr-trk{flex:1;display:flex;overflow-x:auto;overflow-y:hidden;scroll-snap-type:x mandatory;scrollbar-width:none;overscroll-behavior:contain}
+.tr-trk::-webkit-scrollbar{display:none}
+.tr-p{flex:none;width:100%;box-sizing:border-box;scroll-snap-align:center;scroll-snap-stop:always;display:flex;flex-direction:column;align-items:center;text-align:center;
+  padding:calc(var(--sat) + 12vh) 30px 12px;overflow-y:auto}
+.tr-ic{width:84px;height:84px;border-radius:22px;display:flex;align-items:center;justify-content:center;color:#fff;box-shadow:0 8px 22px rgba(0,0,0,.18)}
+.tr-ic svg{width:44px;height:44px}
+.tr-t{margin-top:26px;font-size:30px;font-weight:700;letter-spacing:-.02em}
+.tr-s{margin-top:4px;font-size:17px;color:var(--label2)}
+.tr-l{margin-top:26px;max-width:340px;text-align:left}
+.tr-l p{margin:0 0 14px;font-size:17px;line-height:1.35;letter-spacing:-.01em}
+.tr-ft{padding:8px 24px calc(var(--sab) + 22px);display:flex;flex-direction:column;align-items:center;gap:18px}
+.tr-dots{display:flex;gap:8px}
+.tr-dots i{width:8px;height:8px;border-radius:4px;background:var(--label3);transition:width .35s var(--soft-spring),background .25s var(--ease)}
+.tr-dots i.on{width:22px;background:var(--tint)}
+.tr-go{width:100%;max-width:360px;border:0;border-radius:999px;background:var(--tint);color:#fff;font:600 17px/22px -apple-system,system-ui,sans-serif;padding:15px 20px}
+.nx{position:relative}
+.nx-x{position:absolute;top:6px;right:8px;width:30px;height:30px;border:0;border-radius:50%;background:transparent;color:var(--label3);font-size:22px;line-height:1;padding:0}
+.nx-x:active{opacity:.5}
+.nx .row-m{padding-right:22px}
