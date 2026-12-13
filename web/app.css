@@ -2035,3 +2035,26 @@ body.nophoto .rec2-r+.rec2-r:before{left:0}
 .tb-v{flex:none;width:52px;text-align:right;font:700 18px/22px ui-rounded,"SF Pro Rounded",-apple-system,system-ui,sans-serif;font-variant-numeric:tabular-nums}
 .tb-r .tb-g{width:30px;font-weight:600;font-size:16px;color:var(--label2)}
 .tb-go{font-style:normal;color:var(--tint);font-weight:600}
+/* Swap lab > who to look at: matchup-sheet style (2026-12-13) */
+.au2-k{display:flex;justify-content:space-between;font-size:12px;font-weight:600;letter-spacing:.04em;text-transform:uppercase;color:var(--label3);margin:14px 2px 0}
+.au2{padding:12px 0;border-top:.5px solid var(--sep)}
+.au2-k+.au2{border-top:0}
+.au2-h{display:flex;align-items:center;gap:12px}
+.au2-h .av{width:40px!important;height:40px!important;margin:0!important;flex:none}
+.au2-h .av .tl{display:block!important;width:18px;height:18px;right:-5px;bottom:-4px}
+.au2-m{flex:1;min-width:0}
+.au2-n{display:flex;align-items:center;gap:6px;min-width:0}
+.au2-n a.pl{font-weight:600;font-size:17px;color:var(--label);white-space:nowrap;overflow:hidden;text-overflow:ellipsis;min-width:0}
+.au2-s{font-size:13.5px;color:var(--label2);margin-top:1px}
+.au2-v{flex:none;min-width:44px;text-align:right;font:700 19px/23px ui-rounded,"SF Pro Rounded",-apple-system,system-ui,sans-serif;font-variant-numeric:tabular-nums}
+.au2-w{font-size:14px;line-height:1.35;color:var(--label2);margin:8px 0 0 52px}
+.au2-o{margin:10px 0 0 52px}
+.au2-ot{font-size:12px;font-weight:600;letter-spacing:.04em;text-transform:uppercase;color:var(--label3);margin-bottom:2px}
+.au2-r{display:flex;align-items:center;gap:10px;padding:6px 0;border-top:.5px solid var(--sep)}
+.au2-ot+.au2-r{border-top:0}
+.au2-rm{flex:1;min-width:0;display:flex;flex-direction:column}
+.au2-rm a.pl{font-weight:600;font-size:15px;color:var(--label);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.au2-rm span{font-size:12.5px;color:var(--label2)}
+.au2-r .au2-v{font-size:17px}
+body.nophoto .au2-h .av{display:none!important}
+body.nophoto .au2-w,body.nophoto .au2-o{margin-left:0}

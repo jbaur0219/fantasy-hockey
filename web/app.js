@@ -1957,15 +1957,18 @@ function auditHtml4(){
   var h='<div class="card"><h2>Your roster: who to look at this week</h2>';
   h+='<div class="muted">Skaters who are underperforming for their role, have a light schedule, or may be losing ice time. Not automatic drops: the move plan only suggests them when a replacement clearly pays off.</div>';
   if(!A2.length)h+='<div class="good" style="margin-top:6px">No skater on your roster is underperforming, on a light schedule, or losing role right now.</div>';
-  A2.forEach(function(a,i){
-    /* headshot sits beside the name as a block (inline headshots overlapped the wrapped line below); names inside sentences get none */
-    var tg=(a.rl?['<b>'+esc(rlTxt(a.rl))+'</b>']:[]).concat(a.tags.map(function(t){return '<span class="'+(t.k==='under'||t.k==='role'?'warn':'muted')+'">'+esc(t.t)+'</span>';}));
-    h+='<div class="step au"><div class="num" style="background:'+(a.sev>=3?'var(--amber)':'var(--gray)')+'">'+(i+1)+'</div><div class="au-b">'
-    +'<div class="au-h">'+avHtml(a.id,a.tm)+'<div class="au-t"><div class="au-n"><a class="pl" data-noav="1" data-id="'+a.id+'">'+esc(a.n)+'</a> <span class="muted">'+esc(a.pos)+' &middot; '+esc(a.tm)+' &middot; '+esc(a.slot)+'</span></div>'
-    +'<div class="au-s">'+tg.join(' &middot; ')+'</div></div></div>'
-    +'<ul class="why">'+a.why.map(function(x){return '<li>'+esc(x)+'</li>';}).join('')+'</ul>';
-    if(a.repl&&a.repl.length)h+='<div class="why au-o"><b>Better options this week:</b> '+a.repl.map(function(r){return '<a class="pl" data-noav="1" data-id="'+r.id+'">'+esc(r.n)+'</a> ('+esc(r.rl||'')+', '+esc(r.tm)+', '+r.gl+' gm, about '+f(r.e,1)+' pts vs '+f(a.e,1)+')';}).join(' &middot; ')+'</div>';
-    h+='</div></div>';});
+  /* matchup-sheet style (2026-12-13): one row per flagged player with his points this week in a right-hand column,
+     the reason as one plain line, and the better options as small rows whose points sit in the same column */
+  function auRl(t){return String(t).replace(/\b[FD]\d(?: - PP\d)?\b/g,function(m){return rlTxt(m);});}
+  if(A2.length)h+='<div class="au2-k"><span></span><span>Pts this week</span></div>';
+  A2.forEach(function(a){
+    var tg=(a.rl?[esc(rlTxt(a.rl))]:[]).concat(a.tags.map(function(t){return '<span class="'+(t.k==='under'||t.k==='role'?'warn':'')+'">'+esc(t.t)+'</span>';}));
+    h+='<div class="au2"><div class="au2-h">'+avHtml(a.id,a.tm)+'<div class="au2-m"><div class="au2-n"><a class="pl" data-noav="1" data-id="'+a.id+'">'+esc(a.n)+'</a><i class="rd-ps">'+esc(a.pos)+(a.slot==='BN'?' &middot; Bench':'')+'</i></div>'
+      +'<div class="au2-s">'+tg.join(' &middot; ')+'</div></div><b class="au2-v">'+f(a.e,1)+'</b></div>'
+      +a.why.map(function(x){return '<div class="au2-w">'+esc(auRl(x))+'</div>';}).join('');
+    if(a.repl&&a.repl.length)h+='<div class="au2-o"><div class="au2-ot">Better this week</div>'+a.repl.map(function(r){
+      return '<div class="au2-r"><div class="au2-rm"><a class="pl" data-noav="1" data-id="'+r.id+'">'+esc(r.n)+'</a><span>'+esc(r.tm)+(r.rl?' &middot; '+esc(rlTxt(r.rl)):'')+' &middot; '+r.gl+' gm</span></div><b class="au2-v good">'+f(r.e,1)+'</b></div>';}).join('')+'</div>';
+    h+='</div>';});
   h+='</div>';
   return h+whatifHtml()+weekHtml();
 }
