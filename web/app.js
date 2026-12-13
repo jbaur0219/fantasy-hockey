@@ -3155,7 +3155,7 @@ function uiToday(){
   var fx=si>=0?tdFixes(si,S).filter(function(x){return !dropT[x.b.id];}):[];
   UI.exp=UI.exp||{};
   /* To do (2026-11-27): everything to do before the first puck drop, one checklist: waiver claims, moves, lineup changes */
-  h+='<div class="sec"><div class="sec-h"><span>To do</span>'+(lk?'<span class="sec-r">'+SF.clock+(isToday?'':esc(tdDayWord(fi))+', ')+(isToday?'Before ':'before ')+etTime(lk)+'</span>':'')+'</div><div class="grp">';
+  h+='<div class="sec" id="tdSec"><div class="sec-h"><span>To do</span>'+(lk?'<span class="sec-r">'+SF.clock+(isToday?'':esc(tdDayWord(fi))+', ')+(isToday?'Before ':'before ')+etTime(lk)+'</span>':'')+'</div><div class="grp">';
   if(warn)h+='<div class="row"><span class="ric wn">'+SF.warn+'</span><div class="row-m"><div class="row-t">Check the data</div><div class="row-s">'+esc(warn)+'</div></div></div>';
   h+=gpPendingRows(P);
   if(all.length||cl.length||fx.length){
@@ -3205,6 +3205,7 @@ function uiToday(){
   });
   if(isToday&&!gl.length)h+='<div class="row"><span class="ric gy">'+SF.clock+'</span><div class="row-m"><div class="row-s">None of your goalies play</div></div></div>';
   h+='</div><div class="sec-f">Lineup changes are made in '+pfN()+' &middot; updated '+esc(String(D.updated||'').replace(/^.*?,\s*/,''))+'</div></div>';
+  h=tdNext(all.length+cl.length+fx.length,isToday,lk,tdDayWord(fi))+h;
   uiPut('Today',h,{v:'today',s:'main',c:0});
   ewWeekAuto();
   glCount(document.getElementById('s-today-main'));
@@ -3747,6 +3748,95 @@ document.addEventListener('click',function(e){
   if(e.target.closest('[data-wmx]'))wmClose();
 });
 
+/* ---------- First-time tour (user, 2026-12-13: a friend who started using the app said "I don't really know how to use it") ----------
+   Four swipeable cards the first time the app opens on a phone: Today, Moves, how to act on a suggestion, the rest of the tabs.
+   Skippable at any step, shown once (localStorage fh_tour), reopened from Settings > Help > Take the tour. Never on top of a
+   sheet or the week-result moment. For the first 7 days Today also leads with a "Start here" row (tdNext in uiToday). */
+var TOUR=[
+  {c:'#007aff',ic:'<path d="M3 11l9-8 9 8v9a1 1 0 0 1-1 1h-5v-6H9v6H4a1 1 0 0 1-1-1z"/>',t:'Today',s:'Your week at a glance',
+   l:['The scoreboard is your matchup and your chance to win. Tap it for the full head-to-head.','Under it, To do is your checklist for today: everything worth doing before the first puck drops.','Tonight shows every NHL game and how your players are doing in it.']},
+  {c:'#34c759',ic:'<path d="M7 4L3 8l4 4M3 8h14M17 20l4-4-4-4M21 16H7"/>',t:'Moves',s:'What to add, drop and start',
+   l:['Game plan lists the pickups that earn you the most points this week, day by day.','Each one says who to add, who to drop and why. Tap it to see the reasoning.','Swap lab and Streams are there when you want to dig deeper.']},
+  {c:'#ff9500',ic:'<path d="M5 12.5l4.5 4.5L19 7"/>',t:'Acting on a suggestion',s:'You stay in control',
+   l:['Make the move in your fantasy app, then tap the circle next to it on To do to check it off.','If your account is linked, some moves have a Do it in ESPN button that makes the change after you confirm.','Nothing ever changes in your league unless you tap.']},
+  {c:'#5856d6',ic:'<path d="M5 21V10M12 21V3M19 21v-7"/>',t:'Everything else',s:'Roster, Players and League',
+   l:['Roster shows your lineup day by day, with who plays and who sits.','Players finds free agents and ranks everyone.','League has every matchup, the standings and the trade lab. The person button at the top left opens Settings, and you can replay this tour there.']}
+];
+var TR={open:false,i:0};
+function tourSeen(){try{return localStorage.getItem('fh_tour')==='1';}catch(e){return true;}}
+function tourMark(){try{localStorage.setItem('fh_tour','1');}catch(e){}}
+function tourMaybe(){
+  var force=/[?&]tour\b/.test(location.search);
+  if(TR.open||(!force&&tourSeen()))return;
+  setTimeout(function(){
+    if(TR.open)return;
+    var mo=document.getElementById('modal');
+    if(document.getElementById('wm')||(mo&&getComputedStyle(mo).display!=='none')){setTimeout(tourMaybe,1500);return;}
+    tourShow();
+  },900);
+}
+function tourShow(){
+  if(TR.open)return;TR.open=true;TR.i=0;
+  var el=document.createElement('div');el.id='tour';el.className='tour';el.setAttribute('role','dialog');el.setAttribute('aria-modal','true');el.setAttribute('aria-label','Quick tour');
+  var pages=TOUR.map(function(c,i){
+    return '<div class="tr-p" data-i="'+i+'"><span class="tr-ic" style="background:'+c.c+'"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">'+c.ic+'</svg></span>'
+      +'<div class="tr-t">'+esc(c.t)+'</div><div class="tr-s">'+esc(c.s)+'</div><div class="tr-l">'+c.l.map(function(x){return '<p>'+esc(x)+'</p>';}).join('')+'</div></div>';}).join('');
+  el.innerHTML='<button type="button" class="tr-skip" data-tr="skip">Skip</button><div class="tr-trk">'+pages+'</div>'
+    +'<div class="tr-ft"><div class="tr-dots">'+TOUR.map(function(c,i){return '<i'+(i?'':' class="on"')+'></i>';}).join('')+'</div>'
+    +'<button type="button" class="tr-go" data-tr="next">Next</button></div>';
+  document.body.appendChild(el);document.documentElement.classList.add('tour-on');
+  var trk=el.querySelector('.tr-trk');
+  trk.addEventListener('scroll',function(){
+    var i=Math.max(0,Math.min(TOUR.length-1,Math.round(trk.scrollLeft/Math.max(1,trk.clientWidth))));
+    if(i!==TR.i)tourSet(i,true);
+  },{passive:true});
+  requestAnimationFrame(function(){requestAnimationFrame(function(){el.classList.add('in');});});
+}
+function tourSet(i,fromScroll){
+  var el=document.getElementById('tour');if(!el)return;
+  TR.i=i;
+  var d=el.querySelectorAll('.tr-dots i');for(var k=0;k<d.length;k++)d[k].className=k===i?'on':'';
+  el.querySelector('.tr-go').textContent=i===TOUR.length-1?'Get started':'Next';
+  el.querySelector('.tr-skip').style.opacity=i===TOUR.length-1?'0':'';
+  if(!fromScroll){var trk=el.querySelector('.tr-trk');trk.scrollTo({left:i*trk.clientWidth,behavior:'smooth'});}
+}
+function tourClose(){
+  var el=document.getElementById('tour');tourMark();TR.open=false;
+  if(!el)return;
+  el.classList.remove('in');el.classList.add('out');document.documentElement.classList.remove('tour-on');
+  setTimeout(function(){if(el.parentNode)el.parentNode.removeChild(el);},380);
+}
+document.addEventListener('click',function(e){
+  var b=e.target&&e.target.closest&&e.target.closest('#tour [data-tr]');
+  if(b){var k=b.getAttribute('data-tr');
+    if(k==='skip'){tourClose();return;}
+    if(TR.i>=TOUR.length-1)tourClose();else tourSet(TR.i+1);return;}
+  var g=e.target&&e.target.closest&&e.target.closest('[data-tdgo]');
+  if(g){var sc=document.getElementById('tdSec');if(sc){var y=sc.getBoundingClientRect().top+(window.pageYOffset||0)-70;window.scrollTo({top:Math.max(0,y),behavior:'smooth'});}return;}
+  var x=e.target&&e.target.closest&&e.target.closest('[data-nxx]');
+  if(x){e.preventDefault();try{localStorage.setItem('fh_nx','off');}catch(_){}var r=x.closest('.nx');if(r&&r.parentNode)r.parentNode.removeChild(r);}
+});
+/* "Start here": for the first 7 days on a phone, the top of Today says what to do next (user, 2026-12-13: "one clear do this
+   next at the top of Today for new users"). Counts the same To do list the section below shows; taps scroll to it. */
+function tdNextOn(){
+  try{
+    if(localStorage.getItem('fh_nx')==='off')return false;
+    var t=+localStorage.getItem('fh_first')||0,now=Date.now();
+    if(!t){localStorage.setItem('fh_first',String(now));return true;}
+    return now-t<7*864e5;
+  }catch(e){return false;}
+}
+function tdNext(n,isToday,lk,dayWord){
+  if(!tdNextOn())return '';
+  var ic=function(c,p){return '<span class="ric '+c+'"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">'+p+'</svg></span>';};
+  var x='<button type="button" class="nx-x" data-nxx="1" aria-label="Hide">&times;</button>';
+  if(n>0)return '<div class="sec nx"><div class="grp"><button type="button" class="row" data-tdgo="1">'+ic('','<path d="M5 12h14M13 6l6 6-6 6"/>')
+    +'<div class="row-m"><div class="row-t">Start here: '+n+' thing'+(n===1?'':'s')+' to do</div><div class="row-s">'
+    +(lk?(isToday?'Before ':esc(dayWord)+', before ')+etTime(lk)+'. ':'')+'Tap to see your checklist.</div></div></button>'+x+'</div></div>';
+  return '<div class="sec nx"><div class="grp"><div class="row">'+ic('ok','<path d="M5 12.5l4.5 4.5L19 7"/>')+'<div class="row-m"><div class="row-t">You’re all set '+(isToday?'today':'for now')
+    +'</div><div class="row-s">Nothing to do right now. Open Moves to see what’s coming this week.</div></div></div>'+x+'</div></div>';
+}
+
 /* ---------- Settings (user, 2026-12-10 10:51 PM ET: "adding a settings section could be cool, where they can view their
    account, change settings, stuff like that"). One sheet, opened from the person button at the left of the nav bar: account,
    alerts, display, and the help pages that used to be League > Help (one fewer tab). An iOS grouped list; the two help
@@ -3778,6 +3868,7 @@ var CFG_IC={
   door:['#ff9500',CFG_G('<path d="M14 4H6.5A1.5 1.5 0 0 0 5 5.5v13A1.5 1.5 0 0 0 6.5 20H14"/><path d="M10 12h10M17 8.5l3.5 3.5-3.5 3.5"/>')],
   bell:['#ff3b30',CFG_G('<path d="M12 3.5a5.5 5.5 0 0 0-5.5 5.5v3.8L5 16h14l-1.5-3.2V9A5.5 5.5 0 0 0 12 3.5z" fill="currentColor" stroke="none"/><path d="M10 18.5a2 2 0 0 0 4 0" />')],
   photo:['#007aff',CFG_G('<rect x="3.5" y="5" width="17" height="14" rx="2.5"/><circle cx="9" cy="10" r="1.6" fill="currentColor"/><path d="M4 17l5-4.5 3.5 3 3-2.5 4.5 4"/>')],
+  tour:['#007aff',CFG_G('<path d="M12 3.5l2.2 5.3 5.8.5-4.4 3.8 1.4 5.6L12 15.6l-5 3.1 1.4-5.6L4 9.3l5.8-.5z"/>')],
   book:['#8e8e93',CFG_G('<path d="M12 6.5C10 5 7 4.5 4 5v13.5c3-.5 6 0 8 1.5 2-1.5 5-2 8-1.5V5c-3-.5-6 0-8 1.5zM12 6.5V20"/>')],
   hour:['#ff9500',CFG_G('<path d="M7 3.5h10M7 20.5h10M8 3.5c0 4.5 8 4.5 8 8.5s-8 4-8 8.5M16 3.5c0 4.5-8 4.5-8 8.5"/>')],
   up:['#34c759',CFG_G('<path d="M12 19V5M6 11l6-6 6 6"/>')],
@@ -3834,7 +3925,8 @@ function cfgHtml(){
   h+=cfgSec('League',cfgRow('League type','<span class="st-v">'+esc(lkName(lkNow()))+'</span>',{tag:'button',attr:' data-set="kind"',go:1,ic:cfgIc('hour')}),
     lkNow()==='redraft'?'':'The app also looks at the next seasons for this league.');
   var lv=cfgHealth();
-  h+=cfgSec('Help',cfgRow('What the terms mean','',{tag:'button',attr:' data-set="terms"',go:1,ic:cfgIc('book')})
+  h+=cfgSec('Help',cfgRow('Take the tour','',{tag:'button',attr:' data-set="tour"',go:1,ic:cfgIc('tour')})
+    +cfgRow('What the terms mean','',{tag:'button',attr:' data-set="terms"',go:1,ic:cfgIc('book')})
     +cfgRow('Data health','<span class="st-v">'+(lv[0]==='good'?'All good':lv[0]==='warn'?'Some missing':'Missing')+'</span>',{tag:'button',attr:' data-set="health"',go:1,ic:cfgIc('pulse')}),
     'Updated '+esc(D.updated)+'.');
   if(u)h+=cfgSec('',cfgRow('Sign Out','',{tag:'button',attr:' data-set="out"',cls:'st-out'}));
@@ -3985,6 +4077,7 @@ document.addEventListener('click',function(e){
   var t=e.target&&e.target.closest&&e.target.closest('#modal [data-set]');if(!t)return;
   var k=t.getAttribute('data-set');
   if(k==='terms'||k==='health'||k==='add'||k==='kind'){CFG.lkErr='';cfgShow(cfgPage(k),'r');return;}
+  if(k==='tour'){closeModal();setTimeout(tourShow,420);return;}
   if(k==='refer'){CFG.ref={};cfgShow(cfgPage('refer'),'r');return;}
   if(k==='users'){CFG.rm=null;CFG.uerr='';cfgShow(cfgPage('users'),'r');usersLoad();return;}
   if(k==='refsend'){var R=CFG.ref||{},m=document.getElementById('refMsg'),
@@ -6185,6 +6278,6 @@ bootSafe(appStart,'appStart');
 bootSafe(uiStart,'uiStart');bootSafe(psInit,'psInit');bootSafe(function(){showTab((location.hash||'').slice(1));},'showTab');bootSafe(rkvInit,'rkvInit');
 bootSafe(ewResume,'ewResume');bootSafe(espnSync,'espnSync');
 bootSafe(updStart,'updStart');bootSafe(lvStart,'lvStart');
-bootSafe(wmMaybe,'wmMaybe');bootSafe(cfgReturn,'cfgReturn');
+bootSafe(wmMaybe,'wmMaybe');bootSafe(tourMaybe,'tourMaybe');bootSafe(cfgReturn,'cfgReturn');
 window.FH_UP=1;try{sessionStorage.removeItem('fh_boot');}catch(e){}   /* the loader's watchdog: the app has drawn */
 })();
