@@ -5053,20 +5053,51 @@ function muPts(p,st,S,k){
   if(st.on&&st.up&&!st.np&&p.out!=null)return '<span class="mu-pj">'+f(p.out,1)+'</span>';
   return '<span class="mu-dash">&ndash;</span>';
 }
+/* the matchup sheet, "Split court" (2026-12-13): each side is its own tinted panel with a gray rail between the two point
+   columns, like ESPN but with more contrast. Rows are NOT paired as head-to-head: the higher of two players is never
+   highlighted (the user: hockey slots are generic and people don't play every day). Each player shows his NHL team logo, his
+   game's state (puck drop, live score and clock, or W/L final) and, once he has played, his stat line. */
+function muLogo(tm){
+  if(!tm||!/^[A-Za-z]{2,4}$/.test(tm)||tm==='FA')return '';
+  var lp='/i/teamlogos/nhl/500/'+String(tm).toLowerCase()+'.png';
+  return '<img class="tl" src="'+ESPN_RS+lp+'&w=60&h=60&scale=crop" data-full="https://a.espncdn.com'+lp+'" alt="" onerror="avErr(this)">';
+}
+/* a finished game's stat line from the game log, worded like the live one ("1G 2A 5 SOG", "28 saves, 2 GA, win") */
+function muGlLn(p,r){
+  if(!r)return '';
+  if(p.grp==='G'){var g=[(+r[6]||0)+' saves',(+r[5]||0)+' GA'];if(+r[4])g.push('win');if(+r[8])g.push('shutout');return g.join(', ');}
+  var b=[];if(+r[4])b.push(r[4]+'G');if(+r[5])b.push(r[5]+'A');if(+r[6])b.push(r[6]+' SOG');return b.join(' ')||'No points';
+}
+function muCourt(rows,ph){return rows?'<div class="mu-ct"'+(ph?' style="--ha:'+ph[0]+';--hb:'+ph[1]+'"':'')+'>'+rows+'</div>':'';}
+function muRow(ca,pa,pb,cb){return '<div class="mu-lr">'+ca+'<div class="mu-p a">'+pa+'</div><i class="mu-rl" aria-hidden="true"></i><div class="mu-p b">'+pb+'</div>'+cb+'</div>';}
+function muName(p,right){
+  return '<span class="mu-nm">'+(right?muInj(p):muLogo(p.tm))+'<a class="pl" data-noav="1" data-id="'+p.id+'">'+esc(shortName(p.n))+'</a>'+(right?muLogo(p.tm):muInj(p))+'</span>';
+}
+/* today: the game line from the Roster day view's own rules (live score and clock, W/L final, puck drop, not starting) */
 function muCell(p,S,right,k){
   if(!p)return '<div class="mu-c empty'+(right?' r':'')+'"><span class="mu-dash">Empty</span></div>';
-  var st=muStatus(p,S,k);
-  return '<div class="mu-c'+(st.on&&!st.np?'':' off')+(right?' r':'')+'"><span class="mu-nm">'+(right?muInj(p):'')+'<a class="pl" data-noav="1" data-id="'+p.id+'">'+esc(shortName(p.n))+'</a>'+(right?'':muInj(p))+'</span>'
-    +'<span class="mu-g">'+esc(p.pos)+' '+esc(p.tm)+' &middot; '+st.t+'</span></div>';
+  var st=muStatus(p,S,k),gt=st.t,lv=false,ln='';
+  if(k==null){
+    var t=rdT(S),rs=rdState(p,t,S);
+    if(rs.g){gt=rdGameTxt(p,rs,t,S);lv=rs.st==='live';}
+    /* live: score and clock as two pieces that wrap as a whole ("vs OTT 4-2" / "2nd 7:42"), never mid-clock */
+    if(lv&&rs.e&&!rs.np){var e=rs.e,ab=lvAb(p.tm),me=e.h.ab===ab?e.h:e.a,ot=me===e.h?e.a:e.h;
+      gt='<span class="mu-nw"><span class="sb-live"></span> '+(rs.g[2]?'vs ':'@')+esc(rs.g[1])+' '+me.sc+'&ndash;'+ot.sc+'</span>'+(e.det?' &middot; <span class="mu-nw">'+esc(String(e.det).replace(/\s*-\s*/,' '))+'</span>':'');}
+    if(rs.st==='live'||rs.st==='final'){var L=lvGet(p.id);if(L&&L.s)ln=L.s.charAt(0).toUpperCase()+L.s.slice(1);}
+    /* every game that is over shows its stat line, like ESPN, not only games the live feed read (2026-12-13) */
+    if(!ln&&rs.st==='final')ln=muGlLn(p,glRows(p.id).filter(function(r){return muEtd(r[0])===S.dates[t];})[0]);
+  }
+  return '<div class="mu-c'+(st.on&&!st.np?'':' off')+(right?' r':'')+'">'+muName(p,right)
+    +'<span class="mu-g'+(lv?' lv':'')+'">'+gt+'</span>'+(ln?'<span class="mu-sl">'+esc(ln)+'</span>':'')+'</div>';
 }
-function muGroup(label,A,B,S,k){
+function muGroup(label,A,B,S,k,ph){
   var n=Math.max(A.length,B.length);if(!n)return '';
-  var h='<div class="mu-gh">'+label+'</div>';
+  var h='';
   for(var i=0;i<n;i++){
     var a=A[i],b=B[i],sa=a?muStatus(a,S,k):null,sb=b?muStatus(b,S,k):null;
-    h+='<div class="mu-lr">'+muCell(a,S,false,k)+'<div class="mu-p">'+(a?muPts(a,sa,S,k):'')+'</div><div class="mu-p">'+(b?muPts(b,sb,S,k):'')+'</div>'+muCell(b,S,true,k)+'</div>';
+    h+=muRow(muCell(a,S,false,k),a?muPts(a,sa,S,k):'',b?muPts(b,sb,S,k):'',muCell(b,S,true,k));
   }
-  return h;
+  return '<div class="mu-gh">'+label+'</div>'+muCourt(h,ph);
 }
 function muSlots(t,slot,S,k){
   return muPl(t,S).filter(function(p){return muSl(t,p,S,k)===slot;}).sort(function(x,y){
@@ -5120,19 +5151,26 @@ function muG(g,S){
 function muTonight(g,S){
   g=muG(g,S);
   var A=muTeam(g.a),B=muTeam(g.b),t=Math.min(S.today,S.dates.length-1),sh=muShown(S),i=sh==null?t:sh,past=sh!=null&&sh<t,fut=sh!=null&&sh>t,k=fut?i:null;
-  function playing(T){return muPl(T,S).filter(function(p){var st=muStatus(p,S);return ['F','D','G','UTIL'].indexOf(muSl(T,p,S))>=0&&st.on&&!st.np;}).length;}
+  /* where each side stands today: starters whose game is over, on now, and still to come (rows no longer compete one on one) */
+  function playing(T){
+    var c={final:0,live:0,up:0};
+    muPl(T,S).forEach(function(p){if(['F','D','G','UTIL'].indexOf(muSl(T,p,S))<0)return;var rs=rdState(p,t,S);if(rs.g&&!rs.np&&c[rs.st]!=null)c[rs.st]++;});
+    var o=[];if(c.final)o.push(c.final+' done');if(c.live)o.push('<b class="mu-lvn">'+c.live+' live</b>');if(c.up)o.push(c.up+' left');
+    return o.length?o.join(' &middot; '):'No games';
+  }
   var pill=sh!=null?esc(dayShort(S.labels[i])):(S.done?'Last day':'Today');
   function side(T,pts,id){
     if(fut){var fs=muFutSum(T,S,k);return '<div><b class="mu-pjb">'+f(fs.pj,1)+'</b><span id="'+id+'">'+fs.n+' playing &middot; proj</span></div>';}
-    return '<div><b>'+(pts==null?'0.0':f(pts,1))+'</b><span id="'+id+'">'+(past?'':playing(T)+' playing')+'</span></div>';
+    return '<div><b>'+(pts==null?'0.0':f(pts,1))+'</b><span id="'+id+'">'+(past?'':playing(T))+'</span></div>';
   }
   var h='<div class="mu-sumw"><div class="mu-sum">'+side(A,g.ad[i],'muPa')
     +'<button type="button" class="mu-sk mu-pick'+(MU.dd?' open':'')+(sh==null&&!S.done?' now':'')+'" data-mud="tg" aria-haspopup="listbox" aria-expanded="'+(MU.dd?'true':'false')+'" aria-label="Choose a day. Showing '+pill+'">'+pill+'<span class="mu-cv">'+MU_CV+'</span></button>'
     +side(B,g.bd[i],'muPb')+'</div>'+muDayMenu(g,S,t,i)+'</div>';
   if(past){return h+'<div id="muPast"><div class="gl-wait"><span class="spin"></span>Loading</div></div>';}
-  h+=muGroup('Forwards',muSlots(A,'F',S,k),muSlots(B,'F',S,k),S,k)+muGroup('Defense',muSlots(A,'D',S,k),muSlots(B,'D',S,k),S,k)
-    +muGroup('Utility',muSlots(A,'UTIL',S,k),muSlots(B,'UTIL',S,k),S,k)+muGroup('Goalies',muSlots(A,'G',S,k),muSlots(B,'G',S,k),S,k);
-  var bn=muGroup('Bench',muSlots(A,'BN',S,k),muSlots(B,'BN',S,k),S,k);
+  var ph=pairHues(A,B);
+  h+=muGroup('Forwards',muSlots(A,'F',S,k),muSlots(B,'F',S,k),S,k,ph)+muGroup('Defense',muSlots(A,'D',S,k),muSlots(B,'D',S,k),S,k,ph)
+    +muGroup('Utility',muSlots(A,'UTIL',S,k),muSlots(B,'UTIL',S,k),S,k,ph)+muGroup('Goalies',muSlots(A,'G',S,k),muSlots(B,'G',S,k),S,k,ph);
+  var bn=muGroup('Bench',muSlots(A,'BN',S,k),muSlots(B,'BN',S,k),S,k,ph);
   if(bn)h+='<details class="mu-bn"><summary>Bench</summary>'+bn.replace('<div class="mu-gh">Bench</div>','')+'</details>';
   if(fut){
     var miss=[A,B].filter(function(T){return !muFutKnown(T,S,k);}).map(function(T){return esc(T.name);});
@@ -5172,15 +5210,16 @@ function muPastFill(g,S,i){
     function cell(x,right){
       if(!x)return '<div class="mu-c'+(right?' r':'')+'"></div>';
       var p=x.p,tag=(x.bench&&!x.ir)?'Bench':'';
-      return '<div class="mu-c'+(x.bench?' off':'')+(right?' r':'')+'"><span class="mu-nm">'+(right?muInj(p):'')+'<a class="pl" data-noav="1" data-id="'+p.id+'">'+esc(shortName(p.n))+'</a>'+(right?'':muInj(p))+'</span>'
-        +'<span class="mu-g">'+esc(p.pos)+' '+esc(p.tm)+(x.r?' &middot; '+glOpp(x.r):'')+(tag?' &middot; <b class="mu-bt">'+tag+'</b>':'')+'</span></div>';
+      return '<div class="mu-c'+(x.bench?' off':'')+(right?' r':'')+'">'+muName(p,right)
+        +'<span class="mu-g">'+esc(p.pos)+(x.r?' &middot; '+glOpp(x.r):'')+(tag?' &middot; <b class="mu-bt">'+tag+'</b>':'')+'</span>'+(x.r?'<span class="mu-sl">'+esc(muGlLn(p,x.r))+'</span>':'')+'</div>';
     }
-    function pts(x){return '<div class="mu-p">'+(x?muNum(x.p.id,x.pts,'d'+i,x.bench?'mu-bpts':x.pts<0?'mu-neg':''):'')+'</div>';}
+    function pts(x){return x?muNum(x.p.id,x.pts,'d'+i,x.bench?'mu-bpts':x.pts<0?'mu-neg':''):'';}
+    var ph=pairHues(A,B);
     function block(label,la,lb,sub){
       var n=Math.max(la.length,lb.length);if(!n)return '';
-      var h='<div class="mu-gh">'+label+(sub?' <span class="mu-gs">'+sub+'</span>':'')+'</div>';
-      for(var k=0;k<n;k++)h+='<div class="mu-lr">'+cell(la[k],false)+pts(la[k])+pts(lb[k])+cell(lb[k],true)+'</div>';
-      return h;
+      var r='';
+      for(var k=0;k<n;k++)r+=muRow(cell(la[k],false),pts(la[k]),pts(lb[k]),cell(lb[k],true));
+      return '<div class="mu-gh">'+label+(sub?' <span class="mu-gs">'+sub+'</span>':'')+'</div>'+muCourt(r,ph);
     }
     var h='';
     [['F','Forwards'],['D','Defense'],['G','Goalies']].forEach(function(gr){
@@ -5220,11 +5259,10 @@ function muTopFill(g,S){
     function top(T){return T.players.map(function(p){return {p:p,v:score(p,T)};}).filter(function(x){return x.v!=null&&x.v!==0;}).sort(function(x,y){return y.v-x.v;}).slice(0,5);}
     var ta=top(A),tb=top(B),n=Math.max(ta.length,tb.length),h='';
     if(!n){el.innerHTML='<div class="muted" style="padding:8px 2px">No points scored yet this week.</div>';return;}
+    function tc(x,right){return x?'<div class="mu-c'+(right?' r':'')+'">'+muName(x.p,right)+'<span class="mu-g">'+esc(x.p.pos)+(x.p.slot==='BN'?' &middot; bench':'')+'</span></div>':'<div class="mu-c'+(right?' r':'')+'"></div>';}
     for(var i=0;i<n;i++){var a=ta[i],b=tb[i];
-      h+='<div class="mu-lr">'+(a?'<div class="mu-c"><a class="pl" data-noav="1" data-id="'+a.p.id+'">'+esc(shortName(a.p.n))+'</a><span class="mu-g">'+esc(a.p.pos)+' '+esc(a.p.tm)+(a.p.slot==='BN'?' &middot; bench':'')+'</span></div>':'<div class="mu-c"></div>')
-        +'<div class="mu-p">'+(a?muNum(a.p.id,a.v,'w'):'')+'</div><div class="mu-p">'+(b?muNum(b.p.id,b.v,'w'):'')+'</div>'
-        +(b?'<div class="mu-c r"><a class="pl" data-noav="1" data-id="'+b.p.id+'">'+esc(shortName(b.p.n))+'</a><span class="mu-g">'+esc(b.p.pos)+' '+esc(b.p.tm)+(b.p.slot==='BN'?' &middot; bench':'')+'</span></div>':'<div class="mu-c r"></div>')+'</div>';}
-    el.innerHTML=h+'<div class="muted mu-note">Points on the current roster this week, bench games included. Tap a score to see how it was made.</div>';
+      h+=muRow(tc(a,false),a?muNum(a.p.id,a.v,'w'):'',b?muNum(b.p.id,b.v,'w'):'',tc(b,true));}
+    el.innerHTML=muCourt(h,pairHues(A,B))+'<div class="muted mu-note">Points on the current roster this week, bench games included. Tap a score to see how it was made.</div>';
   }
   if(S.pw&&Object.keys(S.pw).length){draw(function(p,T){var t=S.pwt&&S.pwt[String(T.id)];return t&&t[p.id]!=null?t[p.id]:S.pw[p.id];});return;}
   if(typeof glLoad!=='function'){el.innerHTML='<div class="muted">Not available.</div>';return;}
@@ -5250,6 +5288,7 @@ function muBody(){
   b.innerHTML=MU.tab==='wk'?muWeek(g,S):muTonight(g,S);
   var sg=document.getElementById('muSeg');if(sg){sg.classList.toggle('two',MU.tab==='wk');$$('button',sg).forEach(function(x){x.classList.toggle('on',x.getAttribute('data-mut')===MU.tab);});}
   if(MU.tab==='wk')muTopFill(g,S);
+  else if(muShown(S)==null&&typeof glLoad==='function'&&!(GLG.d&&GLG.d.p))glLoad().then(function(){try{muLive();}catch(e){}},function(){});   /* finals' stat lines */
   else if(muShown(S)!=null&&muShown(S)<Math.min(S.today,S.dates.length-1))muPastFill(g,S,muShown(S));
 }
 /* ---- tap a score: how it was made ----
