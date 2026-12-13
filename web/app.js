@@ -265,7 +265,7 @@ function rdState(p,i,S){
   return o;
 }
 function rdPlays(p,i,S){var s=rdState(p,i,S);return !!s.g&&!s.np;}
-function rdGameTxt(p,s,i,S){
+function rdGameTxt(p,s,i,S,lg){
   var g=s.g,t=rdT(S);
   if(!g){
     if(i<t)return 'No game';
@@ -274,7 +274,7 @@ function rdGameTxt(p,s,i,S){
     if(rt0)return rdRet(p,rt0);
     return n!=null?'No game &middot; next '+esc(dayShort(S.labels[n]).split(' ')[0]):'No games left';
   }
-  var opp=(g[2]?'vs ':'@')+esc(g[1]);
+  var opp=lg?(g[2]?'vs ':'@ ')+rdOppLg(g[1])+esc(g[1]):(g[2]?'vs ':'@')+esc(g[1]);
   /* injured and still expected out that day: say when he is due back instead of the puck drop (the red pill already says OUT) */
   var rt=i>=t&&retOutOn(p,S.dates[i])?retTxt(p):'';
   if(rt&&(BAD.indexOf(p.inj)>=0||s.st==='up'))return opp+' &middot; '+rdRet(p,rt);
@@ -289,8 +289,11 @@ function rdGameTxt(p,s,i,S){
     if(e&&e.st==='post'){var ab2=lvAb(p.tm),m2=e.h.ab===ab2?e.h:e.a,o2=m2===e.h?e.a:e.h;return opp+' &middot; '+(m2.sc>o2.sc?'W':'L')+' '+m2.sc+'&ndash;'+o2.sc;}
     return opp+' &middot; Final';
   }
-  return opp+' &middot; '+(i===t?etTime(g[0]):esc(dayShort(S.labels[i]).split(' ')[0])+' '+etTime(g[0]));
+  /* the Roster day strip already names the day, so its rows show only the time ("Sat 7:00 ..." was cut off, 2026-12-13) */
+  return opp+' &middot; '+(i===t||lg?etTime(g[0]):esc(dayShort(S.labels[i]).split(' ')[0])+' '+etTime(g[0]));
 }
+/* the opponent's logo in a Roster row's game line, sized to the text */
+function rdOppLg(tm){var h=muLogo(tm);return h?'<span class="rd-ol">'+h+'</span>':'';}
 function lastName(n){var w=String(n||'').trim().split(/\s+/);return w.length>1?w.slice(1).join(' '):n;}
 /* recent form vs season (same test as the old roster list): only today and later, only with 6+ games */
 function rdForm(p){
@@ -302,13 +305,14 @@ function rdRet(p,rt){return '<b class="'+(BAD.indexOf(p.inj)>=0?'rd-no':'rd-ret'
 function rdInj(p){return (p.inj&&p.inj!=='ACTIVE')?'<i class="rd-inj">'+esc(injShort(p.inj))+'</i>':'';}
 function rdRow(p,s,i,S,pts,bench){
   var off=!s.g||s.np||bench;
+  /* one number column; its label (Proj / Pts) is said once in the section header, not under every number (2026-12-13) */
   var right;
-  if(pts!=null)right=muNum(p.id,pts,i===rdT(S)?'t':'d'+i,pts<0?'mu-neg':'')+'<span class="rd-k'+(s.st==='live'?' lv':'')+'">'+(s.st==='live'?'live':(bench?'bench':'pts'))+'</span>';
-  else if(s.g&&!s.np&&s.st==='up'&&p.out!=null)right='<b class="rd-pj">'+f(p.out,1)+'</b><span class="rd-k">proj</span>';
+  if(pts!=null)right=muNum(p.id,pts,i===rdT(S)?'t':'d'+i,pts<0?'mu-neg':'');
+  else if(s.g&&!s.np&&s.st==='up'&&p.out!=null)right='<b class="rd-pj">'+f(p.out,1)+'</b>';
   else right='<b class="rd-dash">&ndash;</b>';
   return '<div class="row rd-r'+(off?' off':'')+'" data-rid="'+p.id+'">'+avHtml(p.id,p.tm)
-    +'<div class="row-m"><div class="row-t rd-n"><a class="pl" data-noav="1" data-id="'+p.id+'">'+esc(p.n)+'</a>'+(i<rdT(S)&&p.slot!=='IR'?'':rdInj(p)+rdForm(p))+'</div>'
-    +'<div class="row-s rd-s">'+esc(p.pos)+' '+esc(p.tm)+' &middot; '+rdGameTxt(p,s,i,S)+'</div></div>'
+    +'<div class="row-m"><div class="row-t rd-n"><a class="pl" data-noav="1" data-id="'+p.id+'">'+esc(p.n)+'</a><i class="rd-ps">'+esc(p.pos)+'</i>'+(i<rdT(S)&&p.slot!=='IR'?'':rdInj(p)+rdForm(p))+'</div>'
+    +'<div class="row-s rd-s">'+rdGameTxt(p,s,i,S,1)+'</div></div>'
     +'<div class="rd-pt">'+right+'</div></div>';
 }
 function rdEmpty(lab){return '<div class="row rd-r rd-e"><span class="rd-ei">+</span><div class="row-m"><div class="row-t">Empty</div><div class="row-s">Open '+lab+' spot</div></div></div>';}
@@ -1072,7 +1076,7 @@ function rdBody(i,S){
     RD_SLOTS.forEach(function(sc){
       var L2=(by[sc[0]]||[]).slice().sort(function(a,b){return b[2]-a[2];});if(!L2.length)return;
       var bn=sc[0]==='BN'||sc[0]==='IR';
-      h+='<div class="rd-sec"><span>'+sc[1]+'</span><span class="rd-sr">'+(bn?'did not count':f(L2.reduce(function(s,e){return s+e[2];},0),1)+' pts')+'</span></div><div class="grp">';
+      h+='<div class="rd-sec"><span>'+sc[1]+' <i class="rd-sr">&middot; '+(bn?'did not count':f(L2.reduce(function(s,e){return s+e[2];},0),1)+' pts')+'</i></span><span class="rd-col">Pts</span></div><div class="grp">';
       h+=L2.map(function(e){
         var k=ALL[e[0]],p=k||{id:e[0],n:e[3],pos:e[4],tm:e[5],grp:e[4]==='G'?'G':e[4]==='D'?'D':'F'};
         var s=rdState(p,i,S);return rdRow(p,s,i,S,(s.g&&e[1]!=='IR')||e[2]?e[2]:null,bn);
@@ -1088,7 +1092,9 @@ function rdBody(i,S){
     var st=ps.map(function(p){return {p:p,s:rdState(p,i,S)};});
     st.sort(function(a,b){var x=a.s.g&&!a.s.np?0:1,y=b.s.g&&!b.s.np?0:1;return (x-y)||((a.s.g?a.s.g[0]:0)-(b.s.g?b.s.g[0]:0))||((b.p.out||0)-(a.p.out||0));});
     var on=st.filter(function(x){return x.s.g&&!x.s.np;}).length,lineup=sc[0]!=='BN'&&sc[0]!=='IR';
-    h+='<div class="rd-sec"><span>'+sc[1]+'</span><span class="rd-sr">'+(lineup?on+' of '+(ps.length+empty)+' playing':(sc[0]==='BN'&&on?on+' with a game':''))+'</span></div><div class="grp">';
+    var sr=lineup?on+' of '+(ps.length+empty)+' playing':(sc[0]==='BN'&&on?on+' with a game':'');
+    var col=st.some(function(x){return x.s.pts!=null;})?(st.some(function(x){return x.s.pts==null&&x.s.g&&!x.s.np&&x.s.st==='up';})?'Pts &middot; proj':'Pts'):(on?'Proj':'');
+    h+='<div class="rd-sec"><span>'+sc[1]+(sr?' <i class="rd-sr">&middot; '+sr+'</i>':'')+'</span><span class="rd-col">'+col+'</span></div><div class="grp">';
     h+=st.map(function(x){return rdRow(x.p,x.s,i,S,x.s.pts,!lineup);}).join('');
     for(var k=0;k<empty;k++)h+=rdEmpty(sc[0]==='UTIL'?'utility':sc[0]);
     h+='</div>';
