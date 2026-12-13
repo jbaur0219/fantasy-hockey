@@ -3801,7 +3801,7 @@ function lkNow(){var R=lkRules();return CFG.lk&&CFG.lk!=='auto'?CFG.lk:(CFG.lk==
 function lkName(k){var R=lkRules();return (LK_N[k]||'Redraft')+(k==='keeper'&&R.keepers&&k===R.kind?' ('+R.keepers+')':'');}
 function cfgHtml(){
   var me=null;(D.teams||[]).forEach(function(t){if(t.me)me=t;});
-  var u=CFG.me,tn=(me?me.name:D.me)||'',name=u?u.name:tn,sub=u?[tn,D.rec,u.role==='owner'?'League owner':''].filter(Boolean).map(esc).join(' &middot; '):esc(D.rec||'');
+  var u=CFG.me,tn=(me?me.name:D.me)||'',name=u?u.name:tn,sub=u?[tn,D.rec,u.operator?'League owner':''].filter(Boolean).map(esc).join(' &middot; '):esc(D.rec||'');
   var h='<div class="mhead"><div class="pc-id"><b>Settings</b></div><button class="x" id="mx">&times;</button></div><div class="st">';
   h+=cfgSec('',cfgRow(esc(name),'',{sub:sub,cls:'st-acct'})
     .replace('<div class="row-m">','<span class="st-av" style="background:'+cfgHue(name)+'">'+esc(initials(name))+'</span><div class="row-m">')
@@ -3816,7 +3816,7 @@ function cfgHtml(){
       (ap.can?'Sets today’s lineup before the first game: players who play start, players who don’t sit. Adds and drops always wait for you.':esc(ap.why))
       +(lt?'<br><span id="apLast">Last: '+lt+'</span>':'')+'<span id="apMsg"></span>');
   }
-  if(u&&u.role==='owner'){var SU=u.signups||{};
+  if(u&&u.operator){var SU=u.signups||{};
     h+=cfgSec('Friends',cfgRow('Friends',CFG.users?'<span class="st-v">'+CFG.users.length+'</span>':'',{tag:'button',attr:' data-set="users"',go:1,ic:cfgIc('friends')})
     +cfgRow('Refer a friend','',{tag:'button',attr:' data-set="refer"',go:1,ic:cfgIc('gift')})
     +'<label class="row st-r st-hi">'+cfgIc('door')+'<div class="row-m"><div class="row-t">Open sign-ups</div></div><input type="checkbox" id="suSw"'+(SU.open?' checked':'')+(SU.auth?'':' disabled')+'></label>',
@@ -3902,7 +3902,7 @@ function cfgOpen(back){
   fetch('/api/me',{cache:'no-store',credentials:'same-origin'}).then(function(r){return r.ok?r.json():null;}).then(function(j){
     if(!j)return;var was=JSON.stringify([CFG.me,CFG.auth]);CFG.me=j.user||null;CFG.auth=!!j.auth;CFG.connect=j.connect||null;
     if(CFG.me&&D.friend)try{localStorage.setItem('fh_espn',CFG.me.espn&&CFG.me.espn.linked?'1':'0');}catch(e){}
-    if(CFG.me&&CFG.me.role==='owner')usersLoad();
+    if(CFG.me&&CFG.me.operator)usersLoad();
     if(was!==JSON.stringify([CFG.me,CFG.auth]))cfgRepaint();
   }).catch(function(){});
 }
