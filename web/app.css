@@ -916,13 +916,11 @@ button.mu-pick.open .mu-cv{transform:rotate(180deg)}
 @keyframes muDD{from{opacity:0;transform:translateY(-6px) scale(.97)}to{opacity:1;transform:none}}
 @media (prefers-reduced-motion:reduce){.mu-dd{animation:none}.mu-cv,button.mu-pick{transition:none}}
 .mu-gh{font-size:13px;font-weight:600;text-transform:uppercase;color:var(--label2);margin:16px 2px 2px}
-/* Split court (2026-12-13): each group is a card; each side is a panel tinted with its team's hue, a gray rail runs between
-   the two point columns, hairlines separate the rows. No per-row winner color. */
+/* Split court (2026-12-13): each group is a neutral card (no team-color shading, the user didn't like it), a gray rail runs
+   between the two point columns, hairlines separate the rows. No per-row winner color. */
 .mu-ct{border-radius:16px;overflow:hidden;background:var(--fill4);margin:4px -8px 0;--ha:0;--hb:210}
 .mu-lr{display:grid;grid-template-columns:minmax(0,1fr) 42px 4px 42px minmax(0,1fr);align-items:stretch}
 .mu-lr+.mu-lr,.mu-bk+.mu-lr{box-shadow:inset 0 .5px 0 var(--sep)}
-.mu-lr>.mu-c:first-child,.mu-lr>.mu-p.a{background:hsl(var(--ha) 75% 50% / .07)}
-.mu-lr>.mu-c:last-child,.mu-lr>.mu-p.b{background:hsl(var(--hb) 75% 50% / .07)}
 .mu-rl{display:block;background:var(--fill3)}
 .mu-ct .mu-bk{padding:8px 10px;border-bottom:0;box-shadow:inset 0 .5px 0 var(--sep)}
 .mu-ct .mu-bkc{background:var(--card)}
