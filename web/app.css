@@ -1950,6 +1950,9 @@ html.nocaret input,html.nocaret textarea{caret-color:transparent}
 @media (prefers-reduced-motion:reduce){.tq-tip,.tq-tip.on,.tq-bar i{transition:opacity .2s linear}.tq-ring:after,.tq-hint i,.tq-badge:before{animation:none}}
 /* the "Start here" row on Today */
 .nx{position:relative}
-.nx-x{position:absolute;top:6px;right:8px;width:30px;height:30px;border:0;border-radius:50%;background:transparent;color:var(--label3);font-size:22px;line-height:1;padding:0}
+.nx{margin-top:12px}
+.nx .row-t{white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.nx-w{color:var(--label2)}
+.nx-x{position:absolute;top:50%;margin-top:-15px;right:8px;width:30px;height:30px;border:0;border-radius:50%;background:transparent;color:var(--label3);font-size:22px;line-height:1;padding:0}
 .nx-x:active{opacity:.5}
 .nx .row-m{padding-right:22px}
