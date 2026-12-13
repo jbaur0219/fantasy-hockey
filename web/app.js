@@ -1339,10 +1339,11 @@ function suggestForIn(p,tid){
   }
   var po=poOn();
   rows.forEach(function(r){
-    poTrade(r);
+    poTrade(r);wouldAsk(r);
     r.blk=r.give.concat(r.get).some(onBlock);r.sc=r.c1+(r.blk?1:0)-(r.give.length+r.get.length>2?0.3:0);
     r.kind=r.give.length+'-for-'+r.get.length;
   });
+  var all=rows,fair=rows.filter(function(r){return r.ok;});rows=fair;
   function pick(list,n){   /* best few, at most 3 of the same kind so 1-for-1 and 2-for-1 both show up */
     var cnt={},o=[];list.sort(function(a,b){return b.sc-a.sc;}).forEach(function(r){
       if(o.length>=n||(cnt[r.kind]||0)>=3)return;cnt[r.kind]=(cnt[r.kind]||0)+1;o.push(r);});return o;}
@@ -1354,10 +1355,20 @@ function suggestForIn(p,tid){
      "it just says no trade that's not very helpful"). Fair = the side that comes out worse loses as little as possible. */
   var near=[];
   if(!wins.length&&!tilt.length){
-    near=rows.slice().sort(function(a,b){return (Math.min(b.c1,b.c2)+0.25*b.c1)-(Math.min(a.c1,a.c2)+0.25*a.c1);}).slice(0,3);
+    near=(fair.length?fair:all).slice().sort(function(a,b){return (Math.min(b.c1,b.c2)+0.25*b.c1)-(Math.min(a.c1,a.c2)+0.25*a.c1);}).slice(0,3);
   }
   return {mine:!!ot.me,owner:ot,wins:wins,tilt:tilt,near:near};
 }
+/* the other manager's side of the ask (user, 2026-12-13, Benson for Bouchard + Podkolzin, "can't happen"). Lineup math
+   alone said a team deep on defense barely misses two good players (-0.9 a week), but no manager hands over two good
+   players for one. Managers judge a deal by the players: each one's worth above a typical free agent, using the scoring
+   they can see this season (hot streak and all) blended with our outlook. A deal is only suggested when what they give
+   is worth no more than what they get, plus a little (ASK_TOL); a 2-for-1 that is really a star for two fill-ins fails. */
+var ASK_TOL=0.15,ASK_PAD=0.3;
+function seenVal(p){var v=val(p),o=dynPg(p);if(p.ppg==null||(p.gp||0)<10||!(o>0))return v;return v*(o+p.ppg)/(2*o);}
+function repLv(g){var r=repFA().filter(function(f){return f.grp===g;}).map(val);return r.length?r.reduce(function(a,b){return a+b;},0)/r.length:0;}
+function askVal(ps){return ps.reduce(function(a,p){return a+Math.max(0,seenVal(p)-repLv(p.grp));},0);}
+function wouldAsk(r){if(r.ok!=null)return r.ok;return r.ok=askVal(r.get)<=askVal(r.give)*(1+ASK_TOL)+ASK_PAD;}
 function plist(ps){return ps.map(pl2).join(' + ');}
 /* ---------- Sell high / Buy low (user, 2026-12-11, from the expert-playbook research). Display only: a deal's value
    already uses each player's luck-adjusted outlook, so the tag explains why the other manager may see him differently;
@@ -1429,7 +1440,7 @@ function finderRender(){
   if(S.tilt.length)t+='<div class="tfh">Better for you</div><div class="tf-sub">They may want a sweetener.</div>'+S.tilt.map(sugRow).join('');
   var how='';
   if(poOn())how+='<div class="muted" style="margin-top:8px">Until the trade deadline, a deal\'s playoff weeks count as much as its regular-season weeks: the playoff line is the change per playoff week.</div>';
-  t+='<details class="tl-how"><summary>How these are picked</summary>'+how+'<div class="muted">Includes 1-for-1, 2-for-1 and 1-for-2 deals, using the same estimate as the Trade lab below: points per week over the rest of the season, not just this week (a freed roster spot is filled with a typical free agent; a 2-for-1 must help you by at least 1 point a week). Players on a manager\'s block are ranked higher. Open in lab to tweak a deal.</div>'+LUCK_HOW+'</details>';
+  t+='<details class="tl-how"><summary>How these are picked</summary>'+how+'<div class="muted">Includes 1-for-1, 2-for-1 and 1-for-2 deals, using the same estimate as the Trade lab below: points per week over the rest of the season, not just this week (a freed roster spot is filled with a typical free agent; a 2-for-1 must help you by at least 1 point a week). Players on a manager\'s block are ranked higher. A deal only shows if the other manager would plausibly say yes: the players they give up can\'t be worth clearly more than the ones they get, judged on the scoring they can see this season. Open in lab to tweak a deal.</div>'+LUCK_HOW+'</details>';
   out.innerHTML=t;
 }
 /* ---------- trade finder by team: "pick a team, find the best trades that are fair but work out in my favor"
@@ -1451,14 +1462,14 @@ function teamDealsIn(t){
   cand.forEach(function(q){mo.forEach(function(m){extra.forEach(function(x){if(x.id!==m.id)add([m,x],[q]);});});});   /* 2-for-1 */
   mo.forEach(function(m){pairs(cand).forEach(function(c){add([m],c);});});                              /* 1-for-2 */
   var po=poOn();
-  rows.forEach(function(r){poTrade(r);r.blk=r.give.concat(r.get).some(onBlock);r.kind=r.give.length+'-for-'+r.get.length;
+  rows.forEach(function(r){poTrade(r);wouldAsk(r);r.blk=r.give.concat(r.get).some(onBlock);r.kind=r.give.length+'-for-'+r.get.length;
     r.sc=r.c1+(r.blk?0.5:0)-(r.give.length+r.get.length>2?0.3:0);});
   function need(r){return (r.give.length+r.get.length>2?1.0:0.5)*(po?2:1);}
   var lo=po?-2:-1;
   /* smell test: the best player in the deal is never one you give away for less (a surplus Hellebuyck for Sergachev
      can look fine for both lineups but nobody would trust it) */
   function mx(ps){return Math.max.apply(null,ps.map(val));}
-  var good=rows.filter(function(r){return r.c1>=need(r)&&r.c1>r.c2&&r.c2>=lo&&mx(r.give)<=mx(r.get)*1.1;}).sort(function(a,b){return b.sc-a.sc;});
+  var good=rows.filter(function(r){return r.c1>=need(r)&&r.c1>r.c2&&r.c2>=lo&&mx(r.give)<=mx(r.get)*1.1&&wouldAsk(r);}).sort(function(a,b){return b.sc-a.sc;});
   return {good:good,rows:rows};
 }
 /* variety: a player shows in at most 2 deals, at most 3 deals of one kind, so the list isn't one ask six ways.
@@ -1472,7 +1483,8 @@ function tfPick(S,only){
     ps.forEach(function(p){use[p.id]=(use[p.id]||0)+1;});kinds[r.kind]=(kinds[r.kind]||0)+1;bucket.push(r);
   });
   var near=[];
-  if(!yes.length&&!lean.length)near=S.rows.filter(function(r){return !only||needHelp(r);}).sort(function(a,b){return (Math.min(b.c1,b.c2)+0.25*b.c1)-(Math.min(a.c1,a.c2)+0.25*a.c1);}).slice(0,3);
+  if(!yes.length&&!lean.length){var nr=S.rows.filter(function(r){return (!only||needHelp(r))&&r.ok;});
+    near=(nr.length?nr:S.rows.filter(function(r){return !only||needHelp(r);})).sort(function(a,b){return (Math.min(b.c1,b.c2)+0.25*b.c1)-(Math.min(a.c1,a.c2)+0.25*a.c1);}).slice(0,3);}
   return {yes:yes,lean:lean,near:near};
 }
 /* ---------- where your team is thin (user, 2026-12-08: "address areas of my team that are lacking. Like D").
@@ -1556,7 +1568,7 @@ function tfTeamRender(){
   if(S.yes.length)h+='<div class="tfh">They\'d likely say yes</div><div class="tf-sub">Better for you, and it doesn\'t cost them.</div>'+S.yes.map(sugRow).join('');
   if(S.lean.length)h+='<div class="tfh">Leans your way</div><div class="tf-sub">Costs them a little, so they may want a small sweetener.</div>'+S.lean.map(sugRow).join('');
   if(S.near.length)h+='<div class="tfh">Closest to a fair deal</div><div class="tf-sub">Nothing with '+esc(t.name)+' clearly helps you'+(only?' at '+NEED_W[N.weak]:'')+' without hurting them, so these are the deals where the side that comes out worse loses the least.</div>'+S.near.map(sugRow).join('');
-  h+='<details class="tl-how"><summary>How these are picked</summary><div class="muted">Every 1-for-1, 2-for-1 and 1-for-2 between your roster and theirs, using the same estimate as the Trade lab: points per week over the rest of the season (a freed roster spot is filled with a typical free agent). A deal shows when it helps you by at least 0.5 a week (1.0 for an uneven deal), helps you more than them, and costs them no more than about 1 point a week. The best player in a deal is never one you give away for less, and your core players are never thrown in as extras. Open in lab to tweak a deal.</div>'+LUCK_HOW+'</details>';
+  h+='<details class="tl-how"><summary>How these are picked</summary><div class="muted">Every 1-for-1, 2-for-1 and 1-for-2 between your roster and theirs, using the same estimate as the Trade lab: points per week over the rest of the season (a freed roster spot is filled with a typical free agent). A deal shows when it helps you by at least 0.5 a week (1.0 for an uneven deal), helps you more than them, and costs them no more than about 1 point a week. The best player in a deal is never one you give away for less, your core players are never thrown in as extras, and the players they give up can\'t be worth clearly more than the ones they get (judged on the scoring they can see this season, so nobody hands over two good players for one). Open in lab to tweak a deal.</div>'+LUCK_HOW+'</details>';
   out.innerHTML=h;
 }
 function tfMode(m){
