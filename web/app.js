@@ -4534,7 +4534,7 @@ function modal(p){
      His role is the start chance; the "Starter/Backup" word only shows when there is no start chance. */
   if(isG){if(p.sp!=null)t+=tile(Math.round(p.sp*100)+'%','Start chance');else if(p.rl&&p.rl!=='Not listed')t+=tile(esc(rlTxt(p.rl)),'Role');}
   else if(p.rl&&p.rl!=='Not listed')t+=tile(esc(rlTxt(p.rl)),'Line / power play');
-  if(!isG&&p.toi!=null)t+=tile(f(p.toi,1)+' min','Ice time / game');
+  /* ice time / game moved to Usage: three columns fit the phone, four wrapped (2026-12-13) */
   t+=pcToday(p);
   if(t)h+='<div class="pc-tiles">'+t+'</div>';
   h+='<div class="pc-acts">'+cmpBtn(p,null,'Compare with…')+'</div>';
@@ -4550,6 +4550,7 @@ function modal(p){
 
   /* usage */
   var u='';
+  if(!isG&&p.toi!=null)u+=row('Ice time',f(p.toi,1)+' min / game');
   if(!isG&&p.tr!=null)u+=row('Ice time, last 5 games',sgn(p.tr,1)+' min','Compared with his season average');
   if(!isG&&p.pp!=null)u+=row('Power-play time',f(p.pp,1)+' min / game');
   if(u)h+='<div class="pc-h">Usage</div>'+u;

@@ -2009,3 +2009,21 @@ body.nophoto .srow.st2 .av{display:none!important}
 .rec2-v.muted{color:var(--label2)}
 body.nophoto .rec2-r .mvr-av{display:none}
 body.nophoto .rec2-r+.rec2-r:before{left:0}
+/* Player card: stat strips split by hairlines, no shaded tiles or tinted pills (2026-12-13) */
+#modal .pc-tiles{grid-template-columns:none;grid-auto-flow:column;grid-auto-columns:minmax(0,1fr);gap:0;margin:16px 0 6px;padding:12px 0;border-top:.5px solid var(--sep);border-bottom:.5px solid var(--sep)}
+#modal .pc-ss{gap:0;margin:0;padding:10px 0;border-top:.5px solid var(--sep)}
+#modal .pc-grid6{gap:14px 0;padding:12px 0;border-top:.5px solid var(--sep);border-bottom:.5px solid var(--sep)}
+#modal .pc-t{background:none!important;border:0!important;border-radius:0;padding:2px 8px}
+#modal .pc-tiles .pc-t+.pc-t,#modal .pc-ss .pc-t+.pc-t,#modal .pc-grid6 .pc-t:not(:nth-child(3n+1)),#modal .pc-grid6.g4 .pc-t:nth-child(2n){box-shadow:inset .5px 0 0 var(--sep)}
+#modal .pc-grid6.g4 .pc-t:nth-child(3){box-shadow:none}
+#modal .pc-tiles .pc-tv{font-size:19px}
+#modal .pc-tk{font-size:12px;color:var(--label2)}
+#modal .pc-chip{display:block;background:none!important;padding:0;margin-top:8px;border-radius:0;font-size:14px}
+#modal .pc-flat{color:var(--label2)}
+#modal .rk{background:none;border-radius:0;padding:14px 2px;border-top:.5px solid var(--sep);border-bottom:.5px solid var(--sep)}
+#modal button.rk:active{background:var(--fill4)}
+#modal .pc-tiles .pc-tv{font-size:18px}
+#modal .pc-fl{background:none;border-radius:0;border-top:.5px solid var(--sep);border-bottom:.5px solid var(--sep)}
+#modal .pc-fl li{padding:11px 2px}
+#modal .pc-fl li+li:before{left:2px}
+#modal .pc-r{border-bottom:0}
