@@ -3375,18 +3375,19 @@ function uiRecord(){
     h+='<div class="muted">Scoring starts with this week\'s next moves. Each one is scored after its games: points the player you add scores minus the player you drop, over the same days. Made and skipped moves both count, so you can see what following the advice is worth.</div>';
     if(R2.untracked)h+='<div class="muted" style="margin-top:6px">'+R2.untracked+' earlier move'+(R2.untracked===1?' was':'s were')+' suggested before scoring started, so '+(R2.untracked===1?'it isn\'t':'they aren\'t')+' counted.</div>';
   }else{
-    h+='<div class="rec">'
-      +'<div class="rec-t"><div class="rec-v '+(M.pts>=0?'good':'bad')+'">'+sgn(M.pts,1)+'</div><div class="rec-k">Moves you made ('+M.n+')</div><div class="rec-s">'+M.wins+' of '+M.n+' came out ahead</div></div>'
-      +'<div class="rec-t"><div class="rec-v '+(S.pts>0?'warn':'muted')+'">'+sgn(S.pts,1)+'</div><div class="rec-k">Moves you skipped ('+S.n+')</div><div class="rec-s">'+(S.n?'what they would have added':'none yet')+'</div></div></div>';
+    /* matchup-sheet style (2026-12-13): two numbers split by a hairline, then one move row per result like the To do list */
+    h+='<div class="rec2">'
+      +'<div><span>Moves you made</span><b class="'+(M.pts>0?'good':(M.pts<0?'bad':'muted'))+'">'+sgn(M.pts,1)+'</b><span>'+(M.n?M.wins+' of '+M.n+' came out ahead':'none yet')+'</span></div>'
+      +'<div><span>Moves you skipped</span><b class="'+(S.pts>0?'warn':'muted')+'">'+sgn(S.pts,1)+'</b><span>'+(S.n?S.n+' suggestion'+(S.n===1?'':'s'):'none yet')+'</span></div></div>';
     var rows=R2.moves.filter(function(r){return r.actual!=null;}).slice(0,8);
     if(rows.length){
-      h+='<ul class="pbl rec-l">'+rows.map(function(r){
-        return '<li><span class="pill '+(r.result==='done'?'start':'done')+'">'+(r.result==='done'?'Made':'Skipped')+'</span> '
-          +'<span class="muted">'+esc(dayShort(r.day||''))+'</span> '+esc(shortName(r.add.n))+' for '+esc(shortName(r.drop.n))
-          +' &middot; <b class="'+(r.actual>0?'good':(r.actual<0?'bad':''))+'">'+sgn(r.actual,1)+'</b>'
-          +' <span class="muted">(expected '+sgn(r.expected||0,1)+(r.final?'':', so far')+')</span></li>';}).join('')+'</ul>';
+      h+='<div class="rec2-h"><span>Moves</span><span>Result</span></div><div class="rec2-l">'+rows.map(function(r){
+        return '<div class="rec2-r"><span class="mvr-av">'+glAv(r.add,'add')+glAv(r.drop,'drop')+'</span>'
+          +'<div class="rec2-m"><div class="rec2-t"><a class="pl" data-noav="1" data-id="'+r.add.id+'">'+esc(lastName(r.add.n))+'</a> <span>for</span> <a class="pl" data-noav="1" data-id="'+r.drop.id+'">'+esc(lastName(r.drop.n))+'</a></div>'
+          +'<div class="rec2-s">'+(r.result==='done'?'<b class="good">Made</b>':'Skipped')+' '+esc(dayShort(r.day||''))+' &middot; expected '+sgn(r.expected||0,1)+'</div></div>'
+          +'<b class="rec2-v '+(r.actual>0?'good':(r.actual<0?'bad':'muted'))+'">'+sgn(r.actual,1)+'</b></div>';}).join('')+'</div>';
     }
-    h+='<div class="muted" style="margin-top:6px">Made: what the added player scored for your team (games in your lineup, from the day ESPN made the change) minus what the dropped player scored after he left. Skipped: what each player scored from that day to the end of the week. Hockey is noisy, so judge it over a few weeks, not one move.</div>';
+    h+='<div class="rd-note" style="padding:8px 2px 0">Result: what the player you add scores minus the player you drop, from that day on (for a move you made, only games in your lineup). Results keep counting until the week ends. Hockey is noisy, so judge it over a few weeks.</div>';
   }
   uiPut('Track record',h,{v:'today',s:'main',c:0});
 }
