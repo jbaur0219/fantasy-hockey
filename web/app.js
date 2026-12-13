@@ -2448,10 +2448,22 @@ function uiPut(title,html,home){
   var old=null;$$('.card',box).forEach(function(x){if(x.getAttribute('data-ut')===title)old=x;});
   if(old)old.parentNode.replaceChild(c,old);else box.appendChild(c);
 }
-function stRow(r,sub,pts,unit){
-  return '<div class="srow"><div class="sm"><a class="pl" data-id="'+r.id+'">'+esc(r.n)+'</a> <span class="muted">'+esc(r.pos||'G')+' '+esc(r.tm)+(r.rl?' &middot; '+esc(rlTxt(r.rl)):'')+'</span><div class="muted">'+sub+'</div></div>'
-    +'<div class="sr"><span><b>'+pts+'</b> <span class="muted">'+unit+'</span></span><button type="button" class="chip-btn" data-sw="'+r.id+'">Try swap</button></div></div>';
+/* a Streams row reads like the matchup sheet (2026-12-13): headshot with team logo, bold name + position, one muted line,
+   the games as chips with a colored dot for how easy the opponent is, the points in one right-hand column */
+function stRow(r,sub,pts,unit,games,tags){
+  return '<div class="srow st2">'+avHtml(r.id,r.tm)
+    +'<div class="sm"><div class="sx-n"><a class="pl" data-noav="1" data-id="'+r.id+'">'+esc(r.n)+'</a><i class="rd-ps">'+esc(r.pos||'G')+'</i></div>'
+    +(sub?'<div class="sx-s">'+sub+'</div>':'')+(games?'<div class="sx-g">'+games+'</div>':'')+(tags?'<div class="sx-t">'+tags+'</div>':'')+'</div>'
+    +'<div class="sr"><div class="sx-v"><b>'+pts+'</b>'+(unit?'<span>'+unit+'</span>':'')+'</div><button type="button" class="chip-btn sx-sw" data-sw="'+r.id+'">Swap</button></div></div>';
 }
+/* "Sat @ CGY (weak), Sun vs EDM (strong)" -> one chip per game; weak opponent = easy (green), strong = hard (red) */
+function stChip(day,opp,tag){return '<span class="sx-c"><i class="sx-d '+(tag==='weak'?'ez':(tag==='strong'?'hd':'md'))+'"></i>'+(day?esc(day)+' ':'')+esc(opp)+'</span>';}
+function stChips(opps){
+  return String(opps||'').split(/,\s*/).filter(Boolean).map(function(x){
+    var m=/^(\S+)\s+(vs|@)\s*(\S+)(?:\s*\((\w+)\))?/.exec(x.trim());
+    return m?stChip(m[1],(m[2]==='@'?'@':'vs ')+m[3],m[4]):'<span class="sx-c">'+esc(x)+'</span>';}).join('');
+}
+var ST_KEY='<div class="sx-key"><span><i class="sx-d ez"></i>easy opponent</span><span><i class="sx-d md"></i>average</span><span><i class="sx-d hd"></i>tough</span></div>';
 function uiStreams(){
   var S=D.streams,G=D.gameplan,Pl=D.planner;
   if(!S){return;}
@@ -2470,23 +2482,24 @@ function uiStreams(){
     ['F','D'].forEach(function(g){
       var L=(S.week||[]).filter(function(r){return r.grp===g;});
       if(!L.length)return;
-      h+='<div class="sgh">'+(g==='F'?'Forwards':'Defensemen')+'</div>';
+      h+='<div class="sgh sx-h"><span>'+(g==='F'?'Forwards':'Defensemen')+'</span><span>Pts</span></div>';
       L.forEach(function(r){
-        var tags=(inPlan[r.id]?' <span class="good">in your game plan</span>':'')+(top[r.id]?' <span class="muted">&middot; top pick '+esc(top[r.id])+'</span>':'')+(r.w?' <span class="warn">&middot; waivers</span>':'');
-        h+=stRow(r,esc(r.opps||'')+tags,f(r.e,1),'pts / '+r.gl+' gm');
+        var tags=[inPlan[r.id]?'<span class="good">In your game plan</span>':'',top[r.id]?'<span class="sx-top">Top pick '+esc(top[r.id])+'</span>':'',r.w?'<span class="warn">Waivers</span>':''].filter(Boolean).join(' &middot; ');
+        h+=stRow(r,r.rl?esc(rlTxt(r.rl)):'',f(r.e,1),r.gl+' gm',stChips(r.opps),tags);
       });
     });
+    h+=ST_KEY;
   }else if(sel==='goalies'){
     var T=(G&&G.targets&&G.targets.G)||[];
-    h+='<div class="sgh">Best goalie pickups for the week</div>';
+    h+='<div class="sgh sx-h"><span>Best goalie pickups for the week</span><span>Pts</span></div>';
     if(!T.length)h+='<div class="muted">No free-agent goalie clears the starter filter right now.</div>';
-    T.forEach(function(r){h+=stRow(r,esc(r.role||'')+' &middot; from '+esc(String(r.first).split(' ')[0])+(r.waiver?' <span class="warn">&middot; waivers</span>':'')+(inPlan[r.id]?' <span class="good">&middot; in your game plan</span>':''),f(r.total,1),'pts / '+r.games+' gm');});
+    T.forEach(function(r){h+=stRow(r,esc(r.role||'')+' &middot; from '+esc(String(r.first).split(' ')[0]),f(r.total,1),r.games+' gm','',[r.waiver?'<span class="warn">Waivers</span>':'',inPlan[r.id]?'<span class="good">In your game plan</span>':''].filter(Boolean).join(' &middot; '));});
     h+='<div class="sgh">Goalie streams by day</div>';
     open.forEach(function(i){
       var L=((Pl&&Pl.stream)||[]).filter(function(x){return x.i===i;}).sort(function(a,b){return b.e-a.e;}).slice(0,3);
       h+='<div class="muted" style="margin-top:8px"><b>'+esc(S.days[i])+'</b></div>';
       if(!L.length)h+='<div class="muted">No good options</div>';
-      L.forEach(function(x){h+=stRow({id:x.id,n:x.n,pos:'G',tm:''},(x.h?'vs ':'@ ')+esc(x.o)+' &middot; win '+Math.round(x.p*100)+'%'+(x.st?' &middot; '+esc(x.st):''),sgn(x.e,1),'pts');});
+      L.forEach(function(x){var gp=ALL[x.id];h+=stRow({id:x.id,n:x.n,pos:'G',tm:gp?gp.tm:''},'Win '+Math.round(x.p*100)+'%'+(x.st?' &middot; '+esc(x.st):''),sgn(x.e,1),'','<span class="sx-c">'+(x.h?'vs ':'@')+esc(x.o)+'</span>');});
     });
     h+='<div class="muted" style="margin-top:8px">Starters are only confirmed for today, so check the morning before adding.</div>';
   }else{
@@ -2495,9 +2508,9 @@ function uiStreams(){
     [['F',8],['D',6]].forEach(function(gk){
       if(UI.st.pos!=='All'&&UI.st.pos!==gk[0])return;
       var L=S.rows.filter(function(r){return r.i===i&&r.grp===gk[0];}).sort(function(a,b){return b.e-a.e;}).slice(0,UI.st.pos==='All'?gk[1]:gk[1]+2);
-      h+='<div class="sgh">'+(gk[0]==='F'?'Forwards':'Defensemen')+'</div>';
+      h+='<div class="sgh sx-h"><span>'+(gk[0]==='F'?'Forwards':'Defensemen')+'</span><span>Pts</span></div>';
       if(!L.length)h+='<div class="muted">No games</div>';
-      L.forEach(function(r){h+=stRow(r,(r.h?'vs ':'@ ')+esc(r.o)+' <span class="'+(r.tag==='weak'?'good':(r.tag==='strong'?'warn':'muted'))+'">'+(r.tag==='weak'?'easy opponent':(r.tag==='strong'?'hard opponent':'average opponent'))+'</span> &middot; '+r.gl+' gm left'+(r.w?' <span class="warn">&middot; waivers</span>':''),f(r.e,1),'pts');});
+      L.forEach(function(r){h+=stRow(r,(r.rl?esc(rlTxt(r.rl))+' &middot; ':'')+r.gl+' gm left this week',f(r.e,1),'',stChip('',(r.h?'vs ':'@')+r.o,r.tag),r.w?'<span class="warn">Waivers</span>':'');});
     });
     h+='<div class="muted" style="margin-top:8px">Expected points for that day: projected points adjusted for opponent strength and home ice.</div>';
   }
