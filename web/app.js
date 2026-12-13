@@ -4365,7 +4365,7 @@ function uiModalWatch(){
   _mo.observe(m,{attributes:true,attributeFilter:['class']});
 }
 function uiStart(){uiModalWatch();
-  setInterval(function(){var el=document.getElementById('sub');if(el)el.textContent=D.league+' \u00b7 record '+D.rec+' \u00b7 updated '+D.updated+LK.age();},60000);
+  setInterval(function(){var el=document.getElementById('sub');if(el)el.textContent=D.league+' \u00b7 record '+D.rec+' \u00b7 updated '+D.updated+LK.age();var mu=document.getElementById('muUpd');if(mu)mu.textContent=muUpd();},60000);
   uiBuild();uiLayout();
   var secs=$$('section[id^="t-"]'),q=false;
   var mo=new MutationObserver(function(){if(q)return;q=true;setTimeout(function(){q=false;uiLayout();},0);});
@@ -5427,11 +5427,17 @@ function muPaint(i){
   muDotsSync(i);
   muBody();
 }
+/* The sheet's "updated" line: when the data was last read from ESPN, with how long ago (2026-12-13: Jack saw "updated 12:12 PM"
+   right after the app reloaded at 12:20 and couldn't tell if it was right; it was, a code update reloads the app on the same
+   data). Today drops the date so the age fits; it ticks with the page subtitle. */
+function muUpd(){var u=String(D.updated||''),C=D.clock,f=function(ms){try{return new Intl.DateTimeFormat('en-CA',{timeZone:'America/New_York'}).format(new Date(ms));}catch(e){return '';}};
+  if(C&&C.built&&f(C.built)===f(Date.now()))u=u.replace(/^.*?,\s*/,'');
+  return 'updated '+u+LK.age();}
 function muOpen(i){
   var S=D.sb,g=S&&S.games[i];if(!g)return;
   if(SH.open&&document.getElementById('muPage')){muGo(i);return;}          /* already on a matchup: page over to it */
   MU.open=i;MU.day=null;MU.dd=false;MU.tab='tn';
-  var h='<div class="mhead"><div class="pc-id"><b>Week '+esc(S.mp)+'</b><span class="muted">'+muDayTxt(S)+' &middot; updated '+esc(D.updated)+'</span></div><button class="x" id="mx">&times;</button></div>';
+  var h='<div class="mhead"><div class="pc-id"><b>Week '+esc(S.mp)+'</b><span class="muted">'+muDayTxt(S)+' &middot; <span id="muUpd">'+esc(muUpd())+'</span></span></div><button class="x" id="mx">&times;</button></div>';
   h+='<div class="mu-pgs" id="muDots" role="group" aria-label="Matchups"></div><div class="mu-pw"><div class="mu-page" id="muPage"></div></div>';
   var bx=sheetShow(h);
   muPaint(i);
