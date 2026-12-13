@@ -3149,6 +3149,7 @@ function uiToday(){
       +'<div class="sb-ft"><span>Projected</span><b>'+Math.round(N.pm)+'</b><span>&ndash;</span><b>'+Math.round(N.po)+'</b>'+(mi>=0?'<span class="sb-go" aria-hidden="true">'+SF.chev+'</span>':'')+'</div>'
       +'</section>';
   }
+  var nxAt=h.length;/* the "Start here" row sits right under the matchup, never above it (2026-12-13) */
   h+='<div id="livebox">'+lvHtml()+'</div>';
   /* problems only: the data line is silent when everything is fine */
   var warn=age>12?'This hasn\u2019t updated in '+Math.round(age)+' hours. Tap refresh, or check '+pfN()+' before making moves.'
@@ -3217,7 +3218,7 @@ function uiToday(){
   });
   if(isToday&&!gl.length)h+='<div class="row"><span class="ric gy">'+SF.clock+'</span><div class="row-m"><div class="row-s">None of your goalies play</div></div></div>';
   h+='</div><div class="sec-f">Lineup changes are made in '+pfN()+' &middot; updated '+esc(String(D.updated||'').replace(/^.*?,\s*/,''))+'</div></div>';
-  h=tdNext(all.length+cl.length+fx.length,isToday,lk,tdDayWord(fi))+h;
+  h=h.slice(0,nxAt)+tdNext(all.length+cl.length+fx.length,isToday,lk,tdDayWord(fi))+h.slice(nxAt);
   uiPut('Today',h,{v:'today',s:'main',c:0});
   ewWeekAuto();
   glCount(document.getElementById('s-today-main'));
@@ -3997,14 +3998,13 @@ function tdNextOn(){
   }catch(e){return false;}
 }
 function tdNext(n,isToday,lk,dayWord){
-  if(!tdNextOn())return '';
-  var ic=function(c,p){return '<span class="ric '+c+'"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">'+p+'</svg></span>';};
-  var x='<button type="button" class="nx-x" data-nxx="1" aria-label="Hide">&times;</button>';
-  if(n>0)return '<div class="sec nx"><div class="grp"><button type="button" class="row" data-tdgo="1">'+ic('','<path d="M5 12h14M13 6l6 6-6 6"/>')
-    +'<div class="row-m"><div class="row-t">Start here: '+n+' thing'+(n===1?'':'s')+' to do</div><div class="row-s">'
-    +(lk?(isToday?'Before ':esc(dayWord)+', before ')+etTime(lk)+'. ':'')+'Tap to see your checklist.</div></div></button>'+x+'</div></div>';
-  return '<div class="sec nx"><div class="grp"><div class="row">'+ic('ok','<path d="M5 12.5l4.5 4.5L19 7"/>')+'<div class="row-m"><div class="row-t">You’re all set '+(isToday?'today':'for now')
-    +'</div><div class="row-s">Nothing to do right now. Open Moves to see what’s coming this week.</div></div></div>'+x+'</div></div>';
+  /* Only when there is something to do: a card saying "nothing to do" is clutter above the matchup (user, 2026-12-13,
+     "this sits awkwardly above the matchup"). One slim row under the matchup; taps scroll to the To do list. */
+  if(!n||!tdNextOn())return '';
+  var ic='<span class="ric"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M5 12h14M13 6l6 6-6 6"/></svg></span>';
+  return '<div class="sec nx"><div class="grp"><button type="button" class="row" data-tdgo="1">'+ic
+    +'<div class="row-m"><div class="row-t">'+n+' thing'+(n===1?'':'s')+' to do'+(lk?' <span class="nx-w">'+(isToday?'before ':esc(String(dayWord).replace(/^Tomorrow/,'tomorrow'))+' before ')+etTime(lk)+'</span>':'')+'</div></div></button>'
+    +'<button type="button" class="nx-x" data-nxx="1" aria-label="Hide">&times;</button></div></div>';
 }
 
 /* ---------- Settings (user, 2026-12-10 10:51 PM ET: "adding a settings section could be cool, where they can view their
