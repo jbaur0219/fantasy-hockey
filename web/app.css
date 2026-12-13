@@ -2027,3 +2027,11 @@ body.nophoto .rec2-r+.rec2-r:before{left:0}
 #modal .pc-fl li{padding:11px 2px}
 #modal .pc-fl li+li:before{left:2px}
 #modal .pc-r{border-bottom:0}
+/* Trading block rows (2026-12-13) */
+.tfh.tb-h{display:flex;align-items:baseline;gap:0}
+.tfh.tb-h>span:first-child{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.tb-c{flex:none;width:52px;text-align:right;font-size:12px;color:var(--label3);letter-spacing:.04em}
+.tb-h .tb-g{width:38px;margin-right:22px}
+.tb-v{flex:none;width:52px;text-align:right;font:700 18px/22px ui-rounded,"SF Pro Rounded",-apple-system,system-ui,sans-serif;font-variant-numeric:tabular-nums}
+.tb-r .tb-g{width:30px;font-weight:600;font-size:16px;color:var(--label2)}
+.tb-go{font-style:normal;color:var(--tint);font-weight:600}
