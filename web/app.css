@@ -1249,8 +1249,10 @@ table.edge thead th{font-size:11px;font-weight:600;letter-spacing:.04em;color:va
 .rd-d.on,.rd-d.on .rd-dn,.rd-d.on .rd-dd{color:#fff}
 .rd-d.on .rd-m{background:rgba(255,255,255,.3)}.rd-d.on .rd-m i{background:#fff}
 /* summary */
-.rd-sum{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px;margin:0 0 6px}
-.rd-tile{background:var(--card);border-radius:20px;padding:11px 12px 10px;display:flex;flex-direction:column;gap:1px;min-width:0}
+/* one strip split by hairlines, not three shaded tiles (2026-12-13) */
+.rd-sum{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));background:var(--card);border-radius:22px;padding:13px 0 12px;margin:0 0 6px}
+.rd-tile{display:flex;flex-direction:column;align-items:center;text-align:center;gap:1px;min-width:0;padding:0 8px}
+.rd-tile+.rd-tile{box-shadow:inset .5px 0 0 var(--sep)}
 .rd-tile b{font:700 22px/26px ui-rounded,"SF Pro Rounded",-apple-system,system-ui,sans-serif;font-variant-numeric:tabular-nums;letter-spacing:-.01em;white-space:nowrap}
 .rd-tile b i{font-style:normal;font-size:15px;font-weight:600;color:var(--label3)}
 .rd-tile b.ok{color:var(--green)}.rd-tile b.neg{color:var(--red)}
@@ -1260,7 +1262,11 @@ table.edge thead th{font-size:11px;font-weight:600;letter-spacing:.04em;color:va
 .rd-fix .row-s{color:var(--label2)}
 /* sections and rows */
 .rd-sec{display:flex;align-items:baseline;justify-content:space-between;gap:10px;padding:20px 16px 7px;font-size:13px;font-weight:600;letter-spacing:.02em;text-transform:uppercase;color:var(--label2)}
-.rd-sr{font-weight:500;text-transform:none;letter-spacing:-.01em;font-size:13px;color:var(--label2)}
+.rd-sr{font-style:normal;font-weight:600;letter-spacing:.02em;font-size:13px;color:var(--label2)}
+.rd-col{flex:none;font-size:12px;font-weight:600;letter-spacing:.04em;color:var(--label3);padding-right:2px}
+.rd-ps{flex:none;font-style:normal;font-size:12px;font-weight:600;color:var(--label2)}
+.rd-ol{display:inline}
+.rd-ol img{display:inline-block;width:15px;height:15px;margin:0 3px 0 1px;vertical-align:-3px;object-fit:contain}
 .grp>.row.rd-r{gap:12px;min-height:66px;padding:10px 12px 10px 16px;cursor:pointer}
 .grp>.row.rd-r:active{background:var(--fill4);transition:none}
 .grp>.row.rd-r:not(:first-child):before{left:68px}
@@ -1298,9 +1304,10 @@ body.nophoto .rd-r .av{display:none!important}
 body.nophoto .grp>.row.rd-r:not(:first-child):before{left:16px}
 .rd-body{touch-action:pan-y;transition:transform .45s var(--soft-spring)}
 .rd-body.rd-drag{transition:none}
-.rd-fm{flex:none;font-style:normal;font-size:10.5px;line-height:16px;font-weight:700;letter-spacing:.03em;border-radius:5px;padding:0 5px}
-.rd-fm.hot{color:var(--orange);background:color-mix(in srgb,var(--orange) 16%,transparent)}
-.rd-fm.cold{color:var(--tint);background:color-mix(in srgb,var(--tint) 14%,transparent)}
+/* Hot / Cold: a colored word with a glyph, no tinted pill (2026-12-13) */
+.rd-fm{flex:none;font-style:normal;font-size:12px;line-height:16px;font-weight:700}
+.rd-fm.hot{color:var(--orange)}.rd-fm.hot:before{content:'\25B2\FE0E';font-size:8px;margin-right:2px;vertical-align:1px}
+.rd-fm.cold{color:var(--tint)}.rd-fm.cold:before{content:'\25BC\FE0E';font-size:8px;margin-right:2px;vertical-align:1px}
 .rd-d.on,.rd-d.on .rd-dn,.rd-d.on .rd-dd{transition-delay:.06s}
 
 /* Bigger touch target for player names (Apple asks for about 44 pt): an invisible pad around the name, no layout change */
