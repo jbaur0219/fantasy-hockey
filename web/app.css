@@ -1988,3 +1988,24 @@ html.nocaret input,html.nocaret textarea{caret-color:transparent}
 .sx-key{display:flex;flex-wrap:wrap;gap:12px;font-size:12.5px;color:var(--label2);margin-top:10px}
 .sx-key span{display:inline-flex;align-items:center;gap:5px}
 body.nophoto .srow.st2 .av{display:none!important}
+
+/* Track record, matchup-sheet style (2026-12-13) */
+.rec2{display:grid;grid-template-columns:1fr 1fr;padding:4px 0 12px}
+.rec2>div{display:flex;flex-direction:column;gap:1px;padding:0 14px 0 2px;min-width:0}
+.rec2>div+div{box-shadow:inset .5px 0 0 var(--sep);padding-left:16px}
+.rec2 span{font-size:13px;color:var(--label2);line-height:17px}
+.rec2 b{font:800 30px/36px ui-rounded,"SF Pro Rounded",-apple-system,system-ui,sans-serif;font-variant-numeric:tabular-nums;letter-spacing:-.01em}
+.rec2 b.muted{color:var(--label2)}
+.rec2-h{display:flex;justify-content:space-between;font-size:12px;font-weight:600;letter-spacing:.04em;text-transform:uppercase;color:var(--label3);padding:8px 2px 4px;border-top:.5px solid var(--sep)}
+.rec2-r{display:flex;align-items:center;gap:12px;padding:10px 0;position:relative}
+.rec2-r+.rec2-r:before{content:'';position:absolute;top:0;left:64px;right:0;height:.5px;background:var(--sep)}
+.rec2-m{flex:1;min-width:0}
+.rec2-t{font-size:16.5px;font-weight:600;line-height:21px}
+.rec2-t a.pl{color:var(--label);font-weight:600}
+.rec2-t span{color:var(--label2);font-weight:400}
+.rec2-s{font-size:13.5px;color:var(--label2);margin-top:2px;line-height:18px}
+.rec2-s b{font-weight:600}
+.rec2-v{flex:none;min-width:48px;text-align:right;font:700 20px/24px ui-rounded,"SF Pro Rounded",-apple-system,system-ui,sans-serif;font-variant-numeric:tabular-nums}
+.rec2-v.muted{color:var(--label2)}
+body.nophoto .rec2-r .mvr-av{display:none}
+body.nophoto .rec2-r+.rec2-r:before{left:0}
