@@ -5299,8 +5299,10 @@ function muTonight(g,S){
   var ph=pairHues(A,B);
   h+=muGroup('Forwards',muSlots(A,'F',S,k),muSlots(B,'F',S,k),S,k,ph)+muGroup('Defense',muSlots(A,'D',S,k),muSlots(B,'D',S,k),S,k,ph)
     +muGroup('Utility',muSlots(A,'UTIL',S,k),muSlots(B,'UTIL',S,k),S,k,ph)+muGroup('Goalies',muSlots(A,'G',S,k),muSlots(B,'G',S,k),S,k,ph);
-  var bn=muGroup('Bench',muSlots(A,'BN',S,k),muSlots(B,'BN',S,k),S,k,ph);
-  if(bn)h+='<details class="mu-bn"><summary>Bench</summary>'+bn.replace('<div class="mu-gh">Bench</div>','')+'</details>';
+  /* Bench and injured reserve share one drop-down, like ESPN's list (user, 2026-12-14: "This page should show the IR
+     right?"). IR players never count toward the totals: muDayLive and muFutSum only add F, D, G and UTIL. */
+  var bn=muGroup('Bench',muSlots(A,'BN',S,k),muSlots(B,'BN',S,k),S,k,ph),ir=muGroup('Injured reserve',muSlots(A,'IR',S,k),muSlots(B,'IR',S,k),S,k,ph);
+  if(bn||ir)h+='<details class="mu-bn"><summary>'+(bn&&ir?'Bench and IR':bn?'Bench':'Injured reserve')+'</summary>'+bn.replace('<div class="mu-gh">Bench</div>','')+(bn?ir:ir.replace('<div class="mu-gh">Injured reserve</div>',''))+'</details>';
   if(fut){
     var miss=[A,B].filter(function(T){return !muFutKnown(T,S,k);}).map(function(T){return esc(T.name);});
     h+='<div class="muted mu-note">Each side\'s lineup for '+esc(dayShort(S.labels[i]))+' as set in '+pfN()+' right now. Gray numbers are projected points; goalie starts are not known yet, so every goalie with a game is counted.'
