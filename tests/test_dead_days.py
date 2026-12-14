@@ -8,8 +8,13 @@ H = 3600_000
 
 class DeadDays(unittest.TestCase):
     def setUp(self):
+        self._slate = D._nhl_slate
+        D._nhl_slate = lambda day, now: None            # no network in tests: a recent game counts as still on
         self.now = 1_800_000_000_000
         self.games = {1: {"10": [{"date": self.now - 30 * H}], "11": []}, 2: {"12": []}}
+
+    def tearDown(self):
+        D._nhl_slate = self._slate
 
     def test_no_games_left(self):
         self.assertFalse(D.games_remaining(self.games, [11, 12], self.now))
@@ -25,6 +30,26 @@ class DeadDays(unittest.TestCase):
     def test_long_finished_game_does_not(self):
         self.games[1]["11"] = [{"date": self.now - 7 * H}]
         self.assertFalse(D.games_remaining(self.games, [11, 12], self.now))
+
+    def test_last_game_final_closes_the_week(self):
+        # Sunday night 2026-12-13: the week's last games ended ~10 minutes before the post-game build, inside the grace
+        # window. The NHL says final, so the week is decided (100%, not 99%).
+        t = self.now - 3 * H
+        self.games[1]["11"] = [{"date": t}]
+        D._SLATES.clear()
+        D._nhl_slate = lambda day, now: [(t, "OFF"), (t + 5 * 60_000, "FINAL")]
+        self.assertFalse(D.games_remaining(self.games, [11, 12], self.now))
+
+    def test_one_game_at_that_start_still_on(self):
+        t = self.now - 3 * H
+        self.games[1]["11"] = [{"date": t}]
+        D._nhl_slate = lambda day, now: [(t, "FINAL"), (t, "LIVE")]
+        self.assertTrue(D.games_remaining(self.games, [11, 12], self.now))
+
+    def test_nhl_feed_down_keeps_the_week_open(self):
+        self.games[1]["11"] = [{"date": self.now - 3 * H}]
+        D._nhl_slate = lambda day, now: None
+        self.assertTrue(D.games_remaining(self.games, [11, 12], self.now))
 
 
 class DeadDayAlert(unittest.TestCase):
