@@ -312,14 +312,19 @@ def do_lineup(cfg, req, get=None, post=None, sleep=time.sleep):
         raise WriteError("That day is too far ahead. Nothing was changed.")
     day = roster_day(cfg, sp, get)
     _check_names(req, day["players"])
-    items = lineup_items(day, slot_counts(cfg, get), start, bench, spot)
+    counts = slot_counts(cfg, get)
+    items = lineup_items(day, counts, start, bench, spot)
+    upto = req.get("upto")
+    before = later_lineups(cfg, sp + 1, upto, get, raw=True)
     _send(cfg, body(cfg, lineup_kind(sp, now), sp, items), post or _post)
+    kept = keep_later(cfg, before, counts, post or _post, get)
     want = {it["playerId"]: it["toLineupSlotId"] for it in items}
     ok = _verify(lambda: all(roster_day(cfg, sp, get)["players"].get(p, {}).get("slot") == s for p, s in want.items()),
                  sleep=sleep)
     P = day["players"]
     msg = f"{P[start]['name']} is in your lineup" + (f" and {P[bench]['name']} is on the bench" if bench else "")
-    return {"ok": True, "verified": ok, "msg": msg + "." if ok else
+    return {"ok": True, "verified": ok, "kept": kept, "fl": later_lineups(cfg, sp, upto, get),
+            "msg": msg + "." if ok else
             f"ESPN took the change, but it didn't show up when the app read it back. Check ESPN before puck drop."}
 
 
@@ -427,6 +432,7 @@ def do_day(cfg, req, get=None, post=None, sleep=time.sleep):
     post = post or _post
     kind = lineup_kind(sp, now)
     items, made, skipped = day_resolve(day, counts, moves, idle)
+    before = later_lineups(cfg, sp + 1, req.get("upto"), get, raw=True) if items else {}
     err = None
     if items:
         try:
@@ -450,13 +456,15 @@ def do_day(cfg, req, get=None, post=None, sleep=time.sleep):
         return all(P.get(m["start"], {}).get("slot") not in (None, BENCH) and _name(P[m["start"]]["slot"]) in LINEUP_NAMES
                    for m in made)
     ok = _verify(landed, sleep=sleep)
+    kept = keep_later(cfg, before, counts, post, get)
     n, k = len(made), len(skipped)
     msg = f"{n} change{'s' if n != 1 else ''} made" + (f", {k} no longer needed or possible" if k else "")
-    return {"ok": True, "verified": ok, "made": n, "skipped": k, "fl": later_lineups(cfg, sp, req.get("upto"), get),
+    return {"ok": True, "verified": ok, "made": n, "skipped": k, "kept": kept,
+            "fl": later_lineups(cfg, sp, req.get("upto"), get),
             "msg": msg + "." if ok else msg + ", but it didn't all show up when the app read it back. Check ESPN."}
 
 
-def later_lineups(cfg, sp, upto, get=None):
+def later_lineups(cfg, sp, upto, get=None, raw=False):
     """ESPN's lineup on day sp and every later day up to `upto`, {sp: {player id: "F" | "D" | "UTIL" | "G" | "BN" |
     "IR"}}, read right after a day was set. ESPN copies a day's new lineup onto the later days (seen live 2026-12-07:
     Wednesday's change put Robertson and Rantanen back in Thursday's lineup, where they have no game), so "Set lineup
@@ -469,8 +477,51 @@ def later_lineups(cfg, sp, upto, get=None):
             P = roster_day(cfg, d, get)["players"]
         except Exception:
             continue
-        out[str(d)] = {str(pid): _name(p["slot"]) for pid, p in P.items() if p.get("slot") is not None}
+        if raw:
+            out[d] = {pid: p["slot"] for pid, p in P.items() if p.get("slot") is not None}
+        else:
+            out[str(d)] = {str(pid): _name(p["slot"]) for pid, p in P.items() if p.get("slot") is not None}
     return out
+
+
+def keep_later(cfg, before, counts, post, get=None):
+    """Put back the later days a change just overwrote (user, 2026-12-14: "I have already pressed set lineup for the week
+    like three times... now it's asking me to do this again"). ESPN copies a day's whole new lineup onto every later day,
+    so changing today (a To do row, Autopilot, or Set lineup for the week's first day) wiped out Thursday to Sunday,
+    which had already been set. `before` is ESPN's lineup on each later day read just before the change ({sp: {id: slot
+    id}}, later_lineups raw); each day that now differs gets its own lineup back (only players on the roster both times,
+    and only lineup and bench spots: IR is left alone). A change to one day changes only that day. Returns the days put
+    back; a day ESPN won't take is left as it is and the app plans it again."""
+    kept = []
+    for d in sorted(before):
+        try:
+            now = roster_day(cfg, d, get)["players"]
+        except WriteError:
+            continue
+        want = before[d]
+        items, final = [], {pid: p["slot"] for pid, p in now.items()}
+        for pid, p in now.items():
+            w, cur = want.get(pid), p.get("slot")
+            if w is None or w == cur or _name(w) == "IR" or _name(cur) == "IR":
+                continue
+            if w != BENCH and w not in p["elig"]:
+                continue
+            items.append({"playerId": pid, "type": "LINEUP", "fromLineupSlotId": cur, "toLineupSlotId": w})
+            final[pid] = w
+        if not items:
+            continue
+        used = {}
+        for sl in final.values():
+            used[sl] = used.get(sl, 0) + 1
+        if any(sl != BENCH and _name(sl) in LINEUP_NAMES and n > counts.get(sl, 0) for sl, n in used.items()):
+            continue                                  # the roster changed too much to put it back as it was
+        items.sort(key=lambda it: it["toLineupSlotId"] != BENCH)   # out of a spot first, then into it
+        try:
+            _send(cfg, body(cfg, "FUTURE_ROSTER", d, items), post)
+            kept.append(d)
+        except WriteError:
+            continue
+    return kept
 
 
 def do_add(cfg, req, get=None, post=None, sleep=time.sleep):
@@ -679,9 +730,15 @@ def check_request(req):
         if not isinstance(n, dict):
             return {}
         return {k: str(v)[:80] for k, v in n.items() if k in ("add", "drop", "ir", "start", "bench", "back", "swap") and v}
+    def upto(sp):
+        """the matchup's last day: the later days to read back and keep (it was dropped here before 2026-12-14, so the
+        server never read the later days and the week was re-planned on stale lineups)"""
+        v = req.get("upto")
+        return v if isinstance(v, int) and not isinstance(v, bool) and sp <= v <= sp + 14 else None
     if kind == "lineup":
         out = {"kind": kind, "sp": pid("sp"), "start": pid("start"), "bench": pid("bench", False),
                "spot": req.get("spot") if req.get("spot") in LINEUP_NAMES else None, "names": names()}
+        out["upto"] = upto(out["sp"])
         if out["bench"] is None and out["spot"] is None:
             raise WriteError("Bad request.")
         if out["bench"] == out["start"]:
@@ -701,7 +758,8 @@ def check_request(req):
         n = req.get("names") if isinstance(req.get("names"), dict) else {}
         idle = req.get("idle") if isinstance(req.get("idle"), list) else []
         idle = [i for i in idle[:40] if isinstance(i, int) and not isinstance(i, bool) and i > 0]
-        return {"kind": kind, "sp": pid("sp"), "moves": out_m, "idle": idle,
+        sp = pid("sp")
+        return {"kind": kind, "sp": sp, "upto": upto(sp), "moves": out_m, "idle": idle,
                 "names": {str(k)[:12]: str(v)[:80] for k, v in list(n.items())[:40] if v}}
     if kind == "activate":
         out = {"kind": kind, "back": pid("back"), "drop": pid("drop", False), "swap": pid("swap", False), "names": names(),
