@@ -785,6 +785,9 @@ function ewRepaint(){
    there a way to make it more instant"). Once ESPN has said yes and the server read it back, the page changes its own
    copy right away: the added player joins your roster (bench), the dropped one leaves or the injured one goes to IR,
    the move leaves Today and Moves, and moves left goes down by one. The next update replaces it with ESPN's data. */
+/* your entry in D.teams carries the same player list as D.mine, so search, the game page and League show an add or drop
+   made in the app at once, like Roster (user, 2026-12-14: Connor Murphy, just picked up, missing from EDM at MTL) */
+function ewSyncMe(){(D.teams||[]).forEach(function(t){if(t.me)t.players=D.mine||[];});}
 EW.gone={};EW.used=0;EW.left={};   /* left: players dropped from the app (activate), so no move still drops them */
 function ewApplyAdd(req){
   if(!req||req.kind!=='add'||EW.gone[req.add])return false;
@@ -805,6 +808,7 @@ function ewApplyAdd(req){
       if(!d[String(req.add)])d[String(req.add)]='BN';
     });
   }
+  ewSyncMe();
   return true;
 }
 /* Instant after bringing a player back from IR (user, 2026-12-04 6:18 PM: "I just did the smith for benson drop but
@@ -832,6 +836,7 @@ function ewApplyActivate(req){
   D.alerts=(D.alerts||[]).filter(function(a){return a.back!==req.back;});
   /* the game plan's "First: back from IR" row for him goes too (2026-12-07) */
   if(D.gameplan&&D.gameplan.activate)D.gameplan.activate=D.gameplan.activate.filter(function(a){return !(a.back&&a.back.id===req.back);});
+  ewSyncMe();
   return true;
 }
 function ewGoneOK(id){var g=EW.gone[id];return g&&Date.now()-g.t<1800000;}
@@ -5113,6 +5118,7 @@ function muSl(T,p,S,k){
 }
 /* a team's players for the sheet: the current roster plus anyone only on a later day's ESPN lineup (sb.xp) */
 function muPl(T,S){
+  if(T&&T.me&&D.mine)return rdMine();   /* your team: the same roster Roster shows, adds made in the app included (2026-12-14) */
   var x=S&&S.xp&&S.xp[String(T.id)];if(!x||!x.length)return T.players;
   var h={};T.players.forEach(function(p){h[p.id]=1;});return T.players.concat(x.filter(function(p){return !h[p.id];}));
 }

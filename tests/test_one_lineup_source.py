@@ -19,10 +19,27 @@ res.later = muFutKnown(me, D.sb, 1);
 res.card = rdSlNow(me.players[0]);
 process.stdout.write(JSON.stringify(res));
 """
-    funcs = ["muDayMap", "muFutKnown", "muSl", "muPl", "lvLineup", "lvMe", "lvOpp", "rdT", "rdSl", "rdSlNow"]
+    funcs = ["muDayMap", "muFutKnown", "muSl", "muPl", "rdMine", "lvLineup", "lvMe", "lvOpp", "rdT", "rdSl", "rdSlNow"]
     res = _js(funcs, [], "var D;" + body)
     assert res["me10"] == "F" and res["me11"] == "BN"     # the game page follows Roster's lineup
     assert res["sheet"] == "F"                            # so does the matchup sheet
     assert res["op20"] == "D"                             # other teams still use their own ESPN lineup
     assert res["later"] is False                          # a day nobody read stays unknown
     assert res["card"] == "F"                             # the player card says the same
+
+
+def test_a_player_added_in_the_app_shows_on_the_game_page():
+    """Connor Murphy, picked up in the app, was on Roster but missing from the EDM at MTL game page and search."""
+    body = r"""
+var D;
+var me = {id: 1, me: true, players: [{id: 10, n: 'Hutson', tm: 'MTL', slot: 'D'}]};
+D = {teams: [me], mine: me.players.slice(), sb: {today: 0, dates: ['a'], fa: {'0': {'1': {'10': 'D'}}}, fl: {'0': {'10': 'D'}}}};
+D.mine.push({id: 11, n: 'Murphy', tm: 'MTL', slot: 'BN'}); D.sb.fl['0']['11'] = 'BN';   // what ewApplyAdd leaves
+var res = {game: lvMe().map(function(p){ return p.id + p.slot; })};
+ewSyncMe(); res.team = me.players.map(function(p){ return p.id; });
+process.stdout.write(JSON.stringify(res));
+"""
+    funcs = ["muDayMap", "muSl", "muPl", "rdMine", "lvLineup", "lvMe", "ewSyncMe"]
+    res = _js(funcs, [], body)
+    assert res["game"] == ["10D", "11BN"]
+    assert res["team"] == [10, 11]
