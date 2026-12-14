@@ -178,6 +178,7 @@ def build(league, site_data, games, abbr, now_ms, me, start_sp=None, season=None
     lteams = league.get("teams") or []
     rounds, byes = rounds_and_byes(spots or 0)
     seed = next((t.get("playoffSeed") for t in lteams if t.get("id") == me), None)
+    seeds = {str(t["id"]): t["playoffSeed"] for t in lteams if t.get("id") is not None and t.get("playoffSeed")}
 
     dl = ((league.get("settings") or {}).get("tradeSettings") or {}).get("deadlineDate")
     dl = dl if isinstance(dl, (int, float)) and dl > 0 else None
@@ -213,6 +214,7 @@ def build(league, site_data, games, abbr, now_ms, me, start_sp=None, season=None
 
     return {"weeks": [{"mp": w["mp"], "d0": w["d0"], "d1": w["d1"], "days": w["days"]} for w in weeks],
             "avg": avg, "teams": gm, "spots": spots, "n": len(lteams), "rounds": rounds, "byes": byes, "seed": seed,
+            "seeds": seeds,
             "deadline": dl, "from": show_from, "until": until,
             "sell": sell, "buy": buy, "hold": hold}
 

@@ -96,6 +96,7 @@ class Weeks(unittest.TestCase):
         self.assertEqual(p["teams"]["NJ"], [2, 3, 4])
         self.assertAlmostEqual(sum(p["avg"]), 9.6, places=1)
         self.assertEqual((p["spots"], p["rounds"], p["byes"], p["seed"]), (7, 3, 1, 4))
+        self.assertEqual((p["seeds"]["1"], p["seeds"]["12"], len(p["seeds"])), (4, 12, 12))   # Standings' order and playoff line
 
 
 class Lists(unittest.TestCase):

@@ -1644,16 +1644,27 @@ function tradeInit(){
 }
 
 /* ---------- league ---------- */
+/* Standings read like the matchup sheet (2026-12-13): rank, logo, bold name over one muted line (power rank), points for
+   and record in right-hand columns labelled once in a header, and a playoff line under the last team that makes it.
+   Order is ESPN's playoff seed when the build has it (ESPN's own tiebreakers), else record then points. */
+/* a long one-word name ("NinoNeedToRideHer") may only wrap where its capitals start a word, never mid-word */
+function stName(n){return esc(n).replace(/\S{13,}/g,function(w){return w.replace(/([a-z])(?=[A-Z])/g,'$1<wbr>');});}
 function leagueRender(){
-  var rows=D.teams.map(function(t){return {id:t.id,name:t.name,logo:t.logo,rec:t.rec,w:t.w,pf:t.pf,me:t.me,power:lineup(t.players)};});
+  var P=D.playoffs||{},sd=P.seeds||{},spots=+P.spots||0;
+  var rows=D.teams.map(function(t){return {id:t.id,name:t.name,logo:t.logo,rec:t.rec,w:t.w,pf:t.pf,me:t.me,sd:sd[t.id]||0,power:lineup(t.players)};});
   rows.sort(function(a,b){return b.power-a.power;});rows.forEach(function(r,i){r.pr=i+1;});
-  rows.sort(function(a,b){return (b.w-a.w)||(b.pf-a.pf);});
+  var bySeed=rows.every(function(r){return r.sd;});
+  rows.sort(function(a,b){return bySeed?a.sd-b.sd:((b.w-a.w)||(b.pf-a.pf));});
+  if(spots>=rows.length)spots=0;
   /* an iOS grouped list, not a table (2026-12-10: long team names broke mid-word in a 31vw column, "DeAngel/os/Desciple/s") */
-  $('#leagueTbl').innerHTML='<div class="st-g">'+rows.map(function(r,i){
-    return '<div class="st-r'+(r.me?' me':'')+'"><span class="st-n">'+(i+1)+'</span>'+muMono(r,'mono-s')
-      +'<span class="st-b"><span class="st-nm">'+esc(r.name)+'</span><span class="st-s">'+f(r.pf,1)+' pts &middot; Power #'+r.pr+'</span></span>'
-      +'<span class="st-rec">'+esc(r.rec)+'</span></div>';}).join('')+'</div>'
-    +'<p class="st-ft">Ordered by record, then points. Power ranks each team by what its best lineup should score a week over the next 4 weeks.</p>';
+  $('#leagueTbl').innerHTML='<div class="st-g"><div class="st-hd"><span>Team</span><span class="st-c">PF</span><span class="st-c st-cr">W-L-T</span></div>'
+    +rows.map(function(r,i){
+    return (spots&&i===spots?'<div class="st-po" role="separator"><span>Playoff line</span></div>':'')
+      +'<div class="st-r'+(r.me?' me':'')+(spots&&i>=spots?' out':'')+'"><span class="st-n">'+(i+1)+'</span>'+muMono(r,'mono-s')
+      +'<span class="st-b"><span class="st-nm">'+stName(r.name)+'</span><span class="st-s">Power #'+r.pr+'</span></span>'
+      +'<span class="st-c">'+f(r.pf,1)+'</span><span class="st-c st-cr st-rec">'+esc(r.rec)+'</span></div>';}).join('')+'</div>'
+    +'<p class="st-ft">'+(spots?'The top '+spots+' make the playoffs'+(P.byes?' and the top '+(P.byes>1?P.byes+' get byes':'seed gets a bye'):'')+'. ':'')
+    +'PF is points scored. Power ranks each team by what its best lineup should score a week over the next 4 weeks.</p>';
 }
 
 /* ---------- player card ---------- */
@@ -4329,24 +4340,28 @@ function uiEdge(){
   var w=E[Math.min(UI.edgeWin,E.length-1)],h='<div class="stchips">',mineBy={};
   (D.mine||[]).forEach(function(p){if(p.slot!=='IR'&&!isInj(p))mineBy[p.tm]=(mineBy[p.tm]||0)+1;});
   E.forEach(function(x,i){h+='<button type="button" class="chip-btn'+(i===UI.edgeWin?' on':'')+'" data-ew="'+i+'">'+esc(x.label)+'</button>';});
-  h+='</div><div class="muted" style="margin:6px 0">Teams ranked by games and opponent strength (3 easy games beat 3 average ones). Green = weak opponent, red = strong. @ = away. Blue teams are ones you own players on. A dot marks the second game of a back-to-back. Best free-agent skaters from each team are on the right.</div>';
+  h+='</div><div class="eg-in">Teams with the most games and easiest opponents first. Your players&rsquo; teams are in blue.</div>';
   /* a day with no games left for any team (today after puck drop) is an empty column: leave it out */
   var used={};w.rows.forEach(function(r){r.opps.forEach(function(o){used[o.d]=1;});});
   var days=w.days.filter(function(d){return used[d];});if(!days.length)days=w.days;
-  var hd='<th>Team</th><th>GP</th>';
+  var hd='<th>Team</th><th class="eg-gp">GP</th>';
   days.forEach(function(d){hd+='<th>'+esc(d)+'</th>';});
   hd+='<th>Best adds</th>';
   /* pinned copy of the header row (see edgeStick): sits exactly over the real header at rest, stays under the nav bar when scrolling */
   h+='<div class="edge-wrap"><div class="edge-sent"></div><div class="edge-sh" aria-hidden="true"><div class="edge-shbg"><div class="edge-shin scroll"><table class="edge"><thead><tr>'+hd+'</tr></thead></table></div></div></div>';
   h+='<div class="scroll"><table class="edge"><thead><tr>'+hd+'</tr></thead><tbody>';
+  /* matchup-sheet style (2026-12-13): bold team, games in one right-aligned column, each game a dot for how easy the
+     opponent is (green easy, gray average, red tough) with an orange ring for the second night of a back-to-back */
   w.rows.forEach(function(r){
     var by={};r.opps.forEach(function(o){by[o.d]=o;});
     var n=mineBy[r.tm]||0;
-    h+='<tr><td><b'+(n?' class="own"':'')+'>'+esc(r.tm)+'</b></td><td><b>'+r.g+'</b></td>';
-    days.forEach(function(d){var di=w.days.indexOf(d),o=by[d],b2b=o&&di>0&&by[w.days[di-1]];h+='<td>'+(o?'<span class="'+(o.t==='weak'?'good':o.t==='strong'?'bad':'muted')+'">'+(o.h?'':'@')+esc(o.o)+'</span>'+(b2b?'<i class="b2b"></i>':''):'')+'</td>';});
-    h+='<td>'+(r.fa.length?r.fa.map(function(p){return '<a class="pl" data-id="'+p.id+'" data-noav="1">'+esc(shortName(p.n))+'</a> <span class="muted">'+esc(p.pos)+(p.w?' W':'')+'</span>';}).join('<br>'):'<span class="muted">none</span>')+'</td></tr>';
+    h+='<tr><td><b class="eg-tm'+(n?' own':'')+'">'+esc(r.tm)+'</b></td><td class="eg-gp">'+r.g+'</td>';
+    days.forEach(function(d){var di=w.days.indexOf(d),o=by[d],b2b=o&&di>0&&by[w.days[di-1]];
+      h+='<td>'+(o?'<span class="eg-g"><i class="sx-d '+(o.t==='weak'?'ez':o.t==='strong'?'hd':'md')+'"></i>'+(o.h?'':'<i class="eg-at">@</i>')+esc(o.o)+(b2b?'<i class="b2b"></i>':'')+'</span>':'')+'</td>';});
+    h+='<td>'+(r.fa.length?r.fa.map(function(p){return '<div class="eg-fa"><a class="pl" data-id="'+p.id+'" data-noav="1">'+esc(shortName(p.n))+'</a>'+(p.w?'<i class="eg-w">W</i>':'')+'</div>';}).join(''):'<span class="eg-none">None</span>')+'</td></tr>';
   });
   h+='</tbody></table></div></div>';
+  h+='<div class="sx-key"><span><i class="sx-d ez"></i>easy opponent</span><span><i class="sx-d md"></i>average</span><span><i class="sx-d hd"></i>tough</span><span><i class="b2b"></i>back-to-back</span><span><i class="eg-w">W</i>on waivers</span></div>';
   uiPut('Schedule advantage',h,{v:'roster',s:'week',c:0});
   edgeStick();
 }

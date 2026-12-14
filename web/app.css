@@ -2058,3 +2058,42 @@ body.nophoto .rec2-r+.rec2-r:before{left:0}
 .au2-r .au2-v{font-size:17px}
 body.nophoto .au2-h .av{display:none!important}
 body.nophoto .au2-w,body.nophoto .au2-o{margin-left:0}
+
+/* Standings, matchup-sheet style (2026-12-13): numbers in right-hand columns labelled once, a playoff line */
+.st-hd{display:flex;align-items:flex-end;gap:8px;padding:2px 0 6px 66px;font-size:11px;font-weight:600;letter-spacing:.04em;text-transform:uppercase;color:var(--label2)}
+.st-hd>span:first-child{flex:1 1 auto}
+.st-c{flex:none;width:44px;text-align:right;font-size:14px;white-space:nowrap;font-variant-numeric:tabular-nums;color:var(--label2)}
+.st-hd .st-c{font-size:11px;color:var(--label2)}
+.st-c.st-cr{width:52px}
+.st-hd .st-c{letter-spacing:.02em}
+#leagueTbl .st-r{gap:8px;padding:9px 0}
+#leagueTbl .st-r+.st-r:before{left:66px}
+#leagueTbl .st-g{overflow:visible}
+#leagueTbl .st-r.me:after{left:-16px}
+.st-r .st-c.st-rec{font-size:16px;font-weight:600;color:var(--label)}
+.st-hd+.st-r:before{display:none}
+.st-po{position:relative;display:flex;align-items:center;gap:8px;padding:6px 0;font-size:11px;font-weight:600;letter-spacing:.04em;text-transform:uppercase;color:var(--tint)}
+.st-po:before,.st-po:after{content:'';flex:1 1 auto;border-top:1px solid color-mix(in srgb,var(--tint) 55%,transparent)}
+.st-po:before{flex:0 0 58px}
+.st-po+.st-r:before{display:none}
+.st-r.out .st-n{color:var(--label3)}
+
+/* Schedule advantage, matchup-sheet style (2026-12-13): hairlines, bold team, games as dots, one GP column */
+.eg-in{font-size:14px;color:var(--label2);margin:4px 0 8px;line-height:1.35}
+.card[data-ut="Schedule advantage"] table.edge th,.card[data-ut="Schedule advantage"] table.edge td{border-bottom:.5px solid var(--sep)!important;vertical-align:middle}
+.card[data-ut="Schedule advantage"] table.edge tbody tr:last-child td{border-bottom:0!important}
+.card[data-ut="Schedule advantage"] table.edge td{padding:10px 4px!important}
+.card[data-ut="Schedule advantage"] table.edge th{padding:6px 4px!important}
+.card[data-ut="Schedule advantage"] table.edge th:first-child,.card[data-ut="Schedule advantage"] table.edge td:first-child{padding-left:0!important}
+.card[data-ut="Schedule advantage"] table.edge th:last-child,.card[data-ut="Schedule advantage"] table.edge td:last-child{padding-right:0!important}
+.eg-tm{font-size:15px;font-weight:600}
+.card[data-ut="Schedule advantage"] table.edge .eg-gp{text-align:right;padding-right:12px!important}
+td.eg-gp{font:700 17px/1 ui-rounded,"SF Pro Rounded",-apple-system,system-ui,sans-serif;font-variant-numeric:tabular-nums}
+.eg-g{display:inline-flex;align-items:center;gap:4px;font-size:14px;font-weight:500;color:var(--label)}
+.eg-at{font-style:normal;color:var(--label2);margin-right:-3px}
+.card[data-ut="Schedule advantage"] table.edge i.b2b,.sx-key i.b2b{display:inline-block;width:7px;height:7px;box-sizing:border-box;border-radius:50%;border:1.5px solid var(--orange);background:none;margin-left:1px;vertical-align:middle;flex:none}
+.eg-fa{display:flex;align-items:center;gap:5px;line-height:1.35}
+.eg-fa a.pl{font-size:14px;font-weight:500;color:var(--label)}
+.eg-w{font-style:normal;font-size:11px;font-weight:700;color:var(--orange)}
+.eg-none{font-size:14px;color:var(--label3)}
+.card[data-ut="Schedule advantage"] .sx-key{margin-top:12px}
