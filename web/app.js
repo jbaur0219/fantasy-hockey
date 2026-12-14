@@ -220,6 +220,8 @@ function rdOpenF(b,i,S,mine,took){
   return n.F+(took['F:F']||0)<plain?'F':null;
 }
 function rdSl(p,i,S){var d=S&&S.fl&&S.fl[String(i)];if(d)return d[String(p.id)]||'NA';return p.nx&&i<=rdT(S)?'NA':p.slot;}
+/* your player's spot today, from the same lineup Roster shows (the player card, search and audit say Bench from it) */
+function rdSlNow(p){var S=D.sb;if(!p||p.slot==='FA'||!S||!S.dates||!S.fl||!S.fl[String(rdT(S))])return p&&p.slot;var sl=rdSl(p,rdT(S),S);return sl==='NA'?p.slot:sl;}
 /* your players for the day views: the current roster plus anyone only on a later day's ESPN lineup (sb.xp, slot 'NA',
    so they show only on days whose ESPN lineup has them). 2026-12-01: adds made after Monday's lock were missing from Tuesday. */
 function rdMine(){
@@ -783,6 +785,9 @@ function ewRepaint(){
    there a way to make it more instant"). Once ESPN has said yes and the server read it back, the page changes its own
    copy right away: the added player joins your roster (bench), the dropped one leaves or the injured one goes to IR,
    the move leaves Today and Moves, and moves left goes down by one. The next update replaces it with ESPN's data. */
+/* your entry in D.teams carries the same player list as D.mine, so search, the game page and League show an add or drop
+   made in the app at once, like Roster (user, 2026-12-14: Connor Murphy, just picked up, missing from EDM at MTL) */
+function ewSyncMe(){(D.teams||[]).forEach(function(t){if(t.me)t.players=D.mine||[];});}
 EW.gone={};EW.used=0;EW.left={};   /* left: players dropped from the app (activate), so no move still drops them */
 function ewApplyAdd(req){
   if(!req||req.kind!=='add'||EW.gone[req.add])return false;
@@ -803,6 +808,7 @@ function ewApplyAdd(req){
       if(!d[String(req.add)])d[String(req.add)]='BN';
     });
   }
+  ewSyncMe();
   return true;
 }
 /* Instant after bringing a player back from IR (user, 2026-12-04 6:18 PM: "I just did the smith for benson drop but
@@ -830,6 +836,7 @@ function ewApplyActivate(req){
   D.alerts=(D.alerts||[]).filter(function(a){return a.back!==req.back;});
   /* the game plan's "First: back from IR" row for him goes too (2026-12-07) */
   if(D.gameplan&&D.gameplan.activate)D.gameplan.activate=D.gameplan.activate.filter(function(a){return !(a.back&&a.back.id===req.back);});
+  ewSyncMe();
   return true;
 }
 function ewGoneOK(id){var g=EW.gone[id];return g&&Date.now()-g.t<1800000;}
@@ -1974,7 +1981,7 @@ function auditHtml4(){
   if(A2.length)h+='<div class="au2-k"><span></span><span>Pts this week</span></div>';
   A2.forEach(function(a){
     var tg=(a.rl?[esc(rlTxt(a.rl))]:[]).concat(a.tags.map(function(t){return '<span class="'+(t.k==='under'||t.k==='role'?'warn':'')+'">'+esc(t.t)+'</span>';}));
-    h+='<div class="au2"><div class="au2-h">'+avHtml(a.id,a.tm)+'<div class="au2-m"><div class="au2-n"><a class="pl" data-noav="1" data-id="'+a.id+'">'+esc(a.n)+'</a><i class="rd-ps">'+esc(a.pos)+(a.slot==='BN'?' &middot; Bench':'')+'</i></div>'
+    h+='<div class="au2"><div class="au2-h">'+avHtml(a.id,a.tm)+'<div class="au2-m"><div class="au2-n"><a class="pl" data-noav="1" data-id="'+a.id+'">'+esc(a.n)+'</a><i class="rd-ps">'+esc(a.pos)+(rdSlNow(ALL[a.id]||a)==='BN'?' &middot; Bench':'')+'</i></div>'
       +'<div class="au2-s">'+tg.join(' &middot; ')+'</div></div><b class="au2-v">'+f(a.e,1)+'</b></div>'
       +a.why.map(function(x){return '<div class="au2-w">'+esc(auRl(x))+'</div>';}).join('');
     if(a.repl&&a.repl.length)h+='<div class="au2-o"><div class="au2-ot">Better this week</div>'+a.repl.map(function(r){
@@ -4529,7 +4536,7 @@ function modal(p){
   var isG=p.grp==='G',unit=isG?'pts/start':'pts/game';
   function tile(v,k){return '<div class="pc-t"><div class="pc-tv">'+v+'</div><div class="pc-tk">'+k+'</div></div>';}
   function row(k,v,note){return '<div class="pc-r"><div>'+k+(note?'<div class="pc-n">'+note+'</div>':'')+'</div><b>'+v+'</b></div>';}
-  var slot=p.slot==='FA'?({FREEAGENT:'Free agent',WAIVERS:'Waivers'}[p.st]||p.st||'Free agent'):({BN:'Bench',IR:'Injured reserve'}[p.slot]||p.slot);
+  var slNow=rdSlNow(p),slot=p.slot==='FA'?({FREEAGENT:'Free agent',WAIVERS:'Waivers'}[p.st]||p.st||'Free agent'):({BN:'Bench',IR:'Injured reserve'}[slNow]||slNow);
   var own=p.slot!=='FA'?ownerTeam(p.id):null;
   if(own&&!own.me)slot='On '+own.name;                    /* someone else's player (opened from search or a matchup) */
   var sub=[esc(p.pos),esc(p.tm),esc(slot)];if(p.own!=null)sub.push(f(p.own,0)+'% rostered'+(pcTrend(p)?' '+pcTrend(p):''));
@@ -5090,18 +5097,28 @@ function muFutSt(p,S,k){
   return {on:true,up:true,np:gone,t:(g[2]?'vs ':'@')+g[1]+' &middot; '+tm};
 }
 /* a team's lineup on a later day: ESPN's own lineup for that day (S.fa) when it was read, else the current one */
-function muFutKnown(T,S,k){return !!(S.fa&&S.fa[String(k)]&&S.fa[String(k)][String(T.id)]);}
+/* ONE lineup per team per day (user, 2026-12-14: Roster had Kulich starting today while the BUF at OTT game page said
+   Bench). Your own lineup is S.fl, the copy Roster, To do and the lineup changes read and the one the app updates the moment
+   ESPN takes a change (ewApplyLocal, ewWeekReplan); S.fa only came with the last update. Every view that shows a team's
+   spots (matchup sheet, Today's tiles, game page, live points) reads them here, so your team always shows the S.fl lineup. */
+function muDayMap(T,S,k){
+  var key=String(k);
+  if(T&&T.me&&S&&S.fl&&S.fl[key])return S.fl[key];
+  return (S&&S.fa&&S.fa[key]&&S.fa[key][String(T.id)])||null;
+}
+function muFutKnown(T,S,k){return !!muDayMap(T,S,k);}
 /* every day, today included, uses ESPN's own lineup for that day when it was read: a player missing from it is not on the
    team that day ('NA', not shown). 2026-12-01: after midnight the sheet still listed players dropped after Monday's lock,
    because today used the current roster's slots; ESPN had already filed the change for Tuesday. */
 function muSl(T,p,S,k){
   var day=k==null?Math.min(S.today,S.dates.length-1):k;
-  var d=S.fa&&S.fa[String(day)]&&S.fa[String(day)][String(T.id)];
+  var d=muDayMap(T,S,day);
   if(d)return d[String(p.id)]||'NA';
   return p.slot;
 }
 /* a team's players for the sheet: the current roster plus anyone only on a later day's ESPN lineup (sb.xp) */
 function muPl(T,S){
+  if(T&&T.me&&D.mine)return rdMine();   /* your team: the same roster Roster shows, adds made in the app included (2026-12-14) */
   var x=S&&S.xp&&S.xp[String(T.id)];if(!x||!x.length)return T.players;
   var h={};T.players.forEach(function(p){h[p.id]=1;});return T.players.concat(x.filter(function(p){return !h[p.id];}));
 }
@@ -5326,10 +5343,10 @@ function muTopFill(g,S){
   var el=document.getElementById('muTop');if(!el)return;
   function draw(score){
     var A=muTeam(g.a),B=muTeam(g.b);
-    function top(T){return T.players.map(function(p){return {p:p,v:score(p,T)};}).filter(function(x){return x.v!=null&&x.v!==0;}).sort(function(x,y){return y.v-x.v;}).slice(0,5);}
+    function top(T){return T.players.map(function(p){return {p:p,T:T,v:score(p,T)};}).filter(function(x){return x.v!=null&&x.v!==0;}).sort(function(x,y){return y.v-x.v;}).slice(0,5);}
     var ta=top(A),tb=top(B),n=Math.max(ta.length,tb.length),h='';
     if(!n){el.innerHTML='<div class="muted" style="padding:8px 2px">No points scored yet this week.</div>';return;}
-    function tc(x,right){return x?'<div class="mu-c'+(right?' r':'')+'">'+muName(x.p,right)+'<span class="mu-g">'+esc(x.p.pos)+(x.p.slot==='BN'?' &middot; bench':'')+'</span></div>':'<div class="mu-c'+(right?' r':'')+'"></div>';}
+    function tc(x,right){return x?'<div class="mu-c'+(right?' r':'')+'">'+muName(x.p,right)+'<span class="mu-g">'+esc(x.p.pos)+((D.sb&&D.sb.dates?muSl(x.T,x.p,D.sb):x.p.slot)==='BN'?' &middot; bench':'')+'</span></div>':'<div class="mu-c'+(right?' r':'')+'"></div>';}
     for(var i=0;i<n;i++){var a=ta[i],b=tb[i];
       h+=muRow(tc(a,false),a?muNum(a.p.id,a.v,'w'):'',b?muNum(b.p.id,b.v,'w'):'',tc(b,true));}
     el.innerHTML=muCourt(h,pairHues(A,B))+'<div class="muted mu-note">Points on the current roster this week, bench games included. Tap a score to see how it was made.</div>';
@@ -5788,13 +5805,12 @@ function lvToi(k,st){var i=k.indexOf('timeOnIce');if(i<0)return 0;var m=String(s
 function lvAb(a){a=String(a||'').toUpperCase();return LV_AL[a]||a;}
 function lvDay(ms){try{return new Intl.DateTimeFormat('en-CA',{timeZone:'America/New_York',year:'numeric',month:'2-digit',day:'2-digit'}).format(new Date(ms)).replace(/-/g,'');}catch(e){return '';}}
 function lvStarters(list){return (list||[]).filter(function(p){return p.slot!=='BN'&&p.slot!=='IR';});}
-/* a team's players with today's spots from ESPN's own lineup for today (sb.fa), like the matchup sheet. Not named lvDay:
+/* a team's players with today's spots from that team's one lineup for today (muDayMap), like the matchup sheet. Not named lvDay:
    that is the date helper above, and a second function with the same name replaced it (2026-12-01: the scoreboard was
    asked for dates=undefined, so Tonight's game tiles and live points never loaded). */
 function lvLineup(t){
   var S=D.sb;if(!t)return [];
-  if(!S||!S.fa||!S.dates)return t.players;
-  var d=S.fa[String(Math.min(S.today,S.dates.length-1))];if(!d||!d[String(t.id)])return t.players;
+  if(!S||!S.dates||!muDayMap(t,S,Math.min(S.today,S.dates.length-1)))return t.players;
   return muPl(t,S).map(function(p){var sl=muSl(t,p,S);return sl===p.slot?p:Object.assign({},p,{slot:sl});}).filter(function(p){return p.slot!=='NA';});
 }
 function lvOpp(){var M=D.matchup;if(!M)return [];var t=(D.teams||[]).filter(function(x){return x.id===M.opp_id;})[0];return t?lvLineup(t):[];}
@@ -6311,7 +6327,7 @@ function psOwn(){var o={};(D.teams||[]).forEach(function(t){t.players.forEach(fu
 /* who has him: {k: 'me' | 'team' | 'fa' | 'wv', t: label, team} */
 function psStat(p,own){
   var t=own[p.id];
-  if(t)return t.me?{k:'me',t:'Your team'+(p.slot==='BN'?' · Bench':(p.slot==='IR'?' · IR':''))}:{k:'team',t:t.name,team:t};
+  if(t)return t.me?{k:'me',t:'Your team'+(rdSlNow(p)==='BN'?' · Bench':(rdSlNow(p)==='IR'?' · IR':''))}:{k:'team',t:t.name,team:t};
   return p.st==='WAIVERS'?{k:'wv',t:'Waivers'}:{k:'fa',t:'Free agent'};
 }
 function psIndex(){
