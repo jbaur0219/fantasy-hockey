@@ -3175,16 +3175,16 @@ function uiToday(){
     /* tap the scoreboard for the full head-to-head sheet (same one as League > Matchups) */
     h+='<section class="sb'+(mi>=0?' tap':'')+'" style="--h1:'+h1+';--h2:'+h2+'"'
       +(mi>=0?' data-mu="'+mi+'" role="button" tabindex="0" aria-label="Open your matchup: '+esc(me)+' '+f(N.me,1)+', '+esc(op)+' '+f(N.opp,1)+'"':'')+'>'
-      +'<div class="sb-top">'+(M.over?'':'<span class="sb-live"></span>')+(mp?'Week '+mp+' &middot; ':'')+(M.over?'No games left':M.days_left+' day'+(M.days_left===1?'':'s')+' left')+'</div>'
+      +'<div class="sb-top">'+(N.over?'':'<span class="sb-live"></span>')+(mp?'Week '+mp+' &middot; ':'')+(N.over?'No games left':M.days_left+' day'+(M.days_left===1?'':'s')+' left')+'</div>'
       +'<div class="sb-row">'
       +'<div class="sb-tm"><div class="mono" style="--h:'+h1+'">'+esc(initials(me))+muImg(todayTeam(true))+'</div><div class="sb-n">'+esc(me)+'</div><div class="sb-r">'+esc(D.rec)+'</div></div>'
       +'<div class="sb-sc"><span class="num'+(lead?'':' dim')+'" data-cu="'+N.me+'" data-dec="1">'+f(N.me,1)+'</span><span class="sb-d"></span><span class="num'+(lead?' dim':'')+'" data-cu="'+N.opp+'" data-dec="1">'+f(N.opp,1)+'</span></div>'
       +'<div class="sb-tm"><div class="mono" style="--h:'+h2+'">'+esc(initials(op))+muImg(todayTeam(false,M))+'</div><div class="sb-n">'+esc(op)+'</div><div class="sb-r">'+esc(M.opp_rec||'')+'</div></div>'
       +'</div>'
-      +'<div class="wp"><div class="wp-h"><span>Win probability</span></div>'
+      +'<div class="wp"><div class="wp-h"><span>'+sbWpHead(N)+'</span></div>'
       +'<div class="wp-bar" data-pw="'+pw+'" style="'+wpVars(pw)+'"><i class="a"></i><i class="b"></i></div>'
       +'<div class="wp-l"><span><b data-cu="'+pw+'" data-suf="%">'+pw+'%</b></span><span><b>'+(100-pw)+'%</b></span></div></div>'
-      +'<div class="sb-ft"><span>Projected</span><b>'+Math.round(N.pm)+'</b><span>&ndash;</span><b>'+Math.round(N.po)+'</b>'+(mi>=0?'<span class="sb-go" aria-hidden="true">'+SF.chev+'</span>':'')+'</div>'
+      +'<div class="sb-ft"><span>'+(N.over?'Final':'Projected')+'</span><b>'+Math.round(N.pm)+'</b><span>&ndash;</span><b>'+Math.round(N.po)+'</b>'+(mi>=0?'<span class="sb-go" aria-hidden="true">'+SF.chev+'</span>':'')+'</div>'
       +'</section>';
   }
   var nxAt=h.length;/* the "Start here" row sits right under the matchup, never above it (2026-12-13) */
@@ -4968,7 +4968,19 @@ function muMono(t,cls){return '<span class="mono '+(cls||'')+'" style="--h:'+muH
 function muMe(g){var me=null;D.teams.forEach(function(t){if(t.me)me=t.id;});return me!=null&&(g.a===me||g.b===me);}
 function muDayTxt(S){var n=S.dates.length,i=Math.min(S.today,n-1);return S.done?'Final':'Day '+(i+1)+' of '+n;}
 /* your own matchup uses the same win chance as the Today card (the league scoreboard's figure can differ by a point) */
+/* The week is decided: no NHL game left that could change a score (user, 2026-12-13 11:46 PM ET, every game of the week
+   final: "I have sealed the win. The app should say 100%"). The build says so (matchup.over / sb.over, which reads the
+   NHL's final whistles); between builds the live slate says so once it is the matchup's last day and every game on it is
+   final. Then every win chance is the result itself: 100 / 0 (50 for a tie), labelled Final, never a 99% guess. */
+function muOver(){
+  var M=D.matchup,S=D.sb;if(M&&M.over)return true;if(!S||!S.dates||!S.dates.length)return false;if(S.done||S.over)return true;
+  var last=String(S.dates[S.dates.length-1]).replace(/-/g,'');
+  return !!(LIVE.at&&LIVE.d===last&&LIVE.ev.length&&LIVE.ev.every(function(e){return e.st==='post';}));
+}
+function muRes(a,b){return a>b?1:b>a?0:0.5;}
 function muWin(g){var a=Math.round(g.pa*100),M=D.matchup;
+  if(muOver()){var Nf=muMe(g)?muNowMine():null,mi0=null;D.teams.forEach(function(t){if(t.me)mi0=t.id;});
+    a=Nf?Math.round((g.a===mi0?Nf.pw:1-Nf.pw)*100):Math.round(muRes(g.as,g.bs)*100);return {a:a,b:100-a};}
   if(M&&M.p_win!=null&&!(D.sb&&D.sb.done)&&muMe(g)){var Nw=muNowMine(),me=Math.round((Nw?Nw.pw:M.p_win)*100),mi=null;D.teams.forEach(function(t){if(t.me)mi=t.id;});a=g.a===mi?me:100-me;}
   return {a:a,b:100-a};}
 /* Your matchup as it stands RIGHT NOW (2026-12-07: Today's scoreboard said 0.2 while Tonight and ESPN said 0.8). The score,
@@ -4978,6 +4990,11 @@ function muWin(g){var a=Math.round(g.pa*100),M=D.matchup;
    not the projection); a game that started after the build was projected whole, so it is left alone. Win chance is redrawn
    from the moved projection with the build's spread. No live movement = the build's exact numbers. */
 function muNowMine(){
+  var r=muNowLive(),M=D.matchup;
+  if(r&&!M.cats&&!M.solo&&muOver()){r=Object.assign({},r);r.pw=muRes(r.me,r.opp);r.pm=r.me;r.po=r.opp;r.over=1;}
+  return r;
+}
+function muNowLive(){
   var M=D.matchup;if(!M)return null;
   var r={me:M.me_now,opp:M.opp_now,pm:M.proj_me,po:M.proj_opp,pw:M.p_win};
   if(M.cats||M.solo)return r;                 /* categories / no opponent: the live points count doesn't apply */
@@ -4996,6 +5013,8 @@ function muNowMine(){
   if(M.sd&&(Math.abs(pMe)>=0.05||Math.abs(pOp)>=0.05))r.pw=Math.max(0.01,Math.min(0.99,ncdf((r.pm-r.po)/M.sd)));
   r.mi=mi;r.t=t;return r;
 }
+/* the line over Today's win bar: a probability while games are left, the result once the week is decided */
+function sbWpHead(N){return !N||!N.over?'Win probability':N.pw===1?'Final \u00b7 You won':N.pw===0?'Final \u00b7 You lost':'Final \u00b7 Tied';}
 function ncdf(z){var t=1/(1+0.2316419*Math.abs(z)),d=0.3989423*Math.exp(-z*z/2),p=d*t*(0.3193815+t*(-0.3565638+t*(1.781478+t*(-1.821256+t*1.330274))));return z>0?1-p:p;}
 /* Today's scoreboard follows the live count between builds, patched in place (numbers, who leads, win bar, projected) */
 function sbLive(){
@@ -5003,7 +5022,11 @@ function sbLive(){
   var nm=el.querySelectorAll('.sb-sc .num'),pw=Math.round(N.pw*100),lead=N.me>=N.opp;
   if(nm.length===2){[N.me,N.opp].forEach(function(v,i){var s=f(v,1);if(nm[i].textContent!==s){nm[i].textContent=s;nm[i].setAttribute('data-cu',v);}});
     nm[0].classList.toggle('dim',!lead);nm[1].classList.toggle('dim',lead);}
-  var bar=el.querySelector('.wp-bar'),wl=el.querySelectorAll('.wp-l b'),ft=el.querySelectorAll('.sb-ft b');
+  var bar=el.querySelector('.wp-bar'),wl=el.querySelectorAll('.wp-l b'),ft=el.querySelectorAll('.sb-ft b'),wh=el.querySelector('.wp-h span'),hd=sbWpHead(N);
+  if(wh&&wh.textContent!==hd)wh.textContent=hd;
+  if(N.over){var tp=el.querySelector('.sb-top'),mp=D.gameplan&&D.gameplan.mp,tt=(mp?'Week '+mp+' \u00b7 ':'')+'No games left';
+    if(tp&&tp.textContent!==tt)tp.textContent=tt;
+    var fl=el.querySelector('.sb-ft span');if(fl&&fl.textContent!=='Final')fl.textContent='Final';}
   if(bar&&bar.getAttribute('data-pw')!==String(pw)){bar.setAttribute('style',wpVars(pw));bar.setAttribute('data-pw',pw);}
   if(wl.length===2){wl[0].textContent=pw+'%';wl[0].setAttribute('data-cu',pw);wl[1].textContent=(100-pw)+'%';}
   if(ft.length===2){ft[0].textContent=Math.round(N.pm);ft[1].textContent=Math.round(N.po);}
@@ -5016,6 +5039,9 @@ function muTilesLive(){
     var s=el.querySelectorAll('.mu-s'),r=el.querySelectorAll('.mu-r');if(s.length!==2)return;
     s[0].textContent=f(g.as,1);s[1].textContent=f(g.bs,1);
     if(r.length===2){r[0].classList.toggle('lead',g.as>g.bs);r[1].classList.toggle('lead',g.bs>g.as);}
+    var w=muWin(g),bi=el.querySelector('.mu-bar i'),wl=el.querySelectorAll('.mu-wl span');
+    if(bi&&bi.style.width!==w.a+'%')bi.style.width=w.a+'%';
+    if(wl.length===3){[w.a+'%',muOver()?'Final':'Win chance',w.b+'%'].forEach(function(t,j){if(wl[j].textContent!==t)wl[j].textContent=t;});}
   });
 }
 function muTile(g,i,S){
@@ -5026,7 +5052,7 @@ function muTile(g,i,S){
   return '<button type="button" class="mu-tile'+(mine?' mine':'')+'" data-mu="'+i+'">'
     +row(A,g.as,g.ap,lead>0,g.al)+row(B,g.bs,g.bp,lead<0,g.bl)
     +'<div class="mu-wp"><div class="mu-bar" style="--a:'+pairHues(A,B)[0]+';--b:'+pairHues(A,B)[1]+'"><i style="width:'+w.a+'%"></i><i></i></div>'
-    +'<div class="mu-wl"><span>'+w.a+'%</span><span class="mu-wk">'+(S.done?'Final':'Win chance')+'</span><span>'+w.b+'%</span></div></div></button>';
+    +'<div class="mu-wl"><span>'+w.a+'%</span><span class="mu-wk">'+(muOver()?'Final':'Win chance')+'</span><span>'+w.b+'%</span></div></div></button>';
 }
 function uiMatchups(){
   var S=D.sb,h='';
@@ -5325,6 +5351,10 @@ function muLive(){
   var g=S.games[MU.open];if(!g)return;
   var sc=pg.querySelector('.sb-sc'),G=muG(g,S);
   if(sc)sc.innerHTML='<span class="'+(G.as<G.bs?'dim':'')+'">'+f(G.as,1)+'</span><i class="sb-d"></i><span class="'+(G.bs<G.as?'dim':'')+'">'+f(G.bs,1)+'</span>';
+  /* the win bar follows too, so the last final turns it into the result without waiting for the next build */
+  var w=muWin(G),wb=pg.querySelector('.mu-sb .wp-bar'),wl=pg.querySelectorAll('.mu-sb .wp-l span');
+  if(wb&&wb.getAttribute('style')!==wpVars(w.a))wb.setAttribute('style',wpVars(w.a));
+  if(wl.length===3){var tx=[w.a+'%',muOver()?'Final':'Win chance',w.b+'%'];tx.forEach(function(t,i){if(wl[i].textContent!==t)wl[i].textContent=t;});}
   if(MU.tab==='tn'&&muShown(S)==null)b.innerHTML=muTonight(g,S);
 }
 function muBody(){
@@ -5433,7 +5463,7 @@ function muPageHtml(i){
   function side(t,sc,pr){return '<div class="sb-tm">'+muMono(t)+'<div class="sb-n">'+esc(t.name)+'</div><div class="sb-r">'+esc(t.rec)+' &middot; proj '+f(pr,0)+'</div></div>';}
   var ph=pairHues(A,B),h='<div class="sb mu-sb" style="--h1:'+ph[0]+';--h2:'+ph[1]+'"><div class="sb-row">'+side(A,g.as,g.ap)
     +'<div class="sb-sc"><span class="'+(g.as<g.bs?'dim':'')+'">'+f(g.as,1)+'</span><i class="sb-d"></i><span class="'+(g.bs<g.as?'dim':'')+'">'+f(g.bs,1)+'</span></div>'+side(B,g.bs,g.bp)+'</div>'
-    +'<div class="wp"><div class="wp-bar" style="'+wpVars(w.a)+'"><i class="a"></i><i class="b"></i></div><div class="wp-l"><span>'+w.a+'%</span><span>'+(S.done?'Final':'Win chance')+'</span><span>'+w.b+'%</span></div></div></div>';
+    +'<div class="wp"><div class="wp-bar" style="'+wpVars(w.a)+'"><i class="a"></i><i class="b"></i></div><div class="wp-l"><span>'+w.a+'%</span><span>'+(muOver()?'Final':'Win chance')+'</span><span>'+w.b+'%</span></div></div></div>';
   h+='<div class="pcseg mu-seg'+(MU.tab==='wk'?' two':'')+'" id="muSeg"><span class="th"></span><button type="button" data-mut="tn"'+(MU.tab==='tn'?' class="on"':'')+'>'+(S.done?'Lineups':'Tonight')+'</button><button type="button" data-mut="wk"'+(MU.tab==='wk'?' class="on"':'')+'>Week</button></div>';
   h+='<div class="mu-hh"><span>'+esc(A.name)+'</span><span>'+esc(B.name)+'</span></div><div id="muBody"></div>';
   return h;
@@ -6246,8 +6276,9 @@ function lvJ(r){if(!r.ok)throw new Error(r.status);return r.json();}
 function lvFetch(){
   if(document.hidden){LIVE.wait=true;return;}
   LIVE.wait=false;
-  fetch(LV_URL+'scoreboard?limit=100&dates='+lvDay(Date.now()-5*3600000)).then(lvJ).then(function(s){
-    LIVE.ev=(s.events||[]).map(function(e){
+  var lvd=lvDay(Date.now()-5*3600000);
+  fetch(LV_URL+'scoreboard?limit=100&dates='+lvd).then(lvJ).then(function(s){
+    LIVE.d=lvd;LIVE.ev=(s.events||[]).map(function(e){
       var c=(e.competitions||[])[0]||{},cs=c.competitors||[];
       var side=function(w){var x=cs.filter(function(q){return q.homeAway===w;})[0]||{},T=x.team||{};return {ab:lvAb(T.abbreviation),sc:+x.score||0,w:!!x.winner,lg:T.logo||'',nm:T.shortDisplayName||T.name||'',c:T.color||'',c2:T.alternateColor||'',ls:(x.linescores||[]).map(function(l){return l.displayValue!=null?l.displayValue:l.value;}),rec:((x.records||[])[0]||{}).summary||''};};
       var t=(e.status&&e.status.type)||{};

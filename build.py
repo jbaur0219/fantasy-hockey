@@ -423,7 +423,7 @@ def extra_alerts(site_data, now_ms):
         if items:
             out["lineup"] = {"date": today, "items": items, "deadline": _deadline(clock, 0)}
     m = site_data.get("matchup")
-    if m and int(m.get("days_left", 99)) <= SWING_DAYS:
+    if m and not m.get("over") and int(m.get("days_left", 99)) <= SWING_DAYS:   # a decided week has no swing to call
         out["swing"] = {"p": round(float(m["p_win"]), 4), "me": round(float(m["me_now"]), 1),
                         "opp": round(float(m["opp_now"]), 1), "opp_name": m.get("opp_name") or "your opponent",
                         "days_left": int(m["days_left"])}

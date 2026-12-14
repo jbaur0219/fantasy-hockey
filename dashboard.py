@@ -199,10 +199,56 @@ def games_on(games, team_id, sp, now_ms=None):
 
 def games_remaining(games, periods, now_ms, grace_h=5):
     """True while any NHL game in these scoring periods hasn't started or could still be in progress (started within
-    the last `grace_h` hours). False on the dead days at the end of a matchup (Feb 4-7 2027: no NHL games after Feb 3):
-    nothing can change the score, so the result is decided even though ESPN's week has days left."""
-    cut = (now_ms or 0) - grace_h * 3600_000
-    return any(g.get("date", 0) > cut for gl in games.values() for sp in periods for g in gl.get(str(sp), []))
+    the last `grace_h` hours and not known to be final). False on the dead days at the end of a matchup (Feb 4-7 2027:
+    no NHL games after Feb 3): nothing can change the score, so the result is decided even though ESPN's week has days
+    left. False too once the week's last games are final (user, 2026-12-13 11:46 PM ET, every game of the week over:
+    "I have sealed the win. The app should say 100%"): the post-game build runs ~10 minutes after the last final, well
+    inside the grace window, so the window alone kept the week open and the chance stuck at 99%."""
+    now_ms = now_ms or 0
+    cut = now_ms - grace_h * 3600_000
+    recent = []
+    for gl in games.values():
+        for sp in periods:
+            for g in gl.get(str(sp), []):
+                t = g.get("date", 0)
+                if t > now_ms:
+                    return True                              # not started yet
+                if t > cut:
+                    recent.append(t)
+    return any(not game_final(t, now_ms) for t in set(recent))
+
+
+NHL_FINAL = {"FINAL", "OFF"}          # api-web.nhle.com gameState once a game is over (OFF = official)
+_SLATES = {}                          # ET date -> (read at ms, [(start ms, state)] or None)
+
+
+def _nhl_slate(day, now_ms):
+    """[(start ms, gameState)] for one ET date from the NHL's score feed; None if it can't be read. Kept 2 minutes."""
+    hit = _SLATES.get(day)
+    if hit and abs(now_ms - hit[0]) < 120_000:
+        return hit[1]
+    out = None
+    try:
+        r = requests.get(f"https://api-web.nhle.com/v1/score/{day}", timeout=15)
+        r.raise_for_status()
+        out = []
+        for g in r.json().get("games", []):
+            st = datetime.fromisoformat(str(g["startTimeUTC"]).replace("Z", "+00:00"))
+            out.append((int(st.timestamp() * 1000), str(g.get("gameState", "")).upper()))
+    except Exception as e:                                   # never crash on the NHL feed: the game counts as open
+        print(f"(NHL scores for {day} unavailable: {e}; a recent game counts as still on)")
+        out = None
+    _SLATES[day] = (now_ms, out)
+    return out
+
+
+def game_final(start_ms, now_ms):
+    """True when the NHL says every game that dropped the puck at start_ms (within 10 minutes) is final. Several games
+    share a 7 PM start and ESPN's schedule has no state, so all of them have to be over: unsure = still on."""
+    day = datetime.fromtimestamp(start_ms / 1000, et_zone()).date().isoformat()
+    slate = _nhl_slate(day, now_ms)
+    same = [st for t, st in slate or [] if abs(t - start_ms) <= 600_000]
+    return bool(same) and all(st in NHL_FINAL for st in same)
 
 
 def roster_players(team_json, season, abbr):
