@@ -593,7 +593,7 @@ function ewLineup(x,si,S,tdk){
   var sb=rdState(x.b,si,S);if(!sb.g||sb.st!=='up')return '';
   if(x.a){var sa=rdState(x.a,si,S);if(sa.g&&sa.st!=='up')return '';}
   var t=rdT(S),wb=lastName(x.b.n),wa=x.a?lastName(x.a.n):'',spot=x.empty==='UTIL'?'utility':x.empty;
-  return ewBtn({req:{kind:'lineup',sp:S.sp0+si,start:x.b.id,bench:x.a?x.a.id:null,spot:x.a?null:x.empty,
+  return ewBtn({req:{kind:'lineup',sp:S.sp0+si,upto:S.sp0+S.dates.length-1,start:x.b.id,bench:x.a?x.a.id:null,spot:x.a?null:x.empty,
       names:{start:x.b.n,bench:x.a?x.a.n:''}},tdk:tdk,
     title:si===t?'Change today’s lineup?':'Change your '+(S.labels[si]||'')+' lineup?',
     rows:[[x.b,'add','up','Start '+wb],x.a?[x.a,'drop','dn','Bench '+wa]:null].filter(Boolean),
@@ -898,10 +898,14 @@ function ewOpenAll(keys,op){
    Robertson and Rantanen (no game Thursday) back into Thursday's lineup, so Thursday needed changes again after every
    press. After each day goes in, the server reads ESPN's lineup for that day and the later ones (j.fl); the page takes
    it as the truth and plans the remaining days again on it before sending them. */
-function ewWeekReplan(keys,i,sp,fl){
-  var S=D.sb;if(!S||S.sp0==null)return keys;
+function ewTakeFl(fl){
+  var S=D.sb;if(!S||S.sp0==null||!fl)return;
   S.fl=S.fl||{};
   Object.keys(fl).forEach(function(d){var si=+d-S.sp0;if(si>=0&&si<S.dates.length)S.fl[String(si)]=fl[d];});
+}
+function ewWeekReplan(keys,i,sp,fl){
+  var S=D.sb;if(!S||S.sp0==null)return keys;
+  ewTakeFl(fl);
   var rest=ewWeekKeys(true).filter(function(k){return EW.q[k].req.sp>sp;});
   var out=keys.slice(0,i+1).concat(rest);EW.all=out;return out;
 }
@@ -923,6 +927,7 @@ function ewGoAll(){
         if(navigator.vibrate)try{navigator.vibrate(12);}catch(e){}
         return;
       }
+      if(EW.wk)ewSetSave();
       ewState(unv?'err':'ok',unv?SF.warn:SF.check,unv?'Check ESPN':'All '+keys.length+' done in ESPN',
         unv?'ESPN took all '+keys.length+', but '+unv+' didn’t show up when the app read it back.':done.join(' · '));
       if(navigator.vibrate)try{navigator.vibrate(unv?12:[8,40,8]);}catch(e){}
@@ -996,9 +1001,45 @@ function ewWeekBtn(onlyIfLater){
   if(!ewOn())return '';
   var days=ewWeekDays();if(!days.length)return '';
   if(onlyIfLater&&!days.some(function(d){return d.si!==onlyIfLater.si;}))return '';
-  var n=days.reduce(function(a,d){return a+d.fx.length;},0),S=D.sb;
+  var n=days.reduce(function(a,d){return a+d.fx.length;},0),S=D.sb,why=ewSetWhy(days);
   return '<div class="ew-all ew-wk"><button type="button" class="ew-allb" data-espnweek="1">Set lineup for the week</button>'
-    +'<div class="ew-sub">'+n+' change'+(n>1?'s':'')+' · '+esc(ewList(days.map(function(d){return ewDayWord(d.si,S);})))+'</div></div>';
+    +'<div class="ew-sub">'+n+' change'+(n>1?'s':'')+' · '+esc(ewList(days.map(function(d){return ewDayWord(d.si,S);})))+'</div>'
+    +(why?'<div class="ew-sub ew-why">'+esc(why)+'</div>':'')+'</div>';
+}
+/* Why the button is back (user, 2026-12-14: "I have already pressed set lineup for the week like three times and it
+   wasn't showing but now it's asking me to do this again"). After you set a lineup from the app, the page keeps the
+   lineup each day ended up with (on this phone, for the matchup's dates). If the button comes back for a day you set,
+   it says what changed: the lineup in ESPN isn't what you set (changed in ESPN or by another device), a player joined,
+   or a player got hurt or lost his start. It never comes back silently. */
+var EWS_K='fh_wkset';
+function ewSetSave(){
+  var S=D.sb;if(!S||!S.fl||!S.dates)return;
+  var o={};try{o=JSON.parse(localStorage.getItem(EWS_K)||'{}')||{};}catch(e){}
+  var now=Date.now();Object.keys(o).forEach(function(k){if(!o[k]||now-o[k].t>9*864e5)delete o[k];});
+  for(var si=rdT(S);si<S.dates.length;si++){var d=S.fl[String(si)];if(d)o[S.dates[si]]={t:now,l:d};}
+  try{localStorage.setItem(EWS_K,JSON.stringify(o));}catch(e){}
+}
+function ewSetWhy(days){
+  var S=D.sb,o;if(!S||!S.fl)return '';
+  try{o=JSON.parse(localStorage.getItem(EWS_K)||'{}')||{};}catch(e){return '';}
+  var moved=[],news=[],seen={};
+  days.forEach(function(dy){
+    var si=dy.si,was=o[S.dates[si]],now=S.fl[String(si)];if(!was||!now)return;
+    var w=ewDayWord(si,S),diff=false;
+    Object.keys(was.l).forEach(function(id){var a=was.l[id],b=now[id];if(b&&a!==b&&a!=='IR'&&b!=='IR')diff=true;});
+    if(diff){moved.push(w);return;}
+    dy.fx.forEach(function(x){
+      var t='';
+      if(!was.l[String(x.b.id)])t=lastName(x.b.n)+' joined your team';
+      else if(x.a&&BAD.indexOf(x.a.inj)>=0)t=lastName(x.a.n)+' is '+injLabel(x.a.inj).toLowerCase();
+      else if(x.why==='not starting'&&x.a)t=lastName(x.a.n)+' isn’t starting';
+      else if(x.why==='lower')t='new projections';
+      if(t&&!seen[t]){seen[t]=1;news.push(t);}
+    });
+  });
+  if(moved.length)return 'Your '+ewList(moved)+' lineup'+(moved.length>1?'s were':' was')+' changed in ESPN after you set '+(moved.length>1?'them':'it')+'.';
+  if(news.length)return 'New since you set it: '+ewList(news.slice(0,3))+'.';
+  return '';
 }
 function ewOpenWeek(){
   var keys=ewWeekKeys();if(!keys.length)return;
@@ -1026,6 +1067,7 @@ function ewGo(){
       EW.busy=false;
       if(j&&j.ok){
         ewMark(EW.k,o);
+        if(o.req.kind==='lineup'&&j.fl){ewTakeFl(j.fl);ewSetSave();ewRepaint();}
         if(o.req.kind==='add')ewWeekLater();
         ewState(j.verified?'ok':'err',j.verified?SF.check:SF.warn,j.verified?'Done in ESPN':'Check ESPN',j.msg);
         if(navigator.vibrate)try{navigator.vibrate(j.verified?[8,40,8]:12);}catch(e){}
