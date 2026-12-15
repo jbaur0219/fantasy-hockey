@@ -92,7 +92,8 @@ def snapshot(site, now_ms):
             exp = out * (sp if sp is not None else 0.5) if p.get("grp") == "G" else out
             players[str(p["id"])] = {"n": p.get("n"), "g": p.get("grp"), "tm": p.get("tm"), "t": tid, "s": slot,
                                      "out": _r(out), "sp": _r(sp), "exp": _r(exp), "proj": _r(p.get("proj")),
-                                     "ppg": _r(p.get("ppg")), "inj": p.get("inj")}
+                                     "ppg": _r(p.get("ppg")), "inj": p.get("inj"),
+                                     "ret": p.get("ret")}   # ESPN's expected return, to measure core.RET_BACK
             if tid and slot in COUNTED and p.get("inj") not in ("OUT", "INJURY_RESERVE", "SUSPENSION"):
                 tp += exp
                 n += 1

@@ -1,0 +1,81 @@
+"""An injured player's expected return date counts in the plan (user, 2026-12-15: Robert Thomas out until Thursday,
+the plan picked Silaev for his extra Thursday game over Bobby Brink, the better player for the one game before it).
+From ESPN's return date the injured player counts again, times core.RET_BACK, so a fill-in's later games only count
+where they beat someone in the lineup."""
+import sys
+import unittest
+from pathlib import Path
+from types import SimpleNamespace
+from unittest import mock
+
+sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+
+import analyze as A                                      # noqa: E402
+import core as C                                         # noqa: E402
+import longterm as LT                                    # noqa: E402
+import streams as STR                                    # noqa: E402
+from test_plan_list import DAYS, player                  # noqa: E402
+
+
+def vals(p, *a, **k):
+    return [0.0] * 4 if p.get("inj") in A.BAD_INJURY else list(p["_v"])
+
+
+def mk(pid, name, v, **kw):
+    p = player(pid, name, **kw)
+    p["_v"] = list(v)
+    p["out"] = max(v)
+    return p
+
+
+GAME = SimpleNamespace(d0="2026-12-15")                 # day 0 = Tue Dec 15; day 2 = Thu Dec 17
+
+
+class ReturnDate(unittest.TestCase):
+    def setUp(self):
+        self.mine = [mk(100 + i, f"Solid F{i}", [2.0] * 4) for i in range(9)]
+        self.thomas = mk(200, "Robert Thomas", [3.0] * 4, inj="OUT")
+        self.thomas["ret"] = "2026-12-17"
+        self.mine.append(self.thomas)
+        self.fas = [mk(300, "Silaev", [1.6, 0.0, 1.6, 0.0]), mk(301, "Bobby Brink", [0.0, 2.4, 0.0, 0.0])]
+
+    def plan(self, game=GAME, ir_free=0):
+        with mock.patch.object(STR, "values", vals), mock.patch.object(STR, "add_ok", return_value=True), \
+                mock.patch.object(STR, "drop_rule", side_effect=lambda p, *a: (p["id"] == 200, 1.0)), \
+                mock.patch.object(C, "cost", return_value=0.0), mock.patch.object(LT, "assess", return_value=None):
+            return C.plan(self.mine, self.fas, game, 4, DAYS, {}, {}, 1, {}, reasons=False, ir_free=ir_free)
+
+    def test_return_day(self):
+        self.assertEqual(C.return_day(self.thomas, GAME, 4), 2)
+        self.assertIsNone(C.return_day(self.thomas, GAME, 2))                      # after this matchup
+        self.assertIsNone(C.return_day({**self.thomas, "ret": "2026-12-14"}, GAME, 4))   # passed, still out
+        self.assertIsNone(C.return_day({**self.thomas, "ret": "season"}, GAME, 4))
+        self.assertIsNone(C.return_day({**self.thomas, "inj": "ACTIVE"}, GAME, 4))
+        self.assertIsNone(C.return_day(self.thomas, None, 4))
+
+    def test_return_values_ramp(self):
+        with mock.patch.object(STR, "values", vals):
+            v = C.return_values(self.thomas, GAME, 4, {}, {}, 2)
+        self.assertEqual(v, [0.0, 0.0, 3.0 * C.RET_BACK[0], 3.0 * C.RET_BACK[1]])
+
+    def test_without_a_date_the_extra_game_wins(self):
+        res = self.plan(game=None)
+        self.assertEqual([m["add"]["n"] for m in res["moves"]], ["Silaev"])
+
+    def test_no_ir_spot_he_is_not_dropped_for_a_short_fill_in(self):
+        res = self.plan()                                 # his games from Thursday are worth more than either add
+        self.assertEqual(res["moves"], [])
+
+    def test_ir_move_brings_him_back_on_his_date(self):
+        res = self.plan(ir_free=1)
+        mv = res["moves"][0]
+        self.assertTrue(mv["ir"])
+        self.assertEqual(mv["add"]["n"], "Bobby Brink")
+        self.assertEqual(mv["back"], DAYS[2])
+        back = [e for e in res["ents"] if e["p"]["id"] == 200 and e["join"] == 2]
+        self.assertEqual(len(back), 1)
+
+
+if __name__ == "__main__":
+    unittest.main()

@@ -143,6 +143,10 @@ def make_game_fn(abbr, games, sp, now_ms, scoring=False):
     game.line = line
     game.b2b = lambda tm, i: bool(games.get(tid_of.get(tm), {}).get(str(sp + i - 1)))   # played the day before day i
     game.today = D.today_index(games, sp, now_ms)          # the day today's starting goalies are for
+    try:                                                   # day 0's date, for ESPN's return dates (core.return_day)
+        game.d0 = D.day_clock_games(games, sp, D.MAX_DAYS, now_ms)["dates"][0]
+    except Exception:
+        game.d0 = None
     game.sp, game.now, game.scoring = sp, now_ms, scoring   # read by weekly() for weekly-lineup leagues
     return game
 
