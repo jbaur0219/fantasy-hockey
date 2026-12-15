@@ -1276,7 +1276,7 @@ function runTradeIn(){
   var t=theTeam(),out=$('#tradeOut');
   var give=checked('#giveList'),get=checked('#getList');
   tlCount();
-  if(!t||(!give.length&&!get.length)){out.innerHTML='<div class="tl-empty"><b>Build a trade</b><span>Pick players below on each side and the effect on both lineups shows up here.</span></div>';return;}
+  if(!t||(!give.length&&!get.length)){out.innerHTML='<div class="tl-empty"><i>'+SF.swap+'</i><b>Build a trade</b><span>Pick players below on each side and the effect on both lineups shows up here.</span></div>';return;}
   var mine=D.mine,theirs=t.players;
   var myAfter=mine.filter(function(p){return give.indexOf(p.id)<0;}).concat(theirs.filter(function(p){return get.indexOf(p.id)>=0;}));
   var thAfter=theirs.filter(function(p){return get.indexOf(p.id)<0;}).concat(mine.filter(function(p){return give.indexOf(p.id)>=0;}));
@@ -1911,7 +1911,7 @@ function wiPicker(kind){
   var W=(D.streams&&D.streams.whatif)||{mine:[],fas:[]};
   var id=kind==='add'?WI.add:WI.drop,p=wiFind(kind==='add'?W.fas:W.mine,id);
   var label=kind==='add'?'Add (free agent)':'Drop (your player)';
-  var ph=kind==='add'?'Search free agents or pick a suggestion':'Search your roster or pick a suggestion';
+  var ph=kind==='add'?'Search free agents':'Search your roster';   /* the longer hint was cut off mid-word at phone width */
   return '<div class="cb" data-kind="'+kind+'"><label>'+label+'</label><div class="cbin"><input type="text" class="cbq" autocomplete="off" autocorrect="off" autocapitalize="off" spellcheck="false" placeholder="'+ph+'" value="'+esc(p?p.n:'')+'">'+(id?'<button type="button" class="cbx" data-clear="'+kind+'" aria-label="Clear">&times;</button>':'')+'</div><div class="cbl" style="display:none"></div></div>';
 }
 function whatifHtml(){
