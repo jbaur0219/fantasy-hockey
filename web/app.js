@@ -2480,6 +2480,7 @@ function showTab(n){
   if(!s||!V.sm[s])s=UI.sub[v]||V.subs[0].id;
   UI.sub[v]=s;
   var pv=UI.view,ps=UI._ps,moved=UI.booted&&(pv!==v||ps!==s);
+  if(moved)navNote(pv+'/'+ps,v);
   var dir=0;if(UI.booted&&pv===v&&ps&&ps!==s){var ix=V.subs.map(function(y){return y.id;});dir=ix.indexOf(s)>ix.indexOf(ps)?1:-1;}
   UI.view=v;UI._ps=s;
   VIEWS.forEach(function(x){
@@ -4163,7 +4164,7 @@ function trNudge(){
   var tp=root.querySelector('.tq-tip');tp.classList.remove('nudge');void tp.offsetWidth;tp.classList.add('nudge');
   var ri=root.querySelector('.tq-ring');ri.classList.remove('ping');void ri.offsetWidth;ri.classList.add('ping');
 }
-function tourClose(){
+function tourClose(){NAV.st=[];
   var el=document.getElementById('tour');tourMark();TR.open=false;TR.st=null;TR.e=null;TR.tok++;cancelAnimationFrame(TR.raf);
   document.documentElement.classList.remove('tour-on');
   if(!el)return;
@@ -4430,7 +4431,7 @@ document.addEventListener('click',function(e){
     if((cur&&cur.key===key)||CFG.sw)return;CFG.sw=key;CFG.swErr='';cfgRepaint();
     fetch('/api/team',{method:'POST',credentials:'same-origin',headers:{'Content-Type':'application/json'},body:JSON.stringify({key:key})})
       .then(function(x){return x.json();}).then(function(j){
-        if(j&&j.ok){location.reload();return;}
+        if(j&&j.ok){var go=function(){location.reload();};updForget().then(go,go);setTimeout(go,800);return;}
         CFG.sw=null;CFG.swErr=(j&&j.error)||'Couldn’t switch.';cfgRepaint();})
       .catch(function(){CFG.sw=null;CFG.swErr='No connection.';cfgRepaint();});
     return;}
@@ -4454,7 +4455,7 @@ document.addEventListener('click',function(e){
     return;}
   if(k==='back'){cfgOpen(true);return;}
   if(k==='in'){location.href='/login?next='+encodeURIComponent(location.pathname+location.search);return;}
-  if(k==='out'){fetch('/api/logout',{method:'POST',credentials:'same-origin',headers:{'Content-Type':'application/json'},body:'{}'}).then(function(){location.href='/login';}).catch(function(){});return;}
+  if(k==='out'){updForget();fetch('/api/logout',{method:'POST',credentials:'same-origin',headers:{'Content-Type':'application/json'},body:'{}'}).then(function(){location.href='/login';}).catch(function(){});return;}
   if(k==='test'){var m=document.getElementById('stTest');if(m)m.textContent='Sending…';
     fetch('api/alerts/test',{method:'POST',headers:{'Content-Type':'application/json'},body:'{}'}).then(function(r){return r.json();}).then(function(j){
       if(m)m.textContent=j.ok?'Sent':'Didn’t arrive';}).catch(function(){if(m)m.textContent='No connection';});}
@@ -4908,6 +4909,9 @@ function shEager(root){if(root&&root.querySelectorAll)[].forEach.call(root.query
   new MutationObserver(function(ms){for(var i=0;i<ms.length;i++)for(var j=0;j<ms[i].addedNodes.length;j++){var n=ms[i].addedNodes[j];
     if(n.nodeType===1){if(n.tagName==='IMG'&&n.loading==='lazy')n.loading='eager';else shEager(n);}}}).observe(m,{childList:true,subtree:true});})();
 
+/* a list still loading: gray rows the size of what's coming (app.css .skl), never a spinner and "Loading" (2026-12-15) */
+function skPut(el,h){var was=!!el.querySelector('.skl');el.innerHTML=h;if(was)swIn(el);}
+function skRows(n,av){var h='<div class="skl" aria-label="Loading">';for(var i=0;i<(n||3);i++)h+='<div class="skl-r">'+(av===false?'':'<i class="sk sk-a"></i>')+'<div class="sk-m"><i class="sk"></i><i class="sk"></i></div><i class="sk sk-v"></i></div>';return h+'</div>';}
 /* ---------- game logs: recent games, loaded from gamelog.json only when a card or Compare needs them ---------- */
 var GLG={d:null,p:null};
 function glLoad(){
@@ -5004,14 +5008,14 @@ function glTable(p,rows,all){
 function glPane(p,all){
   var isG=p.grp==='G',unit=isG?'pts/start':'pts/game';
   if(!GLG.d){
-    if(GLG.p&&!GLG.done)return '<div class="gl-wait"><span class="spin"></span>Loading recent games&hellip;</div>';
+    if(GLG.p&&!GLG.done)return skRows(4,false);
     return '<div class="gl-none">The game log isn’t here yet. It shows up with the next update, usually within 20 minutes.</div>';
   }
   var all_=glWithLive(p),rows=glDone(all_),gx=GLG.x[String(p.id)];
   if(!all_.length){
-    if(gx==='w')return '<div class="gl-wait"><span class="spin"></span>Loading recent games&hellip;</div>';
+    if(gx==='w')return skRows(4,false);
     if(gx==='f')return '<div class="gl-none">Couldn’t load his recent games from ESPN. Try again in a minute.</div>';
-    if(gx!=='y')return '<div class="gl-wait"><span class="spin"></span>Loading recent games&hellip;</div>';
+    if(gx!=='y')return skRows(4,false);
     return '<div class="gl-none">No games played in the last few weeks.</div>';
   }
   if(!rows.length)return '<div class="pc-h">Game log</div>'+glTable(p,all_,all);     /* only tonight's game so far */
@@ -5117,7 +5121,7 @@ function cmpSide(p,k){
     +'<button type="button" class="cm-chg" data-cmchg="'+k+'">Change</button></div>';
 }
 function cmpForm(a,b){
-  if(!GLG.d)return GLG.p&&!GLG.done?'<div class="gl-wait"><span class="spin"></span>Loading recent games&hellip;</div>':'';
+  if(!GLG.d)return GLG.p&&!GLG.done?skRows(4,false):'';
   var ra=glRows(a.id).slice(0,8).reverse(),rb=glRows(b.id).slice(0,8).reverse();
   if(!ra.length&&!rb.length)return '';
   var n=Math.max(ra.length,rb.length),W=330,H=118,top=14,bot=18,ch=H-top-bot;
@@ -5516,7 +5520,7 @@ function muTonight(g,S){
   var h='<div class="mu-sumw"><div class="mu-sum">'+side(A,g.ad[i],'muPa')
     +'<button type="button" class="mu-sk mu-pick'+(MU.dd?' open':'')+(sh==null&&!S.done?' now':'')+'" data-mud="tg" aria-haspopup="listbox" aria-expanded="'+(MU.dd?'true':'false')+'" aria-label="Choose a day. Showing '+pill+'">'+pill+'<span class="mu-cv">'+MU_CV+'</span></button>'
     +side(B,g.bd[i],'muPb')+'</div>'+muDayMenu(g,S,t,i)+'</div>';
-  if(past){return h+'<div id="muPast"><div class="gl-wait"><span class="spin"></span>Loading</div></div>';}
+  if(past){return h+'<div id="muPast">'+skRows(5)+'</div>';}
   var ph=pairHues(A,B);
   h+=muGroup('Forwards',muSlots(A,'F',S,k),muSlots(B,'F',S,k),S,k,ph)+muGroup('Defense',muSlots(A,'D',S,k),muSlots(B,'D',S,k),S,k,ph)
     +muGroup('Utility',muSlots(A,'UTIL',S,k),muSlots(B,'UTIL',S,k),S,k,ph)+muGroup('Goalies',muSlots(A,'G',S,k),muSlots(B,'G',S,k),S,k,ph);
@@ -5584,7 +5588,7 @@ function muPastFill(g,S,i){
     var note=real?'Only players in a lineup spot that day count toward the score. Bench points are shown in gray and left out of the totals.'
       :pfN()+'\'s lineup for this day is not available, so this shows each player\'s game log on today\'s rosters. Anyone who sat on a bench that day is not marked, and the points can differ from the day totals above.';
     if(!d&&!real)note='Game logs are not available right now, so player points for this day cannot be shown. The team totals above are still right.';
-    el.innerHTML=h+'<div class="muted mu-note">'+note+' Tap a score to see how it was made.</div>';
+    skPut(el,h+'<div class="muted mu-note">'+note+' Tap a score to see how it was made.</div>');
   }
   if(typeof glLoad==='function'){glLoad().then(go,function(){go(null);});}else go(null);
 }
@@ -5601,7 +5605,7 @@ function muWeek(g,S){
   });
   h+='</div>';
   h+='<div class="mu-stats"><div><b>'+f(g.ap,1)+'</b><span>Projected</span><b>'+f(g.bp,1)+'</b></div><div><b>'+g.al+'</b><span>Games left</span><b>'+g.bl+'</b></div></div>';
-  h+='<div class="mu-gh">Top scorers this week</div><div id="muTop"><div class="gl-wait"><span class="spin"></span>Loading</div></div>';
+  h+='<div class="mu-gh">Top scorers this week</div><div id="muTop">'+skRows(3)+'</div>';
   return h;
 }
 function muTopFill(g,S){
@@ -5610,18 +5614,18 @@ function muTopFill(g,S){
     var A=muTeam(g.a),B=muTeam(g.b);
     function top(T){return T.players.map(function(p){return {p:p,T:T,v:score(p,T)};}).filter(function(x){return x.v!=null&&x.v!==0;}).sort(function(x,y){return y.v-x.v;}).slice(0,5);}
     var ta=top(A),tb=top(B),n=Math.max(ta.length,tb.length),h='';
-    if(!n){el.innerHTML='<div class="muted" style="padding:8px 2px">No points scored yet this week.</div>';return;}
+    if(!n){skPut(el,'<div class="muted" style="padding:8px 2px">No points scored yet this week.</div>');return;}
     function tc(x,right){return x?'<div class="mu-c'+(right?' r':'')+'">'+muName(x.p,right)+'<span class="mu-g">'+esc(x.p.pos)+((D.sb&&D.sb.dates?muSl(x.T,x.p,D.sb):x.p.slot)==='BN'?' &middot; bench':'')+'</span></div>':'<div class="mu-c'+(right?' r':'')+'"></div>';}
     for(var i=0;i<n;i++){var a=ta[i],b=tb[i];
       h+=muRow(tc(a,false),a?muNum(a.p.id,a.v,'w'):'',b?muNum(b.p.id,b.v,'w'):'',tc(b,true));}
-    el.innerHTML=muCourt(h,pairHues(A,B))+'<div class="muted mu-note">Points on the current roster this week, bench games included. Tap a score to see how it was made.</div>';
+    skPut(el,muCourt(h,pairHues(A,B))+'<div class="muted mu-note">Points on the current roster this week, bench games included. Tap a score to see how it was made.</div>');
   }
   if(S.pw&&Object.keys(S.pw).length){draw(function(p,T){var t=S.pwt&&S.pwt[String(T.id)];return t&&t[p.id]!=null?t[p.id]:S.pw[p.id];});return;}
-  if(typeof glLoad!=='function'){el.innerHTML='<div class="muted">Not available.</div>';return;}
+  if(typeof glLoad!=='function'){skPut(el,'<div class="muted">Not available.</div>');return;}
   var days={};S.dates.forEach(function(d){days[d]=1;});
   function etd(ms){try{return new Intl.DateTimeFormat('en-CA',{timeZone:'America/New_York',year:'numeric',month:'2-digit',day:'2-digit'}).format(new Date(ms));}catch(e){return '';}}
   glLoad().then(function(d){
-    if(!d){el.innerHTML='<div class="muted">Game logs are not available right now.</div>';return;}
+    if(!d){skPut(el,'<div class="muted">Game logs are not available right now.</div>');return;}
     draw(function(p){var r=glRows(p.id),s=0,k=0;r.forEach(function(x){if(days[etd(x[0])]){s+=x[3];k++;}});return k?s:null;});
   });
 }
@@ -5952,10 +5956,12 @@ function updQuiet(){
 }
 function updPrep(){                                           /* fetch what the new page needs, so the reload shows it at once */
   var w=UPD.want,keep=function(txt){if(txt){try{sessionStorage.setItem('fh_pre',txt);}catch(e){}}};
+  if(w.k==='data'&&UPD.txt){keep(UPD.txt);return Promise.resolve();}   /* the loader already brought it (FHFresh) */
   if(w.k==='data')return fetch('data.json?t='+Date.now(),{cache:'no-store'}).then(function(r){return r.ok?r.text():null;}).then(keep).catch(function(){});
-  var el=document.getElementById('data');if(el&&el.textContent)keep(el.textContent);
+  var el=document.getElementById('data');keep(UPD.txt||(el&&el.textContent));
   var c=w.v.slice(1);
-  return Promise.all(['js','css'].map(function(x){return fetch('app.'+c+'.'+x).catch(function(){});})).catch(function(){});
+  /* the new page too, so the service worker's copy (what opens the app instantly) names the new app files */
+  return Promise.all(['js','css'].map(function(x){return fetch('app.'+c+'.'+x).catch(function(){});}).concat([fetch('./',{cache:'no-store'}).catch(function(){})])).catch(function(){});
 }
 function updApply(){
   if(!UPD.want||UPD.going)return;
@@ -5982,6 +5988,27 @@ function updCheck(){
     if(!w||w.v===tried)return;                                /* never loop on the same update */
     UPD.want=w;updApply();
   }).catch(function(){UPD.busy=false;});
+}
+/* Instant open (site_builder.LOADER): the app may have been drawn from the phone's last copy of the data. When the newest
+   arrives and differs, the loader hands it here. Another team's data (a switch, or someone else signed in) goes in at
+   once; otherwise it goes in like any new data (right after opening, once the screen is still for 4 s, keeping tab and
+   scroll), with no network needed for the reload. */
+function updFresh(txt){
+  var j=null;try{j=JSON.parse(txt);}catch(e){return;}
+  if(!j||(j.v&&D.v&&j.v===D.v))return;
+  UPD.txt=txt;
+  if(j.me!==D.me||j.league!==D.league){try{sessionStorage.setItem('fh_pre',txt);}catch(e){}location.reload();return;}
+  if(UPD.want&&(UPD.want.k==='code'||UPD.going))return;      /* a code update reloads anyway, and carries UPD.txt */
+  UPD.want={k:'data',v:'d'+(j.v||Date.now())};UPD.vis=Date.now();updApply();
+}
+window.FHFresh=function(txt){setTimeout(function(){updFresh(txt);},0);};
+if(window.FH_FRESH)window.FHFresh(window.FH_FRESH);
+/* the phone's copies of the page and data belong to whoever is signed in: drop them on sign out or a team switch */
+function updForget(){
+  var u=[new URL('data.json',location.href).href,new URL('./',location.href).href];
+  try{if(!window.caches)return Promise.resolve();
+    return caches.keys().then(function(ks){return Promise.all(ks.map(function(k){return caches.open(k).then(function(c){return Promise.all(u.map(function(x){return c.delete(x);}));});}));}).catch(function(){});
+  }catch(e){return Promise.resolve();}
 }
 /* the Refresh and Keep buttons: their update was asked for, so put it in now (still keeping tab and scroll) */
 window.FHUpdateNow=function(){UPD.vis=Date.now();UPD.t=0;try{sessionStorage.removeItem('fh_tried');}catch(e){}UPD.want=null;UPD.busy=false;updCheck();};
@@ -6840,6 +6867,91 @@ function rkvInit(){
   if(UI._ps==='rank')rkvLoad();
 }
 
+/* ---------- Swipe from the left edge goes back (2026-12-15) ----------
+   Like iOS: when a button took you to another screen (Full game plan, Try a swap, Swap, a rank on a player card...),
+   swiping in from the left edge brings you back where you were, scroll position included. The page follows the finger
+   and goes back past a third of the width or on a flick; otherwise it springs back. Tapping the tab bar or the
+   segmented control starts fresh, like switching tabs in an iOS app. Sheets have their own edge swipe (sheet pages with
+   a Back chevron), so this never runs while a sheet, the ESPN card or the tour is open. */
+var NAV={st:[],bar:0,back:false};
+function navNote(from,toV){
+  if(NAV.back)return;
+  if(Date.now()-NAV.bar<400){if(from.split('/')[0]!==toV)NAV.st=[];return;}   /* the tab bar or segmented control */
+  NAV.st.push({h:from,y:window.pageYOffset||0});if(NAV.st.length>12)NAV.st.shift();
+}
+['pointerup','click'].forEach(function(ev){document.addEventListener(ev,function(e){var t=e.target;if(t&&t.closest&&t.closest('#bnav,#snav'))NAV.bar=Date.now();},true);});
+function navBackTo(){
+  var cur=UI.view+'/'+UI._ps;
+  while(NAV.st.length&&NAV.st[NAV.st.length-1].h===cur)NAV.st.pop();
+  return NAV.st.length?NAV.st[NAV.st.length-1]:null;
+}
+function navBack(){
+  var to=navBackTo();if(!to)return false;NAV.st.pop();
+  NAV.back=true;try{showTab(to.h);}finally{NAV.back=false;}
+  window.scrollTo(0,to.y||0);requestAnimationFrame(function(){if(Math.abs((window.pageYOffset||0)-(to.y||0))>2)window.scrollTo(0,to.y||0);if(typeof glScroll==='function')glScroll();});
+  return true;
+}
+(function(){var S=null;
+  var EL=[];   /* everything on the page that scrolls with it (title, banners, the screen), never the fixed bars */
+  function els(){return EL;}
+  function grab(){var w=document.querySelector('.wrap');EL=w?[].filter.call(w.children,function(el){
+    return el.tagName!=='SCRIPT'&&el.offsetParent!==null&&getComputedStyle(el).position!=='fixed';}):[];}
+  function put(x,anim){var W=window.innerWidth||390;els().forEach(function(el){
+    el.style.transition=anim?'transform .34s cubic-bezier(.32,.72,0,1), opacity .34s cubic-bezier(.32,.72,0,1)':'none';
+    el.style.transform=x?'translate3d('+x+'px,0,0)':'';el.style.opacity=x?String(1-0.35*Math.min(1,x/W)):'';});}
+  function clear(){els().forEach(function(el){el.style.transition='';el.style.transform='';el.style.opacity='';el.style.willChange='';});}
+  function busy(){
+    var m=document.getElementById('modal');if(m&&m.classList.contains('open'))return true;
+    var ew=document.getElementById('ew');if(ew&&ew.classList.contains('open'))return true;
+    if(document.documentElement.classList.contains('tour-on')||(typeof TR!=='undefined'&&TR.open))return true;
+    return false;
+  }
+  document.addEventListener('touchstart',function(e){S=null;var p=e.touches[0];
+    if(e.touches.length!==1||p.clientX>20||busy()||!navBackTo())return;
+    S={x0:p.clientX,y0:p.clientY,dx:0,on:false,t:[[p.clientX,performance.now()]]};},{passive:true,capture:true});
+  document.addEventListener('touchmove',function(e){if(!S)return;var p=e.touches[0],d=p.clientX-S.x0;
+    if(!S.on){if(Math.abs(p.clientY-S.y0)>Math.abs(d)){S=null;return;}e.stopPropagation();if(d<8)return;S.on=true;grab();
+      els().forEach(function(el){el.style.willChange='transform';});}
+    e.stopPropagation();if(e.cancelable)e.preventDefault();
+    S.dx=Math.max(0,d);S.t.push([p.clientX,performance.now()]);if(S.t.length>5)S.t.shift();put(S.dx);},{passive:false,capture:true});
+  function end(){if(!S)return;var s=S;S=null;if(!s.on)return;
+    var a=s.t[0],b=s.t[s.t.length-1],v=(a&&b&&b[1]>a[1])?(b[0]-a[0])/(b[1]-a[1]):0,W=window.innerWidth||390;
+    if(s.dx>W/3||(v>0.4&&s.dx>30)){
+      put(W,true);
+      setTimeout(function(){clear();if(navBack())glEnter(document.getElementById('s-'+UI.view+'-'+UI._ps),-1);},RM?0:220);
+    }else{put(0,true);setTimeout(clear,RM?0:360);}}
+  document.addEventListener('touchend',end,true);document.addEventListener('touchcancel',end,true);
+})();
+/* ---------- Haptics: a light tap you can feel on key actions (2026-12-15) ----------
+   iPhone web apps have no vibration API. The one haptic Safari gives a web page (iOS 17.4+) is the tick of a native
+   switch (<input type=checkbox switch>) toggled by a real tap; a script can't fire it on its own, and there is only that
+   one light tick (no success/warning patterns, nothing on a swipe or a sheet settling). So each key control gets an
+   invisible label over it, wired to a hidden switch: the tap lands on the label, the click still bubbles to the control
+   (every handler here uses closest()), and the switch ticks. Android phones use navigator.vibrate instead (the ESPN
+   flows already send their own success/error patterns there).
+   Key actions: checking off a To do item, "Do it in ESPN" and its confirm button, Keep, the Roster day strip and the
+   matchup day picker. Never a link (a label would swallow its navigation) and never a control that is a label already. */
+var HAP={ios:/iPad|iPhone|iPod/.test(navigator.userAgent)||(navigator.platform==='MacIntel'&&navigator.maxTouchPoints>1),
+  sel:'.tdc,button.ewb,button.ew-go,[data-keep],[data-rday],button.mu-dr',and:'[data-keep],[data-rday],button.mu-dr',q:0};
+function hapAdd(el){
+  if(el.tagName==='A'||el.tagName==='LABEL'||el.closest('label'))return;
+  var l=el.lastElementChild;if(l&&l.hasAttribute&&l.hasAttribute('data-hap'))return;
+  var old=el.querySelector(':scope>[data-hap]');if(old)old.remove();          /* a repaint moved it: keep it the last child */
+  if(getComputedStyle(el).position==='static')el.style.position='relative';
+  var lb=document.createElement('label');lb.setAttribute('data-hap','');lb.setAttribute('aria-hidden','true');lb.className='hap';
+  var i=document.createElement('input');i.type='checkbox';i.setAttribute('switch','');i.tabIndex=-1;
+  i.addEventListener('click',function(e){e.stopPropagation();});
+  lb.appendChild(i);el.appendChild(lb);
+}
+function hapScan(){HAP.q=0;try{$$(HAP.sel).forEach(hapAdd);}catch(e){}}
+function hapStart(){
+  if(HAP.ios){
+    hapScan();
+    if(window.MutationObserver)new MutationObserver(function(){if(!HAP.q){HAP.q=1;requestAnimationFrame(hapScan);}}).observe(document.body,{childList:true,subtree:true});
+  }else if(navigator.vibrate){
+    document.addEventListener('click',function(e){var t=e.target;if(t&&t.closest&&t.closest(HAP.and))try{navigator.vibrate(6);}catch(x){}},true);
+  }
+}
 /* Boot: first draw of every tab. It runs here, after every top-level variable above has its value (2026-11-28: it used
    to run in the middle of the file, before LIVE existed, so opening the app while a game was on crashed with "LIVE.pts").
    Each draw is guarded on its own: one section that throws must never stop the rest of the app from starting. */
@@ -6886,8 +6998,10 @@ function pushOpenStart(){
 bootSafe(appStart,'appStart');
 bootSafe(uiStart,'uiStart');bootSafe(psInit,'psInit');bootSafe(function(){showTab((location.hash||'').slice(1));},'showTab');bootSafe(rkvInit,'rkvInit');
 bootSafe(ewResume,'ewResume');bootSafe(espnSync,'espnSync');
-bootSafe(updStart,'updStart');bootSafe(lvStart,'lvStart');
+bootSafe(updStart,'updStart');bootSafe(hapStart,'hapStart');bootSafe(lvStart,'lvStart');
 bootSafe(pushOpenStart,'pushOpenStart');
 bootSafe(wmMaybe,'wmMaybe');bootSafe(tourMaybe,'tourMaybe');bootSafe(cfgReturn,'cfgReturn');
+(function(){var k=document.getElementById('fhsk');if(!k)return;k.classList.add('out');setTimeout(function(){if(k.parentNode)k.parentNode.removeChild(k);},RM?0:320);})();   /* first-ever open: the skeleton fades away */
+bootSafe(function(){var w=function(){glLoad();psLoad();};if(window.requestIdleCallback)requestIdleCallback(w,{timeout:4000});else setTimeout(w,2500);},'warm');   /* player cards and search open with their data already here */
 window.FH_UP=1;try{sessionStorage.removeItem('fh_boot');}catch(e){}   /* the loader's watchdog: the app has drawn */
 })();

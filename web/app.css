@@ -2145,6 +2145,37 @@ td.eg-gp{font:700 17px/1 ui-rounded,"SF Pro Rounded",-apple-system,system-ui,san
 .eg-none{font-size:14px;color:var(--label3)}
 .card[data-ut="Schedule advantage"] .sx-key{margin-top:12px}
 
+/* ---------- Skeleton placeholders (2026-12-15, "make screens open instantly") ----------
+   Where data isn't here yet, quiet gray shapes the size of what's coming stand in, with a soft sheen, instead of a
+   spinner and "Loading". #fhsk is the first-ever open (no copy of the data on the phone yet, site_builder.LOADER);
+   .skl rows stand in for a list that is still loading (game log, a past day, top scorers, friends). */
+.sk{display:block;border-radius:8px;background:var(--fill3);position:relative;overflow:hidden}
+.sk:after{content:'';position:absolute;inset:0;transform:translateX(-100%);
+  background:linear-gradient(90deg,transparent,rgba(255,255,255,.45),transparent);animation:skSheen 1.4s ease-in-out infinite}
+@media (prefers-color-scheme:dark){.sk:after{background:linear-gradient(90deg,transparent,rgba(255,255,255,.07),transparent)}}
+@keyframes skSheen{to{transform:translateX(100%)}}
+@media (prefers-reduced-motion:reduce){.sk:after{animation:none;display:none}}
+#fhsk{position:fixed;inset:0;z-index:90;background:var(--bg);padding:calc(var(--sat) + 12px) 16px 0;transition:opacity .3s var(--ease);pointer-events:none}
+#fhsk.out{opacity:0}
+#fhsk .sk-nav{height:44px;display:flex;align-items:center;justify-content:space-between;margin:-6px 0 12px}
+#fhsk .sk-c{width:44px;height:44px;border-radius:50%}
+#fhsk .sk-e{width:42%;height:12px;margin:0 4px 10px}#fhsk .sk-t{width:44%;height:32px;margin:0 4px 10px;border-radius:10px}
+#fhsk .sk-s{width:52%;height:14px;margin:0 4px 24px}
+#fhsk .sk-card{background:var(--card);border-radius:26px;padding:18px 18px 8px;margin:0 auto 14px;max-width:688px}
+#fhsk .sk-h{width:38%;height:14px;margin-bottom:16px}
+#fhsk .sk-l{height:40px;border-radius:12px;margin-bottom:12px}#fhsk .sk-l.s2{width:62%;height:14px}
+#fhsk .sk-r{height:44px;border-radius:12px;margin-bottom:10px}
+#fhsk .sk-bar{position:fixed;left:50%;bottom:calc(var(--sab) + 14px);width:min(360px,calc(100% - 48px));height:62px;border-radius:31px;
+  transform:translateX(-50%);background:var(--fill4)}
+.skl{padding:6px 0 4px}
+.skl-r{display:flex;align-items:center;gap:12px;padding:9px 0}
+.skl-r .sk-a{width:34px;height:34px;border-radius:50%;flex:none}
+.skl-r .sk-m{flex:1;display:flex;flex-direction:column;gap:7px}
+.skl-r .sk-m i:first-child{height:13px;width:58%}.skl-r .sk-m i:last-child{height:10px;width:36%}
+.skl-r .sk-v{width:38px;height:16px;flex:none}
+/* haptics (hapAdd in app.js): an invisible label over a key control, wired to a hidden native switch */
+label.hap{position:absolute;inset:0;z-index:5;border-radius:inherit;touch-action:manipulation;-webkit-tap-highlight-color:transparent;cursor:inherit}
+label.hap input{position:absolute;width:1px;height:1px;margin:0;opacity:0;pointer-events:none;visibility:hidden}
 /* a page pushed inside the sheet (a player opened from a matchup or a game): its own layer over the page underneath,
    which stays where it was. shlPush / shlSet / shlPop in app.js drive the motion (transform and opacity only). */
 #modal .box.shl-on{overflow:hidden}
