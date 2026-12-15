@@ -77,6 +77,72 @@ class ReturnDate(unittest.TestCase):
         self.assertEqual(len(back), 1)
 
 
+class PickupLeavesWhenHeReturns(unittest.TestCase):
+    """User, 2026-12-15: "i would have to drop someone when thomas comes back". Silaev is a defenseman with an open D
+    spot Thursday, so keeping both him and Thomas looked free; but the spot is Thomas's, so the pickup goes."""
+
+    def setUp(self):
+        self.mine = [mk(100 + i, f"Solid F{i}", [2.0] * 4) for i in range(9)]
+        self.mine += [mk(150 + i, f"Solid D{i}", [1.5] * 4, grp="D") for i in range(4)]   # one D spot open
+        self.thomas = mk(200, "Robert Thomas", [3.0] * 4, inj="OUT")
+        self.thomas["ret"] = "2026-12-17"
+        self.mine.append(self.thomas)
+        self.fas = [mk(300, "Silaev", [1.6, 0.0, 1.6, 0.0], grp="D"), mk(301, "Bobby Brink", [0.0, 2.6, 0.0, 0.0])]
+
+    def plan(self, game=GAME):
+        with mock.patch.object(STR, "values", vals), mock.patch.object(STR, "add_ok", return_value=True), \
+                mock.patch.object(STR, "drop_rule", side_effect=lambda p, *a: (p["id"] == 200, 1.0)), \
+                mock.patch.object(C, "cost", return_value=0.0), mock.patch.object(LT, "assess", return_value=None):
+            return C.plan(self.mine, self.fas, game, 4, DAYS, {}, {}, 1, {}, reasons=False, ir_free=1)
+
+    def test_without_a_date_the_extra_game_wins(self):
+        self.assertEqual([m["add"]["n"] for m in self.plan(game=None)["moves"]], ["Silaev"])
+
+    def test_with_his_date_both_are_one_game_rentals_and_the_better_one_wins(self):
+        mv = self.plan()["moves"][0]
+        self.assertEqual((mv["add"]["n"], mv["ir"], mv["ca"]), ("Bobby Brink", True, 1))
+
+    def test_pickup_value_after_the_return_is_only_the_chance_he_slips(self):
+        self.fas = self.fas[:1]                           # Silaev alone: his Thursday game counts at 1 - RET_BACK[0]
+        res = self.plan()
+        add = next(e for e in res["ents"] if e["p"]["id"] == 300)
+        self.assertEqual(add["v"], [1.6, 0.0, 1.6 * (1 - C.RET_BACK[0]), 0.0])
+
+
+class WeakestLeavesInstead(unittest.TestCase):
+    """User, 2026-12-15: "i guess i dont have to drop the player i pickup for the IR move". When the pickup beats your
+    weakest player, that player goes when the injured one is back and the pickup keeps his games."""
+
+    def setUp(self):
+        self.mine = [mk(100 + i, f"Solid F{i}", [2.0] * 4) for i in range(9)]
+        self.mine += [mk(150 + i, f"Solid D{i}", [1.5] * 4, grp="D") for i in range(4)]
+        self.weak = mk(160, "Weak D", [1.0, 1.0, 0.3, 0.3], grp="D")   # useful until Thomas is back
+        self.mine.append(self.weak)
+        self.thomas = mk(200, "Robert Thomas", [3.0] * 4, inj="OUT")
+        self.thomas["ret"] = "2026-12-17"
+        self.mine.append(self.thomas)
+        self.fas = [mk(300, "Silaev", [1.6, 0.0, 1.6, 1.6], grp="D")]
+
+    def plan(self):
+        ok = {200, 160}
+        with mock.patch.object(STR, "values", vals), mock.patch.object(STR, "add_ok", return_value=True), \
+                mock.patch.object(STR, "drop_rule", side_effect=lambda p, *a: (p["id"] in ok, 1.0)), \
+                mock.patch.object(C, "cost", return_value=0.0), mock.patch.object(LT, "assess", return_value=None):
+            return C.plan(self.mine, self.fas, GAME, 4, DAYS, {}, {}, 1, {}, reasons=False, ir_free=1)
+
+    def test_weak_player_goes_and_the_pickup_keeps_his_games(self):
+        res = self.plan()
+        mv = res["moves"][0]
+        self.assertEqual((mv["add"]["n"], mv["drop"]["n"], mv["back_drop"]["n"]), ("Silaev", "Robert Thomas", "Weak D"))
+        add = next(e for e in res["ents"] if e["p"]["id"] == 300)
+        self.assertEqual(add["v"], [1.6, 0.0, 1.6, 1.6])
+
+    def test_a_good_roster_drops_the_pickup(self):
+        self.weak["_v"] = [3.0] * 4                       # nobody weaker than the pickup: he is the one who goes
+        mv = self.plan()["moves"][0]
+        self.assertNotIn("back_drop", mv)
+
+
 class ReadBeforeThePlan(unittest.TestCase):
     def test_return_dates_are_read_before_any_plan(self):
         src = (Path(__file__).resolve().parent.parent / "build.py").read_text(encoding="utf-8")
