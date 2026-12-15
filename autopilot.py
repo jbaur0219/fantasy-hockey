@@ -275,18 +275,30 @@ def today_index(D, now_ms):
 
 def plan(D, now_ms):
     """Today's lineup changes as the request "Set lineup for the week" sends for one day ({kind: 'day', ...}), or None."""
+    si = today_index(D, now_ms)
+    if si is None:
+        return None
+    req = day_plan(D, si, now_ms)
+    if req:
+        req["autopilot"] = True
+    return req
+
+
+def day_plan(D, si, now_ms, only=None):
+    """One day's lineup changes as a {kind: 'day'} request (app.js ewWeekKeys for that day), or None. With only (a set
+    of player ids): just the changes that put one of those players into the lineup."""
     S = D.get("sb") or {}
     if (D.get("rules") or {}).get("weekly"):
         return None                     # weekly-lineup league: the To do list's set-once changes (app.js wkFixes) need a tap
-    si = today_index(D, now_ms)
-    if si is None or S.get("sp0") is None or S.get("done") or S.get("over"):
+    if S.get("sp0") is None or S.get("done") or S.get("over") or not (0 <= si < len(S.get("dates") or [])):
         return None
     d = Day(D, si, now_ms)
     if si < d.t or not d.known():
         return None
     drop_t = {m["drop"]["id"] for m in (D.get("gameplan") or {}).get("moves") or []
               if m.get("t") == d.fi and m.get("drop")}
-    fx = [x for x in td_fixes(d) if x["b"]["id"] not in drop_t and lu_ok(d, x)]
+    fx = [x for x in td_fixes(d) if x["b"]["id"] not in drop_t and lu_ok(d, x)
+          and (only is None or x["b"]["id"] in only)]
     if not fx:
         return None
     names, moves = {}, []
@@ -305,7 +317,27 @@ def plan(D, now_ms):
             idle.append(p)
     idle.sort(key=lambda p: p.get("out") or 0)
     return {"kind": "day", "sp": int(S["sp0"]) + si, "upto": int(S["sp0"]) + len(S["dates"]) - 1, "moves": moves,
-            "names": names, "idle": [p["id"] for p in idle], "autopilot": True}
+            "names": names, "idle": [p["id"] for p in idle]}
+
+
+def take_fl(D, fl):
+    """app.js ewTakeFl: ESPN's lineup for each day, as read back after a day was set ({scoringPeriodId: {id: slot}})."""
+    S = D.get("sb") or {}
+    if S.get("sp0") is None or not fl:
+        return
+    S.setdefault("fl", {})
+    for sp, lu in fl.items():
+        si = int(sp) - int(S["sp0"])
+        if 0 <= si < len(S.get("dates") or []):
+            S["fl"][str(si)] = lu
+
+
+def on_roster(D, pid):
+    """He is on your roster in this build (today's, or tomorrow's after today's add lock), outside IR."""
+    S = D.get("sb") or {}
+    me = next((t for t in D.get("teams") or [] if t.get("me")), None)
+    xp = ((S.get("xp") or {}).get(str(me["id"])) if me else None) or []
+    return any(p.get("id") == pid and p.get("slot") != "IR" for p in list(D.get("mine") or []) + list(xp))
 
 
 def describe(D, req):

@@ -889,6 +889,7 @@ def do_build(reason, keep):
             notify(keep_reminder)
             log("move reminder sent")
     autopilot_now(reason)
+    pickups_now(reason)
     friend_builds(reason, work / "snapshot.json.gz")
     other_builds(reason)
     return True
@@ -1041,6 +1042,7 @@ def do_team_build(team, reason, snapshot, ref=None, login=None):
             notify(work / "reminder_payload.json", team)
     log(f"team {team} published in {time.time() - t0:.0f}s ({why})")
     autopilot_now(reason, team)
+    pickups_now(reason, team)
     return True
 
 
@@ -1471,6 +1473,8 @@ def espn_change(req, who, team=None, cookies=None, ref=None):
         log(f"espn change {req.get('kind')}: {'ok' if res.get('ok') else 'refused'} "
             f"{'(read back)' if res.get('verified') else ''} {res.get('msg') or res.get('error')}")
         if res.get("ok"):
+            if req.get("kind") == "add" and req.get("add") is not None:
+                pickup_save(req, who, team)
             if team is None:
                 request_build("espn change", settle=False)
             else:
@@ -1578,6 +1582,70 @@ def autopilot_now(reason, team=None):
         log(f"autopilot{'' if team is None else f' team {team}'}: {what}: {res.get('msg') or res.get('error')}")
     except Exception as e:
         log(f"autopilot failed: {type(e).__name__}: {e}")
+
+
+PICKUPS = "pickups.json"   # [{"id", "at", "by"}]: players just added from the app, still to be put in the lineup
+PICKUP_WAIT_S = 2 * 3600    # give up on one if ESPN's roster still doesn't show him after this long
+
+
+def pickup_save(req, who, team=None):
+    """An add went through from the app: remember the player so the next build can start him (pickups_now)."""
+    try:
+        p = tdir(team) / PICKUPS
+        rows = [r for r in read_json(p, []) or [] if r.get("id") != req["add"]]
+        rows.append({"id": req["add"], "at": time.time(), "by": who})
+        write_atomic(p, json.dumps(rows[-10:]))
+    except Exception as e:
+        log(f"pickup save failed: {e}")
+
+
+def pickups_now(reason, team=None):
+    """Start the players you just picked up (user, 2026-12-15: "I just want it to automatically have my lineup set once
+    I make the drops like if I'm making the moves obviously I want to start them"). After a build goes live with a
+    player added from the app on the roster, every remaining day he plays and the lineup has room for him (an open
+    spot, or in place of the lowest-projected starter who isn't playing, the same changes Roster > Lineup shows) is
+    set in ESPN, day by day, re-planned on ESPN's lineup after each day like Set lineup for the week. Only changes that
+    start a new player; everything else stays on the To do list. No setting: the add itself was your tap."""
+    try:
+        if not ESPN_WRITES:
+            return
+        p = tdir(team) / PICKUPS
+        rows = read_json(p, []) or []
+        if not rows:
+            return
+        import autopilot as AP
+        live = live_dir(team)
+        D = read_json(live / "data.json") if live else None
+        if not D:
+            return
+        now = time.time()
+        ready = [r for r in rows if AP.on_roster(D, r["id"])]
+        wait = [r for r in rows if r not in ready and now - (r.get("at") or 0) < PICKUP_WAIT_S]
+        write_atomic(p, json.dumps(wait))         # cleared before sending: the build each change starts won't redo it
+        if not ready:
+            return
+        cookies = None
+        if team is not None:
+            by = ready[-1].get("by")
+            cookies = friend_cookies({"name": by}) if by else None
+            if not cookies:
+                log(f"pickups: team {team} has no ESPN sign-in any more, skipped")
+                return
+        only = {r["id"] for r in ready}
+        now_ms = now * 1000
+        S = D.get("sb") or {}
+        for si in range(len(S.get("dates") or [])):
+            req = AP.day_plan(D, si, now_ms, only)
+            if not req:
+                continue
+            req["pickup"] = True
+            what = AP.describe(D, req)
+            res = espn_change(req, "new pickup", team, cookies)
+            log(f"pickups{'' if team is None else f' team {team}'}: {what}: {res.get('msg') or res.get('error')}")
+            if res.get("fl"):
+                AP.take_fl(D, res["fl"])          # ESPN copies a day onto later days: plan the next day on what it shows
+    except Exception as e:
+        log(f"pickups failed: {type(e).__name__}: {e}")
 
 
 def owner_page(name):
