@@ -28,6 +28,7 @@ How the plan is chosen
 """
 import random
 import time
+from datetime import date
 
 import analyze as A
 import dashboard as D
@@ -87,6 +88,12 @@ BEHIND_FLOOR = 0.3
 # A guess, not measured: the backtest can't check it until there are weeks of opponents' moves to compare with.
 OPP_STREAM_SHARE = 0.5
 IR_STATUSES = {"OUT", "INJURY_RESERVE"}   # injured players ESPN lets you move to an IR spot
+# ESPN's expected return date (analyze.injury_return, "ret"). An OUT / IR player whose date falls inside the matchup
+# counts from that day on, times the chance he is really back: on the date, the day after, and from then on (user,
+# 2026-12-15: Robert Thomas out until Thursday, and the plan still valued Silaev's Thursday-Sunday games in his
+# spot). A guess, not measured: no history of ESPN's dates vs real returns exists yet (accuracy.py logs "ret" from
+# 2026-12-15 so it can be checked). Kept below 1 because these dates often slip a game or two.
+RET_BACK = (0.5, 0.7, 0.8)
 ALTS = 3                  # other drops kept for each move, for the "Keep him" button
 POOL_SK, POOL_G = 45, 8
 DROPS_PER = 7
@@ -178,7 +185,7 @@ class Model:
         for d in range(self.ndays):
             F, Dn, G = [], [], []
             for i, b in enumerate(self.base):
-                if leave.get(i, INF) > d:
+                if leave.get(i, INF) > d or self.back_from_ir(i, d):
                     (F if b["g"] == "F" else Dn if b["g"] == "D" else G).append(b["v"][d])
             for t, xs in adds.items():
                 if t <= d:
@@ -192,11 +199,17 @@ class Model:
             total += v
         return total, days
 
+    def back_from_ir(self, i, d):
+        """Roster player i went to IR on a move but ESPN expects him back by day d (he plays again from then on; his
+        values already start at his return day, core.return_values)."""
+        b = self.base[i]
+        return bool(b.get("ir")) and b.get("rd") is not None and d >= b["rd"]
+
     def tail_total(self, moves):
         """Next week's lineup points (NEXT_DAYS days) for the roster this plan ends the matchup with."""
         if not self.nt:
             return 0.0
-        gone = {yi for _, _, yi in moves if yi >= 0}
+        gone = {yi for _, _, yi in moves if yi >= 0 and not self.back_from_ir(yi, self.ndays)}
         xout = {-1 - yi for _, _, yi in moves if yi < 0}
         rows = [b for i, b in enumerate(self.base) if i not in gone] + \
                [self.pool[xi] for xi, _, _ in moves if xi not in xout]
@@ -543,26 +556,56 @@ def room_out_ids(mine, fas, game, ndays, standings, starters, nxt_games, ir_free
     return {a["out"]["id"] for a in act if a.get("out")}
 
 
-def tail_values(p, game, ndays, standings, starters, lineup_goalie=False):
+def tail_values(p, game, ndays, standings, starters, lineup_goalie=False, back=False):
     """Expected points on each of the NEXT_DAYS days after this matchup (next week), same model as this week's values.
     An injured player counts his healthy value times the share of it you are likely to get back (longterm.back_share),
     so dropping an injured star never looks free next week."""
     q = STR._with_eff(p)
     share = 1.0
     if q.get("inj") in A.BAD_INJURY:
-        share = LT.back_share(q)
+        share = RET_BACK[-1] if back else LT.back_share(q)    # back: ESPN expects him back during this matchup
         q = {**q, "inj": "ACTIVE"}
     full = STR.weekly(p, STR._base_values(q, game, ndays + NEXT_DAYS, standings, starters, lineup_goalie=lineup_goalie),
                       game)                               # weekly-lineup leagues: next week's lineup is set once too
     return [round(x * share, 3) for x in full[ndays:]]
 
 
+def return_day(p, game, ndays):
+    """Day index (1..ndays-1) ESPN expects injured player p back on, or None (healthy, no date, a date already passed
+    while he is still out, out for the season, or after this matchup)."""
+    d0 = getattr(game, "d0", None)
+    if not d0 or p.get("inj") not in A.BAD_INJURY or not p.get("ret") or p.get("ret") == "season":
+        return None
+    try:
+        k = (date.fromisoformat(p["ret"]) - date.fromisoformat(d0)).days
+    except (TypeError, ValueError):
+        return None
+    return k if 0 < k < ndays else None
+
+
+def return_values(p, game, ndays, standings, starters, rd, lineup_goalie=False):
+    """Per-day values for an injured player expected back on day rd: nothing before it, then his healthy value times
+    the chance he is back (RET_BACK)."""
+    v = STR.values({**p, "inj": "ACTIVE"}, game, ndays, standings, starters, lineup_goalie=lineup_goalie)
+    return [0.0 if d < rd else x * RET_BACK[min(d - rd, len(RET_BACK) - 1)] for d, x in enumerate(v)]
+
+
+def _my_values(p, game, ndays, standings, starters):
+    lg = p["grp"] == "G" and p["slot"] == "G"
+    rd = return_day(p, game, ndays)
+    if rd is None:
+        return STR.values(p, game, ndays, standings, starters, lineup_goalie=lg), None
+    return return_values(p, game, ndays, standings, starters, rd, lineup_goalie=lg), rd
+
+
 def build_inputs(mine, fas, game, ndays, standings, starters, pending=None, tail=False):
     back_ids = {p["id"] for p in returning(mine)}
-    entries = [{"p": p, "v": STR.values(p, game, ndays, standings, starters,
-                                        lineup_goalie=(p["grp"] == "G" and p["slot"] == "G")),
-                "grp": p["grp"], "join": 0, "leave": INF, "ret": p["id"] in back_ids}
-               for p in mine if p["slot"] != "IR" or p["id"] in back_ids]
+    entries = []
+    for p in mine:
+        if p["slot"] != "IR" or p["id"] in back_ids:
+            v, rd = _my_values(p, game, ndays, standings, starters)
+            entries.append({"p": p, "v": v, "grp": p["grp"], "join": 0, "leave": INF, "ret": p["id"] in back_ids,
+                            "rd": rd})
     touched = apply_pending(entries, fas, pending, lambda p: STR.values(p, game, ndays, standings, starters))
     cand = [{"p": p, "v": STR.values(p, game, ndays, standings, starters), "grp": p["grp"],
              "waiver": p.get("st") == "WAIVERS"} for p in fas if STR.add_ok(p) and p["id"] not in touched]
@@ -581,13 +624,14 @@ def build_inputs(mine, fas, game, ndays, standings, starters, pending=None, tail
         if claimed:
             ok = False                                       # a claim in flight: not a drop candidate
         base.append({"g": e["grp"], "v": v, "ok": ok, "bar": bar or STR.MIN_GAIN, "p": e["p"], "e": e, "claimed": claimed,
-                     "ret": e.get("ret", False)})
+                     "ret": e.get("ret", False), "rd": e.get("rd")})
     rows = [{"g": x["grp"], "v": x["v"], "waiver": x["waiver"], "p": x["p"], "x": x} for x in pool]
     if tail and NEXT_W > 0:
         for b in base:
             if b["e"]["leave"] >= INF:                       # (a pending claim's dropped player is gone by then)
                 b["vt"] = tail_values(b["p"], game, ndays, standings, starters,
-                                      lineup_goalie=(b["g"] == "G" and b["p"].get("slot") == "G"))
+                                      lineup_goalie=(b["g"] == "G" and b["p"].get("slot") == "G"),
+                                      back=b.get("rd") is not None)
             else:
                 b["vt"] = [0.0] * NEXT_DAYS
         for r in rows:
@@ -702,8 +746,9 @@ def plan(mine, fas, game, ndays, days, standings, starters, moves_left, nxt_game
             y = next((e for e in reversed(ents) if e["p"]["id"] == yid), None) or by_p[yid]
             c = M.c(xi, yi)
             gain, ca, cd, cda, cdd = 0.0, 0, 0, [], []
+            yrd = M.who(yi).get("rd") if M.who(yi).get("ir") else None   # IR move: he is back from this day
             for d in range(t, ndays):
-                act = STR._active(ents, d, skip=y)
+                act = STR._active(ents, d, skip=y if yrd is None or d < yrd else None)
                 without = STR.day_value(act)
                 act.append((x["grp"], x["v"][d]))
                 gain += STR.day_value(act) - days_now[d]
@@ -754,8 +799,12 @@ def plan(mine, fas, game, ndays, days, standings, starters, moves_left, nxt_game
                     mv["why_add"] = STR._why_add(x, ents, y, t, ndays, days, game, standings)
                     mv["why_drop"] = why_drop(y, t, ndays, c, nxt_games, x["p"])
                 mv["lt"] = LT.assess(y["p"], x["p"], nxt_games, c)
+            if yrd is not None:
+                mv["back"] = days[yrd]
             out.append(mv)
             y["leave"] = t
+            if yrd is not None:                   # back from IR on his expected return day
+                ents.append({"p": y["p"], "v": y["v"], "grp": y["grp"], "join": yrd, "leave": INF})
             ents.append({"p": x["p"], "v": x["v"], "grp": x["grp"], "join": t, "leave": INF})
             days_now = [STR.day_value(STR._active(ents, d)) for d in range(ndays)]
         return out, order, ents
@@ -992,6 +1041,9 @@ def headline(mv, xp, yp):
     elif mv.get("ir"):
         why = (f"{d} is {yp['inj'].replace('_', ' ').lower()}: move him to your open IR spot (no drop), "
                f"and {a} adds {_games(ca)} that count this week.")
+        if mv.get("back"):
+            why += (f" {d} is expected back {mv['back'].split()[0]}, so {a}'s games after that only count if he beats "
+                    "someone in your lineup.")
     elif yp["inj"] in A.BAD_INJURY:
         why = f"{d} is {yp['inj'].replace('_', ' ').lower()}, and {a} has {_games(ca)} left this week that count."
     elif ca != ga or cd != gd:
