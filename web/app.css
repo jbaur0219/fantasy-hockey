@@ -1997,7 +1997,9 @@ html.nocaret input,html.nocaret textarea{caret-color:transparent}
 .nx{position:relative}
 .nx{margin-top:12px}
 .nx .row-t{white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
-.nx-w{color:var(--label2)}
+.nx-t{font-weight:600}
+.nx-ic{width:36px;height:36px;flex:none;border-radius:10px;background:var(--tint);color:#fff;display:flex;align-items:center;justify-content:center}
+.nx-ic svg{width:22px;height:22px}
 .nx-x{position:absolute;top:50%;margin-top:-15px;right:8px;width:30px;height:30px;border:0;border-radius:50%;background:transparent;color:var(--label3);font-size:22px;line-height:1;padding:0}
 .nx-x:active{opacity:.5}
 .nx .row-m{padding-right:22px}
