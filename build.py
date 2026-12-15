@@ -734,6 +734,16 @@ def _main():
         PC.annotate(site_data, data, now_ms)                # games left in this matchup, for the player card
     except Exception as e:
         print(f"  games-left skipped ({type(e).__name__}: {e})")
+    # Game logs come before the plans: they carry ESPN's expected return dates, and the plan counts an injured player
+    # again from his date (core.return_day). Read after the plan, every plan ignored them (2026-12-15: still Silaev
+    # over Brink after PR #107).
+    gamelog = None
+    try:
+        gamelog = GL.build(cfg, data, site_data, now_ms)  # recent games, for the Game log tab and Compare
+        site_data["gl"] = {"n": len(gamelog["p"]), "v": now_ms}
+        print(f"  return dates: {A.attach_returns(site_data, GL.LAST_RAW)} injured players")
+    except Exception as e:                                  # the game log is an extra: never fail the build over it
+        print(f"  game logs skipped ({type(e).__name__}: {e})")
     real_mine, plan_mine = site_data["mine"], None
     try:                                                # today locked: plan from tomorrow's ESPN roster (nextroster.py)
         if NR.locked_today(data, now_ms):
@@ -842,13 +852,6 @@ def _main():
     if site_data["moment"]:
         print(f"  week moment: {site_data['moment']['story']}: {site_data['moment']['title']}")
     site_data["df"] = dict(S.STATE.get("by_team") or {})   # today's starting goalies (Daily Faceoff), for the game page
-    gamelog = None
-    try:
-        gamelog = GL.build(cfg, data, site_data, now_ms)  # recent games, for the Game log tab and Compare
-        site_data["gl"] = {"n": len(gamelog["p"]), "v": now_ms}
-        print(f"  return dates: {A.attach_returns(site_data, GL.LAST_RAW)} injured players")
-    except Exception as e:                                  # the game log is an extra: never fail the build over it
-        print(f"  game logs skipped ({type(e).__name__}: {e})")
     try:                                                    # playoffs planner (roadmap #7; the app shows it Feb 1 to the trade deadline)
         _pab, _pgm = D.schedule_maps(data["schedules"])
         site_data["playoffs"] = PO.build(league, site_data, _pgm, _pab, now_ms, cfg["team"],
