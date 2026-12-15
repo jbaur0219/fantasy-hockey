@@ -3333,7 +3333,8 @@ function uiToday(){
   });
   if(isToday&&!gl.length)h+='<div class="row"><span class="ric gy">'+SF.clock+'</span><div class="row-m"><div class="row-s">None of your goalies play</div></div></div>';
   h+='</div><div class="sec-f">Lineup changes are made in '+pfN()+' &middot; updated '+esc(String(D.updated||'').replace(/^.*?,\s*/,''))+'</div></div>';
-  h=h.slice(0,nxAt)+tdNext(all.length+cl.length+fx.length,isToday,lk,tdDayWord(fi))+h.slice(nxAt);
+  h=h.slice(0,nxAt)+tdNext(cl.map(function(m){return 'Claim '+lastName(m.add.n);}).concat(all.map(function(m){return 'Add '+lastName(m.add.n);}),
+    fx.map(function(x){return 'Start '+lastName(x.b.n);})),isToday,lk,tdDayWord(fi))+h.slice(nxAt);
   uiPut('Today',h,{v:'today',s:'main',c:0});
   ewWeekAuto();
   glCount(document.getElementById('s-today-main'));
@@ -4185,14 +4186,21 @@ function tdNextOn(){
     return now-t<7*864e5;
   }catch(e){return false;}
 }
-function tdNext(n,isToday,lk,dayWord){
+function tdNext(it,isToday,lk,dayWord){
   /* Only when there is something to do: a card saying "nothing to do" is clutter above the matchup (user, 2026-12-13,
-     "this sits awkwardly above the matchup"). One slim row under the matchup; taps scroll to the To do list.
-     Kept short enough to never cut off (user, 2026-12-15: the "..." made it look cluttered): "1 thing to do by 7 PM tomorrow". */
+     "this sits awkwardly above the matchup"). Under the matchup; taps scroll to the To do list.
+     Says WHAT to do, not a count (user, 2026-12-15, "2 things to do by 7 PM tomorrow": "so generic and small"):
+     a bold line naming the moves ("Add Fiala, start Borgen", or "Add Fiala + 2 more" when that would not fit),
+     the deadline on a muted line under it, and a filled tile so it reads as the one thing to act on.
+     Never cut off with "..." (user, 2026-12-15: it made it look cluttered). */
+  var n=it.length;
   if(!n||!tdNextOn())return '';
-  var ic='<span class="ric"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M5 12h14M13 6l6 6-6 6"/></svg></span>';
+  var lc=function(t){return t.charAt(0).toLowerCase()+t.slice(1);};
+  var t=n===2&&(it[0]+it[1]).length<=24?it[0]+', '+lc(it[1]):it[0]+(n>1?' + '+(n-1)+' more':'');
+  var when=lk?'By '+etTime(lk).replace(':00','')+(isToday?' today':' '+String(dayWord).replace(/^Tomorrow/,'tomorrow')):'';
+  var ic='<span class="nx-ic"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M4.5 7.5l1.6 1.6 3-3M4.5 15.5l1.6 1.6 3-3M12.5 8h7M12.5 16h7"/></svg></span>';
   return '<div class="sec nx"><div class="grp"><button type="button" class="row" data-tdgo="1">'+ic
-    +'<div class="row-m"><div class="row-t">'+n+' thing'+(n===1?'':'s')+' to do'+(lk?' <span class="nx-w">by '+etTime(lk).replace(':00','')+(isToday?'':' '+esc(String(dayWord).replace(/^Tomorrow/,'tomorrow')))+'</span>':'')+'</div></div></button>'
+    +'<div class="row-m"><div class="row-t nx-t">'+esc(t)+'</div>'+(when?'<div class="row-s">'+esc(when)+'</div>':'')+'</div></button>'
     +'<button type="button" class="nx-x" data-nxx="1" aria-label="Hide">&times;</button></div></div>';
 }
 
