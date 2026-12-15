@@ -2167,3 +2167,16 @@ td.eg-gp{font:700 17px/1 ui-rounded,"SF Pro Rounded",-apple-system,system-ui,san
 /* haptics (hapAdd in app.js): an invisible label over a key control, wired to a hidden native switch */
 label.hap{position:absolute;inset:0;z-index:5;border-radius:inherit;touch-action:manipulation;-webkit-tap-highlight-color:transparent;cursor:inherit}
 label.hap input{position:absolute;width:1px;height:1px;margin:0;opacity:0;pointer-events:none;visibility:hidden}
+/* a page pushed inside the sheet (a player opened from a matchup or a game): its own layer over the page underneath,
+   which stays where it was. shlPush / shlSet / shlPop in app.js drive the motion (transform and opacity only). */
+#modal .box.shl-on{overflow:hidden}
+#modal .box.shl-on>*:not(.shl):not(.shl-dim):not(.grab){transform:translate3d(var(--shx,0),0,0);transition:transform var(--shd,0s) var(--soft-spring)}
+#modal .shl-dim{position:absolute;left:0;right:0;height:100%;background:#000;opacity:0;z-index:8;pointer-events:none}
+#modal .shl{position:absolute;left:0;right:0;height:100%;z-index:9;box-sizing:border-box;padding:0 20px calc(34px + var(--sab));overflow-x:hidden;overflow-y:auto;
+  overscroll-behavior:contain;touch-action:pan-y;background:var(--card);border-radius:38px 38px 0 0;box-shadow:-12px 0 32px rgba(0,0,0,.14);will-change:transform}
+#modal .shl.sw-in>*:not(.grab):not(.gm-bk){animation:pcIn .3s var(--ease)}
+/* the whole player cell in a matchup is the tap target, with the standard press state */
+.mu-c[data-mpl]{cursor:pointer;-webkit-tap-highlight-color:transparent;transition:background-color .35s var(--ease)}
+.mu-c[data-mpl]:active{background-color:rgba(127,127,127,.16);transition:none}
+@media (prefers-reduced-motion:reduce){#modal .shl.sw-in>*{animation:none!important}}
+#modal .shl.pushing #pcOv,#modal .shl.pushing #pcGl{animation:none}
