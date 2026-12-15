@@ -11,10 +11,10 @@ Every setup page uses CSS + hero() from here so they all match. ESPN's page buil
 import json
 
 CSS = (
-    ":root{--bg:#fff;--fill:#f2f2f7;--tx:#000;--mut:rgba(60,60,67,.6);--sep:rgba(60,60,67,.18);--acc:#007aff;"
+    ":root{--bg:#fff;--fill:#f2f2f7;--tx:#000;--mut:rgba(60,60,67,.6);--sep:rgba(60,60,67,.18);--acc:#1463ff;"
     "--bad:#ff3b30;--ok:#34c759;--chip:#fff}"
     "@media (prefers-color-scheme:dark){:root{--bg:#000;--fill:#1c1c1e;--tx:#fff;--mut:rgba(235,235,245,.6);"
-    "--sep:rgba(84,84,88,.5);--acc:#0a84ff;--bad:#ff453a;--ok:#30d158;--chip:#2c2c2e}}"
+    "--sep:rgba(84,84,88,.5);--acc:#4aa3ff;--bad:#ff453a;--ok:#30d158;--chip:#2c2c2e}}"
     "*{box-sizing:border-box;-webkit-tap-highlight-color:transparent}"
     "html,body{margin:0;background:var(--bg);color:var(--tx);font:17px/1.35 -apple-system,BlinkMacSystemFont,"
     "\"SF Pro Text\",system-ui,sans-serif;-webkit-text-size-adjust:100%;-webkit-font-smoothing:antialiased}"
@@ -65,6 +65,9 @@ CSS = (
     "cursor:pointer;-webkit-tap-highlight-color:transparent;transition:opacity .25s,transform .45s cubic-bezier(.34,1.3,.64,1)}"
     ".btn:active{transform:scale(.95);transition:transform .12s ease}.btn[disabled]{opacity:.35;transform:none}"
     ".btn.gray{background:var(--fill);color:var(--acc);box-shadow:none}.btn.done{--bt:var(--ok)}"
+    # the app's signature gradient (Broadcast identity, 2026-12-15) on the main button and the hero tile
+    ".btn:not(.gray):not(.done):not(.bad){background:linear-gradient(180deg,rgba(255,255,255,.16),rgba(255,255,255,0) 55%),"
+    "linear-gradient(120deg,#2f5bff,#1a8cff 52%,#17b2ee);box-shadow:0 10px 24px -8px rgba(26,120,255,.4),inset 0 1px 0 rgba(255,255,255,.28)}"
     ".lk{display:block;width:100%;min-height:44px;margin-top:6px;border:0;background:none;color:var(--acc);"
     "font:17px -apple-system,system-ui,sans-serif;text-align:center;text-decoration:none;line-height:44px;cursor:pointer}"
     ".lk:active{opacity:.4}.lk.bad{color:var(--bad)}"

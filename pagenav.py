@@ -21,7 +21,7 @@ CSS = (
     "@media (prefers-color-scheme:dark){.pn.sc{background:rgba(0,0,0,.72);box-shadow:0 .5px 0 rgba(84,84,88,.65)}}"
     ".pn-in{max-width:430px;margin:0 auto;height:44px;display:flex;align-items:center}"
     ".pn-b{display:inline-flex;align-items:center;gap:1px;height:44px;margin:0;padding:0 14px 0 8px;border:0;"
-    "background:none;color:var(--acc,#007aff);font:17px -apple-system,BlinkMacSystemFont,system-ui,sans-serif;"
+    "background:none;color:var(--acc,#1463ff);font:17px -apple-system,BlinkMacSystemFont,system-ui,sans-serif;"
     "letter-spacing:-.02em;cursor:pointer;-webkit-tap-highlight-color:transparent;transition:opacity .35s;width:auto;"
     "min-height:0;border-radius:0}"
     ".pn-b:active{opacity:.32;transition:none}"
