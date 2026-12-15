@@ -52,6 +52,7 @@ SCALE_MIN, SCALE_MAX = 0.25, 6.0
 SCALED = [
     ("streams", "REPLACEMENT", "mixed"), ("streams", "PROTECT_GOALIE", "g"), ("streams", "MIN_GAIN", "sk"),
     ("streams", "CORE_GAIN", "sk"), ("streams", "DEPTH_GAIN", "sk"), ("streams", "STAR_OUT", "sk"),
+    ("streams", "CORE_EDGE", "sk"),
     ("streams", "SPREAD_MID", "sk"),
     ("roles", "KEEP_PPG", "sk"), ("roles", "KEEP_REC", "sk"), ("roles", "HIT_ADJ", "sk"),
     ("longterm", "REPLACEMENT", "mixed"), ("longterm", "LUCK_GOALS", "sk"),

@@ -15,7 +15,9 @@ How a player is valued on a given day
 
 Who can be dropped (drop_rule)
   - Never: stars (projected 2.5+), anyone producing for you (1.9+ pts/game this season or 2.2+ over 15 days), and that
-    holds while they are injured too (only out-for-the-season frees them).
+    holds while they are injured too (only out-for-the-season frees them). Also never: a core player, a top-line /
+    top-pair or first power-play regular rostered in 60%+ of ESPN leagues who still projects clearly above a free agent
+    (core_keeper), even through a cold stretch, a dip in ice time or an empty last day of the week.
   - Fair drops for a normal gain (1+ point): injured non-stars, watch-listed, underperforming for his role, losing his role,
     or a light schedule this week. Other healthy top-role players need a bigger gain (2+), depth players 1.5.
   - Adds must be on a top-six line, top-four pair or first power-play unit (add_ok).
@@ -43,6 +45,8 @@ MIN_GAIN = 1.0          # a normal move must add this many points, net of what y
 CORE_GAIN = 2.0         # dropping a healthy top-role player that is not clearly underperforming needs this much
 DEPTH_GAIN = 1.5        # dropping a depth player (3rd line, 3rd pair, etc.)
 STAR_OUT = 2.5          # outlook at or above this is never dropped (unless watch-listed or injured)
+CORE_OWN = 60           # a top-role regular rostered in this % of ESPN leagues or more is never a stream drop
+CORE_EDGE = 0.15        # ...as long as his outlook is at least this much above a typical free agent's
 FORM_WEIGHT = 0.20      # how much recent form (season + last 15 days) is blended into this week's value (0.40 until 2026-12-06: the game-log test predicted better with less)
 SPREAD = 0.9             # skater values are pulled 10% toward the middle: projections ran too spread out (stars ~0.2/g high,
 SPREAD_MID = {"F": 1.44, "D": 1.54}   # low ones ~0.15 low). Middle = average projection, steady all season. Evidence:
@@ -377,6 +381,21 @@ def light_week(gl, ref):
     return gl <= ref - LIGHT_GAP
 
 
+def core_keeper(p):
+    """A player you build around, not stream: top line / top pair or first power play (classify's 'core', which already
+    ignores an ice-time dip under 3 minutes), rostered in CORE_OWN%+ of ESPN leagues, and still projecting clearly above
+    a free agent. User, 2026-12-15: the plan said drop Robert Thomas (STL top line and PP1, 70% rostered, 1.77 a game
+    from here on) for Mattias Ekholm (1.45) for one Sunday game, +1.6: "This move is crazy I would definitely not drop
+    Thomas he is one of my better players he's been great". He got through as a 'role risk' (ice time down 2.8 min) on
+    a day he had no game, and the long-term check called it free because EDM plays 2 more games than STL in 3 weeks."""
+    if p.get("grp") == "G" or p.get("cls") != "core":
+        return False
+    own = p.get("own")
+    if own is None or own < CORE_OWN:
+        return False
+    return (p.get("out") or 0) >= REPLACEMENT.get(p["grp"], 1.45) + CORE_EDGE
+
+
 def drop_rule(p, gl, ref):
     """(can he be dropped?, net points a move must clear)."""
     if DY.protected(p):                                  # keeper / dynasty: a player worth keeping is never a stream drop
@@ -388,14 +407,14 @@ def drop_rule(p, gl, ref):
         # OUT and one of the team's best players, for D'Astous, +3.3: "In no world would I take this drop seriously.")
         if p.get("ret") == "season":
             return True, MIN_GAIN
-        if (p.get("out") or 0) >= STAR_OUT or (producing(p) and not underperforming(p)):
+        if (p.get("out") or 0) >= STAR_OUT or (producing(p) and not underperforming(p)) or core_keeper(p):
             return False, 0.0
         return True, MIN_GAIN
     if p["grp"] == "G":
         return (p["slot"] == "BN" and (p["out"] or 0) < PROTECT_GOALIE), MIN_GAIN
     if _watch(p):
         return True, MIN_GAIN
-    if (p.get("out") or 0) >= STAR_OUT:
+    if (p.get("out") or 0) >= STAR_OUT or core_keeper(p):
         return False, 0.0
     under = underperforming(p)
     if producing(p) and not under:
