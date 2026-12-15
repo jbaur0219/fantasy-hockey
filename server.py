@@ -1192,7 +1192,56 @@ def keep_fresh():
         log(f"keep-fresh: data is {age if age is None else round(age)} min old -> {request_build('auto-fresh')}")
 
 
-APP_ONLY = {"server.py", "site_builder.py", "pwa.py", "notify.py", "scheduler.py", "watch.py"}
+INJ = {"last": 0.0, "seen": {}}                 # injury watch: last ESPN read, {difference: when it started a build}
+
+
+def injury_watch(get=None, now=None):
+    """Waking hours, every injwatch.WATCH_S: read the league's rosters from ESPN and start a build the moment any
+    rostered player's injury status differs from the live page (user, 2026-12-15, Robert Thomas OUT on ESPN while the
+    app still had him healthy). Covers your team and every friend's team in your league. Returns what it found."""
+    import injwatch as IW
+    now = time.time() if now is None else now
+    hr = et_now().hour
+    if HOME["platform"] != "espn" or IW.QUIET_HOURS[0] <= hr < IW.QUIET_HOURS[1] or now - INJ["last"] < IW.WATCH_S:
+        return None
+    INJ["last"] = now
+    if ST["login"]:
+        return None                               # the sign-in is broken: the build path already says so
+    try:
+        import analyze as A
+        cfg = A.get_config()
+        js = IW.read_league(cfg, get or A.espn_get)
+    except SystemExit:
+        return None
+    except Exception as e:
+        log(f"injury watch: ESPN read failed: {type(e).__name__}: {e}")
+        return None
+    rosters = IW.espn_statuses(js)
+    found, teams = [], []
+    for team in [None] + friend_live_teams():
+        live = live_dir(team)
+        site = read_json(live / "data.json") if live else None
+        if not site:
+            continue
+        diff = IW.changes(rosters.get(OWNER_TEAM if team is None else team), site.get("mine"))
+        if diff:
+            found += diff
+            teams.append(team)
+    INJ["seen"] = {k: t for k, t in INJ["seen"].items() if now - t < IW.SAME_CHANGE_MIN * 60}
+    if not found:
+        return []
+    sig = IW.signature(found)
+    if sig in INJ["seen"]:
+        return found                              # already building (or built) for this exact news
+    INJ["seen"][sig] = now
+    with LOCK:
+        ST["team_want"].update(t for t in teams if t is not None)
+    what = "; ".join(f"{n} {a.lower()} -> {b.lower()}" for n, a, b in found[:4])
+    log(f"injury watch: {what} -> {request_build('injury news ' + datetime.now().strftime('%Y-%m-%d %H:%M'), settle=False)}")
+    return found
+
+
+APP_ONLY = {"server.py", "site_builder.py", "pwa.py", "notify.py", "scheduler.py", "watch.py", "injwatch.py"}
 
 
 def model_changed():
@@ -1375,6 +1424,10 @@ def loop():
             keep_fresh()
         except Exception as e:
             log(f"keep-fresh check failed: {e}")
+        try:
+            injury_watch()
+        except Exception as e:
+            log(f"injury watch failed: {type(e).__name__}: {e}")
         try:
             stale_alert()
         except Exception as e:
