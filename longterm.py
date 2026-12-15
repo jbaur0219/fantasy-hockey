@@ -10,7 +10,8 @@ the same way for the plan (core.py), the move cards and the Try a swap tester:
   games     = each team's real games over the HORIZON_DAYS after this matchup ends (from Feb 1 until the playoffs,
               plus every playoff week: see PLAYOFF).
   gap       = dropped player's points over that stretch minus the added player's (the added player never counts below
-              a typical free agent, since you could always swap him for one).
+              a typical free agent, since you could always swap him for one). Regular-season games count the same for
+              both (the average of the two teams'), so it is the per-game gap; only playoff games keep real schedules.
   get-back  = how likely the dropped player is gone if you want him back, from how widely he is rostered on ESPN
               (and whether that is rising). Even when he is likely still there, getting him back costs a move.
   cost      = max(0, gap) x (FIX_SHARE + (1 - FIX_SHARE) x chance he is gone)
@@ -42,9 +43,13 @@ def set_playoffs(days):
 
 def future_games(games, abbr, sp0):
     """{team: games} over the HORIZON_DAYS after sp0, plus every playoff day after sp0 while the window is on (a day
-    in both counts once)."""
-    days = set(range(sp0, sp0 + HORIZON_DAYS)) | {d for d in PLAYOFF["days"] if d >= sp0}
-    return {ab: sum(1 for d in days if games.get(tid, {}).get(str(d))) for tid, ab in abbr.items()}
+    in both counts once). While the playoff window is on, "_po" holds each team's games on playoff days alone."""
+    po = {d for d in PLAYOFF["days"] if d >= sp0}
+    days = set(range(sp0, sp0 + HORIZON_DAYS)) | po
+    out = {ab: sum(1 for d in days if games.get(tid, {}).get(str(d))) for tid, ab in abbr.items()}
+    if po:
+        out["_po"] = {ab: sum(1 for d in po if games.get(tid, {}).get(str(d))) for tid, ab in abbr.items()}
+    return out
 
 
 def span():
@@ -78,10 +83,20 @@ def back_share(y):
 
 def gap(y, x, fut):
     """Points the dropped player y is worth over the added player x after this week, if you never get him back (>= 0;
-    injured: times back_share)."""
+    injured: times back_share).
+
+    Regular-season games: both players get the same number (the average of their teams' games over the horizon), so the
+    gap is the per-game difference. A drop is for the rest of the season, and who has a couple more games in the next
+    3 weeks evens out long before that. User, 2026-12-15: the plan said drop Robert Thomas (1.77 a game from here on)
+    for Mattias Ekholm (1.45) for one Sunday game and called it "no real long-term downside", because EDM played 11 games
+    in those 3 weeks and STL 9. Playoff days keep each team's real games: those are the games that decide the title."""
+    po = fut.get("_po") or {}
     gy, gx = fut.get(y["tm"], 0), fut.get(x["tm"], 0)
+    py_, px_ = po.get(y["tm"], 0), po.get(x["tm"], 0)
+    reg = ((gy - py_) + (gx - px_)) / 2.0 if gy - py_ > 0 else 0.0   # his team has no games left in it: nothing to lose
     floor = REPLACEMENT.get(y["grp"], 1.45) * (0.5 if y["grp"] == "G" else 1.0)
-    return max(0.0, true_pg(y) * gy - max(true_pg(x), floor) * gx) * back_share(y)
+    vy, vx = true_pg(y), max(true_pg(x), floor)
+    return max(0.0, (vy - vx) * reg + vy * py_ - vx * px_) * back_share(y)
 
 
 def cost(y, x, fut):

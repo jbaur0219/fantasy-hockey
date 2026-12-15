@@ -3390,7 +3390,7 @@ function ltAssess(y,x){
   var wk=Math.round((G.fut_days||21)/7),sp='the next '+wk+' weeks'+(G.fut_po?' and your playoffs':''),SP=sp.charAt(0).toUpperCase()+sp.slice(1),d=y.n.split(' ').pop(),a=x.n.split(' ').pop(),L=[];
   if(y.inj==='OUT'||y.inj==='INJURY_RESERVE'||y.inj==='SUSPENSION')return {v:'none',pts:0,lines:[d+' is '+injLabel(y.inj).toLowerCase()+', so he isn\'t scoring for you now.']};
   var py=ltPg(y),px=ltPg(x),gy=fut[y.tm]||0,gx=fut[x.tm]||0,fl=(LT.REPL[y.grp]||1.45)*(y.grp==='G'?0.5:1);
-  var c=Math.max(0,py*gy-Math.max(px,fl)*gx)*(LT.FIX+(1-LT.FIX)*ltGone(y));
+  var po=fut._po||{},pY=po[y.tm]||0,pX=po[x.tm]||0,vx=Math.max(px,fl),c=Math.max(0,(py-vx)*(gy-pY>0?((gy-pY)+(gx-pX))/2:0)+py*pY-vx*pX)*(LT.FIX+(1-LT.FIX)*ltGone(y));
   if(Math.abs(py-px)<0.05)L.push('Per game from here on, they\'re about even ('+d+' '+f(py,2)+', '+a+' '+f(px,2)+'), with hot and cold streaks taken out.');
   else if(py>px)L.push(d+' is the better player per game from here on ('+f(py,2)+' vs '+f(px,2)+'), with hot and cold streaks taken out.');
   else L.push(a+' is the better player per game from here on ('+f(px,2)+' vs '+f(py,2)+'), with hot and cold streaks taken out.');
