@@ -4087,11 +4087,12 @@ function tdNextOn(){
 }
 function tdNext(n,isToday,lk,dayWord){
   /* Only when there is something to do: a card saying "nothing to do" is clutter above the matchup (user, 2026-12-13,
-     "this sits awkwardly above the matchup"). One slim row under the matchup; taps scroll to the To do list. */
+     "this sits awkwardly above the matchup"). One slim row under the matchup; taps scroll to the To do list.
+     Kept short enough to never cut off (user, 2026-12-15: the "..." made it look cluttered): "1 thing to do by 7 PM tomorrow". */
   if(!n||!tdNextOn())return '';
   var ic='<span class="ric"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M5 12h14M13 6l6 6-6 6"/></svg></span>';
   return '<div class="sec nx"><div class="grp"><button type="button" class="row" data-tdgo="1">'+ic
-    +'<div class="row-m"><div class="row-t">'+n+' thing'+(n===1?'':'s')+' to do'+(lk?' <span class="nx-w">'+(isToday?'before ':esc(String(dayWord).replace(/^Tomorrow/,'tomorrow'))+' before ')+etTime(lk)+'</span>':'')+'</div></div></button>'
+    +'<div class="row-m"><div class="row-t">'+n+' thing'+(n===1?'':'s')+' to do'+(lk?' <span class="nx-w">by '+etTime(lk).replace(':00','')+(isToday?'':' '+esc(String(dayWord).replace(/^Tomorrow/,'tomorrow')))+'</span>':'')+'</div></div></button>'
     +'<button type="button" class="nx-x" data-nxx="1" aria-label="Hide">&times;</button></div></div>';
 }
 
