@@ -77,5 +77,14 @@ class ReturnDate(unittest.TestCase):
         self.assertEqual(len(back), 1)
 
 
+class ReadBeforeThePlan(unittest.TestCase):
+    def test_return_dates_are_read_before_any_plan(self):
+        src = (Path(__file__).resolve().parent.parent / "build.py").read_text(encoding="utf-8")
+        at = src.index("A.attach_returns(site_data, GL.LAST_RAW)")
+        for call in ("NR.plan_roster(", "STR.build(", "GP.build(", "WK.build("):
+            self.assertLess(at, src.index(call), call)
+
+
+
 if __name__ == "__main__":
     unittest.main()
