@@ -2298,6 +2298,20 @@ function avHtml(id,tm){
   var logo=(tm&&/^[A-Za-z]{2,4}$/.test(tm)&&tm!=='FA')?'<img class="tl" src="'+ESPN_RS+lp+'&w=60&h=60&scale=crop" data-full="https://a.espncdn.com'+lp+'" loading="lazy" alt="" onerror="avErr(this)">':'';
   return '<span class="av"><img src="'+ESPN_RS+hp+'&w=300&h=218&scale=crop" data-full="https://a.espncdn.com'+hp+'" loading="lazy" alt="" onerror="avErr(this)">'+logo+'</span>';
 }
+/* Start fetching a player's headshot and team logo the moment a finger lands on him, so the card that opens a beat later
+   already has them (user, 2026-12-15: "photos take a bit" on a player card opened from a matchup). Same URLs as avHtml,
+   so the card's own <img> finds them in the cache. */
+var AVW={};
+function avWarm(id){
+  var p=ALL[id];if(!p||AVW[id])return;AVW[id]=1;
+  var h=document.createElement('div');h.innerHTML=avHtml(id,p.tm);
+  [].forEach.call(h.querySelectorAll('img'),function(i){var w=new Image();w.decoding='sync';w.src=i.getAttribute('src');});
+}
+document.addEventListener('touchstart',function(e){
+  var t=e.target,el=t&&t.closest&&t.closest('[data-mpl],[data-gp],a.pl[data-id],[data-rid],[data-po],[data-psid],[data-rkvid]');if(!el)return;
+  var id=el.getAttribute('data-mpl')||el.getAttribute('data-gp')||el.getAttribute('data-id')||el.getAttribute('data-rid')||el.getAttribute('data-po')||el.getAttribute('data-psid')||el.getAttribute('data-rkvid');
+  if(id)try{avWarm(id);}catch(x){}
+},{passive:true,capture:true});
 var decQ=false;
 function shortName(n){var s=String(n||'').trim().split(/\s+/);return s.length<2?n:s[0].charAt(0)+'. '+s.slice(1).join(' ');}
 function uiDecorate(){
@@ -4781,6 +4795,7 @@ SF.compare='<svg viewBox="0 0 28 28"><path class="s" d="M8.5 22V12M14 22V6.5M19.
 /* ---------- show a sheet, or swap what an open sheet shows (no second slide-up) ---------- */
 function sheetShow(h){
   var m=$('#modal'),bx=m.querySelector('.box');
+  h=String(h).replace(/ loading="lazy"/g,'');           /* pictures in a sheet load at once (see shEager): never deferred, not even for a frame */
   if(typeof SH!=='undefined'&&SH.open&&bx&&bx._shl&&m.classList.contains('open')&&!m.classList.contains('fading'))return shlShow(bx,h);
   if(typeof SH!=='undefined'&&SH.open&&bx&&m.classList.contains('open')&&!m.classList.contains('fading')){
     bx.innerHTML='<div class="grab"></div>'+h;
@@ -4835,6 +4850,7 @@ function shlPush(label,aria,fill){
   setTimeout(function(){L.classList.remove('pushing');},520);
 }
 function shlShow(bx,h){
+  h=String(h).replace(/ loading="lazy"/g,'');
   var s=bx._shl,L=s.L,bk=L.querySelector('.gm-bk');
   while(bk.nextSibling)L.removeChild(bk.nextSibling);
   bk.insertAdjacentHTML('afterend',h);
@@ -5804,6 +5820,14 @@ function muOpen(i){
   var bx=sheetShow(h);
   muPaint(i);
   if(bx)muSwipe(bx);
+  /* the matchup rows have no headshots, so a player card opened from here used to fetch its picture only on the tap: fetch
+     both lineups' pictures quietly once the sheet has settled, so every card opens with its photo */
+  setTimeout(function(){
+    var g=D.sb&&D.sb.games[i];if(!g||!SH.open)return;
+    var ids=[];[g.a,g.b].forEach(function(t){(muTeam(t).players||[]).forEach(function(p){ids.push(p.id!=null?p.id:p);});});
+    var k=0;(function next(){if(k>=ids.length||!SH.open)return;for(var n=0;n<4&&k<ids.length;n++,k++)try{avWarm(ids[k]);}catch(x){}
+      (window.requestIdleCallback||function(f){setTimeout(f,60);})(next);})();
+  },700);
 }
 
 /* ---- swipe left / right between matchups ----
