@@ -1228,7 +1228,7 @@ function rosterRender(){
 document.addEventListener('click',function(e){
   var t=e.target;if(!t||!t.closest)return;
   var b=t.closest('[data-rv]');
-  if(b){var v=b.getAttribute('data-rv');if(v!==R.view){R.view=v;try{localStorage.setItem('fh_rv',v);}catch(x){}rosterRender();}return;}
+  if(b){var v=b.getAttribute('data-rv');if(v!==R.view){R.view=v;try{localStorage.setItem('fh_rv',v);}catch(x){}rosterRender();swIn([$('#rosterTbl'),R.view==='table'?document.getElementById('rosterCtl'):null]);}return;}
   var d=t.closest('[data-rday]');if(d){rdDay(+d.getAttribute('data-rday'));return;}
   var r=t.closest('.rd-r[data-rid]');
   if(r&&!t.closest('.mu-nb,a.pl')){var p=ALL[r.getAttribute('data-rid')];if(p)modal(p);}
@@ -1637,6 +1637,7 @@ function tfMode(m){
   $('#tfTeamBox').hidden=$('#tfTeamOut').hidden=(m!=='t');
   $('#finderRes').hidden=$('#finderOut').hidden=(m==='t');
   if(m==='t'){$('#tfSearch').hidden=true;tfTeamRender();}else finderRender();
+  return m==='t'?[$('#tfTeamBox'),$('#tfTeamOut')]:[$('#finderRes'),$('#finderOut'),$('#tfSearch')];
 }
 function openInLab(give,get,tid){
   give=[].concat(give);get=[].concat(get);
@@ -1663,7 +1664,9 @@ function tradeInit(){
     var k=b.getAttribute('data-tls');
     seg.classList.toggle('two',k==='get');
     $$('button',seg).forEach(function(x){x.classList.toggle('on',x===b);});
+    var was=$('#giveList').hidden?'get':'give';
     $('#giveList').hidden=(k!=='give');$('#getList').hidden=(k!=='get');
+    if(was!==k)swIn(k==='give'?$('#giveList'):$('#getList'));
   });
   tradeTeam();
   blockRender();finderRender();
@@ -1680,7 +1683,7 @@ function tradeInit(){
       var o=$('#tfTeamOut');if(o&&o.scrollIntoView)o.scrollIntoView({behavior:'smooth',block:'start'});return;}
     ndToggle(b.getAttribute('data-ndg'));
   });
-  $('#tfSeg').addEventListener('click',function(e){var b=e.target.closest?e.target.closest('[data-tfm]'):null;if(b)tfMode(b.getAttribute('data-tfm'));});
+  $('#tfSeg').addEventListener('click',function(e){var b=e.target.closest?e.target.closest('[data-tfm]'):null;if(b&&b.getAttribute('data-tfm')!==TF.mode)swIn(tfMode(b.getAttribute('data-tfm')));});
   $('#finderOut').addEventListener('change',function(e){if(e.target&&e.target.id==='tfTeam'){TF.team=e.target.value;finderRender();}});
   document.addEventListener('click',function(e){
     var cl=e.target.closest?e.target.closest('[data-tfclear]'):null;
@@ -2505,6 +2508,8 @@ var HIDE={'This week matchup':1,'Best skater streams by day':1,'Best adds for th
   'Goalie decisions':1,'Suggested moves':1,'Lineup alerts (today)':1,'Best use of your moves this week':1,'The moves, in the order to make them':1,
   'Your game plan for the rest of this week':1,'Day-by-day lineup check':1,'Day-by-day playbook':1,'Moves and waivers':1};
 UI.st={sel:'week',pos:'All'};
+/* the Streams card is rebuilt on every chip tap: fade the list in, keep the chips themselves still */
+function stSwIn(){var c=document.querySelector('.card[data-ut="Streams"] .cin');if(c)swIn([].slice.call(c.children).filter(function(x){return !x.classList.contains('stchips');}));}
 function dayShort(l){var p=String(l).split(' ');return p[0]+(p[2]?' '+p[2]:'');}
 function uiPut(title,html,home){
   var sp=SPEC[title]||home,box=document.getElementById('s-'+sp.v+'-'+sp.s);
@@ -2838,8 +2843,9 @@ function glLens(anim){
   var b=cap.querySelector('button.on');
   if(!b){ln.style.opacity='0';return;}
   ln.style.opacity='';
+  var w=b.offsetWidth,x=b.offsetLeft;                  /* read both before writing: one layout, not two */
   if(anim===false)ln.classList.add('nt');
-  ln.style.width=b.offsetWidth+'px';ln.style.transform='translateX('+b.offsetLeft+'px)';
+  ln.style.width=w+'px';ln.style.transform='translateX('+x+'px)';
   if(anim===false){void ln.offsetWidth;ln.classList.remove('nt');}
   else if(!RM){ln.classList.remove('pop');void ln.offsetWidth;ln.classList.add('pop');}
 }
@@ -2873,8 +2879,11 @@ function glTabDrag(cap){
    coming back to the app), so the top bar floats mid-screen. visualViewport says by how much; every fixed bar follows it. */
 var PIN={y:0};
 function glPin(){
-  var vv=window.visualViewport,y=vv?vv.offsetTop:0,ae=document.activeElement;
-  var typing=ae&&/^(INPUT|SELECT|TEXTAREA)$/.test(ae.tagName);
+  var ae=document.activeElement,typing=ae&&/^(INPUT|SELECT|TEXTAREA)$/.test(ae.tagName);
+  /* glScroll calls this on every scroll event: with no field focused the answer is always 0, so don't read visualViewport
+     (reading it can force a style/layout flush in the middle of a scroll) */
+  if(!typing&&!PIN.y)return;
+  var vv=window.visualViewport,y=(typing&&vv)?vv.offsetTop:0;
   if(!typing||!isFinite(y)||Math.abs(y)<1||(typeof SH!=='undefined'&&SH.open))y=0;   /* never follow a bounce or zoom, only the keyboard */
   y=Math.round(y);
   if(y===PIN.y)return;
@@ -2999,12 +3008,23 @@ document.addEventListener('click',function(e){
 function glThumb(anim){
   var sn=document.getElementById('snav');if(!sn)return;
   var th=sn.querySelector('.thumb'),b=sn.querySelector('button.on');if(!th||!b)return;
+  var w=b.offsetWidth,x=b.offsetLeft;                  /* read both before writing: one layout, not two */
   if(anim===false)th.classList.add('nt');
-  th.style.width=b.offsetWidth+'px';th.style.transform='translateX('+b.offsetLeft+'px)';
+  th.style.width=w+'px';th.style.transform='translateX('+x+'px)';
   if(anim===false){void th.offsetWidth;th.classList.remove('nt');}
 }
 
 /* ---------- view transitions ---------- */
+/* content that a toggle or filter swaps in place (segmented controls, filter chips) fades up instead of cutting hard;
+   compositor-only (opacity + transform), and a second tap mid-fade simply starts a new one from where it is */
+function swIn(els){
+  if(RM)return;
+  [].concat(els).forEach(function(el){
+    if(!el||!el.animate||el.hidden)return;
+    if(el._sw)try{el._sw.cancel();}catch(e){}
+    el._sw=el.animate([{opacity:0,transform:'translate3d(0,6px,0)'},{opacity:1,transform:'none'}],{duration:280,easing:'cubic-bezier(.2,.8,.2,1)'});
+  });
+}
 function glEnter(el,dir){
   if(RM||!el)return;
   el.classList.remove('enter','enter-l','enter-r');void el.offsetWidth;
@@ -4557,9 +4577,9 @@ function uiStart(){uiModalWatch();
     var g=t.closest('[data-go]');
     if(g){showTab(g.getAttribute('data-go'));return;}
     var b=t.closest('[data-st]');
-    if(b){UI.st.sel=b.getAttribute('data-st');uiStreams();return;}
+    if(b){var ns=b.getAttribute('data-st'),chg=String(ns)!==String(UI.st.sel);UI.st.sel=ns;uiStreams();if(chg)stSwIn();return;}
     b=t.closest('[data-stpos]');
-    if(b){UI.st.pos=b.getAttribute('data-stpos');uiStreams();return;}
+    if(b){var np=b.getAttribute('data-stpos'),chp=np!==UI.st.pos;UI.st.pos=np;uiStreams();if(chp)stSwIn();return;}
     b=t.closest('[data-ew]');
       if(b){UI.edgeWin=+b.getAttribute('data-ew');uiEdge();return;}
       b=t.closest('[data-sw]');
@@ -5768,7 +5788,7 @@ document.addEventListener('click',function(e){
   var gp=t.closest('[data-gp]');if(gp){gmPlayer(gp.getAttribute('data-gp'));return;}
   var gm=t.closest('[data-gm]');if(gm){gmOpen(gm.getAttribute('data-gm'));return;}
   var a=t.closest('[data-mu]');if(a){muOpen(+a.getAttribute('data-mu'));return;}
-  var b=t.closest('[data-mut]');if(b){MU.tab=b.getAttribute('data-mut');MU.dd=false;muBody();return;}
+  var b=t.closest('[data-mut]');if(b){var nt=b.getAttribute('data-mut'),ch=nt!==MU.tab;MU.tab=nt;MU.dd=false;muBody();if(ch)swIn(document.getElementById('muBody'));return;}
   var d=t.closest('[data-mud]');
   if(d){
     var S=D.sb,v=d.getAttribute('data-mud');
@@ -6615,8 +6635,20 @@ function rkvRow(e){
     +'<span class="ps-d">'+esc(p.pos)+' &middot; '+esc(p.tm)+sh+'</span></span>'
     +'<span class="ps-v">'+v+'</span></button>';
 }
+/* same capsule segmented control as the rest of the app; the list re-renders on every tap, so the thumb starts where the old
+   one was (RKV.si) and slides to the new choice instead of jumping */
 function rkvSeg(items,cur,attr){
-  return '<div class="rkv-seg" role="tablist">'+items.map(function(x){return '<button type="button" role="tab" '+attr+'="'+x[0]+'"'+(cur===x[0]?' class="on"':'')+'>'+x[1]+'</button>';}).join('')+'</div>';
+  var i=0;items.forEach(function(x,k){if(cur===x[0])i=k;});
+  var from=(RKV.si&&RKV.si[attr]!=null&&RKV.si[attr]<items.length)?RKV.si[attr]:i;
+  return '<div class="pcseg rkv-seg" role="tablist" data-sg="'+attr+'" data-i="'+i+'" style="--n:'+items.length+';--i:'+from+'"><i class="th"></i>'
+    +items.map(function(x){return '<button type="button" role="tab" '+attr+'="'+x[0]+'"'+(cur===x[0]?' class="on"':'')+'>'+x[1]+'</button>';}).join('')+'</div>';
+}
+function rkvSegSlide(box){
+  RKV.si=RKV.si||{};var segs=box.querySelectorAll('.rkv-seg[data-sg]'),move=false;
+  segs.forEach(function(sg){var i=+sg.getAttribute('data-i');RKV.si[sg.getAttribute('data-sg')]=i;if(String(i)!==sg.style.getPropertyValue('--i').trim())move=true;});
+  if(!move)return;
+  void box.offsetWidth;                                 /* commit the old spot once, then slide */
+  segs.forEach(function(sg){sg.style.setProperty('--i',sg.getAttribute('data-i'));});
 }
 function rkvRender(){
   var box=document.getElementById('s-players-rank');if(!box)return;
@@ -6644,6 +6676,7 @@ function rkvRender(){
   if(PS.pp&&!PS.pool&&D.pool&&D.pool.n)h+='<div class="ps-foot"><span class="spin"></span>Adding the rest of the free agents</div>';
   h+='</div>';
   box.innerHTML=h;
+  rkvSegSlide(box);
 }
 function rkvLoad(){var pr=psLoad();if(pr&&pr.then)pr.then(function(){rkvRender();});}
 /* from a player card: his position's list, scrolled to him, his row flashing once */
@@ -6664,9 +6697,10 @@ function rkvInit(){
     var t=e.target;if(!t||!t.closest||!t.closest('#s-players-rank, #snav, #bnav, #gnav'))return;
     if(t.closest('[data-go="players/rank"]')){rkvRender();rkvLoad();return;}
     if(!t.closest('#s-players-rank'))return;
-    var b=t.closest('[data-rkg]');if(b){RKV.g=b.getAttribute('data-rkg');RKV.pos='all';RKV.n=60;RKV.hl=null;rkvRender();return;}
-    b=t.closest('[data-rkp]');if(b){RKV.pos=b.getAttribute('data-rkp');RKV.n=60;RKV.hl=null;rkvRender();return;}
-    b=t.closest('[data-rkw]');if(b){RKV.who=b.getAttribute('data-rkw');RKV.n=60;RKV.hl=null;rkvRender();return;}
+    var rkSw=function(){var bx=document.getElementById('s-players-rank');if(bx)swIn([].slice.call(bx.querySelectorAll('.rkv-hd,.rkv-list,.rkv .ps-empty,.ps-more')));};
+    var b=t.closest('[data-rkg]');if(b){if(RKV.g===b.getAttribute('data-rkg'))return;RKV.g=b.getAttribute('data-rkg');RKV.pos='all';RKV.n=60;RKV.hl=null;rkvRender();rkSw();return;}
+    b=t.closest('[data-rkp]');if(b){if(RKV.pos===b.getAttribute('data-rkp'))return;RKV.pos=b.getAttribute('data-rkp');RKV.n=60;RKV.hl=null;rkvRender();rkSw();return;}
+    b=t.closest('[data-rkw]');if(b){if(RKV.who===b.getAttribute('data-rkw'))return;RKV.who=b.getAttribute('data-rkw');RKV.n=60;RKV.hl=null;rkvRender();rkSw();return;}
     if(t.closest('[data-rkmore]')){RKV.n+=100;rkvRender();return;}
     b=t.closest('[data-rkvid]');if(b){var p=ALL[b.getAttribute('data-rkvid')];if(p)modal(p);}
   });

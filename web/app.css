@@ -699,6 +699,7 @@ td{border-bottom:.5px solid var(--sep)!important}tr:last-child td{border-bottom:
   box-shadow:0 3px 8px rgba(0,0,0,.12),0 3px 1px rgba(0,0,0,.04);transition:transform .5s var(--spring)}
 @media (prefers-color-scheme:dark){.pcseg .th{background:#5a5a5e;box-shadow:0 3px 8px rgba(0,0,0,.3)}}
 .pcseg.two .th{transform:translateX(100%)}
+.pcseg[style*="--n"] .th{width:calc((100% - 6px) / var(--n));transform:translateX(calc(100% * var(--i)))}   /* 3+ choices (Rankings) */
 .pcseg button{position:relative;z-index:1;flex:1;border:0;background:none;color:var(--label);font:500 14px/1 -apple-system,system-ui,sans-serif;letter-spacing:-.01em;border-radius:100px;cursor:pointer}
 .pcseg button.on{font-weight:600}
 #pcOv,#pcGl{animation:pcIn .32s var(--ease)}
@@ -1733,9 +1734,8 @@ button.rk:active{background:var(--fill3);transition:none}
 .rk-go svg{width:7px;height:12px;fill:none;stroke:currentColor;stroke-width:2;stroke-linecap:round;stroke-linejoin:round}
 .rkv{padding:4px 0 8px}
 .rkv-ctl{display:flex;flex-direction:column;gap:10px;margin:6px 0 4px}
-.rkv-seg{display:flex;gap:2px;padding:2px;border-radius:10px;background:var(--fill3)}
-.rkv-seg button{flex:1;height:32px;border:0;border-radius:8px;background:none;color:var(--label);font:500 14px -apple-system,system-ui,sans-serif;cursor:pointer;-webkit-tap-highlight-color:transparent;transition:background .2s var(--ease),box-shadow .2s var(--ease)}
-.rkv-seg button.on{background:var(--card);font-weight:600;box-shadow:0 3px 8px rgba(0,0,0,.12),0 1px 1px rgba(0,0,0,.04)}
+.rkv-seg.pcseg{margin:0}
+.rkv-seg button{-webkit-tap-highlight-color:transparent}
 .rkv-who{display:flex;gap:8px;overflow-x:auto;scrollbar-width:none}
 .rkv-who::-webkit-scrollbar{display:none}
 .rkv-hd{font-size:13px;color:var(--label2);margin:10px 4px 2px;line-height:1.35}
@@ -1755,7 +1755,7 @@ body.nophoto .rkv-r+.rkv-r:before{left:44px}
 .rkv-r.hl{background:color-mix(in srgb,var(--tint) 14%,transparent)}
 .rkv-r.hl.hl-off{background:none}
 .rkv-r .ps-v b{font-size:17px}
-@media (prefers-color-scheme:dark){.rkv-seg button.on{background:#5a5a5e;box-shadow:0 3px 8px rgba(0,0,0,.3)}}
+
 #tfSearch[hidden]{display:none}
 .tf-seg{margin:2px 0 14px}
 #tfTeamBox[hidden],#tfTeamOut[hidden],#finderRes[hidden],#finderOut[hidden]{display:none}
