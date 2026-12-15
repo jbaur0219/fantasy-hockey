@@ -869,10 +869,11 @@ def plan(mine, fas, game, ndays, days, standings, starters, moves_left, nxt_game
                 hot = "" if L.cats() else hot_note(x, t, ndays, M.pool, {q[0][0] for q in order})
                 if hot:
                     mv["why1"] += " " + hot
+                mv["_hot"] = hot
                 if reasons:
                     mv["why_add"] = STR._why_add(x, ents, y, t, ndays, days, game, standings)
                     mv["why_drop"] = why_drop(y, t, ndays, c, nxt_games, x["p"])
-                mv["lt"] = LT.assess(y["p"], x["p"], nxt_games, c)
+                mv["lt"] = None if mv["ir"] else LT.assess(y["p"], x["p"], nxt_games, c)   # IR: nothing dropped
             if yrd is not None:
                 mv["back"] = days[yrd]
                 if w is not None:
@@ -912,6 +913,12 @@ def plan(mine, fas, game, ndays, days, standings, starters, moves_left, nxt_game
     final = [m for m, _, _ in tiers]
     for mv, (m, _, _) in zip(out, order):
         mv["alts"] = alternatives(M, final, m, days, ndays, healthy)
+        cc = None if L.cats() else close_call(M, final, m, days, ndays)
+        hot = mv.pop("_hot", "")
+        if cc:
+            mv["close"] = cc                    # one runner-up line; it replaces the "hotter lately" note
+            if hot and mv.get("why1"):
+                mv["why1"] = mv["why1"].replace(" " + hot, "")
     # the small moves left off the list, each valued on top of the final plan (back-end log only)
     hidden = []
     without = M.score(final)
@@ -1116,15 +1123,15 @@ def headline(mv, xp, yp):
         left = f"has {_games(cd)} left that count" if cd else "has no games left that count"
         why = f"{d} is the stream you add earlier this week and {left}; swap him for {a}, who has {_games(ca)} that count."
     elif mv.get("ir"):
-        why = (f"{d} is {yp['inj'].replace('_', ' ').lower()}: move him to your open IR spot (no drop), "
-               f"and {a} adds {_games(ca)} that count this week.")
+        # short on purpose (user, 2026-12-15: "it gets pretty wordy... makes it seem like we are dropping Thomas")
+        why = (f"{d} is {yp['inj'].replace('_', ' ').lower()}: move him to IR, nobody dropped. {a} adds "
+               f"{_games(ca)} that count{'s' if ca == 1 else ''}.")
         if mv.get("back"):
+            day = mv["back"].split()[0]
             if mv.get("back_drop"):
-                why += (f" {d} is expected back {mv['back'].split()[0]}; then drop {_last(mv['back_drop']['n'])} and "
-                        f"keep {a}.")
+                why += f" When {d} is back ({day}), drop {_last(mv['back_drop']['n'])} and keep {a}."
             else:
-                why += (f" {d} is expected back {mv['back'].split()[0]}, so {a} fills in until then and is the one "
-                        "dropped when he returns.")
+                why += f" {a} fills in until {d} is back ({day})."
     elif yp["inj"] in A.BAD_INJURY:
         why = f"{d} is {yp['inj'].replace('_', ' ').lower()}, and {a} has {_games(ca)} left this week that count."
     elif ca != ga or cd != gd:
@@ -1213,8 +1220,87 @@ def hot_note(x, t, ndays, pool, added):
     ga = sum(1 for i in range(t, ndays) if STR.raw(x["v"])[i] > 0)
     a, h = _last(xp["n"]), cp["n"]
     edge = f"plays {_games(g)} to {a}'s {ga}" if g < ga else "projects lower this week"
-    return (f"{h} is hotter lately ({r:.1f} a game) but {edge}. Hot stretches like his usually cool off to a "
-            f"player's normal level, so {a} is the better bet.")
+    return f"{h} is hotter lately ({r:.1f} a game) but {edge}, and streaks like his usually cool off."
+
+
+CLOSE_GAP = 0.5    # another add this close to the pick (plan points this week) is a close call worth naming
+DAY_WORD = {"Mon": "Monday", "Tue": "Tuesday", "Wed": "Wednesday", "Thu": "Thursday", "Fri": "Friday",
+            "Sat": "Saturday", "Sun": "Sunday"}
+
+
+def _counted(M, moves, xi, t):
+    """Days from t on where pool player xi's game counts in your lineup under `moves` (vs leaving him out)."""
+    with_x = M.lineup_total(moves)[1]
+    without = M.lineup_total([q for q in moves if q[0] != xi])[1]
+    v = STR.raw(M.pool[xi]["v"])
+    return {d for d in range(t, M.ndays) if v[d] > 0 and with_x[d] - without[d] > 0.01}
+
+
+def _game_gap(mine, theirs, days):
+    """How the runner-up's counted games compare with the pick's: (pros, cons) phrases."""
+    miss, extra = sorted(mine - theirs), sorted(theirs - mine)
+    if len(miss) > len(extra):
+        if len(miss) == 1:
+            return [], [f"no {DAY_WORD.get(days[miss[0]].split()[0], days[miss[0]].split()[0])} game"]
+        n = len(miss) - len(extra)
+        return [], ["one fewer game" if n == 1 else f"{n} fewer games"]
+    if len(extra) > len(miss):
+        n = len(extra) - len(miss)
+        return ["one more game" if n == 1 else f"{n} more games"], []
+    return [], []
+
+
+def close_call(M, final, m, days, ndays):
+    """The best other add for this move's spot and day, when it lands within CLOSE_GAP of the pick (user, 2026-12-15,
+    Silaev 1.51 over Bobby Brink 1.50 for Robert Thomas's IR spot: "keep one clear pick, but add a single runner-up
+    line when another option is within about half a point", e.g. "Close call: Brink, hotter and on PP1, but no
+    Thursday game."). The pick stays the one move to make; this only shows the trade-off. Same day and same drop, so
+    the two adds are compared on exactly the move you'd make. None when nothing is that close."""
+    xi, t, yi = m
+    x = M.pool[xi]
+    used = {q[0] for q in final}
+    top = M.score(final)
+    best = None
+    for k, c in enumerate(M.pool):
+        if k in used or c["g"] != x["g"] or (c["waiver"] and t == 0) or c["p"].get("inj") in A.BAD_INJURY:
+            continue
+        if yi >= 0 and (k, yi) not in M.cost:
+            continue
+        if not any(v > 0 for v in STR.raw(c["v"])[t:ndays]):
+            continue
+        alt = [(k, t, yi) if q is m or q == m else (q[0], q[1], -1 - k if q[2] == -1 - xi else q[2]) for q in final]
+        gap = top - M.score(alt)
+        if gap <= CLOSE_GAP and (best is None or gap < best[0]):
+            best = (gap, k, alt)
+    if best is None:
+        return None
+    gap, k, alt = best
+    xp, cp = x["p"], M.pool[k]["p"]
+    pros, cons = _game_gap(_counted(M, final, xi, t), _counted(M, alt, k, t), days)
+    rx, rc = STR._rec(xp), STR._rec(cp)
+    if rc is not None and rc >= (rx or 0.0) + 0.5:
+        pros.append("hotter")
+    elif rx is not None and rx >= (rc or 0.0) + 0.5:
+        cons.append("colder")
+    if cp.get("ppu") == 1 and xp.get("ppu") != 1:
+        pros.append("on PP1")
+    elif xp.get("ppu") == 1 and cp.get("ppu") != 1:
+        cons.append("not on PP1")
+    elif str(cp.get("ev") or "")[1:] == "1" and str(xp.get("ev") or "")[1:] != "1":
+        pros.append("on the top line" if cp.get("grp") != "D" else "on the top pair")
+    pa, pc = _pg(x["v"], t), _pg(M.pool[k]["v"], t)
+    if not pros and pc >= pa + 0.15:
+        pros.append("more points a game")
+    if not cons and pa >= pc + 0.15:
+        cons.append("fewer points a game")
+    if M.pool[k]["waiver"] and not x["waiver"]:
+        cons.append("on waivers")
+    pros, cons = pros[:2], cons[:2]
+    if pros:
+        txt = ", " + " and ".join(pros) + ", but " + (" and ".join(cons) if cons else "a bit lower this week") + "."
+    else:
+        txt = f", {max(gap, 0.0):.1f} behind" + (" (" + ", ".join(cons) + ")." if cons else ".")
+    return {"id": cp["id"], "n": _last(cp["n"]), "txt": txt, "gap": round(max(gap, 0.0), 2)}
 
 
 def alternatives(M, final, m, days, ndays, healthy):

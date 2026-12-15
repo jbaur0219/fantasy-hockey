@@ -112,7 +112,7 @@ class PlanList(unittest.TestCase):
             res = C.plan([], [], None, len(DAYS), DAYS, {}, {}, 7, {}, reasons=False, ir_free=1)
         mv = res["moves"][0]
         self.assertEqual((mv["drop"]["n"], mv["ir"], mv["cost"]), ("Hurt Star", True, 0.0))
-        self.assertIn("move him to your open IR spot", mv["why1"])
+        self.assertIn("move him to IR, nobody dropped", mv["why1"])
         with mock.patch.object(C, "build_inputs", return_value=fake_inputs(roster, fas)), \
                 mock.patch.object(C, "cost", return_value=5.0), mock.patch.object(LT, "assess", return_value=None):
             res = C.plan([], [], None, len(DAYS), DAYS, {}, {}, 7, {}, reasons=False, ir_free=0)

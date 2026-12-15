@@ -1781,10 +1781,22 @@ function marginalHtml(pl){
     +'<div>drop <a class="pl" data-id="'+m.drop.id+'">'+esc(m.drop.n)+'</a> <span class="muted">('+esc(m.drop.pos)+', '+esc(m.drop.tm)+') &middot; '+sgn(m.gain,1)+' pts this week, '+sgn(m.net,1)+' after what you give up (needs '+f(m.need,1)+')</span></div>'+reasonsHtml(m)+'</div></div>';});
   return h;
 }
+/* the open move row's one line of facts (user, 2026-12-15: "it gets pretty wordy"): next week, then long term, or for an
+   IR move that nobody is dropped. The long-term explanation itself lives in Full reasons. */
+function ltLines(m){return (!m.ir&&m.lt&&m.lt.lines)||[];}
+function mvFacts(m){
+  var L=[];
+  if(m.nxw>=0.5)L.push('<span>'+gT(m.nxw)+' next week</span>');
+  if(m.ir)L.push('<span>'+esc(String(m.drop.n).split(' ').slice(-1)[0])+' stays on your roster</span>');
+  else if(m.lt)L.push(m.lt.v==='none'?'<span>No long-term cost</span>':'<span class="'+(m.lt.v==='real'?'warn':'')+'">'+(m.lt.v==='small'?'Small':'Real')+' long-term cost ('+f(m.lt.pts,1)+')</span>');
+  return L.length?'<div class="rx-n mv-facts">'+L.join('')+'</div>':'';
+}
 function reasonsHtml(m){
   var h='';
   if(m.why_add&&m.why_add.length)h+='<div class="why"><b>Why add:</b><ul>'+m.why_add.map(function(x){return '<li>'+esc(x)+'</li>';}).join('')+'</ul></div>';
-  if(m.why_drop&&m.why_drop.length)h+='<div class="why"><b>Why drop:</b><ul>'+m.why_drop.map(function(x){return '<li>'+esc(x)+'</li>';}).join('')+'</ul></div>';
+  if(m.why_drop&&m.why_drop.length)h+='<div class="why"><b>'+(m.ir?'Why IR:':'Why drop:')+'</b><ul>'+m.why_drop.map(function(x){return '<li>'+esc(x)+'</li>';}).join('')+'</ul></div>';
+  var lt=ltLines(m);
+  if(lt.length)h+='<div class="why"><b>Long term:</b><ul>'+lt.map(function(x){return '<li>'+esc(x)+'</li>';}).join('')+'</ul></div>';
   return h;
 }
 function auditHtml(){
@@ -2616,6 +2628,9 @@ function wpMove(m,full){
 }
 /* ---------- Game plan: one list of moves to make (each one a "make this move"), the details behind a tap ---------- */
 function gpWhy(m){return m.why1||'';}
+/* the runner-up when another add was within half a point (core.close_call): one quiet line, his name opens his card */
+function ccLine(m,cls){var c=m.close;if(!c||!c.id)return '';
+  return '<div class="cc '+(cls||'')+'"><span class="cc-k">Close call:</span> <a class="pl" data-noav="1" data-id="'+c.id+'">'+esc(c.n)+'</a>'+esc(c.txt)+'</div>';}
 function gpRow(m,o){
   o=o||{};var key='mv'+m.add.id+'-'+m.drop.id,open=!!(UI.exp&&UI.exp[key]),ck=o.chk?key+'@'+o.chk:'',on=ck&&TD.on(ck);
   return '<div class="row mvr gpr'+(open?' open':'')+(ck?' chk'+(on?' done':''):'')+'" data-exp="'+key+'">'
@@ -2625,16 +2640,16 @@ function gpRow(m,o){
     +'<span class="gpr-p">'+gH(m.gain)+'</span></div>'
     +'<div class="gpr-d">'+(m.ir?'Move ':'Drop ')+'<a class="pl" data-noav="1" data-id="'+m.drop.id+'">'+esc(m.drop.n)+'</a>'+(m.ir?' to IR':'')+'</div>'
     +(gpWhy(m)?'<div class="gpr-w">'+esc(gpWhy(m))+'</div>':'')
+    +ccLine(m)
     +(ownLine(ALL[m.add.id]||m.add)?'<div class="gpr-o">'+ownLine(ALL[m.add.id]||m.add)+'</div>':'')
     +(ck&&!m.waiver?ewMove(m,m.t,ck,false):'')+'</div>'
     +'<span class="rchev">'+SF.chev+'</span></div>'
     +'<div class="rx'+(open?' open':'')+'" id="x-'+key+'"><div class="rxi">'
     +(m.swapped?'<div class="rx-n">Instead of dropping '+esc(m.swapped)+', who you chose to keep.</div>':'')
     +(m.waiver?'<div class="rx-n warn">He is on waivers: put the claim in the day before.</div>':'')
-    +'<div class="rx-n">'+gT(m.gain)+' is what this move adds to your lineup this week.'+(m.nxw>=0.5?' He also adds about '+f(m.nxw,1)+' next week while he stays on your roster.':'')+'</div>'
-    +((m.lt&&m.lt.lines&&m.lt.lines.length)?'<div class="rx-n gp-lt">Long term: '+esc(m.lt.lines.join(' '))+'</div>':'')
-    +(((m.why_add&&m.why_add.length)||(m.why_drop&&m.why_drop.length))?'<details class="pc-det"><summary>Full reasons</summary>'+reasonsHtml(m)+'</details>':'')
-    +'<div class="rx-act">'+keepBtn(m.drop)+cmpBtn(m.add,m.drop)+(o.week?'<button type="button" class="gbtn2" data-go="moves/plan">Whole week</button>':'')+'</div>'
+    +mvFacts(m)
+    +(((m.why_add&&m.why_add.length)||(m.why_drop&&m.why_drop.length)||ltLines(m).length)?'<details class="pc-det"><summary>Full reasons</summary>'+reasonsHtml(m)+'</details>':'')
+    +'<div class="rx-act">'+(m.ir?'':keepBtn(m.drop))+cmpBtn(m.add,m.drop)+(o.week?'<button type="button" class="gbtn2" data-go="moves/plan">Whole week</button>':'')+'</div>'
     +'</div></div>';
 }
 /* players back from injury but still in an IR spot (core.room_plan): ESPN blocks every add until they're out, so this
@@ -3446,9 +3461,10 @@ function mvCard(m,o){
   if(m.waiver)h+='<div class="warn" style="font-size:13px">He is on waivers: put the claim in the day before.</div>';
   if(m.swapped)h+='<div class="muted" style="font-size:13px">Instead of dropping '+esc(m.swapped)+', who you chose to keep.</div>';
   if(m.why1)h+='<div class="mv-why">'+esc(m.why1)+'</div>';
-  if(m.lt)h+=ltHtml(m.lt);
+  h+=ccLine(m);
+  if(m.lt&&!m.ir)h+=ltHtml(m.lt);
   if(!o.noact){
-    h+='<div class="mv-act">'+keepBtn(m.drop)+cmpBtn(m.add,m.drop);
+    h+='<div class="mv-act">'+(m.ir?'':keepBtn(m.drop))+cmpBtn(m.add,m.drop);
     if((m.why_add&&m.why_add.length)||(m.why_drop&&m.why_drop.length))h+='<details class="pc-det"><summary>Full reasons</summary>'+reasonsHtml(m)+'</details>';
     h+='</div>';
   }

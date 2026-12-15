@@ -520,6 +520,7 @@ html.sheet-on:not(.sh-anim) #bnav,html.sheet-on:not(.sh-anim) #gnav{transition:n
 .rx-why{margin:0 0 10px;font-size:15px;line-height:20px;color:var(--label2)}
 .rx-n{font-size:13px;color:var(--label2);margin-bottom:6px}.rx-n.warn{color:var(--orange)}
 .rx-act{display:flex;gap:8px;flex-wrap:wrap}
+.mv-facts{display:flex;flex-direction:column;gap:2px;font-variant-numeric:tabular-nums}.mv-facts .warn{color:var(--orange)}
 .rav{position:relative;display:inline-flex;flex:none;width:40px;height:40px}
 .rav .av{width:100%!important;height:100%!important;margin:0!important;background:var(--fill3)}
 .rav .av .tl{width:17px!important;height:17px!important;right:-4px!important;bottom:-3px!important;box-shadow:0 0 0 1.5px var(--card)!important;background:var(--card)}
@@ -552,6 +553,10 @@ html.sheet-on:not(.sh-anim) #bnav,html.sheet-on:not(.sh-anim) #gnav{transition:n
 .gpr-o span{white-space:nowrap}
 .gpr-o .pc-tr{font-size:11px}
 .gpr-w{font-size:13px;line-height:18px;color:var(--label2);letter-spacing:-.005em;margin-top:6px}
+.cc{font-size:13px;line-height:18px;color:var(--label2);letter-spacing:-.005em;margin-top:4px}
+.cc-k{font-weight:600;color:var(--label)}
+.cc a.pl{color:var(--label);font-weight:500}
+.mv .cc{margin-top:4px}
 .gpr-h{display:flex;align-items:flex-start;gap:8px}.gpr-h>.row-t{flex:1;min-width:0}
 .gpr-p{flex:none;font-size:17px;line-height:22px;font-weight:600;color:var(--green);font-variant-numeric:tabular-nums;letter-spacing:-.02em}
 .gpr-p small{font-size:12px;font-weight:600;margin-left:2px;opacity:.8}
