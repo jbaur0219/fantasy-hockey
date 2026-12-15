@@ -51,9 +51,20 @@ class Cost(unittest.TestCase):
         self.assertGreater(C.cost(good, stream, nxt), 2.0)
         self.assertEqual(C.cost(stream, good, nxt), 0.0)
 
-    def test_next_week_schedule_counts(self):
+    def test_a_short_schedule_edge_does_not_hide_a_better_player(self):
+        # User, 2026-12-15: drop Robert Thomas (1.77/g, STL 9 games) for Mattias Ekholm (1.45/g, EDM 11) was called
+        # "no real long-term downside". A drop is for the season; a 2-game edge over 3 weeks evens out.
+        thomas = sk("t", out=1.77, tm="STL", own=70.0)
+        ekholm = sk("e", out=1.45, tm="EDM", grp="D", own=55.0)
+        self.assertGreaterEqual(C.cost(thomas, ekholm, {"STL": 9, "EDM": 11}), 2.0)
         a, b = sk("a", out=1.8, tm="AAA"), sk("b", out=1.8, tm="BBB")
-        self.assertGreater(C.cost(a, b, {"AAA": 11, "BBB": 9}), C.cost(a, b, {"AAA": 9, "BBB": 11}))
+        self.assertEqual(C.cost(a, b, {"AAA": 11, "BBB": 9}), 0.0)          # equal players: no long-term cost either way
+
+    def test_a_worse_player_is_still_free_to_drop(self):
+        # User, 2026-12-15: dropping Tom Wilson (top line, widely rostered, scoring ~1.36/g) was the right move.
+        wilson = sk("w", out=1.40, tm="WSH", own=80.0)
+        nazar = sk("n", out=1.60, tm="CHI", own=30.0)
+        self.assertEqual(C.cost(wilson, nazar, {"WSH": 11, "CHI": 9}), 0.0)
 
     def test_hot_streak_does_not_hide_the_long_term_cost(self):
         fut = {"AAA": 10, "BBB": 10}
