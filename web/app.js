@@ -245,6 +245,15 @@ function rdLv(p,g){
   for(var k=0;k<LIVE.ev.length;k++){var e=LIVE.ev[k];if((e.h.ab===ab||e.a.ab===ab)&&Math.abs(e.start-g[0])<6*3600e3)return e;}
   return null;
 }
+/* his team's game today has started and its box score is in, but he isn't in it (or is a goalie who faced no shots and
+   logged no time): he didn't dress or didn't get in. 2026-12-15: Jarry and Markstrom sat while their teams played and the
+   matchup sheet showed their team's final score as if they had played. Returns the game, or null. */
+function lvDnp(p,g){
+  var e=rdLv(p,g);if(!e||e.st==='pre'||!LIVE.bx[e.id])return null;
+  var L=LIVE.pts[p.id];if(!L||L.g!==e.id)return e;
+  if(L.gk&&L.c&&!L.c.sa&&!L.c.toi)return e;
+  return null;
+}
 /* one player's day: game, state (none | up | live | final), whether he is not going to play, and points */
 function rdState(p,i,S){
   var g=rdGame(p,i,S),t=rdT(S),o={g:g,st:'none',np:false,pts:null};
@@ -259,6 +268,7 @@ function rdState(p,i,S){
   else if(e&&e.st==='pre')o.st=now<g[0]+15*60e3?'up':'live';
   else o.st=now<g[0]?'up':(now<g[0]+3*3600e3?'live':'final');
   o.e=e;
+  if(o.st!=='up'&&typeof lvDnp==='function'&&lvDnp(p,g)){o.dnp=true;o.np=true;o.pts=null;return o;}
   if(o.st!=='up'){
     var L=(typeof lvGet==='function'&&lvGet(p.id))||null,sp=S.pt?S.pt[p.id]:null;
     o.pts=L?Math.round(L.p*10)/10:(sp!=null?sp:null);
@@ -282,6 +292,7 @@ function rdGameTxt(p,s,i,S,lg){
   if(rt&&(BAD.indexOf(p.inj)>=0||s.st==='up'))return opp+' &middot; '+rdRet(p,rt);
   if(i>=t&&BAD.indexOf(p.inj)>=0)return opp+' &middot; <b class="rd-no">'+esc(injLabel(p.inj))+'</b>';
   if(i===t&&p.grp==='G'&&p.ns&&s.st==='up')return opp+' &middot; <b class="rd-no">Not starting</b>';
+  if(s.dnp)return opp+' &middot; '+(s.st==='live'?'Not playing':'Didn&rsquo;t play');
   var e=s.e;
   if(s.st==='live'){
     var sc='';if(e){var ab=lvAb(p.tm),me=e.h.ab===ab?e.h:e.a,ot=me===e.h?e.a:e.h;sc=' &middot; '+me.sc+'&ndash;'+ot.sc+(e.det?' &middot; '+esc(e.det):'');}
@@ -4966,7 +4977,7 @@ function glWithLive(p){
   if(!e||e.st==='pre'||!e.start)return rows;
   var tm=lvAb(p.tm),home=e.h.ab===tm?1:0,opp=home?e.a.ab:e.h.ab;
   if(e.h.ab!==tm&&e.a.ab!==tm)return rows;
-  var G=lvGet(p.id)||L,c=L.c,day=muEtd(e.start),r;
+  var G=lvGet(p.id)||L,c=G.c||L.c,day=muEtd(e.start),r;
   if(L.gk){var won=e.st==='post'&&(home?e.h.w:e.a.w);r=[e.start,opp,home,G.p,won?1:0,c.ga,c.sv,c.sa,0,c.toi];}
   else r=[e.start,opp,home,G.p,c.g,c.a,c.sog,c.hit,c.blk,c.toi,0];
   if(e.st!=='post')r.lv=1;
@@ -5368,7 +5379,9 @@ function muStatus(p,S,k){
     var tm=etTime(g[0]).replace(':00','').replace(/\s?PM$/,'p').replace(/\s?AM$/,'a');
     return {on:true,up:true,np:!!(gone||ns),t:opp+' &middot; '+(ns?'<b class="mu-bt">Not starting</b>':tm)};
   }
-  if(now<g[0]+3*3600e3)return {on:true,t:opp+' &middot; <b class="mu-live">Live</b>',live:true};
+  var lv=now<g[0]+3*3600e3,dg=[g[0]];
+  if(lvDnp(p,dg))return {on:true,np:true,dnp:true,t:opp+' &middot; '+(rdLv(p,dg).st==='post'?'Didn&rsquo;t play':'Not playing')};
+  if(lv)return {on:true,t:opp+' &middot; <b class="mu-live">Live</b>',live:true};
   return {on:true,t:opp+' &middot; Final'};
 }
 /* a later day: his game that day (from S.ws), and no projection if he is out. Goalie starts are not known yet. */
@@ -5417,6 +5430,7 @@ function muFutSum(T,S,k){
 }
 function muInj(p){return (p.inj&&p.inj!=='ACTIVE')?' <i class="mu-inj">'+esc(injShort(p.inj))+'</i>':'';}
 function muPts(p,st,S,k){
+  if(st.dnp)return '<span class="mu-dash">&ndash;</span>';
   var v=(k==null&&S.pt)?S.pt[p.id]:undefined,Lg=k==null?lvGet(p.id):null;
   if(Lg&&st.on&&!st.up)v=Math.round(Lg.p*10)/10;
   if(v!=null&&(st.on&&!st.up||v!==0))return muNum(p.id,v,'t');
@@ -5449,13 +5463,14 @@ function muCell(p,S,right,k){
   var st=muStatus(p,S,k),gt=st.t,lv=false,ln='';
   if(k==null){
     var t=rdT(S),rs=rdState(p,t,S);
-    if(rs.g){gt=rdGameTxt(p,rs,t,S);lv=rs.st==='live';}
+    if(rs.g){gt=rdGameTxt(p,rs,t,S);lv=rs.st==='live'&&!rs.dnp;}
     /* live: score and clock as two pieces that wrap as a whole ("vs OTT 4-2" / "2nd 7:42"), never mid-clock */
     if(lv&&rs.e&&!rs.np){var e=rs.e,ab=lvAb(p.tm),me=e.h.ab===ab?e.h:e.a,ot=me===e.h?e.a:e.h;
       gt='<span class="mu-nw"><span class="sb-live"></span> '+(rs.g[2]?'vs ':'@')+esc(rs.g[1])+' '+me.sc+'&ndash;'+ot.sc+'</span>'+(e.det?' &middot; <span class="mu-nw">'+esc(String(e.det).replace(/\s*-\s*/,' '))+'</span>':'');}
-    if(rs.st==='live'||rs.st==='final'){var L=lvGet(p.id);if(L&&L.s)ln=L.s.charAt(0).toUpperCase()+L.s.slice(1);}
+    if(rs.dnp){}
+    else if(rs.st==='live'||rs.st==='final'){var L=lvGet(p.id);if(L&&L.s)ln=L.s.charAt(0).toUpperCase()+L.s.slice(1);}
     /* every game that is over shows its stat line, like ESPN, not only games the live feed read (2026-12-13) */
-    if(!ln&&rs.st==='final')ln=muGlLn(p,glRows(p.id).filter(function(r){return muEtd(r[0])===S.dates[t];})[0]);
+    if(!ln&&rs.st==='final'&&!rs.dnp)ln=muGlLn(p,glRows(p.id).filter(function(r){return muEtd(r[0])===S.dates[t];})[0]);
   }
   return '<div class="mu-c'+(st.on&&!st.np?'':' off')+(right?' r':'')+'" data-mpl="'+p.id+'">'+muName(p,right)
     +'<span class="mu-g'+(lv?' lv':'')+'">'+gt+'</span>'+(ln?'<span class="mu-sl">'+esc(ln)+'</span>':'')+'</div>';
@@ -6112,7 +6127,7 @@ function uiMorph(el,html){
    care about is on and the app is open. Points use your league's scoring for goals, assists, shots, hits, blocks,
    penalty minutes, plus/minus, faceoffs, saves, goals against, wins and shutouts, plus power-play and short-handed points
    from the scoring plays. */
-var LIVE={ev:[],pts:{},done:{},fin:{},at:0,tm:null,err:0};
+var LIVE={ev:[],pts:{},done:{},fin:{},bx:{},at:0,tm:null,err:0};
 var LV_URL='https://site.api.espn.com/apis/site/v2/sports/hockey/nhl/';
 var LV_AL={LA:'LAK',NJ:'NJD',SJ:'SJS',TB:'TBL',UTAH:'UTA',WAS:'WSH',MON:'MTL',CLB:'CBJ',CLS:'CBJ',NAS:'NSH',NSH:'NSH',VEG:'VGK',WIN:'WPG'};
 /* skater box score columns and the ESPN fantasy stat each one scores as. PIM, +/- and faceoffs were added 2026-12-11 so a
@@ -6136,6 +6151,7 @@ function lvOpp(){var M=D.matchup;if(!M)return [];var t=(D.teams||[]).filter(func
 function lvW(id){var S=D.scoring||{};return +S[id]||0;}
 function lvBox(e,sm){
   var bp=(sm&&sm.boxscore&&sm.boxscore.players)||[];
+  if(bp.length)LIVE.bx[e.id]=1;
   bp.forEach(function(t){
     var ab=lvAb(t.team&&t.team.abbreviation),won=(ab===e.h.ab?e.h.w:(ab===e.a.ab?e.a.w:false))&&e.st==='post',gks=[];
     (t.statistics||[]).forEach(function(g){
@@ -6210,19 +6226,54 @@ function lvGet(id){
   if(!e)return null;
   var S=D.sb,sp=S&&S.pt?S.pt[id]:null;
   if(e.st!=='post'||sp==null||!S.dates||muEtd(e.start)!==S.dates[Math.min(S.today,S.dates.length-1)]||!lvBuiltAfter(e))return L;
-  var d=Math.round((sp-L.p)*100)/100,ln=L.ln.slice();
-  if(Math.abs(d)>=0.05){
-    var wp=lvW('38'),k=wp?Math.round(d/wp):0;
-    if(k>0&&Math.abs(d-k*wp)<0.01){
-      var o=null;ln=ln.map(function(l){if(l.l==='Power-play points'){o={l:l.l,n:l.n+k,pts:l.pts+d};return o;}return l;});
-      if(!o)ln.push({l:'Power-play points',n:k,pts:d});
-    }else{
-      var nm=null;if(L.gk&&lvW('9')&&Math.abs(d-lvW('9'))<0.01)nm='Overtime loss';
-      else if(!L.gk){[['22','Game-winning goals'],['39','Short-handed points']].forEach(function(x){if(!nm&&lvW(x[0])&&Math.abs(d-lvW(x[0]))<0.01)nm=x[1];});}
-      ln.push({l:nm||'Other scoring',n:1,pts:d});
+  var d=Math.round((sp-L.p)*100)/100,ln=bdFix(L.ln,d,L.gk),st=L.s,c=L.c;
+  if(!L.gk&&c){                              /* a goal or assist ESPN took back (or added) changes the stat line under the name too */
+    var cnt=function(lb){var o=ln.filter(function(l){return l.l===lb;})[0];return o?o.n:0;};
+    var g=lvW('13')?cnt('Goals'):c.g,a=lvW('14')?cnt('Assists'):c.a;
+    if(g!==c.g||a!==c.a){
+      c=Object.assign({},c,{g:g,a:a});
+      var bits=[];if(g)bits.push(g+'G');if(a)bits.push(a+'A');if(c.sog)bits.push(c.sog+' SOG');st=bits.join(' ')||'no points yet';
     }
   }
-  return {p:sp,s:L.s,g:L.g,ln:ln,espn:true,gk:L.gk};
+  return {p:sp,s:st,g:L.g,ln:ln,espn:true,gk:L.gk,c:c};
+}
+/* ESPN's final number for a player differs from the lines we counted by d points. Put the difference on the stat it belongs to
+   instead of a mystery "Other scoring" line. 2026-12-15: Benson's 2nd assist at OTT was taken back after the game (the goal
+   became an own goal); ESPN fantasy scored 1 assist while the box score still had 2, and the card showed "Other scoring -1.0".
+   Now that reads "Assists x1 +1.0". Points ESPN added are most often power-play points the plays missed; points it took away
+   are most often an assist or goal changed after review, sometimes together with the power-play or short-handed point it
+   carried. Only "Other scoring" when nothing fits exactly. */
+var BD_FIX_UP=[['38','Power-play points'],['22','Game-winning goals'],['39','Short-handed points'],['14','Assists'],['13','Goals']];
+var BD_FIX_DN=[['14','Assists'],['13','Goals'],['38','Power-play points'],['39','Short-handed points'],['22','Game-winning goals']];
+function bdFix(lines,d,gk){
+  var ln=lines.map(function(l){return Object.assign({},l);});
+  if(Math.abs(d)<0.05)return ln;
+  var at=function(lb){for(var i=0;i<ln.length;i++)if(ln[i].l===lb)return i;return -1;};
+  var bump=function(lb,k,pts){
+    var i=at(lb);
+    if(i<0){ln.push({l:lb,n:k,pts:pts});return;}
+    ln[i].n+=k;ln[i].pts+=pts;if(ln[i].n<=0)ln.splice(i,1);
+  };
+  var fits=function(lb,k){if(k>0)return true;var i=at(lb);return i>=0&&ln[i].n>=-k;};
+  if(gk){
+    if(lvW('9')&&Math.abs(d-lvW('9'))<0.01){ln.push({l:'Overtime loss',n:1,pts:d});return ln;}
+  }else{
+    var list=d>0?BD_FIX_UP:BD_FIX_DN;
+    for(var i=0;i<list.length;i++){
+      var w=lvW(list[i][0]);if(!w)continue;
+      var k=Math.round(d/w);
+      if(k&&Math.abs(d-k*w)<0.01&&fits(list[i][1],k)){bump(list[i][1],k,d);return ln;}
+    }
+    if(d<0){                                 /* an assist or goal taken back along with the PP / SH point it carried */
+      var pr=[['14','38'],['14','39'],['13','38'],['13','39']];
+      for(var j=0;j<pr.length;j++){
+        var a=pr[j][0],b=pr[j][1],la=a==='14'?'Assists':'Goals',lb2=b==='38'?'Power-play points':'Short-handed points';
+        if(lvW(a)&&lvW(b)&&Math.abs(d+lvW(a)+lvW(b))<0.01&&fits(la,-1)&&fits(lb2,-1)){bump(la,-1,-lvW(a));bump(lb2,-1,-lvW(b));return ln;}
+      }
+    }
+  }
+  ln.push({l:'Other scoring',n:1,pts:d});
+  return ln;
 }
 function lvSum(list){var s=0,n=0;lvStarters(list).forEach(function(p){var L=lvGet(p.id);if(L){s+=L.p;n++;}});return {s:s,n:n};}
 /* ---------- Tonight (Today tab): one tile per NHL game of the day, Apple Sports style (2026-11-25; every game since 2026-12-11) ----------
