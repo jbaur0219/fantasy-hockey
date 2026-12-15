@@ -3913,14 +3913,16 @@ function trSteps(){
     {hero:'end'}
   ];
 }
+var TR_ARW='<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 12h13M13 6l6 6-6 6"/></svg>';
 function trV(x,e){return typeof x==='function'?x(e):x;}
 function tourShow(){
   if(TR.open||!document.body)return;
   if(trSheet()&&typeof sheetCloseNow==='function')sheetCloseNow();
-  TR.open=true;TR.i=-1;TR.st=null;TR.e=null;TR.busy=0;TR.lr=null;TR.steps=trSteps();TR.tok++;
+  TR.open=true;TR.i=-1;TR.st=null;TR.e=null;TR.busy=0;TR.steps=trSteps();TR.tok++;
+  TR.ctx=null;TR.cur=null;TR.key=null;TR.a=null;TR.t0=0;TR.tipY=null;TR.tipKey=0;TR.tipK=-1;TR.tpk=TR.rk=TR.blk=null;TR.ringOn=TR.up=null;TR.pg=0;TR.radE=null;
   if(UI.view!=='today')showTab('today');window.scrollTo(0,0);
   var el=document.createElement('div');el.id='tour';el.className='tq';el.setAttribute('role','dialog');el.setAttribute('aria-modal','true');el.setAttribute('aria-label','Quick tour');
-  el.innerHTML='<div class="tq-hole"></div><div class="tq-ring"></div>'
+  el.innerHTML='<canvas class="tq-dim" aria-hidden="true"></canvas><div class="tq-ring"></div>'
     +['t','r','b','l','c'].map(function(k){return '<div class="tq-blk" data-b="'+k+'"></div>';}).join('')
     +'<div class="tq-tip" aria-live="polite"></div>';
   document.body.appendChild(el);document.documentElement.classList.add('tour-on');
@@ -3930,6 +3932,7 @@ function tourShow(){
     b.addEventListener('click',trNudge);
   });
   el.querySelector('.tq-tip').addEventListener('click',trTipClick);
+  trSize();
   requestAnimationFrame(function(){el.classList.add('in');trGo(0);trLoop();});
 }
 function trGo(i){
@@ -3946,7 +3949,6 @@ function trGo(i){
   if(!s.free&&trSheet()){closeModal();var tk=TR.tok;setTimeout(function(){if(TR.tok===tk)trGo(i);},520);return;}
   TR.i=i;TR.st=s;TR.e=e;TR.busy=0;TR.done=0;
   if(s.pre)s.pre(e);
-  TR.tw=performance.now()+(RM?0:800);TR.lr=null;
   trTip(s,e);
   /* the sheet step goes on by itself once the person swipes the sheet away */
   if(s.free&&s.done){var tk=TR.tok;(function watch(){if(!TR.open||TR.tok!==tk||TR.i!==i||TR.busy)return;
@@ -3964,17 +3966,18 @@ function trTip(s,e,again){
     var me={};try{me=todayTeam(true)||{};}catch(_){}var hu=teamHue(me);
     h='<div class="tq-hero"><div class="tq-badge" style="--h:'+hu+'"><div class="mono" style="--h:'+hu+'">'+esc(initials(D.me))+muImg(me)+'</div></div>'
       +'<div class="tq-ht">Let’s win your week</div><div class="tq-hs">A 30-second tour of '+esc(D.me||'your team')+'. Tap along.</div>'
-      +'<button type="button" class="tq-go" data-tq="next">Show me</button><button type="button" class="tq-lnk" data-tq="skip">Not now</button></div>';
+      +'<button type="button" class="tq-go" data-tq="next">Show me'+TR_ARW+'</button><button type="button" class="tq-lnk" data-tq="skip">Not now</button></div>';
   }else if(s.hero==='end'){
     var tm={};try{tm=todayTeam(true)||{};}catch(_){}var a=teamHue(tm),b=(a+150)%360,cf='';
-    if(!RM)for(var k=0;k<22;k++){var an=(k/22)*Math.PI*2+Math.random()*.3,d=70+Math.random()*70;
-      cf+='<i style="--x:'+Math.round(Math.cos(an)*d)+'px;--y:'+Math.round(Math.sin(an)*d-20)+'px;--r:'+Math.round(Math.random()*540-270)+'deg;--c:hsl('+(k%2?a:b)+' 85% 58%);--dl:'+(Math.random()*.08).toFixed(2)+'s"></i>';}
+    if(!RM)for(var k=0;k<24;k++){var an=Math.PI*(1.06+.88*(k/23))+(Math.random()-.5)*.18,d=80+Math.random()*90;   /* an upward fan */
+      cf+='<i style="--x:'+Math.round(Math.cos(an)*d*1.25)+'px;--y:'+Math.round(Math.sin(an)*d)+'px;--r:'+Math.round(Math.random()*540-270)+'deg;--c:hsl('+(k%2?a:b)+' 85% 58%);--dl:'+(Math.random()*.08).toFixed(2)+'s"></i>';}
     h='<div class="tq-hero"><div class="tq-done"><div class="tq-cf">'+cf+'</div><svg viewBox="0 0 52 52"><circle cx="26" cy="26" r="24"/><path d="M15 27l7.5 7.5L38 19"/></svg></div>'
-      +'<div class="tq-ht">You’re ready</div><div class="tq-hs">Check Today each day. We’ll do the math.</div>'
-      +'<button type="button" class="tq-go" data-tq="done">Let’s go</button><div class="tq-ft">Replay it anytime in Settings.</div></div>';
+      +'<div class="tq-ht">You’re ready</div><div class="tq-hs">Check Today each day.<br>We’ll do the math.</div>'
+      +'<button type="button" class="tq-go" data-tq="done">Let’s go'+TR_ARW+'</button><div class="tq-ft">Replay it anytime in Settings.</div></div>';
   }else{
     var t=again?s.then.t:trV(s.t,e),sub=again?s.then.s:trV(s.s,e);
-    h='<div class="tq-bar"><i style="transform:scaleX('+trProg().toFixed(3)+')"></i></div>'
+    /* the bar is drawn at the last step's fill and then grows, so it visibly moves on every step */
+    h='<div class="tq-bar"><i style="transform:scaleX('+TR.pg.toFixed(3)+')"></i></div>'
       +'<div class="tq-t">'+esc(t)+'</div><div class="tq-s">'+esc(sub)+'</div>'
       +'<div class="tq-f"><button type="button" class="tq-lnk" data-tq="skip">Skip</button>'
       +(tap?'<span class="tq-hint"><i></i>Tap to try</span>':'<button type="button" class="tq-nx" data-tq="next">Next</button>')+'</div>';
@@ -3982,52 +3985,121 @@ function trTip(s,e,again){
   var swap=function(){
     tip.innerHTML=h;tip.className='tq-tip'+(s.hero?' hero':'')+(s.hero==='end'?' end':'');
     root.classList.toggle('tapon',tap);root.classList.toggle('isfree',!!s.free);root.classList.toggle('ishero',!!s.hero);
-    TR.lr=null;trFrame(true);
+    TR.tipM=0;TR.tipKey++;trFrame();
     void tip.offsetWidth;tip.classList.add('on');
+    var bi=tip.querySelector('.tq-bar i'),pg=trProg();
+    if(bi){if(RM||Math.abs(pg-TR.pg)<.001)bi.style.transform='scaleX('+pg.toFixed(3)+')';else requestAnimationFrame(function(){bi.style.transform='scaleX('+pg.toFixed(3)+')';});TR.pg=pg;}
   };
   if(tip.classList.contains('on')&&!RM){tip.classList.remove('on');var tk=TR.tok;setTimeout(function(){if(TR.tok===tk&&TR.open)swap();},170);}
   else swap();
 }
+/* Spotlight motion (user, 2026-12-15: "the animations could be better and smoother... the smoothest possible").
+   The dim layer is ONE canvas: a full-screen fill with a rounded hole cut out, redrawn only while something moves. Nothing
+   in the tour animates width, height, margin, box-shadow or border-radius any more, so no frame of the tour lays out or
+   repaints the page (v2's CSS transitions on the hole's size repainted a 200vmax shadow every frame).
+   The hole and the tip move on a real spring (iOS response .5, damping .86) that keeps its speed when a new step interrupts
+   it. The spring runs on the OFFSET from the target, not the position: when the page scrolls or a sheet is dragged, the hole
+   rides with the content 1:1 while the offset settles, so it never lags behind a scrolling element. */
+var TRS={k:158,c:21.6};
+function trSpr(o,v,dt){for(;dt>1e-6;){var h=Math.min(dt,1/240),a=-TRS.k*o-TRS.c*v;v+=a*h;o+=v*h;dt-=h;}return [o,v];}
+var TRC=['x','y','w','h','r'];
 function trRect(){
-  var s=TR.st,vw=window.innerWidth,vh=window.innerHeight;
+  var s=TR.st,vw=TR.vw||window.innerWidth,vh=TR.vh||window.innerHeight;
   if(!s)return null;
   if(s.hero||!TR.e||!TR.e.isConnected)return {x:vw/2,y:vh*.46,w:0,h:0,r:0};
   var r=TR.e.getBoundingClientRect(),L=r.left,T=r.top,R=r.right,B=r.bottom;
   var p=s.plus&&TR.done?s.plus(TR.e):null;
   if(p){var q=p.getBoundingClientRect();if(q.height>1){L=Math.min(L,q.left);R=Math.max(R,q.right);B=Math.max(B,q.bottom);}}
-  var pad=s.pad!=null?s.pad:6,cs=getComputedStyle(TR.e),rad=parseFloat(cs.borderTopLeftRadius)||0;
+  if(TR.radE!==TR.e){TR.radE=TR.e;TR.rad=parseFloat(getComputedStyle(TR.e).borderTopLeftRadius)||0;}
+  var pad=s.pad!=null?s.pad:6,rad=TR.rad;
   var h=B-T+pad*2;if(s.cap)h=Math.min(h,s.cap+pad*2);
   if(s.free){L=0;R=vw;pad=0;h=Math.max(0,Math.min(vh,B)-T);}
   var w=R-L+pad*2;
   return {x:L-pad,y:T-pad,w:w,h:h,r:Math.min(Math.max(rad+pad,s.pad!=null?0:18),h/2,w/2,28)};
 }
-function trFrame(force){
+function trSize(){   /* the canvas matches the screen at the phone's pixel density; the safe-area insets are read once */
+  var root=document.getElementById('tour');if(!root)return;
+  var cv=root.querySelector('.tq-dim'),d=Math.min(window.devicePixelRatio||1,3),vw=window.innerWidth,vh=window.innerHeight;
+  TR.vw=vw;TR.vh=vh;TR.dpr=d;cv.width=Math.round(vw*d);cv.height=Math.round(vh*d);TR.ctx=cv.getContext('2d');
+  var cs=getComputedStyle(document.documentElement);
+  TR.sat=parseFloat(cs.getPropertyValue('--sat'))||0;TR.sab=parseFloat(cs.getPropertyValue('--sab'))||0;
+  TR.drawn=null;TR.blk=null;TR.tipM=0;
+}
+function trRR(x,X,Y,W,H,r){r=Math.max(0,Math.min(r,W/2,H/2));x.moveTo(X+r,Y);x.arcTo(X+W,Y,X+W,Y+H,r);x.arcTo(X+W,Y+H,X,Y+H,r);x.arcTo(X,Y+H,X,Y,r);x.arcTo(X,Y,X+W,Y,r);x.closePath();}
+function trDraw(c,a,rim){
+  var x=TR.ctx,d=TR.dpr;if(!x)return;
+  x.setTransform(1,0,0,1,0,0);x.clearRect(0,0,x.canvas.width,x.canvas.height);x.setTransform(d,0,0,d,0,0);
+  x.beginPath();x.rect(0,0,TR.vw,TR.vh);
+  var hole=c.w>.5&&c.h>.5;if(hole)trRR(x,c.x,c.y,c.w,c.h,c.r);
+  x.fillStyle='rgba(0,0,0,'+a.toFixed(3)+')';x.fill('evenodd');
+  if(hole&&rim>.004){x.beginPath();trRR(x,c.x-.5,c.y-.5,c.w+1,c.h+1,c.r+.5);x.lineWidth=1;x.strokeStyle='rgba(255,255,255,'+rim.toFixed(3)+')';x.stroke();}
+}
+var TR_DK=window.matchMedia&&window.matchMedia('(prefers-color-scheme: dark)');
+function trFrame(){
   var root=document.getElementById('tour');if(!root||!TR.st)return;
+  if(!TR.ctx||TR.vw!==window.innerWidth||TR.vh!==window.innerHeight)trSize();
   var R=trRect();if(!R)return;
-  var L=TR.lr;
-  if(!force&&L&&Math.abs(L.x-R.x)<.5&&Math.abs(L.y-R.y)<.5&&Math.abs(L.w-R.w)<.5&&Math.abs(L.h-R.h)<.5)return;
-  TR.lr=R;
-  var anim=performance.now()<TR.tw,ho=root.querySelector('.tq-hole'),ri=root.querySelector('.tq-ring'),vw=window.innerWidth,vh=window.innerHeight;
-  root.classList.toggle('mv',anim&&!RM);
-  [ho,ri].forEach(function(x){x.style.transform='translate('+R.x.toFixed(1)+'px,'+R.y.toFixed(1)+'px)';x.style.width=R.w.toFixed(1)+'px';x.style.height=R.h.toFixed(1)+'px';x.style.borderRadius=R.r.toFixed(1)+'px';});
-  var b=root.querySelectorAll('.tq-blk'),y2=R.y+R.h,x2=R.x+R.w;
-  var box=function(el,x,y,w,h){el.style.left=x+'px';el.style.top=y+'px';el.style.width=Math.max(0,w)+'px';el.style.height=Math.max(0,h)+'px';};
-  box(b[0],0,0,vw,Math.max(0,R.y));
-  /* the hole itself only takes touches on a tap step (and the sheet step): a Next step's element is for looking at, so a stray
-     tap can't check off a to-do or keep a player by accident */
-  if(TR.tap||TR.st.free)box(b[4],0,0,0,0);else box(b[4],R.x,R.y,R.w,R.h);box(b[2],0,y2,vw,vh-y2);box(b[3],0,R.y,Math.max(0,R.x),R.h);box(b[1],x2,R.y,vw-x2,R.h);
-  /* the tip: centered for the hero cards, else under the hole when it fits, above it when not */
-  var tip=root.querySelector('.tq-tip'),th=tip.offsetHeight,tw=tip.offsetWidth,sat=parseFloat(getComputedStyle(document.documentElement).getPropertyValue('--sat'))||0,top;
-  if(TR.st.hero)top=Math.round((vh-th)/2-vh*.03);
-  else if(TR.st.pos==='bottom')top=vh-th-Math.max(24,(parseFloat(getComputedStyle(document.documentElement).getPropertyValue('--sab'))||0)+16);
-  else if(vh-y2-14>=th+20)top=y2+14;
+  var now=performance.now(),dt=TR.t0?Math.min(.05,(now-TR.t0)/1000):0;TR.t0=now;
+  var key=TR.i+':'+(TR.done?1:0),j,c;
+  /* a new step (or the "why" part of one) rebases: the hole keeps where it is and how fast it moves, and springs to the new target */
+  if(key!==TR.key){
+    TR.key=key;
+    if(!TR.cur||RM){TR.off={x:0,y:0,w:0,h:0,r:0};TR.vel={x:0,y:0,w:0,h:0,r:0};}
+    else TRC.forEach(function(k){TR.off[k]=TR.cur[k]-R[k];});
+  }
+  var rest=true;
+  TRC.forEach(function(k){
+    if(RM){TR.off[k]=0;TR.vel[k]=0;return;}
+    var o=trSpr(TR.off[k],TR.vel[k],dt);TR.off[k]=o[0];TR.vel[k]=o[1];
+    if(Math.abs(o[0])<.15&&Math.abs(o[1])<4){TR.off[k]=0;TR.vel[k]=0;}else rest=false;
+  });
+  c={x:R.x+TR.off.x,y:R.y+TR.off.y,w:Math.max(0,R.w+TR.off.w),h:Math.max(0,R.h+TR.off.h),r:Math.max(0,R.r+TR.off.r)};
+  TR.cur=c;
+  /* the dim level and the hairline rim ease between steps (the sheet step is lighter, the welcome and finish cards have no rim) */
+  var dk=TR_DK&&TR_DK.matches,s=TR.st,aT=s.free?.18:dk?.7:.58,rT=(s.hero||s.free)?0:dk?.24:.55,f=RM?1:1-Math.exp(-dt*11);
+  if(TR.a==null){TR.a=aT;TR.rim=rT;}
+  TR.a+=(aT-TR.a)*f;TR.rim+=(rT-TR.rim)*f;if(Math.abs(aT-TR.a)<.002)TR.a=aT;if(Math.abs(rT-TR.rim)<.002)TR.rim=rT;
+  var D=TR.drawn;
+  if(!D||Math.abs(D.x-c.x)>.05||Math.abs(D.y-c.y)>.05||Math.abs(D.w-c.w)>.05||Math.abs(D.h-c.h)>.05||Math.abs(D.r-c.r)>.05||D.a!==TR.a||D.rim!==TR.rim){
+    trDraw(c,TR.a,TR.rim);TR.drawn={x:c.x,y:c.y,w:c.w,h:c.h,r:c.r,a:TR.a,rim:TR.rim};
+  }
+  /* touch blockers sit around the TARGET (where the element really is), whole pixels, written only when they change */
+  var vw=TR.vw,vh=TR.vh,bx=Math.round(R.x),by=Math.round(R.y),bw=Math.round(R.w),bh=Math.round(R.h),open=TR.tap||s.free?1:0,bk=bx+','+by+','+bw+','+bh+','+open;
+  if(TR.blk!==bk){
+    TR.blk=bk;var b=root.querySelectorAll('.tq-blk'),y2=by+bh,x2=bx+bw;
+    var box=function(el,x,y,w,h){el.style.left=x+'px';el.style.top=y+'px';el.style.width=Math.max(0,w)+'px';el.style.height=Math.max(0,h)+'px';};
+    box(b[0],0,0,vw,Math.max(0,by));
+    /* the hole itself only takes touches on a tap step (and the sheet step): a Next step's element is for looking at, so a stray
+       tap can't check off a to-do or keep a player by accident */
+    if(open)box(b[4],0,0,0,0);else box(b[4],bx,by,bw,bh);box(b[2],0,y2,vw,vh-y2);box(b[3],0,by,Math.max(0,bx),bh);box(b[1],x2,by,vw-x2,bh);
+  }
+  /* the pulsing ring shows only once the hole has landed, and then rides with it */
+  var ri=root.querySelector('.tq-ring'),ring=!!TR.tap&&rest;
+  if(ring){var rk=c.x.toFixed(1)+','+c.y.toFixed(1)+','+c.w.toFixed(1)+','+c.h.toFixed(1);
+    if(TR.rk!==rk){TR.rk=rk;ri.style.transform='translate3d('+c.x.toFixed(1)+'px,'+c.y.toFixed(1)+'px,0)';ri.style.width=c.w.toFixed(1)+'px';ri.style.height=c.h.toFixed(1)+'px';ri.style.borderRadius=c.r.toFixed(1)+'px';}}
+  if(ring!==TR.ringOn){TR.ringOn=ring;ri.classList.toggle('rs',ring);}
+  /* the tip: centered for the hero cards, else under the hole when it fits, above it when not; it springs with the hole */
+  var tip=root.querySelector('.tq-tip');
+  if(!TR.tipM){TR.tipM=1;TR.th=tip.offsetHeight;TR.tw2=tip.offsetWidth;}
+  var th=TR.th,sat=TR.sat,y2t=R.y+R.h,top;
+  if(s.hero)top=Math.round((vh-th)/2-vh*.03);
+  else if(s.pos==='bottom')top=vh-th-Math.max(24,TR.sab+16);
+  else if(vh-y2t-14>=th+20)top=y2t+14;
   else if(R.y-14-th>=sat+8)top=R.y-14-th;
   else top=vh-th-24;
   top=Math.max(sat+8,Math.min(vh-th-12,top));
-  tip.style.transform='translate('+Math.round((vw-tw)/2)+'px,'+Math.round(top)+'px)';
-  tip.classList.toggle('up',!TR.st.hero&&top<R.y);
+  if(TR.tipKey!==TR.tipK||TR.tipY==null||RM){
+    if(TR.tipY!=null&&!RM&&TR.tipKey!==TR.tipK)TR.tipO=TR.tipY-top;else{TR.tipO=0;TR.tipV=0;}
+    TR.tipK=TR.tipKey;
+  }else if(Math.abs(top-TR.tipT)>60)TR.tipO+=TR.tipT-top;   /* the tip flipping above/below the hole glides instead of jumping */
+  TR.tipT=top;
+  if(!RM){var to=trSpr(TR.tipO,TR.tipV||0,dt);TR.tipO=to[0];TR.tipV=to[1];if(Math.abs(to[0])<.15&&Math.abs(to[1])<4){TR.tipO=0;TR.tipV=0;}}
+  TR.tipY=top+TR.tipO;
+  var up=!s.hero&&top<R.y,tx=Math.round((vw-TR.tw2)/2),tk=tx+','+TR.tipY.toFixed(1);
+  if(TR.tpk!==tk){TR.tpk=tk;tip.style.transform='translate3d('+tx+'px,'+TR.tipY.toFixed(1)+'px,0)';}
+  if(up!==TR.up){TR.up=up;tip.classList.toggle('up',up);}
 }
-function trLoop(){if(!TR.open)return;TR.raf=requestAnimationFrame(trLoop);trFrame(false);}
+function trLoop(){if(!TR.open)return;TR.raf=requestAnimationFrame(trLoop);trFrame();}
 function trTipClick(e){
   var b=e.target.closest('[data-tq]');if(!b)return;
   var k=b.getAttribute('data-tq'),s=TR.st;
@@ -4043,7 +4115,7 @@ function trWait(s,i){   /* after a tap (or Next on the sheet step) wait for the 
     if(!TR.open||TR.tok!==tk||TR.i!==i)return;
     var ok=!s.done||s.done();
     if(!ok&&performance.now()-t0<2600){setTimeout(poll,60);return;}
-    if(s.then&&!TR.done){TR.done=1;TR.busy=0;TR.tw=performance.now()+(RM?0:800);setTimeout(function(){if(TR.open&&TR.tok===tk&&TR.i===i)trTip(s,TR.e,true);},RM?0:380);return;}
+    if(s.then&&!TR.done){TR.done=1;TR.busy=0;setTimeout(function(){if(TR.open&&TR.tok===tk&&TR.i===i)trTip(s,TR.e,true);},RM?0:380);return;}
     setTimeout(function(){if(TR.open&&TR.tok===tk&&TR.i===i)trGo(i+1);},s.free?120:RM?0:320);
   })();
 }
