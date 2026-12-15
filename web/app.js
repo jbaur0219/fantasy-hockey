@@ -6190,6 +6190,12 @@ window.lgErr=function(i){           /* dark logo missing -> light one -> the ori
   if(s){s.parentNode.removeChild(s);i.src=i.src;return;}
   var f=i.getAttribute('data-full');if(f){i.removeAttribute('data-full');i.src=f;return;}
   i.style.visibility='hidden';
+  /* every file failed (often just a dropped connection while the app was in the background): try the original once more
+     when the app is back online or visible, instead of leaving the logo blank for good */
+  if(!i._lgr&&i._os){i._lgr=1;var again=function(){if(i._lgd)return;i._lgd=1;window.removeEventListener('online',again);document.removeEventListener('visibilitychange',vis);
+      if(!i.isConnected)return;i.onerror=function(){i.style.visibility='hidden';};i.onload=function(){i.style.visibility='';};i.src=i._os;},
+    vis=function(){if(!document.hidden)again();};
+    window.addEventListener('online',again);document.addEventListener('visibilitychange',vis);setTimeout(again,8000);}
 };
 function lvLast(n){var w=String(n||'').trim().split(/\s+/);return w.length>1?w.slice(1).join(' '):n;}
 function lvPts(p,e){
