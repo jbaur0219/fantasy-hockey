@@ -141,7 +141,19 @@ function boot(txt){el.textContent=txt;st='run';t0=Date.now();var s=document.crea
   s.onerror=function(){st='file';err='app file';};document.body.appendChild(s);}
 var pre=null;try{pre=sessionStorage.getItem('fh_pre');sessionStorage.removeItem('fh_pre');}catch(e){}
 if(pre){boot(pre);return;}
-var tries3=0;(function go(){fetch('data.json?t='+Date.now(),{cache:'no-store'}).then(function(r){if(r.status===401){location.replace('login');throw new Error('sign in');}if(!r.ok)throw new Error(r.status);return r.text();}).then(boot).catch(function(e){if(e&&e.message==='sign in')return;if(++tries3<3)setTimeout(go,800*tries3);else st='dfail';});})();
+/* Instant open (2026-12-15, "make screens open instantly"): the phone's last copy of the data (kept by the service
+   worker) is drawn at once, unless the newest arrives within GRACE ms. When the newest differs, the app takes it over
+   (window.FHFresh in app.js: at once for another team, else at the next quiet moment, keeping tab and scroll). A copy
+   older than 2 days is not shown. With no copy at all, skeleton placeholders stand in (#fhsk, app.css) until it draws. */
+var GRACE=400,booted=null,sk=0,have=0;
+function skShow(){if(booted||sk||have||!document.body)return;sk=1;document.body.insertAdjacentHTML('beforeend','<div id="fhsk" aria-hidden="true"><div class="sk-nav"><i class="sk sk-c"></i><i class="sk sk-c"></i></div><i class="sk sk-e"></i><i class="sk sk-t"></i><i class="sk sk-s"></i><div class="sk-card"><i class="sk sk-h"></i><i class="sk sk-l"></i><i class="sk sk-l s2"></i></div><div class="sk-card"><i class="sk sk-h"></i><i class="sk sk-r"></i><i class="sk sk-r"></i><i class="sk sk-r"></i></div><div class="sk-card"><i class="sk sk-h"></i><i class="sk sk-r"></i><i class="sk sk-r"></i></div><div class="sk-bar"></div></div>');}
+function start(txt,cached){if(booted)return;booted=txt;if(cached)window.FH_CACHED=1;boot(txt);}
+function fresh(txt){if(!booted){start(txt);return;}if(txt===booted)return;window.FH_FRESH=txt;if(window.FHFresh)window.FHFresh(txt);}
+setTimeout(skShow,120);
+try{if(window.caches&&caches.match)caches.match(new URL('data.json',location.href).href).then(function(r){
+  if(!r||!r.ok)return null;var d=Date.parse(r.headers.get('date')||'');if(!(d>Date.now()-2*864e5))return null;return r.text();
+}).then(function(txt){if(!txt||booted)return;have=1;var w=GRACE-(Date.now()-t0);if(w>0)setTimeout(function(){start(txt,1);},w);else start(txt,1);}).catch(function(){});}catch(e){}
+var tries3=0;(function go(){fetch('data.json?t='+Date.now(),{cache:'no-store'}).then(function(r){if(r.status===401){location.replace('login');throw new Error('sign in');}if(!r.ok)throw new Error(r.status);return r.text();}).then(fresh).catch(function(e){if(e&&e.message==='sign in')return;if(booted)return;if(++tries3<3)setTimeout(go,800*tries3);else st='dfail';});})();
 })();</script>"""
 
 
