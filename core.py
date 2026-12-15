@@ -180,7 +180,7 @@ class Model:
                 xleave[-1 - yi] = t
             else:
                 leave[yi] = t
-            adds.setdefault(t, []).append(xi)
+            adds.setdefault(t, []).append((xi, yi))
         total, days = 0.0, []
         for d in range(self.ndays):
             F, Dn, G = [], [], []
@@ -189,11 +189,12 @@ class Model:
                     (F if b["g"] == "F" else Dn if b["g"] == "D" else G).append(b["v"][d])
             for t, xs in adds.items():
                 if t <= d:
-                    for xi in xs:
+                    for xi, yi in xs:
                         if xleave.get(xi, INF) <= d:
                             continue                # streamed out again by a later move
                         x = self.pool[xi]
-                        (F if x["g"] == "F" else Dn if x["g"] == "D" else G).append(x["v"][d])
+                        (F if x["g"] == "F" else Dn if x["g"] == "D" else G).append(
+                            x["v"][d] * self.stay(yi, d))
             v = day_value(F, Dn, G)
             days.append(v)
             total += v
@@ -205,6 +206,17 @@ class Model:
         b = self.base[i]
         return bool(b.get("ir")) and b.get("rd") is not None and d >= b["rd"]
 
+    def stay(self, yi, d):
+        """Chance a player added in an IR-opened spot is still yours on day d. The spot is the injured player's: when
+        he comes back the pickup is the one who goes (user, 2026-12-15: "i would have to drop someone when thomas comes
+        back"), so from the return date he only counts if the injured player isn't back yet (1 - RET_BACK)."""
+        if yi < 0:
+            return 1.0
+        b = self.base[yi]
+        if not b.get("ir") or b.get("rd") is None or d < b["rd"]:
+            return 1.0
+        return 1.0 - RET_BACK[min(d - b["rd"], len(RET_BACK) - 1)]
+
     def tail_total(self, moves):
         """Next week's lineup points (NEXT_DAYS days) for the roster this plan ends the matchup with."""
         if not self.nt:
@@ -212,7 +224,7 @@ class Model:
         gone = {yi for _, _, yi in moves if yi >= 0 and not self.back_from_ir(yi, self.ndays)}
         xout = {-1 - yi for _, _, yi in moves if yi < 0}
         rows = [b for i, b in enumerate(self.base) if i not in gone] + \
-               [self.pool[xi] for xi, _, _ in moves if xi not in xout]
+               [self._tail_row(xi, yi) for xi, _, yi in moves if xi not in xout]
         tot = 0.0
         for d in range(self.nt):
             F, Dn, G = [], [], []
@@ -220,6 +232,11 @@ class Model:
                 (F if r["g"] == "F" else Dn if r["g"] == "D" else G).append(r["vt"][d])
             tot += day_value(F, Dn, G)
         return tot
+
+    def _tail_row(self, xi, yi):
+        x = self.pool[xi]
+        k = self.stay(yi, self.ndays)
+        return x if k >= 1.0 else {**x, "vt": [v * k for v in x["vt"]]}
 
     def nxt(self, moves):
         """What `moves` add to next week's lineup, weighted (NEXT_W); 0 when next week isn't part of this plan."""
@@ -747,13 +764,14 @@ def plan(mine, fas, game, ndays, days, standings, starters, moves_left, nxt_game
             c = M.c(xi, yi)
             gain, ca, cd, cda, cdd = 0.0, 0, 0, [], []
             yrd = M.who(yi).get("rd") if M.who(yi).get("ir") else None   # IR move: he is back from this day
+            xv = x["v"] if yrd is None else [x["v"][d] * M.stay(yi, d) for d in range(ndays)]   # goes when he is back
             for d in range(t, ndays):
                 act = STR._active(ents, d, skip=y if yrd is None or d < yrd else None)
                 without = STR.day_value(act)
-                act.append((x["grp"], x["v"][d]))
+                act.append((x["grp"], xv[d]))
                 gain += STR.day_value(act) - days_now[d]
                 # games that would actually count in your lineup (a game behind a full position sits on the bench)
-                if x["v"][d] > 0 and STR.day_value(act) - without > 0.01:
+                if xv[d] > 0 and (yrd is None or d < yrd) and STR.day_value(act) - without > 0.01:
                     ca += 1
                     cda.append(d)
                 if y["v"][d] > 0 and days_now[d] - without > 0.01:
@@ -805,7 +823,7 @@ def plan(mine, fas, game, ndays, days, standings, starters, moves_left, nxt_game
             y["leave"] = t
             if yrd is not None:                   # back from IR on his expected return day
                 ents.append({"p": y["p"], "v": y["v"], "grp": y["grp"], "join": yrd, "leave": INF})
-            ents.append({"p": x["p"], "v": x["v"], "grp": x["grp"], "join": t, "leave": INF})
+            ents.append({"p": x["p"], "v": xv, "grp": x["grp"], "join": t, "leave": INF})
             days_now = [STR.day_value(STR._active(ents, d)) for d in range(ndays)]
         return out, order, ents
 
@@ -1042,8 +1060,8 @@ def headline(mv, xp, yp):
         why = (f"{d} is {yp['inj'].replace('_', ' ').lower()}: move him to your open IR spot (no drop), "
                f"and {a} adds {_games(ca)} that count this week.")
         if mv.get("back"):
-            why += (f" {d} is expected back {mv['back'].split()[0]}, so {a}'s games after that only count if he beats "
-                    "someone in your lineup.")
+            why += (f" {d} is expected back {mv['back'].split()[0]}, so {a} fills in until then and is the one dropped "
+                    "when he returns.")
     elif yp["inj"] in A.BAD_INJURY:
         why = f"{d} is {yp['inj'].replace('_', ' ').lower()}, and {a} has {_games(ca)} left this week that count."
     elif ca != ga or cd != gd:
