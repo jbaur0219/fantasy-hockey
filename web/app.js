@@ -2616,6 +2616,9 @@ function wpMove(m,full){
 }
 /* ---------- Game plan: one list of moves to make (each one a "make this move"), the details behind a tap ---------- */
 function gpWhy(m){return m.why1||'';}
+/* the runner-up when another add was within half a point (core.close_call): one quiet line, his name opens his card */
+function ccLine(m,cls){var c=m.close;if(!c||!c.id)return '';
+  return '<div class="cc '+(cls||'')+'"><span class="cc-k">Close call:</span> <a class="pl" data-noav="1" data-id="'+c.id+'">'+esc(c.n)+'</a>'+esc(c.txt)+'</div>';}
 function gpRow(m,o){
   o=o||{};var key='mv'+m.add.id+'-'+m.drop.id,open=!!(UI.exp&&UI.exp[key]),ck=o.chk?key+'@'+o.chk:'',on=ck&&TD.on(ck);
   return '<div class="row mvr gpr'+(open?' open':'')+(ck?' chk'+(on?' done':''):'')+'" data-exp="'+key+'">'
@@ -2625,6 +2628,7 @@ function gpRow(m,o){
     +'<span class="gpr-p">'+gH(m.gain)+'</span></div>'
     +'<div class="gpr-d">'+(m.ir?'Move ':'Drop ')+'<a class="pl" data-noav="1" data-id="'+m.drop.id+'">'+esc(m.drop.n)+'</a>'+(m.ir?' to IR':'')+'</div>'
     +(gpWhy(m)?'<div class="gpr-w">'+esc(gpWhy(m))+'</div>':'')
+    +ccLine(m)
     +(ownLine(ALL[m.add.id]||m.add)?'<div class="gpr-o">'+ownLine(ALL[m.add.id]||m.add)+'</div>':'')
     +(ck&&!m.waiver?ewMove(m,m.t,ck,false):'')+'</div>'
     +'<span class="rchev">'+SF.chev+'</span></div>'
@@ -3446,6 +3450,7 @@ function mvCard(m,o){
   if(m.waiver)h+='<div class="warn" style="font-size:13px">He is on waivers: put the claim in the day before.</div>';
   if(m.swapped)h+='<div class="muted" style="font-size:13px">Instead of dropping '+esc(m.swapped)+', who you chose to keep.</div>';
   if(m.why1)h+='<div class="mv-why">'+esc(m.why1)+'</div>';
+  h+=ccLine(m);
   if(m.lt)h+=ltHtml(m.lt);
   if(!o.noact){
     h+='<div class="mv-act">'+keepBtn(m.drop)+cmpBtn(m.add,m.drop);
