@@ -552,6 +552,10 @@ html.sheet-on:not(.sh-anim) #bnav,html.sheet-on:not(.sh-anim) #gnav{transition:n
 .gpr-o span{white-space:nowrap}
 .gpr-o .pc-tr{font-size:11px}
 .gpr-w{font-size:13px;line-height:18px;color:var(--label2);letter-spacing:-.005em;margin-top:6px}
+.cc{font-size:13px;line-height:18px;color:var(--label2);letter-spacing:-.005em;margin-top:4px}
+.cc-k{font-weight:600;color:var(--label)}
+.cc a.pl{color:var(--label);font-weight:500}
+.mv .cc{margin-top:4px}
 .gpr-h{display:flex;align-items:flex-start;gap:8px}.gpr-h>.row-t{flex:1;min-width:0}
 .gpr-p{flex:none;font-size:17px;line-height:22px;font-weight:600;color:var(--green);font-variant-numeric:tabular-nums;letter-spacing:-.02em}
 .gpr-p small{font-size:12px;font-weight:600;margin-left:2px;opacity:.8}
