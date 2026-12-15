@@ -10,7 +10,7 @@ def test_names_hot_player_with_fewer_games():
     x = {"p": _p("Tye Kartye", 1.2), "v": [1.4, 1.4, 0, 0, 1.4, 0, 1.4]}
     pool = [x, {"p": _p("T.J. Hughes", 2.5), "v": [1.7, 1.7, 0, 0, 0, 1.7, 0]}]
     s = C.hot_note(x, 0, 7, pool, {0})
-    assert "T.J. Hughes is hotter lately (2.5 a game) but plays 3 games to Kartye's 4." in s
+    assert "T.J. Hughes is hotter lately (2.5 a game) but plays 3 games to Kartye's 4," in s
 
 
 def test_quiet_when_not_close_or_not_hot():

@@ -873,7 +873,7 @@ def plan(mine, fas, game, ndays, days, standings, starters, moves_left, nxt_game
                 if reasons:
                     mv["why_add"] = STR._why_add(x, ents, y, t, ndays, days, game, standings)
                     mv["why_drop"] = why_drop(y, t, ndays, c, nxt_games, x["p"])
-                mv["lt"] = LT.assess(y["p"], x["p"], nxt_games, c)
+                mv["lt"] = None if mv["ir"] else LT.assess(y["p"], x["p"], nxt_games, c)   # IR: nothing dropped
             if yrd is not None:
                 mv["back"] = days[yrd]
                 if w is not None:
@@ -1123,15 +1123,15 @@ def headline(mv, xp, yp):
         left = f"has {_games(cd)} left that count" if cd else "has no games left that count"
         why = f"{d} is the stream you add earlier this week and {left}; swap him for {a}, who has {_games(ca)} that count."
     elif mv.get("ir"):
-        why = (f"{d} is {yp['inj'].replace('_', ' ').lower()}: move him to your open IR spot (no drop), "
-               f"and {a} adds {_games(ca)} that count this week.")
+        # short on purpose (user, 2026-12-15: "it gets pretty wordy... makes it seem like we are dropping Thomas")
+        why = (f"{d} is {yp['inj'].replace('_', ' ').lower()}: move him to IR, nobody dropped. {a} adds "
+               f"{_games(ca)} that count{'s' if ca == 1 else ''}.")
         if mv.get("back"):
+            day = mv["back"].split()[0]
             if mv.get("back_drop"):
-                why += (f" {d} is expected back {mv['back'].split()[0]}; then drop {_last(mv['back_drop']['n'])} and "
-                        f"keep {a}.")
+                why += f" When {d} is back ({day}), drop {_last(mv['back_drop']['n'])} and keep {a}."
             else:
-                why += (f" {d} is expected back {mv['back'].split()[0]}, so {a} fills in until then and is the one "
-                        "dropped when he returns.")
+                why += f" {a} fills in until {d} is back ({day})."
     elif yp["inj"] in A.BAD_INJURY:
         why = f"{d} is {yp['inj'].replace('_', ' ').lower()}, and {a} has {_games(ca)} left this week that count."
     elif ca != ga or cd != gd:
@@ -1220,8 +1220,7 @@ def hot_note(x, t, ndays, pool, added):
     ga = sum(1 for i in range(t, ndays) if STR.raw(x["v"])[i] > 0)
     a, h = _last(xp["n"]), cp["n"]
     edge = f"plays {_games(g)} to {a}'s {ga}" if g < ga else "projects lower this week"
-    return (f"{h} is hotter lately ({r:.1f} a game) but {edge}. Hot stretches like his usually cool off to a "
-            f"player's normal level, so {a} is the better bet.")
+    return f"{h} is hotter lately ({r:.1f} a game) but {edge}, and streaks like his usually cool off."
 
 
 CLOSE_GAP = 0.5    # another add this close to the pick (plan points this week) is a close call worth naming
