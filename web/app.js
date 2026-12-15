@@ -5488,10 +5488,13 @@ function muDayMenu(g,S,t,i){
   g=muG(g,S);
   var A=muTeam(g.a),B=muTeam(g.b);
   var h='<div class="mu-dd" role="listbox" aria-label="Matchup day"><div class="mu-dh"><span></span><span>'+esc(muInit(A.name))+'</span><span>'+esc(muInit(B.name))+'</span><span></span></div>';
+  var pre=muPreDay(g,S);
   S.dates.forEach(function(d,k){
     var fut=k>t,a=fut?null:g.ad[k],b=fut?null:g.bd[k],tag=k===t?(S.done?'Last day':'Today'):'';
     function sc(v,o){return '<span class="mu-ds'+(v!=null&&o!=null&&v>o?' w':'')+'">'+(v==null?'&ndash;':f(v,1))+'</span>';}
-    function pj(T){return '<span class="mu-ds pj">'+f(muFutSum(T,S,k).pj,1)+'</span>';}
+    function pj(T){return '<span class="mu-ds pj">'+f(k===t?muPreSum(T,S).pj:muFutSum(T,S,k).pj,1)+'</span>';}
+    if(k===t&&pre){h+='<button type="button" class="mu-dr'+(k===i?' sel':'')+'" data-mud="'+k+'" role="option" aria-selected="'+(k===i?'true':'false')+'">'
+      +'<span class="mu-dn"><b>'+esc(dayShort(S.labels[k]))+'</b>'+(tag?'<i>'+tag+'</i>':'')+'</span>'+pj(A)+pj(B)+'<span class="mu-ck">'+(k===i?MU_CK:'')+'</span></button>';return;}
     h+='<button type="button" class="mu-dr'+(k===i?' sel':'')+(fut?' fut':'')+'" data-mud="'+k+'"'+(fut&&S.done?' disabled':'')+' role="option" aria-selected="'+(k===i?'true':'false')+'">'
       +'<span class="mu-dn"><b>'+esc(dayShort(S.labels[k]))+'</b>'+(tag?'<i>'+tag+'</i>':'')+'</span>'+(fut?pj(A)+pj(B):sc(a,b)+sc(b,a))+'<span class="mu-ck">'+(k===i?MU_CK:'')+'</span></button>';
   });
@@ -5510,6 +5513,27 @@ function muDayLive(T,S){
     if(L)any=true;if(v!=null)s+=+v;
   });
   return any?Math.round(s*10)/10:null;
+}
+/* before today's first puck drop (user, 2026-12-15, Tue showing 0.0 - 0.0 at noon while later days showed projections:
+   "Why does this say 0"): until a starter on either side has a game under way, today reads like a later day, each side's
+   projected points in gray, from the same per-player numbers the rows show. Live points take over at the first puck drop. */
+function muPreDay(g,S){
+  if(!S||S.done||!g)return false;
+  var A=muTeam(g.a),B=muTeam(g.b),go=false;
+  [A,B].forEach(function(T){muPl(T,S).forEach(function(p){
+    if(go||['F','D','G','UTIL'].indexOf(muSl(T,p,S))<0)return;
+    var st=muStatus(p,S);if(st.on&&!st.up)go=true;
+  });});
+  return !go;
+}
+function muPreSum(T,S){
+  var n=0,pj=0;
+  muPl(T,S).forEach(function(p){
+    if(['F','D','G','UTIL'].indexOf(muSl(T,p,S))<0)return;
+    var st=muStatus(p,S);if(!st.on||!st.up||st.np)return;
+    n++;if(p.out!=null)pj+=p.out;
+  });
+  return {n:n,pj:pj};
 }
 function muG(g,S){
   if(!S||S.done||!g||g._lv)return g;
@@ -5531,8 +5555,9 @@ function muTonight(g,S){
     var o=[];if(c.final)o.push(c.final+' done');if(c.live)o.push('<b class="mu-lvn">'+c.live+' live</b>');if(c.up)o.push(c.up+' left');
     return o.length?o.join(' &middot; '):'No games';
   }
-  var pill=sh!=null?esc(dayShort(S.labels[i])):(S.done?'Last day':'Today');
+  var pill=sh!=null?esc(dayShort(S.labels[i])):(S.done?'Last day':'Today'),pre=sh==null&&muPreDay(g,S);
   function side(T,pts,id){
+    if(pre){var ps=muPreSum(T,S);return '<div><b class="mu-pjb">'+f(ps.pj,1)+'</b><span id="'+id+'">'+ps.n+' playing &middot; proj</span></div>';}
     if(fut){var fs=muFutSum(T,S,k);return '<div><b class="mu-pjb">'+f(fs.pj,1)+'</b><span id="'+id+'">'+fs.n+' playing &middot; proj</span></div>';}
     return '<div><b>'+(pts==null?'0.0':f(pts,1))+'</b><span id="'+id+'">'+(past?'':playing(T))+'</span></div>';
   }
