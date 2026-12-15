@@ -181,20 +181,23 @@ class Model:
             else:
                 leave[yi] = t
             adds.setdefault(t, []).append((xi, yi))
+        lv = getattr(self, "_lv", None) or {}
+        wout = {w: self.base[yi]["rd"] for yi, w in lv.items() if w is not None and yi in leave}
         total, days = 0.0, []
         for d in range(self.ndays):
             F, Dn, G = [], [], []
             for i, b in enumerate(self.base):
                 if leave.get(i, INF) > d or self.back_from_ir(i, d):
-                    (F if b["g"] == "F" else Dn if b["g"] == "D" else G).append(b["v"][d])
+                    k = 1.0 - self.p_back(d, wout[i]) if i in wout else 1.0
+                    (F if b["g"] == "F" else Dn if b["g"] == "D" else G).append(b["v"][d] * k)
             for t, xs in adds.items():
                 if t <= d:
                     for xi, yi in xs:
                         if xleave.get(xi, INF) <= d:
                             continue                # streamed out again by a later move
                         x = self.pool[xi]
-                        (F if x["g"] == "F" else Dn if x["g"] == "D" else G).append(
-                            x["v"][d] * self.stay(yi, d))
+                        k = 1.0 if lv.get(yi) is not None else self.stay(yi, d)
+                        (F if x["g"] == "F" else Dn if x["g"] == "D" else G).append(x["v"][d] * k)
             v = day_value(F, Dn, G)
             days.append(v)
             total += v
@@ -205,6 +208,33 @@ class Model:
         values already start at his return day, core.return_values)."""
         b = self.base[i]
         return bool(b.get("ir")) and b.get("rd") is not None and d >= b["rd"]
+
+    @staticmethod
+    def p_back(d, rd):
+        """Chance a player ESPN expects back on day rd is back by day d (RET_BACK)."""
+        return 0.0 if d < rd else RET_BACK[min(d - rd, len(RET_BACK) - 1)]
+
+    def ret_moves(self, moves):
+        """IR moves whose injured player ESPN expects back during the matchup: someone leaves the roster then."""
+        return [yi for _, _, yi in moves if yi >= 0 and self.base[yi].get("ir") and self.base[yi].get("rd") is not None]
+
+    def leaver_opts(self, yi, moves):
+        """Who can leave when IR player yi comes back: the pickup (None) or one of your weakest droppable players
+        (user, 2026-12-15: "i guess i dont have to drop the player i pickup for the IR move"). Cheapest three by
+        points left after his return plus long-term value."""
+        rd = self.base[yi]["rd"]
+        gone = {q for _, _, q in moves if q >= 0}
+        if not hasattr(self, "_wc"):
+            self._wc = {}
+        c = []
+        for i, b in enumerate(self.base):
+            if i in gone or not b["ok"] or b.get("ir") or b.get("claimed") or b.get("kept"):
+                continue
+            if i not in self._wc:
+                p = b["p"]
+                self._wc[i] = RET_BACK[-1] * cost(p, {"tm": p.get("tm"), "grp": b["g"], "out": 0.0, "sp": 0.0}, self.fut)
+            c.append((sum(b["v"][rd:]) + self._wc[i], i))
+        return [None] + [i for _, i in sorted(c)[:3]]
 
     def stay(self, yi, d):
         """Chance a player added in an IR-opened spot is still yours on day d. The spot is the injured player's: when
@@ -223,8 +253,13 @@ class Model:
             return 0.0
         gone = {yi for _, _, yi in moves if yi >= 0 and not self.back_from_ir(yi, self.ndays)}
         xout = {-1 - yi for _, _, yi in moves if yi < 0}
-        rows = [b for i, b in enumerate(self.base) if i not in gone] + \
-               [self._tail_row(xi, yi) for xi, _, yi in moves if xi not in xout]
+        lv = getattr(self, "_lv", None) or {}
+        wout = {w for yi, w in lv.items() if w is not None and yi in {q for _, _, q in moves}}
+        k = 1.0 - RET_BACK[-1]
+        rows = [b if i not in wout else {**b, "vt": [v * k for v in b["vt"]]}
+                for i, b in enumerate(self.base) if i not in gone] + \
+               [self.pool[xi] if lv.get(yi) is not None else self._tail_row(xi, yi)
+                for xi, _, yi in moves if xi not in xout]
         tot = 0.0
         for d in range(self.nt):
             F, Dn, G = [], [], []
@@ -249,7 +284,22 @@ class Model:
     def score(self, moves):
         if not self.valid(moves):
             return float("-inf")
-        return self.lineup_total(moves)[0] - sum(self.c(xi, yi) for xi, _, yi in moves) + self.nxt(moves)
+        rm = self.ret_moves(moves)
+        if not rm:
+            self._lv = {}
+            return self.lineup_total(moves)[0] - sum(self.c(xi, yi) for xi, _, yi in moves) + self.nxt(moves)
+        # an injured player back from IR needs a roster spot: try the pickup and your weakest players as the one who
+        # leaves then, and keep the best (only the first such move gets the choice; others drop their pickup)
+        best, best_lv = None, None
+        fixed = {yi: None for yi in rm[1:]}
+        cst = sum(self.c(xi, yi) for xi, _, yi in moves)
+        for w in self.leaver_opts(rm[0], moves):
+            self._lv = {**fixed, rm[0]: w}
+            s = self.lineup_total(moves)[0] - cst + self.nxt(moves) - (self._wc.get(w, 0.0) if w is not None else 0.0)
+            if best is None or s > best:
+                best, best_lv = s, dict(self._lv)
+        self._lv = best_lv
+        return best
 
     def loss(self, yi, t):
         """Lineup points lost from day t on by dropping roster player yi alone. Games he would spend on your bench (his
@@ -749,6 +799,7 @@ def plan(mine, fas, game, ndays, days, standings, starters, moves_left, nxt_game
     def sequence(tiers, with_reasons):
         """Moves in day order, each with its own gain (lineup points with the earlier moves made), cost and labels."""
         order = sorted(tiers, key=lambda r: (r[0][1], -r[1]))
+        M.score([m for m, _, _ in tiers])         # sets who leaves when an IR player comes back (Model._lv)
         ents = [dict(e) for e in entries]
         by_p = {e["p"]["id"]: e for e in ents}
         days_now = [STR.day_value(STR._active(ents, d)) for d in range(ndays)]
@@ -764,7 +815,12 @@ def plan(mine, fas, game, ndays, days, standings, starters, moves_left, nxt_game
             c = M.c(xi, yi)
             gain, ca, cd, cda, cdd = 0.0, 0, 0, [], []
             yrd = M.who(yi).get("rd") if M.who(yi).get("ir") else None   # IR move: he is back from this day
-            xv = x["v"] if yrd is None else [x["v"][d] * M.stay(yi, d) for d in range(ndays)]   # goes when he is back
+            w = (getattr(M, "_lv", None) or {}).get(yi) if yrd is not None else None
+            xv = x["v"] if yrd is None or w is not None else [x["v"][d] * M.stay(yi, d) for d in range(ndays)]
+            if w is not None:                     # he comes back and your weakest player goes instead of the pickup
+                we = next((e for e in reversed(ents) if e["p"]["id"] == M.base[w]["p"]["id"]), None)
+                if we is not None:
+                    we["v"] = [v * (1.0 - M.p_back(d, yrd)) for d, v in enumerate(we["v"])]   # (counted in this gain)
             for d in range(t, ndays):
                 act = STR._active(ents, d, skip=y if yrd is None or d < yrd else None)
                 without = STR.day_value(act)
@@ -819,6 +875,8 @@ def plan(mine, fas, game, ndays, days, standings, starters, moves_left, nxt_game
                 mv["lt"] = LT.assess(y["p"], x["p"], nxt_games, c)
             if yrd is not None:
                 mv["back"] = days[yrd]
+                if w is not None:
+                    mv["back_drop"] = STR._brief(M.base[w]["p"])
             out.append(mv)
             y["leave"] = t
             if yrd is not None:                   # back from IR on his expected return day
@@ -840,6 +898,7 @@ def plan(mine, fas, game, ndays, days, standings, starters, moves_left, nxt_game
         small.append(m)
         shown = M.without([q for q, _, _ in tiers], m)
     base_total, before_days = M.lineup_total([])
+    M.score([m for m, _, _ in tiers])
     after_total, after_days = M.lineup_total([m for m, _, _ in tiers])
     out, order, ents = sequence(tiers, True)
     for mv in out:
@@ -1060,8 +1119,12 @@ def headline(mv, xp, yp):
         why = (f"{d} is {yp['inj'].replace('_', ' ').lower()}: move him to your open IR spot (no drop), "
                f"and {a} adds {_games(ca)} that count this week.")
         if mv.get("back"):
-            why += (f" {d} is expected back {mv['back'].split()[0]}, so {a} fills in until then and is the one dropped "
-                    "when he returns.")
+            if mv.get("back_drop"):
+                why += (f" {d} is expected back {mv['back'].split()[0]}; then drop {_last(mv['back_drop']['n'])} and "
+                        f"keep {a}.")
+            else:
+                why += (f" {d} is expected back {mv['back'].split()[0]}, so {a} fills in until then and is the one "
+                        "dropped when he returns.")
     elif yp["inj"] in A.BAD_INJURY:
         why = f"{d} is {yp['inj'].replace('_', ' ').lower()}, and {a} has {_games(ca)} left this week that count."
     elif ca != ga or cd != gd:
