@@ -641,7 +641,7 @@ function ewMove(m,fi,tdk,claim){
     rows:[[m.add,'add','plus',(claim?'Claim ':'Add ')+m.add.n],[m.drop,'drop','minus',(m.ir?'Move '+m.drop.n+' to IR':'Drop '+m.drop.n)]],
     note:claim?(m.ir?wd+' goes to IR now. ':'')+'ESPN processes claims overnight. You can cancel it in ESPN until then.'
       :(tm?(m.ir?wd+' goes to IR and '+wa+' joins your team tomorrow. ':'Today’s games have started, so ESPN makes the change for tomorrow. ')
-        :(m.ir?wd+' goes to IR now, so nobody is dropped. ':''))+ewLeft(),
+        :(m.ir?wd+' goes to IR now, so nobody is dropped. ':''))+ewLeft()+' Then the app starts '+wa+' on the days he plays.',
     warn:(!m.ir&&!claim)?wd+' goes to waivers. A drop can’t be undone.':(claim&&!m.ir?'If the claim goes through, '+wd+' is dropped.':''),
     danger:!m.ir&&!claim,go:claim?'Claim '+wa:(m.ir?'Add '+wa:'Add '+wa+', drop '+wd)});
 }
@@ -895,7 +895,7 @@ function ewOpenAll(keys,op){
   var G=(typeof lkPlan==='function'&&D.gameplan?lkPlan(D.gameplan):D.gameplan)||{};
   var note=(tm&&adds?'Today’s games have started, so ESPN makes the adds for tomorrow. ':'')
     +(adds&&!G.unlimited&&G.moves_left!=null?'Uses '+adds+' of your '+G.moves_left+' moves left this week. ':'')
-    +'ESPN makes them one at a time, in this order. If one doesn’t go through, the rest aren’t sent.';
+    +(adds?'New players go into your lineup on the days they play. ':'')+'ESPN makes them one at a time, in this order. If one doesn’t go through, the rest aren’t sent.';
   EW.k='*all';EW.all=keys;EW.wk=!!(op&&op.week);
   if(op&&op.note)note=op.note;
   EW.q['*all']={title:(op&&op.title)||'Make all '+keys.length+' changes in ESPN?',note:note,
@@ -948,7 +948,7 @@ function ewGoAll(){
     var k=keys[i],o=EW.q[k];
     gl.textContent='Saving '+(i+1)+' of '+keys.length+' in ESPN…';
     post(o).then(function(j){
-      if(j&&j.ok){ewMark(k,o);if(o.req.kind==='add')ewWeekLater();done.push(o.go);if(!j.verified)unv++;
+      if(j&&j.ok){ewMark(k,o);done.push(o.go);if(!j.verified)unv++;
         if(EW.wk&&o.req.kind==='day'&&j.fl)keys=ewWeekReplan(keys,i,o.req.sp,j.fl);
         i++;next();return;}
       /* one day's lineup failing doesn't stop the other days (lineup changes are independent and free) */
@@ -969,8 +969,9 @@ function ewGoAll(){
    days now. It needs to automatically optimize the weeks lineup and set it once the drops have been made... Same thing
    in the roster page. there needs to be a 'set lineup for the week' button"). Every remaining day's lineup changes,
    exactly the ones Roster > Lineup shows (tdFixes), one request per day (espn_write.do_day: all of that day's changes in
-   one transaction, read back). After an add goes through, the app opens this sheet by itself as soon as ESPN's new
-   roster is in (the next update, about a minute), so the new player doesn't sit on the bench; it still needs a tap. */
+   one transaction, read back). A player added from the app doesn't wait for this button: the server starts him on the
+   days he plays right after the next update (server.pickups_now, user 2026-12-15: "if I'm making the moves obviously I
+   want to start them"). */
 function ewLuOK(x,si,S){
   if(!S||S.sp0==null||si<rdT(S)||S.done)return false;
   var sb=rdState(x.b,si,S);if(!sb.g||sb.st!=='up')return false;
@@ -1057,17 +1058,6 @@ function ewOpenWeek(){
   ewOpenAll(keys,{title:'Set your lineup for the week?',go:'Set '+keys.length+' day'+(keys.length>1?'s':''),
     note:'Your best lineup for each day, the same changes the Roster tab shows. Only players whose games haven’t started are moved, and you can change any of it in ESPN until each game starts.',week:1});
 }
-function ewWeekLater(){try{localStorage.setItem('fh_ewwk',String(Date.now()));}catch(e){}}
-/* called after every draw: once data newer than the add is in, offer the week's lineup (once) */
-function ewWeekAuto(){
-  var t=0;try{t=+localStorage.getItem('fh_ewwk')||0;}catch(e){}
-  if(!t)return;
-  if(Date.now()-t>20*60e3){try{localStorage.removeItem('fh_ewwk');}catch(e){}return;}
-  var b=(D.clock&&D.clock.built)||0;if(b<=t)return;
-  try{localStorage.removeItem('fh_ewwk');}catch(e){}
-  var el=document.getElementById('ew');if(EW.busy||(el&&el.classList.contains('open')))return;
-  if(ewWeekKeys().length)setTimeout(ewOpenWeek,500);
-}
 function ewGo(){
   var o=EW.q[EW.k],el=document.getElementById('ew');if(!o||EW.busy)return;
   EW.busy=true;el.classList.add('busy');el.querySelector('.ew-gl').textContent='Saving in ESPN…';
@@ -1079,7 +1069,6 @@ function ewGo(){
       if(j&&j.ok){
         ewMark(EW.k,o);
         if(o.req.kind==='lineup'&&j.fl){ewTakeFl(j.fl);ewSetSave();ewRepaint();}
-        if(o.req.kind==='add')ewWeekLater();
         ewState(j.verified?'ok':'err',j.verified?SF.check:SF.warn,j.verified?'Done in ESPN':'Check ESPN',j.msg);
         if(navigator.vibrate)try{navigator.vibrate(j.verified?[8,40,8]:12);}catch(e){}
         if(j.verified)EW.t=setTimeout(ewClose,2200);
@@ -3362,7 +3351,6 @@ function uiToday(){
   h=h.slice(0,nxAt)+tdNext(cl.map(function(m){return 'Claim '+lastName(m.add.n);}).concat(all.map(function(m){return 'Add '+lastName(m.add.n);}),
     fx.map(function(x){return 'Start '+lastName(x.b.n);})),isToday,lk,tdDayWord(fi))+h.slice(nxAt);
   uiPut('Today',h,{v:'today',s:'main',c:0});
-  ewWeekAuto();
   glCount(document.getElementById('s-today-main'));
 }
 
