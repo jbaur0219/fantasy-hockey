@@ -2847,7 +2847,8 @@ function glBuild(){
   wrap.insertBefore(lh,wrap.firstChild);
   /* glass nav bar: inline title + refresh button */
   var nb=document.createElement('div');nb.id='gnav';
-  nb.innerHTML='<div class="gn-edge"></div><div class="gn-row"><div class="gn-side"></div><div class="gn-t" id="gnT">Today</div><div class="gn-side gn-r"></div></div>';
+  nb.innerHTML='<div class="gn-edge"></div><div class="gn-row"><div class="gn-side"></div><div class="gn-t" id="gnT">Today</div><div class="gn-side gn-r"></div>'
+    +'<div class="gn-wm" aria-hidden="true"><i><svg viewBox="0 0 24 24"><path d="M3 17l6-6 4 3 8-9"/></svg></i><b>FANTASY <em>HOCKEY</em></b></div></div>';
   document.body.appendChild(nb);
   var rf=document.getElementById('rfbar');if(rf&&rf.parentNode!==document.body)document.body.appendChild(rf);
   var rb=document.getElementById('rfbtn');
