@@ -2446,7 +2446,7 @@ function xpBox(x){
   for(var el=x.parentElement;el;el=el.parentElement){
     /* never the sheet itself (or the page): in the matchup sheet the Bench drop-down has no card around it, so the walk reached
        #modal .box and cut the sheet's bottom off while it slid, showing the app behind it (user, 2026-12-04 11:48 PM) */
-    if(el.matches('#modal .box,#modal,body,html'))return null;
+    if(el.matches('#modal .box,#modal .shl,#modal,body,html'))return null;
     try{var bg=getComputedStyle(el).backgroundColor;if(bg&&bg!=='transparent'&&!/rgba\([^)]*,\s*0\)$/.test(bg))return el;}catch(e){}
     if(el===stop)break;
   }
@@ -3127,36 +3127,44 @@ document.addEventListener('focusout',function(e){
    Now a touch that starts at the top turns that bounce off for the touch (overscroll-behavior-y:none) and claims the very
    first downward move, so iOS never starts its own scroll; and a drag never starts while the content is bounced. */
 function sheetDrag(bx){
-  var de=document.documentElement,y0=null,x0=0,dy=0,t=[],drag=false,H=1,top=false,hx=false,mouse=false;
+  var de=document.documentElement,y0=null,x0=0,dy=0,t=[],drag=false,H=1,top=false,hx=false,mouse=false,sc=bx,lay=null;
   function start(y,x,tg,m){y0=y;x0=x||0;dy=0;t=[[y,performance.now()]];drag=false;bx._vdrag=false;H=bx.offsetHeight||1;mouse=!!m;
-    top=bx.scrollTop<=0;hx=!!(tg&&muScrollsX(tg,bx));
-    if(top)bx.style.overscrollBehaviorY='none';}
+    lay=bx._shl&&!bx._shl.out?bx._shl:null;sc=lay?lay.L:bx;                /* a pushed page: pulling it down goes back, not out */
+    top=sc.scrollTop<=0;hx=!!(tg&&muScrollsX(tg,bx));
+    if(top)sc.style.overscrollBehaviorY='none';}
   function move(y,ev,x){
     if(y0==null)return;
     var d=y-y0,ax=x!=null?Math.abs(x-x0):0;
     if(!drag){
       if(bx._swx||!top||d<=0)return;                                   /* sideways paging, or scrolling the content */
-      if(bx.scrollTop>0){top=false;bx.style.overscrollBehaviorY='';return;}
+      if(sc.scrollTop>0){top=false;sc.style.overscrollBehaviorY='';return;}
       if(ax>=d)return;                                                  /* more sideways than down: not a pull */
       if(hx&&(d<8||ax*1.5>d))return;                                    /* inside a sideways-scrolling row: be sure first */
       if(ev&&ev.cancelable)ev.preventDefault();                         /* claim it before iOS starts its own scroll */
       if(d<3&&!mouse)return;
-      if(bx.scrollTop<0)bx.scrollTop=0;
-      drag=true;bx._vdrag=true;bx.style.transition='none';de.classList.remove('sh-anim');
+      if(sc.scrollTop<0)sc.scrollTop=0;
+      drag=true;bx._vdrag=true;
+      if(!lay){bx.style.transition='none';de.classList.remove('sh-anim');}
     }
     if(ev&&ev.cancelable)ev.preventDefault();
     dy=d;t.push([y,performance.now()]);if(t.length>6)t.shift();
+    if(lay){shlDown(bx,Math.max(0,dy));return;}
     var tr=dy>=0?dy:-Math.pow(-dy,0.72);
     bx.style.transform='translate3d(0,'+tr.toFixed(1)+'px,0)';
     spSet(Math.max(0,Math.min(1,1-Math.max(0,dy)/H)).toFixed(3));
   }
   function end(){
-    if(y0==null)return;y0=null;bx.style.overscrollBehaviorY='';
+    if(y0==null)return;y0=null;sc.style.overscrollBehaviorY='';
     if(!drag)return;drag=false;bx._vdrag=false;
     /* speed over the last ~80 ms only, so a pull that slows down before release isn't read as a flick */
     var b=t[t.length-1],a=t[0],now=performance.now();
     for(var i=t.length-1;i>=0;i--){if(b[1]-t[i][1]>80)break;a=t[i];}
     var v=(b&&a&&b[1]>a[1]&&now-b[1]<100)?(b[0]-a[0])/(b[1]-a[1]):0;
+    if(lay){
+      if(v>-0.2&&(dy>H*0.25||v>0.5||(v>0.25&&dy>50))){var rl=Math.max(0,H-dy);shlPop('d',v>0.05?Math.max(0.2,Math.min(0.4,rl/(v*1000)*1.8)):0.38);}
+      else shlDown(bx,0,0.45);
+      return;
+    }
     de.classList.add('sh-anim');
     if(v>-0.2&&(dy>H*0.25||v>0.5||(v>0.25&&dy>50))){
       /* carry the finger's speed into the slide out: a fast flick leaves fast, a slow release glides */
@@ -4457,12 +4465,15 @@ function cfgReturn(){
 /* Swipe from the left edge goes back on any sheet page with a Back chevron (Settings pages, a player opened from a game),
    like iOS: the page follows the finger and goes back past a third of the width or on a flick. */
 (function(){var S=null;
-  function put(x,anim){var b=S&&S.bx;if(!b)return;b.classList.add('edg');b.classList.toggle('edg-a',!!anim);b.style.setProperty('--edx',x+'px');}
+  function put(x,anim){var b=S&&S.bx;if(!b)return;
+    if(b._shl){shlSet(b,1-x/(b.clientWidth||390),anim?0.36:0);return;}
+    b.classList.add('edg');b.classList.toggle('edg-a',!!anim);b.style.setProperty('--edx',x+'px');}
   function clear(bx){bx.classList.remove('edg','edg-a');bx.style.removeProperty('--edx');bx._swx=false;}
   document.addEventListener('touchstart',function(e){S=null;
     var m=document.getElementById('modal'),p=e.touches[0];
     if(!m||!m.classList.contains('open')||e.touches.length!==1||p.clientX>24)return;
-    var bx=m.querySelector('.box'),bk=bx&&bx.querySelector('.gm-back');if(!bk)return;
+    var bx=m.querySelector('.box');if(bx&&bx._shl&&bx._shl.out)return;
+    var bk=bx&&(bx._shl?bx._shl.L:bx).querySelector('.gm-back');if(!bk)return;
     S={bx:bx,bk:bk,x0:p.clientX,y0:p.clientY,dx:0,on:false,t:[[p.clientX,performance.now()]]};},{passive:true,capture:true});
   document.addEventListener('touchmove',function(e){if(!S)return;var p=e.touches[0],d=p.clientX-S.x0;
     if(!S.on){if(Math.abs(p.clientY-S.y0)>Math.abs(d)){S=null;return;}e.stopPropagation();if(d<8)return;S.on=true;S.bx._swx=true;}
@@ -4470,6 +4481,7 @@ function cfgReturn(){
     S.dx=Math.max(0,d);S.t.push([p.clientX,performance.now()]);if(S.t.length>5)S.t.shift();put(S.dx);},{passive:false,capture:true});
   function end(){if(!S)return;var s=S;S=null;if(!s.on)return;
     var a=s.t[0],b=s.t[s.t.length-1],v=(a&&b&&b[1]>a[1])?(b[0]-a[0])/(b[1]-a[1]):0,W=s.bx.offsetWidth||390;S=s;
+    if(s.bx._shl){s.bx._swx=false;if(s.dx>W/3||(v>0.4&&s.dx>30))shlPop('r',v>0.3?Math.max(0.2,Math.min(0.42,(W-s.dx)/(v*1000)*1.6)):0.36);else shlSet(s.bx,1,0.36);return;}
     if(s.dx>W/3||(v>0.4&&s.dx>30)){put(W,true);S=null;setTimeout(function(){clear(s.bx);s.bk.click();},RM?0:240);}
     else{put(0,true);S=null;setTimeout(function(){clear(s.bx);},RM?0:360);}}
   document.addEventListener('touchend',end,true);document.addEventListener('touchcancel',end,true);
@@ -4742,7 +4754,7 @@ function modal(p){
 
   if(p.fl&&p.fl.length)h+='<div class="pc-h">Notes</div><ul class="pc-fl">'+p.fl.map(function(x){return '<li>'+esc(String(x).replace(' - ',', '))+'</li>';}).join('')+'</ul>';
   h+='</div><div id="pcGl" data-id="'+p.id+'"'+(pct==='gl'?'':' hidden')+'></div>';
-  sheetShow(h);
+  shOver(function(){sheetShow(h);});                       /* from inside another card: slides in over it, with Back */
   if(pct==='gl')pcTabSet('gl');
   var rg=$('#rkGo');
   if(rg)rg.addEventListener('click',function(){rkvOpen(p);});
@@ -4760,6 +4772,7 @@ SF.compare='<svg viewBox="0 0 28 28"><path class="s" d="M8.5 22V12M14 22V6.5M19.
 /* ---------- show a sheet, or swap what an open sheet shows (no second slide-up) ---------- */
 function sheetShow(h){
   var m=$('#modal'),bx=m.querySelector('.box');
+  if(typeof SH!=='undefined'&&SH.open&&bx&&bx._shl&&m.classList.contains('open')&&!m.classList.contains('fading'))return shlShow(bx,h);
   if(typeof SH!=='undefined'&&SH.open&&bx&&m.classList.contains('open')&&!m.classList.contains('fading')){
     bx.innerHTML='<div class="grab"></div>'+h;
     var x=bx.querySelector('#mx');if(x){x.innerHTML=SF.xmark;x.className='x gbtn glass';x.setAttribute('aria-label','Close');}
@@ -4771,6 +4784,112 @@ function sheetShow(h){
   }
   var mx=$('#mx');if(mx)mx.addEventListener('click',closeModal);
   return m.querySelector('.box');
+}
+/* ---------- a page pushed inside the sheet: a player opened from a matchup or from a game ----------
+   (user, 2026-12-15: tapping a player in a matchup "is not smooth at all", and "if you scroll down it just exits you out of
+   the matchup"). The player used to REPLACE the matchup (hard cut, scroll lost) and a pull-down closed everything. Now the
+   player is its own layer that slides in from the right over the matchup, which stays exactly where it was underneath
+   (scroll, day, live scores). Back, a swipe from the left edge or a pull-down at the top slide the layer away and show the
+   matchup again; only the close button shuts the whole sheet. Transform and opacity only. */
+function shlBox(){var m=document.getElementById('modal'),bx=m&&m.querySelector('.box');return bx&&bx._shl&&!bx._shl.out?bx:null;}
+/* the scroll box of the page on top: the top pushed layer, else the sheet itself */
+function shScr(){var bx=document.querySelector('#modal .box');return bx&&bx._shl?bx._shl.L:bx;}
+/* Pages can stack (matchup > player > compare). The page underneath gives up its element ids while covered, so the page on
+   top (often another player card with the same ids) never finds the hidden one, and the hidden page's live repaints pause. */
+function shlIds(root,off){
+  if(!root)return;
+  if(off){[].forEach.call(root.querySelectorAll('[id]'),function(e){e.setAttribute('data-shid',e.id);e.removeAttribute('id');});}
+  else{[].forEach.call(root.querySelectorAll('[data-shid]'),function(e){e.id=e.getAttribute('data-shid');e.removeAttribute('data-shid');});}
+}
+function shlUnder(bx,s){return s.under||[].filter.call(bx.children,function(e){return !e.classList.contains('shl')&&!e.classList.contains('shl-dim')&&!e.classList.contains('grab');});}
+/* push a page over whatever the sheet shows now; label = the Back button's text */
+function shlPush(label,aria,fill){
+  var m=document.getElementById('modal'),bx=m&&m.querySelector('.box');
+  if(!bx||!SH.open||m.classList.contains('fading')||(bx._shl&&bx._shl.out)){fill();return;}
+  var st=bx._shs||(bx._shs=[]);
+  if(st.length>=4||(bx._shl&&bx._shl.fresh)){fill();return;}     /* deep enough: the new page takes the top one's place */
+  var prev=bx._shl,L=document.createElement('div'),dm=document.createElement('div');
+  dm.className='shl-dim';L.className='shl pushing';
+  L.innerHTML='<div class="grab"></div><div class="gm-bk"><button type="button" class="gm-back" data-shback aria-label="'+esc(aria)+'">'+SF.chev+'<span>'+esc(label)+'</span></button></div>';
+  var s={L:L,dm:dm,fresh:1,under:prev?prev.L:null};
+  dm.style.zIndex=8+st.length*2;L.style.zIndex=9+st.length*2;
+  dm.style.top=L.style.top=bx.scrollTop+'px';bx.appendChild(dm);bx.appendChild(L);
+  shlIds(prev?prev.L:bx,1);
+  /* the layers sit at the sheet's scroll position: if anything scrolls the covered sheet (scrollIntoView, focus), put it back */
+  s.y=prev?prev.y:bx.scrollTop;
+  if(!bx._shlsc){bx._shlsc=1;bx.addEventListener('scroll',function(){var q=bx._shs;if(q&&q.length&&bx.scrollTop!==q[0].y)bx.scrollTop=q[0].y;},{passive:true});}
+  st.push(s);bx._shl=s;bx.classList.add('shl-on');
+  fill();s.fresh=0;
+  if(RM){L.classList.remove('pushing');shlSet(bx,1);return;}
+  shlSet(bx,0);void L.offsetWidth;
+  requestAnimationFrame(function(){if(bx._shl===s)shlSet(bx,1,0.5);});
+  setTimeout(function(){L.classList.remove('pushing');},520);
+}
+function shlShow(bx,h){
+  var s=bx._shl,L=s.L,bk=L.querySelector('.gm-bk');
+  while(bk.nextSibling)L.removeChild(bk.nextSibling);
+  bk.insertAdjacentHTML('afterend',h);
+  var x=L.querySelector('#mx');if(x){x.innerHTML=SF.xmark;x.className='x gbtn glass';x.setAttribute('aria-label','Close');x.addEventListener('click',closeModal);}
+  if(!s.fresh){L.scrollTop=0;L.classList.remove('sw-in');void L.offsetWidth;L.classList.add('sw-in');}
+  SH.dir=null;
+  return L;
+}
+/* p = how far the top layer is in (1 = covering the page). The page underneath slides a little to the left and dims, like iOS. */
+function shlSet(bx,p,dur){
+  var s=bx._shl;if(!s)return;
+  var W=bx.clientWidth||390,tr=dur?'transform '+dur+'s var(--soft-spring)':'none',to=dur?'opacity '+dur+'s var(--soft-spring)':'none';
+  s.L.style.transition=tr;s.dm.style.transition=to;
+  s.L.style.transform=p>=1?'':'translate3d('+((1-p)*W).toFixed(1)+'px,0,0)';
+  s.dm.style.opacity=(p*0.12).toFixed(3);
+  shlUnderX(bx,s,-0.3*W*p,dur);
+}
+function shlUnderX(bx,s,x,dur){
+  if(s.under){s.under.style.transition=dur?'transform '+dur+'s var(--soft-spring)':'none';s.under.style.transform=x?'translate3d('+x.toFixed(1)+'px,0,0)':'';}
+  else{bx.style.setProperty('--shd',dur?dur+'s':'0s');bx.style.setProperty('--shx',x.toFixed(1)+'px');}
+}
+/* the top layer pulled down from its top: it follows the finger, the page underneath is already in place */
+function shlDown(bx,dy,dur){
+  var s=bx._shl;if(!s)return;
+  var H=bx.clientHeight||700;
+  shlUnderX(bx,s,0,0);
+  s.L.style.transition=dur?'transform '+dur+'s var(--soft-spring)':'none';s.dm.style.transition=dur?'opacity '+dur+'s var(--soft-spring)':'none';
+  s.L.style.transform=dy>0?'translate3d(0,'+dy.toFixed(1)+'px,0)':'';
+  s.dm.style.opacity=(0.12*Math.max(0,1-dy/H)).toFixed(3);
+}
+/* back to the page underneath: 'r' slides the top layer off to the right, 'd' down (after a pull) */
+function shlPop(how,dur){
+  var bx=shlBox();if(!bx)return;
+  var s=bx._shl;s.out=1;
+  var d=RM?0:(dur||(how==='d'?0.38:0.42)),H=bx.clientHeight||700;
+  if(how==='d'){shlUnderX(bx,s,0,0);s.L.style.transition=d?'transform '+d+'s cubic-bezier(.25,.6,.35,1)':'none';s.dm.style.transition=d?'opacity '+d+'s ease':'none';
+    s.L.style.transform='translate3d(0,'+(H+40)+'px,0)';s.dm.style.opacity='0';}
+  else shlSet(bx,0,d);
+  shlIds(s.under||bx,0);                                     /* the page underneath is live again at once */
+  setTimeout(function(){
+    if(s.L.parentNode)s.L.parentNode.removeChild(s.L);if(s.dm.parentNode)s.dm.parentNode.removeChild(s.dm);
+    var st=bx._shs||[],i=st.indexOf(s);if(i>=0)st.splice(i,1);
+    if(s.under){s.under.style.transition='';s.under.style.transform='';}
+    if(bx._shl===s)bx._shl=st[st.length-1]||null;
+    if(!bx._shl){bx.classList.remove('shl-on');bx.style.removeProperty('--shx');bx.style.removeProperty('--shd');}
+    /* catch up on anything that changed while it was covered */
+    if(document.getElementById('muBody')&&typeof muLive==='function'){try{muLive();}catch(e){}}
+    if(document.getElementById('gmBody')&&typeof gmLoad==='function'){clearTimeout(GM.tm);gmLoad();}
+  },Math.round(d*1000)+20);
+}
+/* any card opened from inside a sheet (a player from a matchup, a game or Compare; Compare from a player) pushes over it;
+   the Back button names the page it returns to */
+function shlLabel(){
+  var sc=shScr();if(!sc)return 'Back';
+  if(sc.querySelector('#muPage'))return 'Matchup';
+  if(sc.querySelector('.cm-top,#cmQ'))return 'Compare';
+  var b=sc.querySelector('.mhead .pc-id b');var t=b?String(b.textContent||'').trim():'';
+  if(!t)return 'Back';
+  return t.length>18&&typeof shortName==='function'?shortName(t):t;
+}
+function shOver(fill){
+  var m=document.getElementById('modal');
+  if(SH.open&&m&&m.classList.contains('open')&&!m.classList.contains('fading')){var l=shlLabel();shlPush(l,'Back to '+l,fill);}
+  else fill();
 }
 /* Pictures in a sheet load right away, not lazily (2026-12-06, game page: pictures went blank after scrolling to the bottom).
    Safari decides "lazy" by the page's viewport, not the sheet's own scroll box, and a sheet is only a few dozen small
@@ -4943,7 +5062,8 @@ function cmpDefault(a){
 function cmpOpen(a,b){
   if(!a)return;
   CMP.a=a;CMP.b=b||cmpDefault(a);CMP.pick=null;
-  var pr=glLoad();cmpRender();
+  var pr=glLoad(),sc=SH.open?shScr():null;
+  if(sc&&sc.querySelector('.cm-top,#cmQ'))cmpRender();else shOver(function(){cmpRender();});
   pr.then(function(){GLG.done=true;if(CMP.on)cmpRender(true);
     glNeed([CMP.a,CMP.b].filter(Boolean).map(function(x){return x.id;}),function(){if(CMP.on)cmpRender(true);});});
 }
@@ -5047,7 +5167,7 @@ function cmpRender(keep){
     var mineA=cmpMine(a),mineB=cmpMine(b),fa=mineA&&b.slot==='FA'?[b,a]:(mineB&&a.slot==='FA'?[a,b]:null);
     if(fa)h+='<div class="cm-act"><button type="button" class="pc-swap cm-try" data-cmtry="'+fa[0].id+','+fa[1].id+'">'+SF.swap+' Try add '+esc(shortName(fa[0].n))+', drop '+esc(shortName(fa[1].n))+'</button></div>';
   }
-  var y=keep?($('#modal .box')||{}).scrollTop:0;
+  var y=keep?(shScr()||{}).scrollTop:0;
   var bx=sheetShow(h);CMP.on=true;
   if(keep&&bx&&y)bx.scrollTop=y;
   var q=$('#cmQ');
@@ -5081,10 +5201,10 @@ function showTabOld(n){
 }
 document.addEventListener('click',function(e){
   var a=e.target.closest?e.target.closest('a.pl'):null;
-  if(a){var p=ALL[a.getAttribute('data-id')];if(p)modal(p);return;}
+  if(a&&!a.closest('[data-mpl]')){var p=ALL[a.getAttribute('data-id')];if(p)modal(p);return;}
   if(e.target.id==='modal')closeModal();
 });
-document.addEventListener('keydown',function(e){if(e.key==='Escape')closeModal();
+document.addEventListener('keydown',function(e){if(e.key==='Escape'){if(shlBox())shlPop('r');else closeModal();}
   var t=e.target;if((e.key==='Enter'||e.key===' ')&&t&&t.matches&&t.matches('[data-gp]')){e.preventDefault();gmPlayer(t.getAttribute('data-gp'));}});
 /* =====================================================================================================
    MATCHUPS: every game in the league this week, and a head-to-head sheet for each one
@@ -5309,7 +5429,7 @@ function muCell(p,S,right,k){
     /* every game that is over shows its stat line, like ESPN, not only games the live feed read (2026-12-13) */
     if(!ln&&rs.st==='final')ln=muGlLn(p,glRows(p.id).filter(function(r){return muEtd(r[0])===S.dates[t];})[0]);
   }
-  return '<div class="mu-c'+(st.on&&!st.np?'':' off')+(right?' r':'')+'">'+muName(p,right)
+  return '<div class="mu-c'+(st.on&&!st.np?'':' off')+(right?' r':'')+'" data-mpl="'+p.id+'">'+muName(p,right)
     +'<span class="mu-g'+(lv?' lv':'')+'">'+gt+'</span>'+(ln?'<span class="mu-sl">'+esc(ln)+'</span>':'')+'</div>';
 }
 function muGroup(label,A,B,S,k,ph){
@@ -5661,9 +5781,11 @@ function muPaint(i){
 function muUpd(){var u=String(D.updated||''),C=D.clock,f=function(ms){try{return new Intl.DateTimeFormat('en-CA',{timeZone:'America/New_York'}).format(new Date(ms));}catch(e){return '';}};
   if(C&&C.built&&f(C.built)===f(Date.now()))u=u.replace(/^.*?,\s*/,'');
   return 'updated '+u+LK.age();}
+/* a player tapped in a matchup slides in over it (shlPush); Back returns to the matchup right where you were */
+function muPlayer(id){var p=ALL[id];if(!p)return;shlPush('Matchup','Back to the matchup',function(){modal(p);});}
 function muOpen(i){
   var S=D.sb,g=S&&S.games[i];if(!g)return;
-  if(SH.open&&document.getElementById('muPage')){muGo(i);return;}          /* already on a matchup: page over to it */
+  if(SH.open&&document.getElementById('muPage')&&!shlBox()){muGo(i);return;}          /* already on a matchup: page over to it */
   MU.open=i;MU.day=null;MU.dd=false;MU.tab='tn';
   var h='<div class="mhead"><div class="pc-id"><b>Week '+esc(S.mp)+'</b><span class="muted">'+muDayTxt(S)+' &middot; <span id="muUpd">'+esc(muUpd())+'</span></span></div><button class="x" id="mx">&times;</button></div>';
   h+='<div class="mu-pgs" id="muDots" role="group" aria-label="Matchups"></div><div class="mu-pw"><div class="mu-page" id="muPage"></div></div>';
@@ -5732,7 +5854,7 @@ function muSwipe(bx){
   function page(){return document.getElementById('muPage');}
   bx.addEventListener('touchstart',function(e){
     MSW.on=false;MSW.ax=0;
-    if(e.touches.length!==1||MSW.busy||!page()||bx._vdrag)return;
+    if(e.touches.length!==1||MSW.busy||!page()||bx._vdrag||bx._shl)return;     /* a player is open on top */
     var t=e.target;
     if(t.closest&&t.closest('.mu-dd,input,select,textarea'))return;
     if(muScrollsX(t,bx))return;
@@ -5770,7 +5892,7 @@ function muSwipe(bx){
   bx.addEventListener('touchend',end);bx.addEventListener('touchcancel',end);
 }
 document.addEventListener('keydown',function(e){
-  if(!SH.open||!document.getElementById('muPage'))return;
+  if(!SH.open||!document.getElementById('muPage')||shlBox())return;
   var a=document.activeElement;if(a&&/^(INPUT|TEXTAREA|SELECT)$/.test(a.tagName))return;
   var S=D.sb,j=MU.open+(e.key==='ArrowRight'?1:e.key==='ArrowLeft'?-1:0);
   if(j!==MU.open&&S&&S.games[j]){e.preventDefault();muGo(j);}
@@ -5783,7 +5905,8 @@ document.addEventListener('click',function(e){
   var t=e.target;if(!t||!t.closest)return;
   var nb=t.closest('.mu-nb');if(nb){muBd(nb);return;}
   var pd=t.closest('[data-mupg]');if(pd){muGo(+pd.getAttribute('data-mupg'));return;}
-  if(t.closest('[data-gback]')){gmBack();return;}
+  if(t.closest('[data-shback]')){shlPop('r');return;}
+  var mp=t.closest('[data-mpl]');if(mp){if(!mp.closest('.mu-ghost'))muPlayer(mp.getAttribute('data-mpl'));return;}
   var gb=t.closest('[data-gbd]');if(gb){gmBdTap(gb.getAttribute('data-gbd'),gb);return;}
   var gp=t.closest('[data-gp]');if(gp){gmPlayer(gp.getAttribute('data-gp'));return;}
   var gm=t.closest('[data-gm]');if(gm){gmOpen(gm.getAttribute('data-gm'));return;}
@@ -6166,13 +6289,9 @@ function gmOpen(id,back){
 }
 /* a player tapped on the game page slides in from the right over it, with a Back that slides it away again (like a push in iOS) */
 function gmPlayer(id){
-  var p=ALL[id],e=gmEv(),bx=document.querySelector('#modal .box');if(!p||!e||!bx)return;
-  GM.sy=bx.scrollTop;clearTimeout(GM.tm);SH.dir='r';
-  modal(p);
-  var b=document.querySelector('#modal .box'),g=b&&b.querySelector('.grab');
-  if(g)g.insertAdjacentHTML('afterend','<div class="gm-bk"><button type="button" class="gm-back" data-gback aria-label="Back to the game">'+SF.chev+'<span>'+esc(e.a.ab+' at '+e.h.ab)+'</span></button></div>');
+  var p=ALL[id],e=gmEv();if(!p||!e)return;
+  shlPush(e.a.ab+' at '+e.h.ab,'Back to the game',function(){modal(p);});
 }
-function gmBack(){if(!gmEv()){closeModal();return;}SH.dir='l';gmOpen(GM.id,true);}
 function gmSub(e){
   var gi=GM.sm&&GM.sm.gameInfo,v=gi&&gi.venue&&gi.venue.fullName;
   return (e.st==='pre'?'Tonight':(e.st==='in'?'Live':'Final'))+(v?' · '+v:'');
