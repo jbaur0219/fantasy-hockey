@@ -26,7 +26,7 @@ STATE_FILE = paths.state("plan_state.json")
 LOG_FILE = paths.state("history") / "moves.jsonl"     # every planned move that was made or missed
 KEEP = ("t", "day", "add", "drop", "gain", "cost", "net", "games", "waiver", "tier", "conf", "why1", "base",
         "nd", "need", "kept", "ga", "gd", "ca", "cd", "g", "dg", "ir", "late", "bar", "marg", "cda", "cdd", "healthy",
-        "nxt", "nxw", "gan", "gdn", "close")
+        "nxt", "nxw", "gan", "gdn")
 LOG_EXTRA = ("t", "nd", "need", "kept", "ga", "gd", "ca", "cd", "g", "dg", "ir", "cost", "late", "bar", "marg",
              "games", "waiver", "tier", "cda", "cdd", "healthy", "nxt", "nxw")      # how the plan saw each move, for backtest.py
 
