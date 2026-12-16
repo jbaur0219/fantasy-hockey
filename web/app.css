@@ -2644,3 +2644,14 @@ html.op-play #v-today .sb:before{content:'';position:absolute;inset:0;z-index:-1
 /* injury status chip in player rows (injChip): one tinted capsule after "C · CHI", red = can't play, amber = DTD */
 .ij{display:inline-block;vertical-align:1px;margin-left:6px;font-style:normal;font-size:10.5px;font-weight:700;letter-spacing:.03em;line-height:15px;padding:0 5px;border-radius:5px;white-space:nowrap;color:var(--red);background:color-mix(in srgb,var(--red) 15%,transparent)}
 .ij.dtd{color:var(--orange);background:color-mix(in srgb,var(--orange) 16%,transparent)}
+
+/* Compact rank row on the player card (2026-12-16, Jack: "takes up a little too much space and gets a little wordy"):
+   number, group + tier, one muted line, chevron. What it's ranked by lives on the Rankings page the row opens. */
+#modal .rk.rk2{align-items:center;gap:12px;padding:10px 2px;margin-top:14px}
+.rk2 .rk-n{min-width:52px}
+.rk2 .rk-big{font-size:28px}
+.rk2 .rk-of{margin-top:2px;white-space:nowrap}
+.rk2 .rk-h{font-size:15px;gap:7px}
+.rk2 .rk-l{margin-top:2px}
+.rk-chev{flex:none;width:7px;height:12px;fill:none;stroke:var(--label3,var(--muted));stroke-width:2;stroke-linecap:round;stroke-linejoin:round}
+#modal .rk.rk2:after{display:none}
