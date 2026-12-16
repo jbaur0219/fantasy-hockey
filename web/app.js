@@ -7642,7 +7642,11 @@ function psInit(){
    narrow to C, LW or RW; Everyone / Free agents / Your team. Tier headers split the list (Elite, Strong starters...).
    The rank box on a player card opens this at his position with his row highlighted.
    ===================================================================================================== */
-var RKV={g:'F',pos:'all',who:'all',n:60,hl:null};
+var RKV={g:'F',pos:'all',who:'all',n:60,hl:null,by:'proj'};
+/* Projected (default) ranks by projected points a game; Season ranks by fantasy points scored so far (2026-12-16).
+   Each view shows the other rank as a small tag only when the two are far apart, so the list stays quiet. */
+function rkvTot(p){return (p.ppg||0)*(p.gp||0);}
+function rkvFar(a,b){return Math.abs(a-b)>=Math.max(8,0.35*Math.max(a,b));}
 function rkPosName(p){return p.grp==='F'?(RK_P[p.pos]||'forwards'):(RK_G[p.grp]||['','players'])[1];}
 function rkvAll(){
   var seen={},L=[];
@@ -7653,7 +7657,10 @@ function rkvAll(){
 function rkvList(){
   var own=psOwn(),byPos=RKV.g==='F'&&RKV.pos!=='all';
   var L=rkvAll().filter(function(p){return p.grp===RKV.g&&(!byPos||p.pos===RKV.pos);});
-  L=L.map(function(p){return {p:p,s:psStat(p,own),r:byPos?p.rk.p:p.rk.g};});
+  var sp={};
+  if(byPos)L.slice().sort(function(a,b){return rkvTot(b)-rkvTot(a)||String(a.n).localeCompare(String(b.n));}).forEach(function(p,i){sp[p.id]=i+1;});
+  L=L.map(function(p){var pr=byPos?p.rk.p:p.rk.g,sr=byPos?sp[p.id]:p.rk.s;
+    return {p:p,s:psStat(p,own),pr:pr,sr:sr,r:RKV.by==='szn'?sr:pr};});
   if(RKV.who==='fa')L=L.filter(function(e){return e.s.k==='fa'||e.s.k==='wv';});
   else if(RKV.who==='me')L=L.filter(function(e){return e.s.k==='me';});
   L.sort(function(a,b){return a.r-b.r;});
@@ -7666,8 +7673,11 @@ function rkvTierNote(t){
 }
 function rkvRow(e){
   var p=e.p,s=e.s,inj=(p.inj&&p.inj!=='ACTIVE')?'<i class="ps-tg inj">'+esc(injShort(p.inj))+'</i>':'';
-  var v='<b>'+f(p.out,2)+'</b>';   /* "per game" / "per start" is said once, in the tier header */
-  var sh=p.grp==='G'&&p.rk.sh!=null?' &middot; starts '+Math.round(p.rk.sh*100)+'%':'';
+  var szn=RKV.by==='szn';
+  var v='<b>'+(szn?f(rkvTot(p),1):f(p.out,2))+'</b>';   /* "per game" / "per start" / "total" is said once, in the header */
+  var sh=szn?(p.gp?' &middot; '+f(p.ppg,2)+(p.grp==='G'?' a start':' a game'):''):(p.grp==='G'&&p.rk.sh!=null?' &middot; starts '+Math.round(p.rk.sh*100)+'%':'');
+  var o=szn?e.pr:e.sr;
+  if(o&&rkvFar(e.pr,e.sr))inj+='<i class="ps-tg rkx">'+(szn?'Proj':'Season')+' #'+o+'</i>';
   return '<button type="button" class="rkv-r'+(s.k==='me'?' me':'')+(String(RKV.hl)===String(p.id)?' hl':'')+'" data-rkvid="'+p.id+'">'
     +'<span class="rkv-n">'+e.r+'</span>'+avHtml(p.id,p.tm)
     +'<span class="ps-m"><span class="ps-n">'+esc(p.n)+'</span>'
@@ -7696,21 +7706,22 @@ function rkvRender(){
   var L=rkvList(),gN=(RK_G[RKV.g]||['','players'])[1],byPos=RKV.g==='F'&&RKV.pos!=='all';
   var what=byPos?RK_P[RKV.pos]:gN;
   var h='<div class="rkv">'
-    +'<div class="rkv-ctl">'+rkvSeg([['F','Forwards'],['D','Defense'],['G','Goalies']],RKV.g,'data-rkg')
+    +'<div class="rkv-ctl">'+rkvSeg([['proj','Projected'],['szn','Season']],RKV.by,'data-rkb')+rkvSeg([['F','Forwards'],['D','Defense'],['G','Goalies']],RKV.g,'data-rkg')
     +(RKV.g==='F'?rkvSeg([['all','All'],['C','C'],['LW','LW'],['RW','RW']],RKV.pos,'data-rkp'):'')
     +'<div class="rkv-who">'+[['all','Everyone'],['fa','Free agents'],['me','Your team']].map(function(x){return '<button type="button" class="ps-c'+(RKV.who===x[0]?' on':'')+'" data-rkw="'+x[0]+'">'+x[1]+'</button>';}).join('')+'</div></div>'
-    +'<div class="rkv-hd">Every NHL '+esc(byPos?{C:'center',LW:'left wing',RW:'right wing'}[RKV.pos]:(RK_G[RKV.g]||['player'])[0])+', ranked by projected '+(RKV.g==='G'?'points a start and share of starts':'points a game')+' in your league\'s scoring.'
+    +'<div class="rkv-hd">Every NHL '+esc(byPos?{C:'center',LW:'left wing',RW:'right wing'}[RKV.pos]:(RK_G[RKV.g]||['player'])[0])+', ranked by '+(RKV.by==='szn'?'fantasy points so far this season':'projected '+(RKV.g==='G'?'points a start and share of starts':'points a game'))+' in your league\'s scoring.'
     +(RKV.who!=='all'?' Numbers are their rank among all '+esc(what)+'.':'')+'</div>';
   if(!L.length)h+='<div class="ps-empty">'+(RKV.who==='me'?'None of your players are '+esc(what)+'.':'No players here.')+'</div>';
   else{
     var hi=-1;if(RKV.hl!=null)L.forEach(function(e,i){if(String(e.p.id)===String(RKV.hl))hi=i;});
     var n=Math.max(RKV.n,hi+20),lt=-1;
     h+='<div class="rkv-list">';
+    if(RKV.by==='szn')h+='<div class="rkv-tier"><div class="rkv-th"><b class="rk-t t0">Season</b><span>Points so far</span><em class="rkv-u">Total</em></div><div class="rkv-g">';
     L.slice(0,n).forEach(function(e){
-      if(e.p.rk.t!==lt){if(lt!==-1)h+='</div></div>';lt=e.p.rk.t;h+='<div class="rkv-tier"><div class="rkv-th"><b class="rk-t t'+lt+'">'+RKV_TH[lt]+'</b><span>'+esc(rkvTierNote(lt))+'</span><em class="rkv-u">'+(RKV.g==='G'?'Per start':'Per game')+'</em></div><div class="rkv-g">';}
+      if(RKV.by!=='szn'&&e.p.rk.t!==lt){if(lt!==-1)h+='</div></div>';lt=e.p.rk.t;h+='<div class="rkv-tier"><div class="rkv-th"><b class="rk-t t'+lt+'">'+RKV_TH[lt]+'</b><span>'+esc(rkvTierNote(lt))+'</span><em class="rkv-u">'+(RKV.g==='G'?'Per start':'Per game')+'</em></div><div class="rkv-g">';}
       h+=rkvRow(e);
     });
-    h+='</div></div></div>';
+    h+=(RKV.by==='szn'||lt!==-1?'</div></div>':'')+'</div>';
     if(L.length>n)h+='<button type="button" class="ps-more" data-rkmore="1">Show more ('+(L.length-n)+' left)</button>';
   }
   if(PS.pp&&!PS.pool&&D.pool&&D.pool.n)h+='<div class="ps-foot"><span class="spin"></span>Adding the rest of the free agents</div>';
@@ -7721,7 +7732,7 @@ function rkvRender(){
 function rkvLoad(){var pr=psLoad();if(pr&&pr.then)pr.then(function(){rkvRender();});}
 /* from a player card: his position's list, scrolled to him, his row flashing once */
 function rkvOpen(p){
-  RKV.g=p.grp;RKV.pos=p.grp==='F'&&RK_P[p.pos]?p.pos:'all';RKV.who='all';RKV.n=60;RKV.hl=p.id;
+  RKV.g=p.grp;RKV.pos=p.grp==='F'&&RK_P[p.pos]?p.pos:'all';RKV.who='all';RKV.by='proj';RKV.n=60;RKV.hl=p.id;
   sheetCloseNow();
   showTab('players/rank');rkvRender();rkvLoad();
   setTimeout(function(){
@@ -7738,7 +7749,8 @@ function rkvInit(){
     if(t.closest('[data-go="players/rank"]')){rkvRender();rkvLoad();return;}
     if(!t.closest('#s-players-rank'))return;
     var rkSw=function(){var bx=document.getElementById('s-players-rank');if(bx)swIn([].slice.call(bx.querySelectorAll('.rkv-hd,.rkv-list,.rkv .ps-empty,.ps-more')));};
-    var b=t.closest('[data-rkg]');if(b){if(RKV.g===b.getAttribute('data-rkg'))return;RKV.g=b.getAttribute('data-rkg');RKV.pos='all';RKV.n=60;RKV.hl=null;rkvRender();rkSw();return;}
+    var b=t.closest('[data-rkb]');if(b){if(RKV.by===b.getAttribute('data-rkb'))return;RKV.by=b.getAttribute('data-rkb');RKV.n=60;RKV.hl=null;rkvRender();rkSw();return;}
+    b=t.closest('[data-rkg]');if(b){if(RKV.g===b.getAttribute('data-rkg'))return;RKV.g=b.getAttribute('data-rkg');RKV.pos='all';RKV.n=60;RKV.hl=null;rkvRender();rkSw();return;}
     b=t.closest('[data-rkp]');if(b){if(RKV.pos===b.getAttribute('data-rkp'))return;RKV.pos=b.getAttribute('data-rkp');RKV.n=60;RKV.hl=null;rkvRender();rkSw();return;}
     b=t.closest('[data-rkw]');if(b){if(RKV.who===b.getAttribute('data-rkw'))return;RKV.who=b.getAttribute('data-rkw');RKV.n=60;RKV.hl=null;rkvRender();rkSw();return;}
     if(t.closest('[data-rkmore]')){RKV.n+=100;rkvRender();return;}
