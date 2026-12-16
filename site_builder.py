@@ -140,7 +140,7 @@ var wd=setInterval(function(){
 function boot(txt){el.textContent=txt;st='run';t0=Date.now();var s=document.createElement('script');s.src='app.__CODE__.js';
   s.onerror=function(){st='file';err='app file';};document.body.appendChild(s);}
 var pre=null;try{pre=sessionStorage.getItem('fh_pre');sessionStorage.removeItem('fh_pre');}catch(e){}
-if(pre){boot(pre);return;}
+if(pre){window.FH_RELOAD=1;boot(pre);return;}
 /* Instant open (2026-12-15, "make screens open instantly"): the phone's last copy of the data (kept by the service
    worker) is drawn at once, unless the newest arrives within GRACE ms. When the newest differs, the app takes it over
    (window.FHFresh in app.js: at once for another team, else at the next quiet moment, keeping tab and scroll). A copy
