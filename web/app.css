@@ -2318,9 +2318,13 @@ label.hap input{position:absolute;width:1px;height:1px;margin:0;opacity:0;pointe
       strip and header are sticky and opaque, so they carry the same glow at the same offset (header sits 20 px down):
       the box's own background doesn't scroll with its content, so the three always line up, scrolled or not. */
 .wrap{background-image:var(--si-glow);background-repeat:no-repeat}
-#modal .box,#modal .grab{background-image:var(--si-glow);background-repeat:no-repeat}
+#modal .box,#modal .shl,#modal .grab{background-image:var(--si-glow);background-repeat:no-repeat}
 #modal .mhead{background-image:radial-gradient(90% 360px at 50% -20px,var(--si-glw),transparent 72%),
   radial-gradient(55% 260px at 92% -20px,var(--si-glw2),transparent 70%);background-repeat:no-repeat}
+/* a card pushed on top (player from a game or matchup, shlPush) is its own scrolling surface with its own glow; its header
+   sits under the 42 px Back row (user, 2026-12-16: a dark band at the top of a player opened from a game) */
+#modal .gm-bk+.mhead{background-image:radial-gradient(90% 360px at 50% -62px,var(--si-glw),transparent 72%),
+  radial-gradient(55% 260px at 92% -62px,var(--si-glw2),transparent 70%)}
 /* 2. card edges (only cards that have a fill; the four section wrappers drawn without one are left alone) */
 .grp,.rd-days,.rd-sum,.mu-tile,.cin:not(.card[data-ut="Today"] .cin):not(.card[data-ut="This week's moves"] .cin):not(.card[data-ut="Matchups"] .cin):not(.card[data-ut="My roster"] .cin){
   box-shadow:inset 0 0 0 1px var(--si-ring),var(--si-lift)}
