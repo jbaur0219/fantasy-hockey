@@ -60,7 +60,7 @@ function retTxt(p,long){
   var n=retDays(p);if(n==null||n<=0)return '';
   var d=new Date(isoMs(p.ret)),wd=d.getUTCDay(),md=RET_MO[d.getUTCMonth()]+' '+d.getUTCDate();
   if(long)return 'Expected back '+(n===1?'tomorrow, ':RET_WDL[wd]+', ')+md+(n>1?' (in '+n+' days)':'');
-  return 'Back '+(n===1?'tomorrow':(n<=6?RET_WD[wd]:md));
+  return 'Back\u00a0'+(n===1?'tomorrow':(n<=6?RET_WD[wd]:md.replace(' ','\u00a0')));  /* never "Back Dec" / "5" on two lines */
 }
 /* is he still expected to be out on day iso? (no date = treat as out only if OUT / IR / suspended) */
 function retOutOn(p,iso){if(!p||!p.inj||p.inj==='ACTIVE')return false;if(p.ret==='season')return true;if(!p.ret||retDays(p)<=0)return BAD.indexOf(p.inj)>=0;return iso<p.ret;}
@@ -3363,7 +3363,7 @@ function uiToday(){
       +'<div class="wp"><div class="wp-h"><span>'+sbWpHead(N)+'</span></div>'
       +'<div class="wp-bar" data-pw="'+pw+'" style="'+wpVars(pw)+'"><i class="a"></i><i class="b"></i></div>'
       +'<div class="wp-l"><span><b data-cu="'+pw+'" data-suf="%">'+pw+'%</b></span><span><b>'+(100-pw)+'%</b></span></div></div>'
-      +'<div class="sb-ft"><span>'+(N.over?'Final':'Projected')+'</span><b>'+Math.round(N.pm)+'</b><span>&ndash;</span><b>'+Math.round(N.po)+'</b>'+(mi>=0?'<span class="sb-go" aria-hidden="true">'+SF.chev+'</span>':'')+'</div>'
+      +'<div class="sb-ft"><span>'+(N.over?'Final':'Projected')+'</span><b>'+sbFt(N,N.pm)+'</b><span>&ndash;</span><b>'+sbFt(N,N.po)+'</b>'+(mi>=0?'<span class="sb-go" aria-hidden="true">'+SF.chev+'</span>':'')+'</div>'
       +'</section>';
   }
   var nxAt=h.length;/* the "Start here" row sits right under the matchup, never above it (2026-12-13) */
@@ -5675,8 +5675,11 @@ function sbLive(){
     var fl=el.querySelector('.sb-ft span');if(fl&&fl.textContent!=='Final')fl.textContent='Final';}
   if(bar&&bar.getAttribute('data-pw')!==String(pw)){bar.setAttribute('style',wpVars(pw));bar.setAttribute('data-pw',pw);}
   if(wl.length===2){wl[0].textContent=pw+'%';wl[0].setAttribute('data-cu',pw);wl[1].textContent=(100-pw)+'%';}
-  if(ft.length===2){ft[0].textContent=Math.round(N.pm);ft[1].textContent=Math.round(N.po);}
+  if(ft.length===2){ft[0].textContent=sbFt(N,N.pm);ft[1].textContent=sbFt(N,N.po);}
 }
+/* the line under Today's scoreboard: a projection is rounded (119 - 89), but Final repeats the real score, so it reads the
+   same as the big numbers above it (77.5, never 78) */
+function sbFt(N,v){return N.over?f(v,1):String(Math.round(v));}
 /* League > Matchups tiles show the same live score as the sheet */
 function muTilesLive(){
   var S=D.sb;if(!S||!S.games)return;
@@ -7085,7 +7088,9 @@ function gmGoalText(s,so){
       .map(function(n){var w=n.trim().split(/\s+/);return w.length>1?w.slice(1).join(' '):w[0];});
     if(names.length)ast=(names.length>1?'Assists: ':'Assist: ')+names.join(', ');
   }else if(!so)ast='Unassisted';
-  return {who:m[1].trim()||'Goal',how:how,ast:ast};
+  /* "Mitch Marner Power Play Goal (9)": the strength is the tag beside the name, not part of it (2026-12-16 bug sweep) */
+  var who=m[1].trim().replace(/\s+(power[- ]?play|short[- ]?handed|empty[- ]?net|penalty[- ]?shot)$/i,'');
+  return {who:who||'Goal',how:how,ast:ast};
 }
 /* every goal, newest first, with the fantasy points it gave each side */
 function gmGoals(e){

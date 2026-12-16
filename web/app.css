@@ -439,7 +439,7 @@ html.sheet-on:not(.sh-anim) #bnav,html.sheet-on:not(.sh-anim) #gnav{transition:n
 /* Open/close never animates height (that re-lays-out the whole page every frame). app.js cardToggle() changes the size in one
    step, then slides the sections below into place with transforms and fades the body: smooth on the GPU. */
 .card.collapsible{position:relative}
-.card>.cbody,.card.collapsible.closed>.cbody{display:grid!important;grid-template-rows:1fr}
+.card>.cbody,.card.collapsible.closed>.cbody{display:grid!important;grid-template-rows:1fr;grid-template-columns:minmax(0,1fr)}
 .card.collapsible.closed:not(.xp-hold)>.cbody{grid-template-rows:0fr;opacity:0}
 .cin{min-height:0;overflow:hidden;background:var(--card);border-radius:26px;padding:14px 16px}
 .card.closed:not(.xp-hold) .cin{padding-top:0;padding-bottom:0}
