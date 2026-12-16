@@ -4561,6 +4561,8 @@ function cfgHtml(){
       (ap.can?'Sets today’s lineup before the first game: players who play start, players who don’t sit. Adds and drops always wait for you.':esc(ap.why))
       +(lt?'<br><span id="apLast">Last: '+lt+'</span>':'')+'<span id="apMsg"></span>');
   }
+  /* Ryft Control (user, 2026-12-16): the owner's at-a-glance status page, a full page at /admin/control */
+  if(u&&u.operator)h+=cfgSec('',cfgRow('Ryft Control','',{tag:'button',attr:' data-go="/admin/control" data-ret="main"',go:1,ic:cfgIc('pulse','#0b0d0e'),sub:'App status and connected services'}));
   if(u&&u.operator){var SU=u.signups||{};
     h+=cfgSec('Friends',cfgRow('Friends',CFG.users?'<span class="st-v">'+CFG.users.length+'</span>':'',{tag:'button',attr:' data-set="users"',go:1,ic:cfgIc('friends')})
     +cfgRow('Refer a friend','',{tag:'button',attr:' data-set="refer"',go:1,ic:cfgIc('gift')})
@@ -4939,7 +4941,7 @@ document.addEventListener('click',function(e){
       .catch(function(){CFG.ref={err:'No connection.'};refRepaint();});
     return;}
   var go=e.target&&e.target.closest&&e.target.closest('#modal [data-go]');
-  if(go){try{sessionStorage.setItem('fh_ret',String(Date.now()));}catch(x){}location.href=go.getAttribute('data-go');return;}
+  if(go){try{sessionStorage.setItem('fh_ret',String(Date.now()));sessionStorage.setItem('fh_ret_k',go.getAttribute('data-ret')||'add');}catch(x){}location.href=go.getAttribute('data-go');return;}
   var tb=e.target&&e.target.closest&&e.target.closest('#modal [data-team]');
   if(tb){var key=tb.getAttribute('data-team'),cur=((CFG.me&&CFG.me.teams)||[]).filter(function(x){return x.active;})[0];
     if((cur&&cur.key===key)||CFG.sw)return;CFG.sw=key;CFG.swErr='';cfgRepaint();
@@ -5003,11 +5005,11 @@ document.addEventListener('click',function(e){
    pages like this all need to have intuitive navigation"). Those pages go back with history.back(); when iOS reloads
    the app instead of restoring it, reopen the page the person tapped from. */
 function cfgReturn(){
-  var t=0,nv=null;try{t=+sessionStorage.getItem('fh_ret')||0;sessionStorage.removeItem('fh_ret');}catch(e){}
+  var t=0,nv=null,rk='add';try{t=+sessionStorage.getItem('fh_ret')||0;rk=sessionStorage.getItem('fh_ret_k')||'add';sessionStorage.removeItem('fh_ret');sessionStorage.removeItem('fh_ret_k');}catch(e){}
   try{nv=performance.getEntriesByType('navigation')[0];}catch(e){}
   if(!t||Date.now()-t>36e5||!nv||nv.type!=='back_forward')return;
   fetch('/api/me',{cache:'no-store',credentials:'same-origin'}).then(function(r){return r.ok?r.json():null;}).catch(function(){return null;})
-    .then(function(j){if(j){CFG.me=j.user||null;CFG.auth=!!j.auth;CFG.connect=j.connect||null;}cfgShow(cfgPage('add'));});
+    .then(function(j){if(j){CFG.me=j.user||null;CFG.auth=!!j.auth;CFG.connect=j.connect||null;}if(rk==='main')cfgOpen();else cfgShow(cfgPage('add'));});
 }
 /* Swipe from the left edge goes back on any sheet page with a Back chevron (Settings pages, a player opened from a game),
    like iOS: the page follows the finger and goes back past a third of the width or on a flick. */

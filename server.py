@@ -136,6 +136,38 @@ def et_now():
 
 def log(msg):
     print(f"[server {et_now():%m-%d %H:%M:%S} ET] {msg}", flush=True)
+    if any(w in msg for w in ERR_WORDS):
+        note_error(msg)
+
+
+# Ryft Control's Errors row (control.py): the last problems the server logged, kept on the volume so a restart doesn't
+# hide them. Only log lines that say something went wrong; the first line of each, at most 40 kept.
+ERR_WORDS = ("FAILED", "failed", "crashed", "NOT sent", "HELD BACK", "stalled", "expired")
+ERR_KEEP = 40
+BOOT_AT = time.time()
+_ERRS = {"rows": None}
+_ERR_LOCK = threading.Lock()
+
+
+def note_error(text):
+    try:
+        with _ERR_LOCK:
+            f = DATA / "recent_errors.json"
+            if _ERRS["rows"] is None:
+                _ERRS["rows"] = read_json(f, []) or []
+            rows = _ERRS["rows"]
+            rows.append({"at": int(time.time()), "text": str(text).strip().splitlines()[0][:300]})
+            del rows[:-ERR_KEEP]
+            write_atomic(f, json.dumps(rows))
+    except Exception:
+        pass                                     # never let the error list break the thing that failed
+
+
+def recent_errors():
+    with _ERR_LOCK:
+        if _ERRS["rows"] is None:
+            _ERRS["rows"] = read_json(DATA / "recent_errors.json", []) or []
+        return list(_ERRS["rows"])
 
 
 def write_atomic(path, text):
@@ -1933,6 +1965,83 @@ def pickups_now(reason, team=None):
         log(f"pickups failed: {type(e).__name__}: {e}")
 
 
+def control_facts():
+    """Everything Ryft Control shows, from what the server already has: files on the volume, memory and environment
+    variables. No outside calls, so opening it costs nothing extra on Railway."""
+    import apns
+    import backup as BK
+    import control as CTL
+    now = time.time()
+    names = dict(league_teams())
+    friends = []
+    for t in friend_live_teams():
+        friends.append({"name": names.get(t, f"Team {t}"), "age_min": data_age_min(t), "why": None})
+    others = other_live_teams()
+    for k in others:                                # other leagues' teams: their own page knows the team's name
+        nm = (read_json(live_dir(k) / "data.json", {}) or {}).get("me") or k
+        friends.append({"name": str(nm), "age_min": data_age_min(k), "why": ST["team_why"].get(k)})
+    for k, why in list(ST["team_why"].items()):
+        if k not in others:
+            friends.append({"name": str(k), "age_min": None, "why": why})
+    d = dict(daily_status(None))
+    sf = DATA / "daily_send.json"
+    if d["state"] == "sent" and sf.exists():
+        d["sent_at"] = sf.stat().st_mtime
+    hour = alert_prefs(None)["hour"]
+    d["hour_text"] = "Noon" if hour == 12 else f"{(hour % 12) or 12} {'AM' if hour < 12 else 'PM'}"
+    bst = BK._state(DATA)
+
+    def utc(s):
+        try:
+            from datetime import timezone
+            return datetime.strptime(s, "%Y-%m-%d %H:%M:%S").replace(tzinfo=timezone.utc).timestamp()
+        except Exception:
+            return None
+    last = dict(bst.get("last") or {})
+    if last.get("off"):
+        last = {}
+    if last:
+        last["at"] = utc(last.get("at") or "")
+    try:
+        rows = json.loads(ALERT_LOG.read_text(encoding="utf-8"))
+    except Exception:
+        rows = []
+    subs = load_subs()
+    try:
+        du = shutil.disk_usage(DATA)
+        disk = {"free": du.free, "total": du.total}
+    except OSError:
+        disk = {}
+    E = os.environ
+    return {
+        "now": now, "boot": BOOT_AT, "repo": REPO,
+        "owner": {"age_min": data_age_min(None), "building": bool(ST["building"]), "last_error": ST["last_error"],
+                  "login_expired": ST["login"], "runs": load_runs()[-6:]},
+        "friends": friends, "daily": d,
+        "backup": {"missing": BK.missing(), "last": last, "last_ok": utc(bst.get("last_ok") or ""),
+                   "fails": int(bst.get("fails") or 0), "keep_days": BK.KEEP_DAYS,
+                   "bucket": (E.get("BACKUP_BUCKET") or "").strip()},
+        "errors": recent_errors(),
+        "sentry": {"dsn": bool(MON.DSN), "on": MON.on()},
+        "uptime": dict(UPTIME_HIT),
+        "deploy": {"sha": E.get("RAILWAY_GIT_COMMIT_SHA") or "", "msg": E.get("RAILWAY_GIT_COMMIT_MESSAGE") or "",
+                   "branch": E.get("RAILWAY_GIT_BRANCH") or "", "project_id": E.get("RAILWAY_PROJECT_ID") or "",
+                   "region": E.get("RAILWAY_REPLICA_REGION") or ""},
+        "disk": disk,
+        "espn": {"set": bool(E.get("ESPN_S2") or E.get("ESPN_2")) and bool(E.get("SWID")), "expired": ST["login"],
+                 "league": HOME["league"], "team": OWNER_TEAM},
+        "push": {"on": SEND_ALERTS, "phones": len(subs),
+                 "recent": [{"at": r.get("at"), "title": r.get("title"), "n": len(r.get("phones") or []),
+                             "ok": sum(1 for x in r.get("phones") or [] if x.get("ok"))} for r in rows[-5:]]},
+        "apns": {"configured": apns.configured(), "team_id": (E.get("APNS_TEAM_ID") or "").strip(),
+                 "devices": sum(1 for x in subs if x.get("apns"))},
+        "secrets": CTL.secrets_set(E),
+    }
+
+
+UPTIME_HIT = {"last_at": None}                 # the outside uptime check's last visit to /health (memory only)
+
+
 def owner_page(name):
     """The owner's private pages (never published, never in the app): the backtest report and the track record."""
     hist = DATA / "history"
@@ -2544,6 +2653,9 @@ class Handler(BaseHTTPRequestHandler):
     def do_GET(self):
         path = unquote(urlparse(self.path).path)
         if path == "/health":                       # outside uptime check (Better Stack): up or not, nothing else
+            ua = (self.headers.get("User-Agent") or "").lower()
+            if "better" in ua or "uptime" in ua:      # Better Stack's checker; Railway's own healthcheck doesn't count
+                UPTIME_HIT["last_at"] = time.time()
             age = data_age_min()
             if loop_stalled():
                 return self.json({"ok": False, "age_min": None if age is None else round(age),
@@ -2595,6 +2707,10 @@ class Handler(BaseHTTPRequestHandler):
                 return self.send(404, b"Not found", "text/plain")
             if path == "/admin/invite":
                 return self.send(200, invite_page(), "text/html; charset=utf-8", {"Cache-Control": "no-store"})
+            if path == "/admin/control":                           # Ryft Control: the owner's status page
+                import control as CTL
+                return self.send(200, CTL.page(control_facts()).encode(), "text/html; charset=utf-8",
+                                 {"Cache-Control": "no-store"})
             if path == "/admin/accuracy.csv":                      # projection tracker, every player-game, for a sheet
                 import accuracy as AC
                 return self.send(200, AC.csv_text(DATA / "accuracy").encode(), "text/csv; charset=utf-8",
