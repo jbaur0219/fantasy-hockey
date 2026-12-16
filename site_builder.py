@@ -60,8 +60,6 @@ def build_site_data(cfg, data, league, standings, now_ms):
             logos[t.get("id")] = lg
     with ThreadPoolExecutor(max_workers=6) as ex:
         hues = dict(zip(logos, ex.map(LC.hue_for_logo, logos.values())))
-        mine = {k: v for k, v in logos.items() if k == cfg["team"]}          # Appearance > Your team needs a second color
-        hues2 = dict(zip(mine, ex.map(LC.hue2_for_logo, mine.values())))
 
     teams = []
     for t in data["roster"].get("teams", []):
@@ -75,7 +73,7 @@ def build_site_data(cfg, data, league, standings, now_ms):
         block = [int(k) for k, v in tb.items() if v == "ON_THE_BLOCK"]      # NORMAL = not actually offered
         logo = m.get("logo") or t.get("logo") or ""
         logo = logo if isinstance(logo, str) and logo.startswith("https://") else ""   # ESPN's team picture; blank -> initials
-        teams.append({"id": tid, "name": D.team_label(m) if m else f"Team {tid}", "logo": logo, "hue": hues.get(tid), **({"hue2": hues2[tid]} if hues2.get(tid) is not None else {}), "rec": f"{w}-{l}-{ti}",
+        teams.append({"id": tid, "name": D.team_label(m) if m else f"Team {tid}", "logo": logo, "hue": hues.get(tid), "rec": f"{w}-{l}-{ti}",
                       "w": w, "pf": r3(pf), "me": tid == cfg["team"], "block": block,
                       "players": [slim(p, standings) for p in players]})
 

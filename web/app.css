@@ -2461,3 +2461,6 @@ button.rk:active,#modal button.rk:active{background:var(--fill4);box-shadow:0 0 
 /* "Cold" means ice, not your accent: it keeps the signature blue whatever accent you pick */
 :root{--ice:#1463ff}@media (prefers-color-scheme:dark){:root{--ice:#4aa3ff}}
 .rd-fm.cold{color:var(--ice)}
+/* Look: a compact segmented control right in the Settings row */
+.st-look .ap-seg{flex:none;margin:0;width:200px}
+.st-look .ap-seg button{min-height:30px;font-size:13px}

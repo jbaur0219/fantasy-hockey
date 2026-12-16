@@ -4317,10 +4317,9 @@ function cfgHtml(){
   h+=cfgHero(u,name,tn);
   if(!u&&CFG.auth)h+=cfgSec('',cfgRow('<span class="st-blue">Sign in</span>','',{tag:'button',attr:' data-set="in"'}));
   if(u&&u.teams)h+=cfgTeams(u.teams);
-  var lk=AP_LOOK.filter(function(o){return o[0]===AP.look;})[0];
-  h+=cfgSec('Appearance',cfgRow('Accent color','<span class="st-v">'+esc(apName())+'</span><span class="st-dot" style="background:'+apSwatch(apColor(AP.acc,AP.nhl))+'"></span>',{tag:'button',attr:' data-set="look"',go:1,ic:cfgIc('palette')})
-    +cfgRow('App icon','<span class="st-v">'+esc((ALT_ICONS.filter(function(i){return i[0]===AP.icon;})[0]||ALT_ICONS[0])[1])+'</span><img class="st-aic" src="'+apIconSrc(AP.icon)+'" alt="">',{tag:'button',attr:' data-set="look"',go:1,ic:cfgIc('appicon')})
-    +cfgRow('Look','<span class="st-v">'+(lk?lk[1]:'Automatic')+'</span>',{tag:'button',attr:' data-set="look"',go:1,ic:cfgIc('moon')})
+  h+=cfgSec('Appearance',cfgRow('Accent color','<span class="st-v">'+esc(apName())+'</span><span class="st-dot" style="background:'+apSwatch(apColor(AP.acc,AP.nhl))+'"></span>',{tag:'button',attr:' data-set="acc"',go:1,ic:cfgIc('palette')})
+    +cfgRow('App icon','<span class="st-v">'+esc((ALT_ICONS.filter(function(i){return i[0]===AP.icon;})[0]||ALT_ICONS[0])[1])+'</span><img class="st-aic" src="'+apIconSrc(AP.icon)+'" alt="">',{tag:'button',attr:' data-set="icon"',go:1,ic:cfgIc('appicon')})
+    +'<div class="row st-r st-hi st-look">'+cfgIc('moon')+'<div class="row-m"><div class="row-t">Look</div></div>'+apLookSeg()+'</div>'
     +'<label class="row st-r st-hi">'+cfgIc('photo')+'<div class="row-m"><div class="row-t">Player photos</div></div><input type="checkbox" id="phSw"'+(UI.photos?' checked':'')+'></label>');
   var ap=CFG.ap;
   if(ap){
@@ -4368,19 +4367,18 @@ function cfgTeams(T){
 /* ---------- Appearance (2026-12-16, Jack approved the mockups in /mnt/project-files/screens/personalize/: "I also want to
    make the app feel more personalized"). Saved on this phone (fh_look): an accent color, a Home Screen icon and Light /
    Dark / Automatic. The accent only re-tints the identity accents (--tint, --grad, --glow and the page glow); team colors,
-   scores and green/red never change, and red or green accents are never offered because they mean bad/good here:
-   "Your team" falls back to the logo's second color (hue2 from logocolor.py), then Graphite; NHL teams whose main color
-   is red or green list their secondary color instead. */
+   scores and the green/red of good/bad numbers and badges never change. Teams use their real main color, red and green
+   included (user, 2026-12-16: "too many teams are grey... dallas should be green, canes red"). */
 var AP={acc:'ice',nhl:'',icon:'ice',look:'auto'};
 var AP_ACC=[['ice','Ice'],['team','Your team'],['gold','Gold','#f29a00'],['graphite','Graphite','#6d7686']];
-var NHL_ACC=[['ANA','Anaheim Ducks','#F47A38'],['BOS','Boston Bruins','#FFB81C'],['BUF','Buffalo Sabres','#003087'],['CGY','Calgary Flames','#F1BE48'],
-  ['CAR','Carolina Hurricanes','#A2AAAD'],['CHI','Chicago Blackhawks','#FF671F'],['COL','Colorado Avalanche','#236192'],['CBJ','Columbus Blue Jackets','#002654'],
-  ['DAL','Dallas Stars','#8F8F8C'],['DET','Detroit Red Wings','#A2AAAD'],['EDM','Edmonton Oilers','#FF4C00'],['FLA','Florida Panthers','#B9975B'],
-  ['LAK','Los Angeles Kings','#A2AAAD'],['MIN','Minnesota Wild','#EAAA00'],['MTL','Montréal Canadiens','#192168'],['NSH','Nashville Predators','#FFB81C'],
-  ['NJD','New Jersey Devils','#7A7A7A'],['NYI','New York Islanders','#00539B'],['NYR','New York Rangers','#0038A8'],['OTT','Ottawa Senators','#C2912C'],
+var NHL_ACC=[['ANA','Anaheim Ducks','#F47A38'],['BOS','Boston Bruins','#FFB81C'],['BUF','Buffalo Sabres','#003087'],['CGY','Calgary Flames','#C8102E'],
+  ['CAR','Carolina Hurricanes','#CC0000'],['CHI','Chicago Blackhawks','#CF0A2C'],['COL','Colorado Avalanche','#6F263D'],['CBJ','Columbus Blue Jackets','#002654'],
+  ['DAL','Dallas Stars','#006847'],['DET','Detroit Red Wings','#CE1126'],['EDM','Edmonton Oilers','#FF4C00'],['FLA','Florida Panthers','#C8102E'],
+  ['LAK','Los Angeles Kings','#A2AAAD'],['MIN','Minnesota Wild','#154734'],['MTL','Montréal Canadiens','#AF1E2D'],['NSH','Nashville Predators','#FFB81C'],
+  ['NJD','New Jersey Devils','#CE1126'],['NYI','New York Islanders','#00539B'],['NYR','New York Rangers','#0038A8'],['OTT','Ottawa Senators','#C52032'],
   ['PHI','Philadelphia Flyers','#F74902'],['PIT','Pittsburgh Penguins','#FCB514'],['SJS','San Jose Sharks','#006D75'],['SEA','Seattle Kraken','#68A2B9'],
   ['STL','St. Louis Blues','#002F87'],['TBL','Tampa Bay Lightning','#002868'],['TOR','Toronto Maple Leafs','#00205B'],['UTA','Utah Mammoth','#71AFE5'],
-  ['VAN','Vancouver Canucks','#00205B'],['VGK','Vegas Golden Knights','#B4975A'],['WSH','Washington Capitals','#041E42'],['WPG','Winnipeg Jets','#004C97']];
+  ['VAN','Vancouver Canucks','#00205B'],['VGK','Vegas Golden Knights','#B4975A'],['WSH','Washington Capitals','#C8102E'],['WPG','Winnipeg Jets','#004C97']];
 var ALT_ICONS=[['ice','Ice','apple-touch-icon-v5.png'],['midnight','Midnight','icon-midnight-180.png'],['light','Light','icon-light-180.png'],
   ['chrome','Chrome','icon-chrome-180.png'],['gold','Gold','icon-gold-180.png']];
 var AP_LOOK=[['auto','Automatic'],['light','Light'],['dark','Dark']];
@@ -4392,7 +4390,6 @@ function apLoad(){
       var u=new URL(location.href);u.searchParams.delete('look');history.replaceState(history.state,'',u.pathname+u.search+u.hash);}}catch(e){}
 }
 function apSave(){try{localStorage.setItem('fh_look',JSON.stringify(AP));}catch(e){}}
-function apBad(h){h=((h%360)+360)%360;return h<16||h>=335||(h>=80&&h<=165);}
 function apHsl(hex){
   var n=parseInt(hex.slice(1),16),r=(n>>16&255)/255,g=(n>>8&255)/255,b=(n&255)/255,mx=Math.max(r,g,b),mn=Math.min(r,g,b),l=(mx+mn)/2,h=0,s=0,d=mx-mn;
   if(d){s=d/(1-Math.abs(2*l-1));h=mx===r?((g-b)/d)%6:mx===g?(b-r)/d+2:(r-g)/d+4;h*=60;if(h<0)h+=360;}
@@ -4402,19 +4399,18 @@ function apMe(){var me=null;((typeof D!=="undefined"&&D&&D.teams)||[]).forEach(f
 /* the accent as [hue, saturation, lightness], or null for Ice (the stylesheet's own colors) */
 function apColor(k,nhl){
   if(k==='team'){var me=apMe();if(!me)return null;var h=teamHue(me);
-    if(apBad(h))h=me.hue2!=null&&!apBad(me.hue2)?me.hue2:null;
-    return h==null?apHsl('#6d7686'):[h,78,46];}
+    return [h,78,46];}
   if(k==='nhl'){var t=NHL_ACC.filter(function(x){return x[0]===nhl;})[0];return t?apHsl(t[2]):null;}
   var a=AP_ACC.filter(function(x){return x[0]===k;})[0];return a&&a[2]?apHsl(a[2]):null;
 }
 function apSwatch(c){
   if(!c)return 'linear-gradient(135deg,#2f5bff,#1a8cff 52%,#17b2ee)';
   var h=c[0],s=c[1],l=Math.max(34,Math.min(50,c[2]));
-  return 'linear-gradient(135deg,hsl('+h+' '+s+'% '+(l-4)+'%),hsl('+h+' '+s+'% '+(l+4)+'%) 52%,hsl('+((h+14)%360)+' '+s+'% '+Math.min(70,l+12)+'%))';
+  return 'linear-gradient(135deg,hsl('+h+' '+s+'% '+(l-4)+'%),hsl('+h+' '+s+'% '+(l+4)+'%) 52%,hsl('+((h+6)%360)+' '+s+'% '+Math.min(66,l+10)+'%))';
 }
 function apCss(c){
   if(!c)return '';
-  var h=c[0],s=Math.max(c[1],8),l=Math.max(34,Math.min(48,c[2])),ld=Math.max(60,Math.min(70,l+20)),h2=(h+14)%360,
+  var h=c[0],s=Math.max(c[1],8),l=Math.max(34,Math.min(48,c[2])),ld=Math.max(60,Math.min(70,l+20)),h2=(h+6)%360,
       hsl=function(hh,ss,ll,a){return 'hsl('+hh+' '+ss+'% '+ll+'%'+(a!=null?' / '+a:'')+')';};
   return ':root{--tint:'+hsl(h,s,l)+';--grad:'+apSwatch(c).replace('135deg','120deg')+';--glow:'+hsl(h,s,50,.4)
     +';--si-glw:'+hsl(h,s,50,.16)+';--si-glw2:'+hsl(h2,s,55,.11)+'}'
@@ -4456,28 +4452,34 @@ function apName(){
 function apLink(){return location.origin+location.pathname+'?look='+[AP.acc,AP.nhl,AP.icon,AP.look].map(encodeURIComponent).join('.');}
 var AP_CHECK='<svg viewBox="0 0 28 28"><path class="s" d="M7 14.6l4.6 4.6L21.2 9.2"/></svg>';
 function apPage(){
-  var me=apMe(),tc=apColor('team'),h='<div class="st-t">Appearance</div>';
+  var me=apMe(),tc=apColor('team'),h='<div class="st-t">Accent color</div>';
   h+='<div class="ap-pv" aria-hidden="true"><div class="ap-pvr"><img data-appic="1" src="'+apIconSrc(AP.icon)+'" alt=""><b>RYFT</b></div>'
     +'<div class="ap-chips"><span class="on">Today</span><span>Tomorrow</span><span>Week</span></div><div class="ap-btn">Do it in ESPN</div></div>';
-  h+=cfgSec('Accent color','<div class="ap-sw">'+AP_ACC.map(function(a){
+  h+=cfgSec('','<div class="ap-sw">'+AP_ACC.map(function(a){
       var on=AP.acc===a[0];
       return '<button type="button" class="ap-c'+(on?' on':'')+'" data-acc="'+a[0]+'" aria-pressed="'+on+'"><i style="background:'+apSwatch(a[0]==='team'?tc:apColor(a[0]))+'"></i>'+esc(a[1])+'</button>';}).join('')+'</div>'
     +cfgRow('NHL team colors','<span class="st-v">'+(AP.acc==='nhl'?esc(apName()):'Pick a team')+'</span>',{tag:'button',attr:' data-set="nhl"',go:1}),
     'Colors buttons, the day you pick and the Ryft wordmark.'+(me?' Your team uses your league logo’s color.':'')+' Scores, team colors and green/red never change.');
-  h+=cfgSec('App icon','<div class="ap-ic">'+ALT_ICONS.map(function(i){var on=AP.icon===i[0];
+  return h;
+}
+function apIconPage(){
+  var h='<div class="st-t">App icon</div>';
+  h+=cfgSec('','<div class="ap-ic">'+ALT_ICONS.map(function(i){var on=AP.icon===i[0];
       return '<button type="button" class="ap-c'+(on?' on':'')+'" data-icon="'+i[0]+'" aria-pressed="'+on+'"><i><img src="'+i[2]+'" alt=""></i>'+esc(i[1])+'</button>';}).join('')+'</div>',
     CFG.icMsg?CFG.icMsg:'Changes the icon inside Ryft right away. iPhone keeps the Home Screen icon from when you added Ryft, so pick one to see how to swap it.');
-  if(CFG.icMsg)h+='<div class="sec st-sec ap-re"><div class="grp">'+cfgRow('<span class="st-blue">Copy link for Safari</span>','<span class="st-v" id="apCopy"></span>',{tag:'button',attr:' data-set="apcopy"'})+'</div></div>';
-  h+=cfgSec('Look','<div class="ap-seg" role="radiogroup">'+AP_LOOK.map(function(o){var on=AP.look===o[0];
-      return '<button type="button" role="radio" aria-checked="'+on+'"'+(on?' class="on"':'')+' data-lookm="'+o[0]+'">'+o[1]+'</button>';}).join('')+'</div>'
-);
+  if(CFG.icMsg&&appStandalone())h+='<div class="sec st-sec ap-re"><div class="grp">'+cfgRow('<span class="st-blue">Copy link for Safari</span>','<span class="st-v" id="apCopy"></span>',{tag:'button',attr:' data-set="apcopy"'})+'</div></div>';
   return h;
+}
+/* Look sits in Settings itself, as a segmented control (no page of its own) */
+function apLookSeg(){
+  return '<div class="ap-seg" role="radiogroup" aria-label="Look">'+AP_LOOK.map(function(o){var on=AP.look===o[0];
+    return '<button type="button" role="radio" aria-checked="'+on+'"'+(on?' class="on"':'')+' data-lookm="'+o[0]+'">'+o[1]+'</button>';}).join('')+'</div>';
 }
 function apNhlPage(){
   return '<div class="st-t">NHL team colors</div>'+cfgSec('',NHL_ACC.map(function(t){
     var on=AP.acc==='nhl'&&AP.nhl===t[0];
     return cfgRow(esc(t[1]),on?'<span class="st-ok">'+AP_CHECK+'</span>':'',{tag:'button',attr:' data-nhl="'+t[0]+'"',ic:'<span class="ap-dot" style="background:'+apSwatch(apHsl(t[2]))+'"></span>'});}).join(''),
-    'Teams whose main color is red or green use their second color, since red and green mean bad and good in Ryft.');
+    'Each team’s main color.');
 }
 function apPaint(k){var st=document.querySelector('#modal.open .st-box .st');
   if(st&&!st.querySelector('.st-acct')){var x=document.createElement('div');x.innerHTML=cfgPage(k);uiMorph(st,x.querySelector('.st').innerHTML);cfgWire();}}
@@ -4491,14 +4493,15 @@ document.addEventListener('click',function(e){
     CFG.icMsg=appStandalone()?'To put it on your Home Screen: tap Copy link for Safari, open Safari and paste it, tap Share, then Add to Home Screen. Then press and hold the old Ryft icon and remove it.'
       :'To put it on your Home Screen: tap Share, then Add to Home Screen. If Ryft is already there, press and hold the old icon and remove it.';}
   apSave();apApply();
-  apPaint(t.hasAttribute('data-nhl')?'nhl':'look');
+  if(t.hasAttribute('data-lookm'))cfgRepaint();else apPaint(t.hasAttribute('data-nhl')?'nhl':t.hasAttribute('data-icon')?'icon':'acc');
 });
 apLoad();
 try{apApply();}catch(e){}
 function cfgPage(k){
-  var bk=k==='nhl'?['lookback','Appearance']:['back','Settings'];
+  var bk=k==='nhl'?['lookback','Accent color']:['back','Settings'];
   var h='<div class="gm-bk"><button type="button" class="gm-back" data-set="'+bk[0]+'" aria-label="Back to '+bk[1]+'">'+SF.chev+'<span>'+bk[1]+'</span></button></div><div class="st">';
-  if(k==='look')h+=apPage();
+  if(k==='acc')h+=apPage();
+  else if(k==='icon')h+=apIconPage();
   else if(k==='nhl')h+=apNhlPage();
   else if(k==='users'){
     var U=CFG.users,tn={};(D.teams||[]).forEach(function(t){tn[t.id]=t.name;});
@@ -4633,9 +4636,10 @@ document.addEventListener('click',function(e){
   var t=e.target&&e.target.closest&&e.target.closest('#modal [data-set]');if(!t)return;
   var k=t.getAttribute('data-set');
   if(k==='terms'||k==='health'||k==='add'||k==='kind'){CFG.lkErr='';cfgShow(cfgPage(k),'r');return;}
-  if(k==='look'){CFG.icMsg='';cfgShow(cfgPage('look'),'r');return;}
+  if(k==='acc'){cfgShow(cfgPage('acc'),'r');return;}
+  if(k==='icon'){CFG.icMsg='';cfgShow(cfgPage('icon'),'r');return;}
   if(k==='nhl'){cfgShow(cfgPage('nhl'),'r');return;}
-  if(k==='lookback'){cfgShow(cfgPage('look'),'l');return;}
+  if(k==='lookback'){cfgShow(cfgPage('acc'),'l');return;}
   if(k==='apcopy'){var cm=document.getElementById('apCopy'),ln=apLink();
     if(navigator.clipboard)navigator.clipboard.writeText(ln).then(function(){if(cm)cm.textContent='Copied';}).catch(function(){if(cm)cm.textContent=ln;});
     else if(cm)cm.textContent=ln;
