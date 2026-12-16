@@ -12,7 +12,7 @@ from test_trade_open_spot import FNS, FAS, RULES, p, roster
 
 
 def run(cases, mode):
-    js = _js(FNS, ["BAD", "VMODE", "BC", "BENCH_FIT", "RET_SLIP", "RET_GUESS"]) + """
+    js = _js(FNS, ["BAD", "VMODE", "BC", "BENCH_FIT", "RET_SLIP", "RET_GUESS", "FA_REAL"]) + """
 var I=JSON.parse(require('fs').readFileSync(0,'utf8'));var D={fas:I.fas,rules:I.rules,gros:I.gros,grosw:16};
 VMODE=I.mode;
 process.stdout.write(JSON.stringify(I.cases.map(function(c){BC={};return lineupWithFA(c,1);})));"""
