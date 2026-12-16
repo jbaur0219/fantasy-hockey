@@ -5067,9 +5067,11 @@ function glPane(p,all){
 }
 function pcTabSet(t){
   UI.pct=t;
-  var s=$('#modal .pcseg');if(!s)return;
+  /* only the player card on top: a card pushed over a matchup or game page sits in the same sheet, and the page
+     underneath has its own segmented control (Tonight / Week), which "#modal .pcseg" found first (2026-12-16) */
+  var r=shScr(),b0=r&&r.querySelector('.pcseg [data-pct]'),s=b0&&b0.parentNode;if(!s)return;
   s.classList.toggle('two',t==='gl');
-  $$('#modal .pcseg button').forEach(function(b){var on=b.getAttribute('data-pct')===t;b.classList.toggle('on',on);b.setAttribute('aria-selected',on?'true':'false');});
+  [].forEach.call(s.querySelectorAll('button'),function(b){var on=b.getAttribute('data-pct')===t;b.classList.toggle('on',on);b.setAttribute('aria-selected',on?'true':'false');});
   var ov=$('#pcOv'),gl=$('#pcGl');if(ov)ov.hidden=t!=='ov';if(gl)gl.hidden=t!=='gl';
   if(t==='gl'&&gl){
     var id=gl.getAttribute('data-id'),p=ALL[id];if(!p)return;
