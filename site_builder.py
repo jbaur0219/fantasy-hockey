@@ -125,7 +125,15 @@ window.addEventListener('error',function(e){if(window.FH_UP)return;var t=e&&e.ta
 function tries(){try{var o=JSON.parse(sessionStorage.getItem(K)||'null');if(o&&Date.now()-o.t<120000)return o.n;}catch(e){}return 0;}
 function fail(){if(shown)return;shown=1;var w=document.querySelector('.wrap');if(!w)return;
   var net=st==='data'||st==='dfail'||st==='file';
-  w.insertAdjacentHTML('afterbegin','<div class="card" id="fhfail" style="margin:calc(env(safe-area-inset-top) + 24px) 0 12px"><div class="cin"><b>'+(net?'Couldn’t load the app':'The app couldn’t start')+'</b><div class="muted" style="margin-top:6px">'+(net?'Check your signal, then try again.':'Try again. If it keeps happening, send a screenshot of this.')+(err&&!net?'<br><span style="font-size:12px">'+err.replace(/[<&]/g,'')+'</span>':'')+'</div><button type="button" onclick="try{sessionStorage.removeItem(\''+K+'\')}catch(e){}location.reload()" style="margin-top:12px;padding:10px 18px;border-radius:12px;border:0;background:var(--accent,#0a84ff);color:#fff;font:inherit;font-weight:600">Try again</button></div></div>');
+  /* a small hero like the setup pages (2026-12-16): orange symbol tile, short title, one line, a capsule Try again;
+     inline styles too, so it still looks right if the stylesheet is what failed */
+  var ic=net?'<path d="M4 11.5a14.5 14.5 0 0 1 20 0M7.6 15.2a9.4 9.4 0 0 1 12.8 0M11.2 18.9a4.3 4.3 0 0 1 5.6 0" fill="none" stroke="#fff" stroke-width="2.6" stroke-linecap="round"/><circle cx="14" cy="22.4" r="1.8" fill="#fff"/>'
+    :'<path d="M14 8v7.5M14 19.6v.1" fill="none" stroke="#fff" stroke-width="3" stroke-linecap="round"/>';
+  w.insertAdjacentHTML('afterbegin','<div class="card" id="fhfail" style="margin:calc(env(safe-area-inset-top) + 24px) 0 12px"><div class="emh" style="display:flex;flex-direction:column;align-items:center;text-align:center;padding:22px 14px 18px">'
+    +'<span class="emh-t wn" style="width:52px;height:52px;border-radius:15px;display:grid;place-items:center;margin-bottom:12px;background:linear-gradient(180deg,#ffb340,#ff9500)"><svg viewBox="0 0 28 28" width="28" height="28">'+ic+'</svg></span>'
+    +'<b style="font-size:19px;font-weight:700;letter-spacing:-.02em">'+(net?'Can’t reach Ryft':'Ryft couldn’t start')+'</b>'
+    +'<span style="font-size:15px;line-height:20px;opacity:.7;margin-top:4px;max-width:290px">'+(net?'Check your signal, then try again.':'Try again. If it keeps happening, send a screenshot of this.')+(err&&!net?'<br><span style="font-size:12px">'+err.replace(/[<&]/g,'')+'</span>':'')+'</span>'
+    +'<button type="button" onclick="try{sessionStorage.removeItem(\''+K+'\')}catch(e){}location.reload()" style="margin-top:16px;min-height:48px;padding:0 28px;border-radius:999px;border:0;background:linear-gradient(120deg,#2f5bff,#1a8cff 52%,#17b2ee);color:#fff;font:inherit;font-size:17px;font-weight:700;box-shadow:0 10px 24px -8px rgba(26,120,255,.5)">Try again</button></div></div>');
   window.scrollTo(0,0);}
 function recover(){if(window.FH_UP||shown)return;var n=tries();
   if(n<2){try{sessionStorage.setItem(K,JSON.stringify({n:n+1,t:Date.now()}));sessionStorage.removeItem('fh_pre');}catch(e){}shown=1;location.reload();}
