@@ -2228,6 +2228,8 @@ label.hap input{position:absolute;width:1px;height:1px;margin:0;opacity:0;pointe
 .mu-c[data-mpl]:active{background-color:rgba(127,127,127,.16);transition:none}
 @media (prefers-reduced-motion:reduce){#modal .shl.sw-in>*{animation:none!important}}
 #modal .shl.pushing #pcOv,#modal .shl.pushing #pcGl{animation:none}
+/* Settings pages push the same way; they keep the Settings background */
+#modal .box.st-box>.shl{background-color:var(--bg)}
 
 /* =====================================================================================================
    Broadcast identity (2026-12-15, Jack: "I absolutely love the apple theme... build off it", "a cool sports tech company look";
@@ -2678,3 +2680,14 @@ html.op-play #v-today .sb:before{content:'';position:absolute;inset:0;z-index:-1
 .rk2 .rk-l{margin-top:2px}
 .rk-chev{flex:none;width:7px;height:12px;fill:none;stroke:var(--label3,var(--muted));stroke-width:2;stroke-linecap:round;stroke-linejoin:round}
 #modal .rk.rk2:after{display:none}
+
+/* Swipe back on the main screens (nuBuild in app.js): a still copy of the screen you return to sits under the one you
+   leave, which carries the background and a shadow on its edge. Transform and opacity only while the finger moves. */
+html.nu-on .wrap:not(.nu-w){background:transparent!important}
+.nu-c{position:fixed;inset:0;z-index:-2;overflow:hidden auto;scrollbar-width:none;pointer-events:none;background:var(--bg);will-change:transform}
+.nu-c::-webkit-scrollbar{display:none}
+.nu-c *{animation:none!important;transition:none!important}
+.nu-c .nu-w{min-height:100%}
+.nu-dim{position:fixed;inset:0;z-index:-2;background:#000;opacity:0;pointer-events:none}
+.nu-bd{position:fixed;inset:0;z-index:-1;pointer-events:none;background-color:var(--bg);background-image:var(--si-glow);background-repeat:no-repeat;
+  box-shadow:-10px 0 30px rgba(0,0,0,.16);will-change:transform}

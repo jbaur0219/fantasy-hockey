@@ -39,6 +39,17 @@ class BackBar(unittest.TestCase):
         self.assertIn("touchstart", b)                     # edge swipe
         self.assertIn("pageshow", b)                       # a restored page isn't left slid away
 
+    def test_iphone_swipe_back_is_never_doubled(self):
+        # iPhone draws its own swipe back when there is a page to go back to; ours on top of it left black gaps
+        # (user, 2026-12-16, Ryft Control > Settings), so ours stands down there
+        b = pagenav.bar("/")
+        self.assertIn("SYS=IOS&&!NAT&&history.length>1", b)
+        self.assertIn("if(SYS||e.touches.length!==1", b)
+        js = (ROOT / "web" / "app.js").read_text(encoding="utf-8")
+        self.assertIn("function cfgGo(k)", js)              # Settings pages push over Settings (page underneath shows)
+        self.assertIn("function nuBuild(to)", js)           # main screens: the screen you return to is under the swipe
+        self.assertIn("sessionStorage.setItem('fh_ret_y'", js)  # the sheet comes back exactly as iPhone's picture showed it
+
     def test_app_sheets_swipe_back(self):
         js = (ROOT / "web" / "app.js").read_text(encoding="utf-8")
         self.assertIn("function cfgReturn()", js)

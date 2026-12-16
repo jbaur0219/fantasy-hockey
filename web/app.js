@@ -2751,7 +2751,7 @@ function showTab(n){
   glThumb(same&&UI.booted);
   var lt=document.getElementById('lhT'),gt=document.getElementById('gnT');if(lt)lt.textContent=V.label;if(gt)gt.textContent=V.label;pzHead();
   glLens(UI.booted&&pv!==v);
-  if(moved)glEnter(document.getElementById('s-'+v+'-'+s),dir);
+  if(moved&&!NAV.quiet)glEnter(document.getElementById('s-'+v+'-'+s),dir);
   try{history.replaceState(null,'','#'+v+(V.subs.length>1?'/'+s:''));}catch(e){}
   if(UI.booted&&pv!==v)window.scrollTo(0,0);
   UI.booted=true;
@@ -4745,7 +4745,7 @@ function apNhlPage(){
     return cfgRow(esc(t[1]),on?'<span class="st-ok">'+AP_CHECK+'</span>':'',{tag:'button',attr:' data-nhl="'+t[0]+'"',ic:'<span class="ap-dot" style="background:'+apSwatch(apHsl(t[2]))+'"></span>'});}).join(''),
     'Each team’s main color.');
 }
-function apPaint(k){var st=document.querySelector('#modal.open .st-box .st');
+function apPaint(k){var st=cfgTop();
   if(st&&!st.querySelector('.st-acct')){var x=document.createElement('div');x.innerHTML=cfgPage(k);uiMorph(st,x.querySelector('.st').innerHTML);cfgWire();}}
 document.addEventListener('click',function(e){
   var t=e.target&&e.target.closest&&e.target.closest('#modal [data-acc],#modal [data-icon],#modal [data-lookm],#modal [data-nhl]');
@@ -4914,7 +4914,23 @@ function pzRivalHtml(){
     +'<div class="row-m"><div class="row-t">'+esc(t.name)+'</div><div class="row-s">'+esc(sub.join(' · '))+'</div></div>'+right+(gi>=0?'<span class="rchev">'+SF.chev+'</span></button>':'</div>')+'</div></div>';
 }
 function pzRivalWeek(M){var t=pzRivalTeam();return !!(t&&M&&(M.opp_id===t.id||M.opp_name===t.name));}
-function pzPaint(k){var st=document.querySelector('#modal.open .st-box .st');
+/* Settings pages push over Settings like iOS (shlPush): the page on top is what a repaint changes; Settings itself sits
+   underneath, untouched until it shows again (cfgUnder) */
+function cfgTop(){if(!document.querySelector('#modal.open .st-box'))return null;var sc=shScr();return sc&&sc.querySelector('.st');}
+function cfgMainSt(){var bx=document.querySelector('#modal.open .st-box');if(!bx)return null;
+  for(var i=0;i<bx.children.length;i++)if(bx.children[i].classList.contains('st'))return bx.children[i];return null;}
+function cfgMorph(el,k){if(!el)return;var x=document.createElement('div');x.innerHTML=k?cfgPage(k):cfgHtml();var n=x.querySelector('.st');if(n)uiMorph(el,n.innerHTML);}
+/* the page about to show again (a back swipe started, or Back) is brought up to date first, so a value changed on the page
+   above (an accent, an hour) is already right as it slides back into view; covered pages keep their ids parked (shlIds) */
+function cfgUnder(bx){var s=bx&&bx._shl;if(!s||!bx.classList.contains('st-box'))return;
+  var el=s.under?s.under.querySelector('.st'):cfgMainSt(),k=s.under?s.under.getAttribute('data-cfg'):'';
+  if(!el||(s.under&&!k))return;cfgMorph(el,k);shlIds(el,1);}
+function cfgGo(k){
+  var lb=k==='nhl'?'Accent color':'Settings',h=cfgPage(k).replace(/^<div class="gm-bk">[\s\S]*?<\/button><\/div>/,'');
+  shlPush(lb,'Back to '+lb,function(){var bx=document.querySelector('#modal .box');
+    if(bx&&bx._shl){cfgShow(h);bx._shl.L.setAttribute('data-cfg',k);}else cfgShow(cfgPage(k),'r');});
+}
+function pzPaint(k){var st=cfgTop();
   if(st&&!st.querySelector('.st-acct')){var x=document.createElement('div');x.innerHTML=cfgPage(k);uiMorph(st,x.querySelector('.st').innerHTML);}}
 function cfgShow(html,dir){SH.dir=dir||null;var bx=sheetShow(html);if(bx)bx.classList.add('st-box');cfgWire();return bx;}
 function cfgOpen(back){
@@ -4930,11 +4946,11 @@ function cfgOpen(back){
     if(was!==JSON.stringify([CFG.me,CFG.auth]))cfgRepaint();
   }).catch(function(){});
 }
-function lkPaint(){var st=document.querySelector('#modal.open .st-box .st');
+function lkPaint(){var st=cfgTop();
   if(st&&!st.querySelector('.st-acct')){var x=document.createElement('div');x.innerHTML=cfgPage('kind');uiMorph(st,x.querySelector('.st').innerHTML);}}
 function cfgRepaint(){
-  var st=document.querySelector('#modal.open .st-box .st');
-  if(st&&st.querySelector('.st-acct')){var x=document.createElement('div');x.innerHTML=cfgHtml();uiMorph(st,x.querySelector('.st').innerHTML);cfgWire();}
+  var st=cfgMainSt(),bx=st&&st.parentNode;
+  if(st&&st.querySelector('.st-acct')){if(bx._shl)shlIds(st,0);cfgMorph(st,'');if(bx._shl)shlIds(st,1);else cfgWire();}
 }
 function cfgWire(){
   var ap=document.getElementById('apSw');
@@ -4968,9 +4984,9 @@ function cfgWhen(sec){var d=new Date(sec*1000),o={timeZone:'America/New_York'},
   return day+' '+d.toLocaleTimeString('en-US',Object.assign({hour:'numeric',minute:'2-digit'},o));}
 function usersLoad(){fetch('/api/users',{cache:'no-store',credentials:'same-origin'}).then(function(r){return r.ok?r.json():null;})
   .then(function(j){if(j&&j.users){CFG.users=j.users;usersRepaint();cfgRepaint();}}).catch(function(){});}
-function usersRepaint(){var st=document.querySelector('#modal.open .st-box .st');
+function usersRepaint(){var st=cfgTop();
   if(st&&st.querySelector('.st-t')&&st.querySelector('.st-t').textContent==='Friends'){var x=document.createElement('div');x.innerHTML=cfgPage('users');uiMorph(st,x.querySelector('.st').innerHTML);}}
-function refRepaint(){var st=document.querySelector('#modal.open .st-box .st');
+function refRepaint(){var st=cfgTop();
   if(st&&st.querySelector('[data-ref]')){var x=document.createElement('div');x.innerHTML=cfgPage('refer');uiMorph(st,x.querySelector('.st').innerHTML);}}
 document.addEventListener('click',function(e){
   var rm=e.target&&e.target.closest&&e.target.closest('#modal [data-rm]');
@@ -4989,7 +5005,11 @@ document.addEventListener('click',function(e){
       .catch(function(){CFG.ref={err:'No connection.'};refRepaint();});
     return;}
   var go=e.target&&e.target.closest&&e.target.closest('#modal [data-go]');
-  if(go){try{sessionStorage.setItem('fh_ret',String(Date.now()));sessionStorage.setItem('fh_ret_k',go.getAttribute('data-ret')||'add');}catch(x){}location.href=go.getAttribute('data-go');return;}
+  if(go){try{var gx=document.querySelector('#modal .box');sessionStorage.setItem('fh_ret',String(Date.now()));sessionStorage.setItem('fh_ret_k',go.getAttribute('data-ret')||'add');
+      sessionStorage.setItem('fh_ret_y',String(gx?Math.round((gx._shl?gx._shl.L:gx).scrollTop):0));
+      sessionStorage.setItem('fh_ret_me',JSON.stringify({me:CFG.me,auth:CFG.auth,connect:CFG.connect||null,ap:CFG.ap||null,apr:CFG.apr||null,users:CFG.users||null}));
+      sessionStorage.removeItem('fh_pop');}catch(x){}
+    location.href=go.getAttribute('data-go');return;}
   var tb=e.target&&e.target.closest&&e.target.closest('#modal [data-team]');
   if(tb){var key=tb.getAttribute('data-team'),cur=((CFG.me&&CFG.me.teams)||[]).filter(function(x){return x.active;})[0];
     if((cur&&cur.key===key)||CFG.sw)return;CFG.sw=key;CFG.swErr='';cfgRepaint();
@@ -5017,33 +5037,33 @@ document.addEventListener('click',function(e){
     return;}
   var t=e.target&&e.target.closest&&e.target.closest('#modal [data-set]');if(!t)return;
   var k=t.getAttribute('data-set');
-  if(k==='terms'||k==='health'||k==='add'||k==='kind'){CFG.lkErr='';cfgShow(cfgPage(k),'r');return;}
-  if(k==='acc'){cfgShow(cfgPage('acc'),'r');return;}
-  if(k==='dhour'){CFG.dhErr='';cfgShow(cfgPage('dhour'),'r');return;}
-  if(k==='rival'){cfgShow(cfgPage('rival'),'r');return;}
-  if(k==='icon'){CFG.icMsg='';cfgShow(cfgPage('icon'),'r');return;}
-  if(k==='nhl'){cfgShow(cfgPage('nhl'),'r');return;}
-  if(k==='lookback'){cfgShow(cfgPage('acc'),'l');return;}
+  if(k==='terms'||k==='health'||k==='add'||k==='kind'){CFG.lkErr='';cfgGo(k);return;}
+  if(k==='acc'){cfgGo('acc');return;}
+  if(k==='dhour'){CFG.dhErr='';cfgGo('dhour');return;}
+  if(k==='rival'){cfgGo('rival');return;}
+  if(k==='icon'){CFG.icMsg='';cfgGo('icon');return;}
+  if(k==='nhl'){cfgGo('nhl');return;}
+  if(k==='lookback'){if(shlBox()){shlPop('r');return;}cfgShow(cfgPage('acc'),'l');return;}
   if(k==='apcopy'){var cm=document.getElementById('apCopy'),ln=apLink();
     if(navigator.clipboard)navigator.clipboard.writeText(ln).then(function(){if(cm)cm.textContent='Copied';}).catch(function(){if(cm)cm.textContent=ln;});
     else if(cm)cm.textContent=ln;
     return;}
   if(k==='tour'){closeModal();setTimeout(tourShow,420);return;}
-  if(k==='refer'){CFG.ref={};cfgShow(cfgPage('refer'),'r');return;}
-  if(k==='users'){CFG.rm=null;CFG.uerr='';cfgShow(cfgPage('users'),'r');usersLoad();return;}
+  if(k==='refer'){CFG.ref={};cfgGo('refer');return;}
+  if(k==='users'){CFG.rm=null;CFG.uerr='';cfgGo('users');usersLoad();return;}
   if(k==='refsend'){var R=CFG.ref||{},m=document.getElementById('refMsg'),
       x='Here’s the fantasy hockey app I’ve been using. Open this on your iPhone in Safari, make an account, then tap Share, Add to Home Screen.';
     if(navigator.share)navigator.share({title:'Ryft',text:x,url:R.link}).catch(function(){});
     else if(navigator.clipboard)navigator.clipboard.writeText(x+' '+R.link).then(function(){if(m)m.textContent='Copied';}).catch(function(){});
     return;}
-  if(k==='back'){cfgOpen(true);return;}
+  if(k==='back'){if(shlBox()){shlPop('r');return;}cfgOpen(true);return;}
   if(k==='in'){location.href='/login?next='+encodeURIComponent(location.pathname+location.search);return;}
   if(k==='del'){if(!CFG.del){CFG.del=1;CFG.delErr='';cfgRepaint();return;}
     fetch('/api/account/delete',{method:'POST',credentials:'same-origin',headers:{'Content-Type':'application/json'},body:'{"confirm":"delete"}'})
-      .then(function(r){return r.json();}).then(function(j){if(j&&j.ok){updForget();if(NATIVE)RYFT.signOut();location.href='/login';return;}
+      .then(function(r){return r.json();}).then(function(j){if(j&&j.ok){updForget();if(NATIVE)RYFT.signOut();location.replace('/login');return;}
         CFG.del=0;CFG.delErr=(j&&j.error)||'That didn’t work.';cfgRepaint();}).catch(function(){CFG.del=0;CFG.delErr='No connection.';cfgRepaint();});
     return;}
-  if(k==='out'){updForget();fetch('/api/logout',{method:'POST',credentials:'same-origin',headers:{'Content-Type':'application/json'},body:'{}'}).then(function(){location.href='/login';}).catch(function(){});return;}
+  if(k==='out'){updForget();fetch('/api/logout',{method:'POST',credentials:'same-origin',headers:{'Content-Type':'application/json'},body:'{}'}).then(function(){location.replace('/login');}).catch(function(){});return;}
   if(k==='test'){var m=document.getElementById('stTest');if(m)m.textContent='Sending…';
     fetch('api/alerts/test',{method:'POST',headers:{'Content-Type':'application/json'},body:'{}'}).then(function(r){return r.json();}).then(function(j){
       if(m)m.textContent=j.ok?'Sent':'Didn’t arrive';}).catch(function(){if(m)m.textContent='No connection';});}
@@ -5052,13 +5072,28 @@ document.addEventListener('click',function(e){
 /* Back from Connect ESPN / Yahoo lands on Settings > Add a team, where you left (user, 2026-12-10: "There is no back button
    pages like this all need to have intuitive navigation"). Those pages go back with history.back(); when iOS reloads
    the app instead of restoring it, reopen the page the person tapped from. */
+function cfgRetDue(){try{var t=+sessionStorage.getItem('fh_ret')||0,nv=performance.getEntriesByType('navigation')[0];
+  return !!t&&Date.now()-t<36e5&&!!nv&&nv.type==='back_forward';}catch(e){return false;}}
+function cfgRetClear(){try{['fh_ret','fh_ret_k','fh_ret_y','fh_ret_me','fh_pop'].forEach(function(k){sessionStorage.removeItem(k);});}catch(e){}}
+/* The return is drawn on the very first frame, with no slide-up: after iPhone's own swipe back (a picture of this sheet
+   sliding in) any motion or wait here would look like a jump. Back tapped on that page (fh_pop) slides the page in from
+   the left instead, the way iOS reveals the page underneath. */
 function cfgReturn(){
-  var t=0,nv=null,rk='add';try{t=+sessionStorage.getItem('fh_ret')||0;rk=sessionStorage.getItem('fh_ret_k')||'add';sessionStorage.removeItem('fh_ret');sessionStorage.removeItem('fh_ret_k');}catch(e){}
-  try{nv=performance.getEntriesByType('navigation')[0];}catch(e){}
-  if(!t||Date.now()-t>36e5||!nv||nv.type!=='back_forward')return;
-  fetch('/api/me',{cache:'no-store',credentials:'same-origin'}).then(function(r){return r.ok?r.json():null;}).catch(function(){return null;})
-    .then(function(j){if(j){CFG.me=j.user||null;CFG.auth=!!j.auth;CFG.connect=j.connect||null;}if(rk==='main')cfgOpen();else cfgShow(cfgPage('add'));});
+  if(!cfgRetDue()){return;}
+  var rk='add',y=0,c=null,pop=0;
+  try{rk=sessionStorage.getItem('fh_ret_k')||'add';y=+sessionStorage.getItem('fh_ret_y')||0;c=JSON.parse(sessionStorage.getItem('fh_ret_me')||'null');
+    pop=+sessionStorage.getItem('fh_pop')||0;}catch(e){}
+  cfgRetClear();
+  if(c){CFG.me=c.me;CFG.auth=!!c.auth;CFG.connect=c.connect;if(c.ap)CFG.ap=c.ap;if(c.apr)CFG.apr=c.apr;if(c.users)CFG.users=c.users;}
+  var rm=RM;RM=true;
+  try{cfgOpen();if(rk!=='main')cfgGo('add');var bx=document.querySelector('#modal .box');if(bx&&y)(bx._shl?bx._shl.L:bx).scrollTop=y;}finally{RM=rm;}
+  if(pop&&Date.now()-pop<6e4)cfgPopIn();
 }
+function cfgPopIn(){if(RM)return;var bx=document.querySelector('#modal.open .box');if(!bx)return;var el=bx._shl?bx._shl.L:bx;
+  el.classList.remove('sw-in','sw-r','sw-l');void el.offsetWidth;el.classList.add(bx._shl?'sw-in':'sw-l');}
+/* the page came back from memory (iOS keeps it whole): it is already exactly as it was; only a tapped Back slides it in */
+window.addEventListener('pageshow',function(e){if(!e.persisted)return;var pop=0;try{pop=+sessionStorage.getItem('fh_pop')||0;}catch(x){}
+  cfgRetClear();if(pop&&Date.now()-pop<6e4&&SH.open)cfgPopIn();});
 /* Swipe from the left edge goes back on any sheet page with a Back chevron (Settings pages, a player opened from a game),
    like iOS: the page follows the finger and goes back past a third of the width or on a flick. */
 (function(){var S=null;
@@ -5073,7 +5108,7 @@ function cfgReturn(){
     var bk=bx&&(bx._shl?bx._shl.L:bx).querySelector('.gm-back');if(!bk)return;
     S={bx:bx,bk:bk,x0:p.clientX,y0:p.clientY,dx:0,on:false,t:[[p.clientX,performance.now()]]};},{passive:true,capture:true});
   document.addEventListener('touchmove',function(e){if(!S)return;var p=e.touches[0],d=p.clientX-S.x0;
-    if(!S.on){if(Math.abs(p.clientY-S.y0)>Math.abs(d)){S=null;return;}e.stopPropagation();if(d<8)return;S.on=true;S.bx._swx=true;}
+    if(!S.on){if(Math.abs(p.clientY-S.y0)>Math.abs(d)){S=null;return;}e.stopPropagation();if(d<8)return;S.on=true;S.bx._swx=true;if(S.bx._shl)cfgUnder(S.bx);}
     e.stopPropagation();if(e.cancelable)e.preventDefault();
     S.dx=Math.max(0,d);S.t.push([p.clientX,performance.now()]);if(S.t.length>5)S.t.shift();put(S.dx);},{passive:false,capture:true});
   function end(){if(!S)return;var s=S;S=null;if(!s.on)return;
@@ -5457,7 +5492,7 @@ function shlDown(bx,dy,dur){
 /* back to the page underneath: 'r' slides the top layer off to the right, 'd' down (after a pull) */
 function shlPop(how,dur){
   var bx=shlBox();if(!bx)return;
-  var s=bx._shl;s.out=1;
+  var s=bx._shl;if(!bx._swx)cfgUnder(bx);s.out=1;
   var d=RM?0:(dur||(how==='d'?0.38:0.42)),H=bx.clientHeight||700;
   if(how==='d'){shlUnderX(bx,s,0,0);s.L.style.transition=d?'transform '+d+'s cubic-bezier(.25,.6,.35,1)':'none';s.dm.style.transition=d?'opacity '+d+'s ease':'none';
     s.L.style.transform='translate3d(0,'+(H+40)+'px,0)';s.dm.style.opacity='0';}
@@ -5469,6 +5504,7 @@ function shlPop(how,dur){
     if(s.under){s.under.style.transition='';s.under.style.transform='';}
     if(bx._shl===s)bx._shl=st[st.length-1]||null;
     if(!bx._shl){bx.classList.remove('shl-on');bx.style.removeProperty('--shx');bx.style.removeProperty('--shd');}
+    if(bx.classList.contains('st-box'))cfgWire();
     /* catch up on anything that changed while it was covered */
     if(document.getElementById('muBody')&&typeof muLive==='function'){try{muLive();}catch(e){}}
     if(document.getElementById('gmBody')&&typeof gmLoad==='function'){clearTimeout(GM.tm);gmLoad();}
@@ -6715,7 +6751,7 @@ function updSnap(){
     var has=function(id){return bx.querySelector('#'+id+',[data-shid="'+id+'"]');},sh=null;
     if(has('muPage'))sh={k:'mu',i:MU.open,t:MU.tab,d:MU.day};
     else if(has('gmBody'))sh={k:'gm',id:GM.id};
-    else if(bx.classList.contains('st-box'))sh={k:'cfg'};
+    else if(bx.classList.contains('st-box'))sh={k:'cfg',p:[].map.call(bx.querySelectorAll('.shl[data-cfg]'),function(l){return l.getAttribute('data-cfg');})};
     else if(UPD.pc!=null&&bx.querySelector('.pcseg'))sh={k:'p',id:UPD.pc};
     if(sh){sh.y=bx.scrollTop;if(bx._shl&&UPD.pc!=null&&sh.k!=='p'&&bx._shl.L.querySelector('.pcseg'))sh.top=UPD.pc;o.sh=sh;}
   }
@@ -6743,7 +6779,7 @@ function updSheet(sh){
   try{
     if(sh.k==='mu'&&D.sb&&D.sb.games&&D.sb.games[sh.i]){muOpen(sh.i);if(sh.t!==MU.tab||sh.d!=null){MU.tab=sh.t||'tn';MU.day=sh.d;muBody();}}
     else if(sh.k==='gm'&&sh.id)gmOpen(sh.id);
-    else if(sh.k==='cfg')cfgOpen();
+    else if(sh.k==='cfg'){cfgOpen();(sh.p||[]).forEach(function(k){cfgGo(k);});}
     else if(sh.k==='p'&&ALL[sh.id])modal(ALL[sh.id]);
     var bx=document.querySelector('#modal .box');if(bx&&sh.y)bx.scrollTop=sh.y;
     if(sh.top!=null&&ALL[sh.top]&&SH.open)modal(ALL[sh.top]);
@@ -7806,15 +7842,52 @@ function navBack(){
   window.scrollTo(0,to.y||0);requestAnimationFrame(function(){if(Math.abs((window.pageYOffset||0)-(to.y||0))>2)window.scrollTo(0,to.y||0);if(typeof glScroll==='function')glScroll();});
   return true;
 }
+/* The page you go back to is really there underneath while you swipe, like iOS (user, 2026-12-16: the swipe back must show
+   only "the old page and the page I'm returning to", never an empty gap): a still copy of it (NU.c, the screen built with
+   its own title, segmented control and scroll position) sits behind the page you are leaving, a third of the way to the
+   left and dimmed, and slides into place with the finger. The page you leave carries the background and a soft shadow on
+   its edge. When the swipe lands, the real screen is switched in under the finger at the same frame the copy is removed. */
+var NU=null;
+function nuBuild(to){
+  var w=document.querySelector('.wrap');if(!w)return null;
+  var pr=to.h.split('/'),v=pr[0],sb=pr[1],V=VMAP[v];if(!V)return null;sb=(sb&&V.sm[sb])?sb:(UI.sub[v]||V.subs[0].id);
+  var box=document.createElement('div');box.className='nu-c';box.setAttribute('aria-hidden','true');
+  var c=w.cloneNode(true);c.removeAttribute('style');c.classList.add('nu-w');
+  [].forEach.call(c.querySelectorAll('script'),function(e){e.remove();});
+  VIEWS.forEach(function(x){var e=c.querySelector('#v-'+x.id);if(e)e.classList.toggle('on',x.id===v);
+    x.subs.forEach(function(y){var q=c.querySelector('#s-'+x.id+'-'+y.id);if(q)q.classList.toggle('on',x.id===v&&y.id===sb);});});
+  [].forEach.call(c.querySelectorAll('.enter,.enter-l,.enter-r'),function(e){e.classList.remove('enter','enter-l','enter-r');});
+  var lt=c.querySelector('#lhT');if(lt)lt.textContent=V.label;
+  var ls=document.querySelector('#lhead .lh-sub'),cs=c.querySelector('#lhead .lh-sub');
+  if(ls&&cs){var keep=ls.innerHTML,uv=UI.view;try{UI.view=v;pzHead();cs.innerHTML=ls.innerHTML;}catch(e){}finally{UI.view=uv;ls.innerHTML=keep;}}
+  var sn=c.querySelector('#snav');
+  if(sn){sn.innerHTML=V.subs.length>1?'<div class="thumb nt"></div>'+V.subs.map(function(y){return '<button type="button"'+(y.id===sb?' class="on"':'')+'>'+y.label+'</button>';}).join(''):'';}
+  /* the copy keeps the real ids (the page's look is styled by them) but comes after the real page, so lookups still find the real one */
+  box.appendChild(c);var dm=document.createElement('div');dm.className='nu-dim';
+  var bd=document.createElement('div');bd.className='nu-bd';
+  document.body.appendChild(box);document.body.appendChild(dm);document.body.appendChild(bd);
+  if(sn){var th=sn.querySelector('.thumb'),on=sn.querySelector('button.on');if(th&&on){th.style.width=on.offsetWidth+'px';th.style.transform='translateX('+on.offsetLeft+'px)';}}
+  box.scrollTop=to.y||0;
+  bd.style.backgroundPosition='0 '+(-(window.pageYOffset||0))+'px';
+  document.documentElement.classList.add('nu-on');
+  return {c:box,dm:dm,bd:bd};
+}
+/* a screen shown again replays its entrance (the scoreboard rising...): the copy already showed it settled, so jump those to their end */
+function nuSettle(){var w=document.querySelector('.wrap');if(!w||!w.getAnimations)return;
+  w.getAnimations({subtree:true}).forEach(function(a){try{var t=a.effect&&a.effect.getTiming();if(t&&t.iterations!==Infinity)a.finish();}catch(e){}});}
+function nuDrop(){if(!NU)return;var n=NU;NU=null;if(n.c.parentNode)n.c.remove();if(n.dm.parentNode)n.dm.remove();if(n.bd.parentNode)n.bd.remove();document.documentElement.classList.remove('nu-on');}
 (function(){var S=null;
   var EL=[];   /* everything on the page that scrolls with it (title, banners, the screen), never the fixed bars */
   function els(){return EL;}
   function grab(){var w=document.querySelector('.wrap');EL=w?[].filter.call(w.children,function(el){
     return el.tagName!=='SCRIPT'&&el.offsetParent!==null&&getComputedStyle(el).position!=='fixed';}):[];}
-  function put(x,anim){var W=window.innerWidth||390;els().forEach(function(el){
-    el.style.transition=anim?'transform .34s cubic-bezier(.32,.72,0,1), opacity .34s cubic-bezier(.32,.72,0,1)':'none';
-    el.style.transform=x?'translate3d('+x+'px,0,0)':'';el.style.opacity=x?String(1-0.35*Math.min(1,x/W)):'';});}
-  function clear(){els().forEach(function(el){el.style.transition='';el.style.transform='';el.style.opacity='';el.style.willChange='';});}
+  var EZ='cubic-bezier(.32,.72,0,1)';
+  function put(x,anim){var W=window.innerWidth||390,tr=anim?'transform .34s '+EZ:'none',p=Math.min(1,x/W);
+    els().forEach(function(el){el.style.transition=tr;el.style.transform=x?'translate3d('+x+'px,0,0)':'';});
+    if(NU){NU.bd.style.transition=tr;NU.bd.style.transform='translate3d('+x+'px,0,0)';
+      NU.c.style.transition=tr;NU.c.style.transform='translate3d('+(-0.3*W*(1-p)).toFixed(1)+'px,0,0)';
+      NU.dm.style.transition=anim?'opacity .34s '+EZ:'none';NU.dm.style.opacity=(0.14*(1-p)).toFixed(3);}}
+  function clear(){els().forEach(function(el){el.style.transition='';el.style.transform='';el.style.willChange='';});}
   function busy(){
     var m=document.getElementById('modal');if(m&&m.classList.contains('open'))return true;
     var ew=document.getElementById('ew');if(ew&&ew.classList.contains('open'))return true;
@@ -7822,19 +7895,24 @@ function navBack(){
     return false;
   }
   document.addEventListener('touchstart',function(e){S=null;var p=e.touches[0];
-    if(e.touches.length!==1||p.clientX>20||busy()||!navBackTo())return;
+    if(e.touches.length!==1||p.clientX>20||busy()||!navBackTo()||NU)return;
     S={x0:p.clientX,y0:p.clientY,dx:0,on:false,t:[[p.clientX,performance.now()]]};},{passive:true,capture:true});
   document.addEventListener('touchmove',function(e){if(!S)return;var p=e.touches[0],d=p.clientX-S.x0;
     if(!S.on){if(Math.abs(p.clientY-S.y0)>Math.abs(d)){S=null;return;}e.stopPropagation();if(d<8)return;S.on=true;grab();
+      try{NU=nuBuild(navBackTo());}catch(x){nuDrop();}
       els().forEach(function(el){el.style.willChange='transform';});}
     e.stopPropagation();if(e.cancelable)e.preventDefault();
     S.dx=Math.max(0,d);S.t.push([p.clientX,performance.now()]);if(S.t.length>5)S.t.shift();put(S.dx);},{passive:false,capture:true});
   function end(){if(!S)return;var s=S;S=null;if(!s.on)return;
     var a=s.t[0],b=s.t[s.t.length-1],v=(a&&b&&b[1]>a[1])?(b[0]-a[0])/(b[1]-a[1]):0,W=window.innerWidth||390;
     if(s.dx>W/3||(v>0.4&&s.dx>30)){
-      put(W,true);
-      setTimeout(function(){clear();if(navBack())glEnter(document.getElementById('s-'+UI.view+'-'+UI._ps),-1);},RM?0:220);
-    }else{put(0,true);setTimeout(clear,RM?0:360);}}
+      put(W,true);var had=!!NU;
+      setTimeout(function(){
+        if(had){NAV.quiet=true;try{navBack();}finally{NAV.quiet=false;}
+          nuSettle();requestAnimationFrame(function(){nuSettle();clear();nuDrop();});}   /* the real screen is in place under the copy: swap at one frame */
+        else{clear();if(navBack())glEnter(document.getElementById('s-'+UI.view+'-'+UI._ps),-1);}
+      },RM?0:340);
+    }else{put(0,true);setTimeout(function(){clear();nuDrop();},RM?0:360);}}
   document.addEventListener('touchend',end,true);document.addEventListener('touchcancel',end,true);
 })();
 /* ---------- Haptics: a light tap you can feel on key actions (2026-12-15) ----------
@@ -7909,7 +7987,7 @@ function pushOpenStart(){
    reduced motion. html.op-play drives the CSS ("Opening moment" in app.css) and comes off once it's done, so a
    re-render later never replays it. */
 function opIntro(){
-  if(RM||window.FH_RELOAD||document.hidden||UI.view!=='today'||(window.scrollY||0)>8)return;
+  if(RM||window.FH_RELOAD||document.hidden||UI.view!=='today'||(window.scrollY||0)>8||cfgRetDue())return;
   var R=document.documentElement;R.classList.add('op-play');
   [].forEach.call(document.querySelectorAll('#v-today .sb-sc .num[data-cu]'),function(el){   /* the roll replaces the count-up */
     var v=parseFloat(el.getAttribute('data-cu'));if(isNaN(v))return;var t=f(v,+(el.getAttribute('data-dec')||0));
