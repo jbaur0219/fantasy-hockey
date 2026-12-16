@@ -2593,3 +2593,39 @@ html.op-play #v-today .sb:before{content:'';position:absolute;inset:0;z-index:-1
 .emh>span{font-size:15px;line-height:20px;color:var(--label2);margin-top:4px;max-width:300px}
 .emh .ps-more{margin-top:12px}
 @media (prefers-reduced-motion:reduce){.td-done.td-in,.td-done.td-in .td-bd,.td-done.td-in .td-bd:after,.ew.busy .ew-go:after{animation:none}}
+
+/* Ryft's read (2026-12-16, Jack: "like a personal assistant... personally advising trades, and giving insight to free agent
+   adds"): an advisor's verdict, the reasons that decide it, and the one thing that would change the call. Same card in
+   the Trade lab and in every open move row. Calm: a soft glow from the signature color, green/orange dots, SF text. */
+.rr{position:relative;overflow:hidden;margin-top:12px;border-radius:20px;padding:13px 15px 6px;background:var(--fill4)}
+.rr:before{content:'';position:absolute;inset:0;pointer-events:none;background:radial-gradient(120% 80% at 0% 0%,color-mix(in srgb,var(--tint) 16%,transparent),transparent 62%)}
+.rr>*{position:relative}
+.rr-h{display:flex;align-items:center;gap:7px;font:600 12px var(--caps);letter-spacing:.12em;text-transform:uppercase;color:var(--tint)}
+.rr-h em{margin-left:auto;font:500 13px var(--caps);letter-spacing:0;text-transform:none;font-style:normal;color:var(--label2)}
+.rr-ic{width:18px;height:18px;border-radius:6px;background:var(--grad);display:flex;align-items:center;justify-content:center;flex:none;box-shadow:0 3px 8px -3px var(--glow)}
+.rr-ic svg{width:11px;height:11px;fill:#fff}
+.rr-v{margin:8px 0 4px;font:italic 800 28px/1.1 var(--score);letter-spacing:-.02em;padding-right:4px;width:max-content;max-width:100%;
+  background:var(--grad);-webkit-background-clip:text;background-clip:text;color:transparent}
+.rr-bad .rr-v{background:none;color:var(--label)}
+.rr-even .rr-v{background:none;color:var(--label2)}
+.rr-p{margin-top:6px}
+.rr-g{display:inline-block;font-size:13px;font-weight:600;padding:3px 10px;border-radius:99px;background:var(--fill3)}
+.rr-g.good{background:color-mix(in srgb,var(--green) 15%,transparent);color:var(--green)}
+.rr-g.bad{background:color-mix(in srgb,var(--red) 13%,transparent);color:var(--red)}
+.rr-l{display:flex;gap:11px;padding:10px 0;font-size:15px;line-height:1.35}
+.rr-l+.rr-l,.rr-v+.rr-l{border-top:.5px solid var(--sep)}
+.rr-h+.rr-l{margin-top:4px}
+.rr-l b{display:block;font-weight:600}
+.rr-l span{display:block;color:var(--label2);font-size:14px;margin-top:1px}
+.rr-d{flex:none;align-self:flex-start;display:block;width:8px;height:8px;min-height:8px;max-height:8px;padding:0;border-radius:50%;margin-top:6px;background:var(--green)}
+.rr-d.o{background:var(--orange)}.rr-d.n{background:var(--gray)}
+.rr-more{margin-top:8px}
+/* Your brief (2026-12-16): the same card as Ryft's read, numbered like the mockup Jack picked; a free agent worth a look
+   gets the orange tile (discovery, your call), roster news gray, the week the signature gradient */
+.bf .bf-c{margin-top:0;padding:15px 16px 4px;background:var(--card)}
+.bf-l{gap:12px;padding:11px 0}
+.bf-n{flex:none;width:26px;height:26px;border-radius:8px;display:flex;align-items:center;justify-content:center;
+  font:700 13px var(--caps);color:#fff;background:var(--grad);box-shadow:0 4px 10px -5px var(--glow)}
+.bf-n.bf-look{background:var(--orange);box-shadow:none}.bf-n.bf-news{background:var(--gray);box-shadow:none}
+.bf-l a.pl{color:inherit}
+.rr-l .bf-n{display:flex;margin-top:0;font-size:13px;color:#fff}
