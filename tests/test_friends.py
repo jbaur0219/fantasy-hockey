@@ -155,8 +155,11 @@ class FriendServer(unittest.TestCase):
             r, _ = self.req("GET", "/", cookie=self.account("min", 8))
         self.assertEqual(r.status, 503)
         self.assertIn(8, self.S.ST["team_want"])
-        self.assertTrue(sent)
+        self.assertEqual(self.S.ST["team_q"], [8])                # only their team, straight away
+        self.assertEqual(sent, [])                                 # the owner's team isn't rebuilt for it
         self.S.ST["team_want"].clear()
+        self.S.ST["team_q"].clear()
+        self.S.ST["team_fresh"].clear()
 
     def test_espn_changes_need_the_friends_own_espn(self):
         r, b = self.req("POST", "/api/espn", {"kind": "lineup"}, cookie=self.account("pal5", 5))

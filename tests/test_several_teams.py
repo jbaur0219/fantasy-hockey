@@ -68,7 +68,7 @@ class Switching(unittest.TestCase):
         # a team in another league with no login saved is not built, and the page says why
         S.ST["team_want"].add(key)
         self.au.set_active("sam", "yahoo:465.l.12345:3")
-        S.other_builds("morning")
+        S.build_team(key, False, "morning")
         self.assertIn(key, S.ST["team_why"])
         self.assertIn(b"can't read this team", S.cant_read_page(S.ST["team_why"][key], S.my_teams(me)))
 

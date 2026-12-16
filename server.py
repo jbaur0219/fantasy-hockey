@@ -75,7 +75,11 @@ import monitor as MON
 #     page (teams/<league>-<id>/live) and its own alerts (only phones signed in to that team get them).
 #   - "Do it in ESPN" and Autopilot on a friend's team use that friend's own ESPN login (Connect ESPN, /connect/espn,
 #     espn_link.py), never the owner's. Without it a friend's app shows no ESPN buttons.
-#   - The owner's builds come first: a build waiting in line stops the friends' round; the next round picks it up.
+#   - Friends' teams build in their own line (team_loop, since 2026-12-16), so the owner's slot is free right away. One
+#     build.py runs at a time (RUNNER) and the line never starts a team while an owner build runs or waits.
+#   - A friend's Refresh, Keep tap or ESPN change rebuilds only that team, read straight from ESPN (not the owner's
+#     team and every friend's). A Refresh within TEAM_AGAIN_S of the team's last build is answered "recent".
+#   - A watchdog restarts a background worker that died and makes /health answer 503 if the update loop stalls.
 
 CODE = Path(__file__).resolve().parent
 DATA = Path(os.environ.get("DATA_DIR") or CODE / "data").resolve()
@@ -110,7 +114,13 @@ PUB = threading.RLock()                     # one publish at a time (full builds
 ST = {"building": None, "queued": None, "pending": {}, "last_start": 0.0, "last_error": None, "alerted_day": None,
       "login": False, "login_alert_day": None, "held_alert_at": 0.0, "morning_at": 0.0, "reminded_day": None,
       "team_keep": {}, "team_want": set(), "team_reminded": {}, "team_why": {},
-      "fail_streak": 0, "fail_alert_at": 0.0}
+      "fail_streak": 0, "fail_alert_at": 0.0,
+      "team_q": [], "team_fresh": set(), "team_reason": {}, "team_building": None, "team_started": {},
+      "tick_at": time.time(), "stall_said": False}
+RUNNER = threading.Lock()                   # one build.py at a time (owner's or a team's): same memory as before
+TEAM_EV = threading.Event()                 # wakes the team line (team_loop)
+TEAM_AGAIN_S = 20                           # a team's Refresh this soon after its last build started: "recent"
+LOOP_STALL_S = 15 * 60                      # the update loop hasn't ticked in this long: /health says so (503)
 FAIL_ALERT_AFTER = 3                        # failed builds in a row before the "updates are failing" push
 GZ = {}
 ET = None
@@ -866,7 +876,9 @@ def do_build(reason, keep):
     elif keep_reminder.exists():
         keep_reminder.unlink()                    # nothing left to do today
     if (work / "snapshot.json.gz").exists():
-        shutil.copyfile(work / "snapshot.json.gz", DATA / "last_snapshot.json.gz")
+        tmp = DATA / "last_snapshot.json.gz.tmp"   # whole or nothing: a team build may be reading the old one
+        shutil.copyfile(work / "snapshot.json.gz", tmp)
+        os.replace(tmp, DATA / "last_snapshot.json.gz")
     accuracy_now(site)                            # before publish(), which moves the folder
     publish(site)
     MON.heartbeat()                               # Better Stack heartbeat: builds are going through
@@ -893,8 +905,7 @@ def do_build(reason, keep):
             log("move reminder sent")
     autopilot_now(reason)
     pickups_now(reason)
-    friend_builds(reason, work / "snapshot.json.gz")
-    other_builds(reason)
+    queue_teams(reason)                           # friends' teams build in their own line (team_loop), after this
     return True
 
 
@@ -902,8 +913,9 @@ def run_build(env, work, f):
     """Run build.py, its output into the open log f. Exit code; -9 when it ran past BUILD_TIMEOUT, with a last log line
     that says so (a -9 without it is the machine killing it, e.g. out of memory)."""
     try:
-        return subprocess.run(BUILD_CMD, cwd=work, env=env, stdout=f, stderr=subprocess.STDOUT,
-                              timeout=BUILD_TIMEOUT).returncode
+        with RUNNER:
+            return subprocess.run(BUILD_CMD, cwd=work, env=env, stdout=f, stderr=subprocess.STDOUT,
+                                  timeout=BUILD_TIMEOUT).returncode
     except subprocess.TimeoutExpired:
         f.flush()
         f.write(f"\nbuild stopped: still running after {BUILD_TIMEOUT // 60} min (BUILD_TIMEOUT)\n")
@@ -937,19 +949,103 @@ def friend_teams(reason):
     return (sorted(t for t in ts if t in want) + [t for t in ts if t not in want])[:FRIEND_MAX]
 
 
-def friend_builds(reason, snapshot):
-    """Build each friend's team on the owner build's ESPN answers. Never fails the owner's build."""
-    ts = friend_teams(reason)
-    for i, t in enumerate(ts):
+def queue_teams(reason):
+    """After an owner build goes live: put friends' teams (built on its ESPN answers) and teams in other leagues (their
+    own logins) in the team line. Asked-for teams first. The owner's own builds never wait behind this line."""
+    for t in friend_teams(reason):
+        queue_team(t, reason=reason)
+    for key, _, _ in other_teams(reason):
+        queue_team(key, reason=reason)
+
+
+def queue_team(key, reason="", front=False, fresh=False):
+    """Add a team to the team line. front: someone asked for it (Refresh, Keep, a change in ESPN) and it goes next;
+    a team already building gets one more turn after it, since that build may have read ESPN before the change.
+    fresh: read ESPN directly instead of the owner build's answers. Returns 'started', 'queued' or 'building'."""
+    with LOCK:
+        old = ST["team_reason"].get(key)
+        ST["team_reason"][key] = _merge((old, "") if old else None, (reason, ""))[0] if reason else (old or "")
+        if fresh:
+            ST["team_fresh"].add(key)
+        q = ST["team_q"]
+        if key in q:
+            if front:
+                q.remove(key)
+                q.insert(0, key)
+            state = "queued"
+        elif key == ST["team_building"] and not front:
+            state = "building"
+        else:
+            idle = ST["team_building"] is None and not q and not ST["building"]
+            q.insert(0, key) if front else q.append(key)
+            state = "started" if idle else "queued"
+    TEAM_EV.set()
+    return state
+
+
+def team_busy(team):
+    """Is this team's page about to change (building, in the line, or waiting on an owner build that will queue it)?"""
+    with LOCK:
+        if team is None:
+            return bool(ST["building"])
+        return team == ST["team_building"] or team in ST["team_q"] or bool(ST["building"] and team in ST["team_want"])
+
+
+def team_next():
+    """The next team to build, or None. The owner's build always goes first."""
+    with LOCK:
+        if ST["building"] or not ST["team_q"]:
+            return None
+        key = ST["team_q"].pop(0)
+        fresh = key in ST["team_fresh"]
+        ST["team_fresh"].discard(key)
+        ST["team_building"] = key
+        ST["team_started"][key] = time.time()
+        return key, fresh, ST["team_reason"].pop(key, "") or "team"
+
+
+def build_team(key, fresh, reason):
+    """Build one team from the line. A friend in the operator's league reuses the owner build's ESPN answers unless
+    fresh; a team in another league is read with its own person's login."""
+    if not isinstance(key, str):
+        snap = DATA / "last_snapshot.json.gz"
+        return do_team_build(key, reason, None if fresh else snap)
+    try:
+        found = {okey(ref): (ref, who) for ref, _, who in AU.refs_in_use(HOME["league"]).values()}
+    except Exception as e:
+        log(f"other leagues' teams unreadable: {e}")
+        return False
+    if key not in found:
+        log(f"team {key} not built: nobody looks at it any more")
+        return False
+    ref, who = found[key]
+    login, why = team_login(ref, who)
+    if not login:
+        log(f"team {key} not built: {why}")
         with LOCK:
-            if ST["queued"]:                  # the rest are asked for, so they really do go after it (a morning
-                ST["team_want"].update(ts[i:])    # build's idle teams would otherwise wait for tomorrow's)
-                log("friends' teams: an owner build is waiting, the rest go after it")
-                return
-        try:
-            do_team_build(t, reason, snapshot)
-        except Exception as e:
-            log(f"team {t} build crashed: {type(e).__name__}: {e}")
+            ST["team_want"].discard(key)
+            ST["team_why"][key] = why
+        return False
+    return do_team_build(key, reason, None, ref=ref, login=login)
+
+
+def team_loop():
+    """The team line: one team at a time, never while an owner build runs or waits. A team that fails is logged and
+    the line goes on."""
+    while True:
+        TEAM_EV.wait(30)
+        TEAM_EV.clear()
+        while True:
+            job = team_next()
+            if not job:
+                break
+            try:
+                build_team(*job)
+            except Exception as e:
+                log(f"team {job[0]} build crashed: {type(e).__name__}: {e}")
+            finally:
+                with LOCK:
+                    ST["team_building"] = None
 
 
 def other_teams(reason):
@@ -985,28 +1081,6 @@ def team_login(ref, who):
         return None, f"{pf} accounts can't be linked yet"
     except Exception as e:
         return None, f"{type(e).__name__}: {e}"
-
-
-def other_builds(reason):
-    """Build each team outside the operator's league with its own person's login. Never fails the owner's build."""
-    ts = other_teams(reason)
-    for i, (key, ref, who) in enumerate(ts):
-        with LOCK:
-            if ST["queued"]:
-                ST["team_want"].update(k for k, _, _ in ts[i:])
-                log("other leagues' teams: an owner build is waiting, the rest go after it")
-                return
-        login, why = team_login(ref, who)
-        if not login:
-            log(f"team {key} not built: {why}")
-            with LOCK:
-                ST["team_want"].discard(key)
-                ST["team_why"][key] = why
-            continue
-        try:
-            do_team_build(key, reason, None, ref=ref, login=login)
-        except Exception as e:
-            log(f"team {key} build crashed: {type(e).__name__}: {e}")
 
 
 def do_team_build(team, reason, snapshot, ref=None, login=None):
@@ -1081,6 +1155,7 @@ def _build_thread(reason, keep):
             nxt, ST["queued"] = ST["queued"], None
     if nxt:
         request_build(nxt[0], nxt[1], settle=False)          # a queued post-game build has already waited
+    TEAM_EV.set()                                            # the team line goes on once no owner build is waiting
 
 
 SCHEDULED = ("morning", "pre-game", "post-game", "lock")
@@ -1130,10 +1205,23 @@ def request_refresh(reason, keep, force, team=None):
             ST["team_want"].add(team)
             if keep is not None:
                 ST["team_keep"][team] = keep
+            since = time.time() - ST["team_started"].get(team, 0)
+            waiting = team in ST["team_q"]
+        team_age = data_age_min(team)
+        label = f"{reason or 'on-open'} {datetime.now():%Y-%m-%d %H:%M}"
         if keep is not None or force:
-            team_age = data_age_min(team)
-            res = request_refresh(reason, None, True)
-            return dict(res, age_min=team_age)
+            # Only this team, read straight from ESPN (it may show a change just made). Before 2026-12-16 every
+            # friend's Refresh rebuilt the owner's team and then every active friend's.
+            if keep is None and not waiting and team != ST["team_building"] and since < TEAM_AGAIN_S:
+                return {"state": "recent", "age_min": team_age}
+            return {"state": queue_team(team, label, front=True, fresh=True), "age_min": team_age}
+        if team_busy(team):
+            return {"state": "building", "age_min": team_age}
+        if team_age is not None and team_age < STALE_MIN:
+            return {"state": "fresh", "age_min": team_age}
+        own = data_age_min()
+        if own is not None and own < STALE_MIN and (DATA / "last_snapshot.json.gz").exists():
+            return {"state": queue_team(team, label), "age_min": team_age}    # the owner's answers are fresh enough
     age = data_age_min(team)
     label = f"{reason or 'on-open'} {datetime.now():%Y-%m-%d %H:%M}"
     if keep is not None:                                        # a Keep tap must never be dropped: queue it if needed
@@ -1157,8 +1245,7 @@ def request_refresh(reason, keep, force, team=None):
 
 
 def status(team=None):
-    with LOCK:
-        b = ST["building"]
+    b = team_busy(team)
     age = data_age_min(team)
     return {"ok": True, "building": bool(b), "age_min": None if age is None else round(age, 1),
             "has_site": live_dir(team) is not None, "last_error": ST["last_error"], "login_expired": ST["login"]}
@@ -1424,6 +1511,49 @@ def backup_tick():
     return res
 
 
+WORKERS = {}                                  # name -> (thread, target): watched by watchdog()
+
+
+def start_worker(name, target):
+    t = threading.Thread(target=target, daemon=True, name=name)
+    WORKERS[name] = (t, target)
+    t.start()
+    return t
+
+
+def watchdog(now=None):
+    """Once a minute: a background worker that died (an error that escaped it) is started again, and an update loop
+    that stopped ticking is reported (Sentry, and /health answers 503 so an uptime check alerts). Before this, a dead
+    loop meant no builds and no "not updating" alert either, because that alert lives in the same loop."""
+    now = time.time() if now is None else now
+    for name, (t, target) in list(WORKERS.items()):
+        if not t.is_alive():
+            log(f"watchdog: {name} had stopped, starting it again")
+            MON.message(f"Server worker stopped: {name}", key=f"worker:{name}")
+            if name == "loop":
+                ST["tick_at"] = now
+            start_worker(name, target)
+    stalled = loop_stalled(now)
+    if stalled and not ST["stall_said"]:
+        log(f"watchdog: the update loop hasn't ticked in {(now - ST['tick_at']) / 60:.0f} min")
+        MON.message("Update loop stalled", key="loop-stalled")
+    ST["stall_said"] = stalled
+    return stalled
+
+
+def loop_stalled(now=None):
+    return "loop" in WORKERS and (time.time() if now is None else now) - ST["tick_at"] > LOOP_STALL_S
+
+
+def watchdog_loop():
+    while True:
+        time.sleep(60)
+        try:
+            watchdog()
+        except Exception as e:
+            log(f"watchdog check failed: {type(e).__name__}: {e}")
+
+
 def loop():
     import scheduler
     scheduler.build_titles, scheduler.start = sched_titles, sched_start
@@ -1434,6 +1564,7 @@ def loop():
         request_build("new version")
     last_sched = 0.0
     while True:
+        ST["tick_at"] = time.time()
         if time.time() - last_sched >= CHECK_EVERY:
             last_sched = time.time()
             try:
@@ -2250,6 +2381,9 @@ class Handler(BaseHTTPRequestHandler):
         path = unquote(urlparse(self.path).path)
         if path == "/health":                       # outside uptime check (Better Stack): up or not, nothing else
             age = data_age_min()
+            if loop_stalled():
+                return self.json({"ok": False, "age_min": None if age is None else round(age),
+                                  "error": "update loop stalled"}, 503)
             return self.json({"ok": True, "age_min": None if age is None else round(age)})
         if path == "/connect/espn":                 # Connect ESPN (espn_link.py): works signed out with a connect token
             return self.send(200, ELM.CONNECT_PAGE.encode(), "text/html; charset=utf-8", {"Cache-Control": "no-store"})
@@ -2324,7 +2458,7 @@ class Handler(BaseHTTPRequestHandler):
             return self.json({"error": "not found"}, 404)
         root = live_dir(team)
         if not root:
-            if team is not None:                  # a friend's first visit: build their team after the owner's next build
+            if team is not None:                  # a friend's first visit: build their team now
                 request_refresh("first-visit", None, True, team)
             why = isinstance(team, str) and ST["team_why"].get(team)
             if why and (path == "/" or path.endswith(".html")):
@@ -2393,8 +2527,10 @@ def main():
         shell_update("new deploy")                # new app code live before the first visitor, no ESPN build
     except Exception as e:
         log(f"shell update failed: {e}")
-    threading.Thread(target=hot_loop, daemon=True).start()
-    threading.Thread(target=loop, daemon=True).start()
+    start_worker("hot", hot_loop)
+    start_worker("loop", loop)
+    start_worker("teams", team_loop)
+    threading.Thread(target=watchdog_loop, daemon=True, name="watchdog").start()
     log(f"serving on port {PORT}; data in {DATA}; alerts {'on' if SEND_ALERTS else 'OFF'}; "
         f"error reports {'on' if MON.init() else 'off'}")
     Server(("", PORT), Handler).serve_forever()

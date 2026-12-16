@@ -24,7 +24,7 @@ Who an account is (2026-12-10, so the app can go public later without a rewrite)
     {"team_id"}}) are read as the new one and rewritten on boot (Auth.migrate).
 
 Friends in the owner's league: an invite can name a team (POST /api/invite {"team": 5}). The account it makes is tied
-to that team (league.team_id) and the server builds and serves that team's own app (server.friend_builds). An account
+to that team (league.team_id) and the server builds and serves that team's own app (server.queue_teams, team_loop). An account
 with no team sees the owner's team, as before. Last use is remembered per account (at most one write an hour), so the
 server only keeps building teams somebody is using.
 """
@@ -373,7 +373,7 @@ class Auth:
 
     def refs_in_use(self, home_league=None):
         """{ref key: (ref, newest last use, account name)} for every team someone is looking at that is NOT in the
-        operator's league (those are built by friend_builds). The account is whose login reads it."""
+        operator's league (those are built by server.team_loop). The account is whose login reads it."""
         out = {}
         for n, u in self.users().items():
             act = active_ref(u, self.home)
