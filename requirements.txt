@@ -4,3 +4,4 @@ pillow
 cryptography
 pywebpush
 tzdata
+httpx[http2]

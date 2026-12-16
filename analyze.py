@@ -61,7 +61,8 @@ def get_config():
     s2, swid = os.environ.get("ESPN_S2", ""), os.environ.get("SWID", "")
     if (os.environ.get("PLATFORM") or "espn").lower() == "yahoo":
         return yahoo_config(s2, swid)
-    if not s2 or not swid or "paste" in s2.lower() or "paste" in swid.lower():
+    public = os.environ.get("ESPN_PUBLIC") == "1" and not (s2 or swid)    # a public league: no login needed to read it
+    if not public and (not s2 or not swid or "paste" in s2.lower() or "paste" in swid.lower()):
         sys.exit(
             "Missing login cookies.\n"
             "Open the .env file in this folder and fill in ESPN_S2 and SWID.\n"
@@ -72,7 +73,7 @@ def get_config():
         "team": int(os.environ.get("TEAM_ID", "1")),
         "season": int(os.environ.get("SEASON", "2027")),
         "platform": os.environ.get("PLATFORM", "espn"),
-        "cookies": {"espn_s2": s2, "SWID": swid},
+        "cookies": {} if public else {"espn_s2": s2, "SWID": swid},
     }
 
 

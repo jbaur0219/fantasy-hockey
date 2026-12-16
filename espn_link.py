@@ -131,6 +131,64 @@ def supported(t):
     return not unsupported_why((t or {}).get("scoring"))
 
 
+# ------------------------------------------------------------ public leagues: no sign-in at all (iPhone app, 2026-12-16)
+# A league its manager made public (ESPN: League Manager > Basic settings > "Make league viewable to public") can be read
+# with no login. The person pastes the league's link (or its number) and picks which team is theirs. The app can read
+# and advise; making changes in ESPN still needs Sign in with ESPN.
+LEAGUE_URL = ("https://lm-api-reads.fantasy.espn.com/apis/v3/games/fhl/seasons/{season}/segments/0/leagues/{league}"
+              "?view=mTeam&view=mSettings")
+LEAGUE_ID_RE = re.compile(r"(?:leagueId=|/leagues?/)(\d{3,12})|^\s*(\d{3,12})\s*$")
+
+
+def league_id_from(text):
+    """The ESPN league number in a pasted link like https://fantasy.espn.com/hockey/league?leagueId=123456, or None."""
+    m = LEAGUE_ID_RE.search(str(text or "").strip())
+    return (m.group(1) or m.group(2)) if m else None
+
+
+def public_league(text, season, get=None):
+    """The teams of a public ESPN hockey league: [{platform, league, season, team, team_name, league_name, scoring,
+    why, public}]. LinkError when the link isn't a league, the league is private, or ESPN doesn't answer."""
+    league = league_id_from(text)
+    if not league:
+        raise LinkError("Paste your league’s link from ESPN. It has leagueId= in it.")
+    if get is None:
+        import requests
+        get = requests.get
+    try:
+        r = get(LEAGUE_URL.format(season=int(season), league=league), timeout=20, headers={"Accept": "application/json"})
+    except Exception:
+        raise LinkError("ESPN didn’t answer. Try again in a minute.")
+    if r.status_code in (401, 403):
+        raise LinkError("That league is private. Use Sign in with ESPN instead, or ask your league manager to make "
+                        "it viewable to the public.")
+    if r.status_code == 404:
+        raise LinkError("ESPN doesn’t have a hockey league with that number this season.")
+    if r.status_code >= 400:
+        raise LinkError("ESPN didn’t answer. Try again in a minute.")
+    try:
+        j = r.json()
+    except ValueError:
+        raise LinkError("ESPN sent something unexpected. Try again in a minute.")
+    st = j.get("settings") or {}
+    name = str(st.get("name") or f"League {league}")[:60]
+    sc = ((st.get("scoringSettings") or {}).get("scoringType") or "")
+    why = unsupported_why(sc)
+    out = []
+    for t in j.get("teams") or []:
+        tid = t.get("id")
+        if tid is None:
+            continue
+        nm = t.get("name") or " ".join(x for x in (t.get("location"), t.get("nickname")) if x) or f"Team {tid}"
+        out.append({"platform": "espn", "league": str(league), "season": str(int(season)), "team": str(tid),
+                    "team_name": str(nm).strip()[:60], "league_name": name, "scoring": str(sc), "why": why,
+                    "public": True})
+    if not out:
+        raise LinkError("ESPN didn’t list any teams in that league.")
+    out.sort(key=lambda x: x["team_name"].lower())
+    return out
+
+
 class Links:
     def __init__(self, data_dir, now=time.time):
         self.dir = Path(data_dir)
@@ -298,6 +356,7 @@ __NAVCSS__</style></head><body>__NAV__<main class="ob" id="app"><div class="ob-b
 __OBJS__
 var A=document.getElementById('app'),Q=new URLSearchParams(location.search),T=Q.get('t')||'',S={},cur='',step=0;
 var ios=/iPhone|iPad|iPod/.test(navigator.userAgent)||(navigator.platform==='MacIntel'&&navigator.maxTouchPoints>1);
+var NAT=!!(window.RYFT&&RYFT.native);   /* the App Store iPhone app (native/): ESPN's own sign-in opens inside the app */
 var LOCK='<svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M7 10V7.5a5 5 0 0 1 10 0V10h.5A1.5 1.5 0 0 1 19 11.5v8a1.5 1.5 0 0 1-1.5 1.5h-11A1.5 1.5 0 0 1 5 19.5v-8A1.5 1.5 0 0 1 6.5 10zm2 0h6V7.5a3 3 0 0 0-6 0z"/></svg>';
 var SHARE='<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3v12M8 7l4-4 4 4"/><path d="M8 10H6.5A1.5 1.5 0 0 0 5 11.5v8A1.5 1.5 0 0 0 6.5 21h11a1.5 1.5 0 0 0 1.5-1.5v-8a1.5 1.5 0 0 0-1.5-1.5H16"/></svg>';
 var BOOK='<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 6.5C10 5 7 4.5 4 5v13.5c3-.5 6 0 8 1.5 2-1.5 5-2 8-1.5V5c-3-.5-6 0-8 1.5zM12 6.5V20"/></svg>';
@@ -306,7 +365,7 @@ function api(path,body){return fetch(path,body?{method:'POST',headers:{'Content-
   .then(function(r){return r.json().catch(function(){return {error:'The server didn’t answer properly.'};}).then(function(j){j._s=r.status;return j;});})
   .catch(function(){return {error:'No connection. Try again.'};});}
 /* one screen: what scrolls, and the buttons pinned at the bottom; dir 1 slides in from the right, -1 from the left */
-function show(name,body,dock,dir){cur=name;A.innerHTML='<div class="ob-body'+(name==='pick'||name==='manual'?'':' mid')+(dir>0?' fw':dir<0?' bw':'')+'">'+body+'</div>'
+function show(name,body,dock,dir){cur=name;A.innerHTML='<div class="ob-body'+(/^(pick|manual|pub|pubpick)$/.test(name)?'':' mid')+(dir>0?' fw':dir<0?' bw':'')+'">'+body+'</div>'
   +(dock?'<div class="dock'+(dir>0?' fw':dir<0?' bw':'')+'">'+dock+'<div class="msg" id="m" role="alert"></div></div>':'');window.scrollTo(0,0);}
 function msg(t){var m=document.getElementById('m');if(m)m.textContent=t||'';}
 function on(id,f){var e=document.getElementById(id);if(e)e.onclick=f;return e;}
@@ -316,16 +375,56 @@ function path(a){return '<ol class="path card"><li>'+a.join('</li><li>')+'</li><
 function save(){try{sessionStorage.setItem('cx',JSON.stringify({c:cur,s:step,at:Date.now()}));}catch(e){}}
 function signin(){show('signin',H('lock','Sign in first','Sign in to the app, then come back here to connect ESPN.'),
   '<a class="btn" href="/login?next='+encodeURIComponent('/connect/espn')+'">Sign In</a>');}
+/* iPhone app: one tap opens ESPN's real sign-in page in a sheet; the app picks up the sign-in by itself (no bookmark) */
+function natIntro(dir,err){
+  show('intro',H('link','Add your ESPN team','Sign in to ESPN like you always do. Then pick your team.'),
+    '<button class="btn" id="es">Sign in with ESPN</button><button class="lk" id="pub">Public league? Use its link</button>'
+    +'<a class="lk" href="/connect/yahoo">Use Yahoo instead</a>'
+    +'<p class="note">'+LOCK+'Ryft reads your ESPN league with your permission. Your password goes to ESPN, never to Ryft, and nothing changes in ESPN unless you say so.</p>',dir);
+  on('es',function(){msg('');RYFT.espnSignIn().then(function(c){if(c&&c.s2&&c.swid)send(c.s2,c.swid);},
+    function(e){if(!/cancel/i.test(e&&(e.code||e.message)||''))msg('ESPN sign-in didn’t finish. Try again.');});});
+  on('pub',function(){pub(1);});
+  if(err)msg(err);
+}
+/* A public league (its manager made it viewable to the public) reads with no sign-in at all: paste its link, pick your team */
+function pub(dir,err){
+  show('pub',H('list','Use a public league','Paste your league’s link from ESPN. It works when your league is viewable to the public.')
+    +'<div class="card"><label><input id="lkv" placeholder="League link or number" autocapitalize="none" autocorrect="off" spellcheck="false" inputmode="url" enterkeyhint="go"></label></div>',
+    '<button class="btn" id="pf">Find My League</button>',dir);
+  var b=on('pf',function(){var v=document.getElementById('lkv').value;if(!v.trim()){msg('Paste the link first.');return;}
+    b.disabled=true;msg('');
+    api('/api/connect/espn/public',{link:v}).then(function(j){if(j._s===401)return signin();
+      if(j.error){b.disabled=false;msg(j.error);return;}pubPick(v,j);});});
+  if(err)msg(err);
+}
+function pubPick(link,j){
+  var ts=j.teams||[],have={},sel='',first=true;(j.have||[]).forEach(function(t){have[t.league+'-'+t.team]=1;});
+  function draw(){
+    var h=H('list','Which team is yours?',esc(ts[0].league_name),'blue',true)+'<div class="card">';
+    ts.forEach(function(t){var in_=have[t.league+'-'+t.team];
+      h+='<button class="row'+(sel===t.team||in_?' on':'')+(t.why?' off':'')+'" data-k="'+esc(t.team)+'"'+(in_||t.why?' disabled':'')+'><span class="ck"></span><div class="m"><div class="t">'+esc(t.team_name)+'</div>'+(t.why?'<div class="s">'+esc(t.why)+', not supported yet</div>':'')+'</div>'+(in_?'<span class="tag">Added</span>':'')+'</button>';});
+    h+='</div><p class="note">Ryft can read a public league but not change it. To make moves from Ryft, sign in with ESPN anytime.</p>';
+    var sy=window.pageYOffset;
+    show('pubpick',h,'<button class="btn" id="go"'+(sel?'':' disabled')+'>Add My Team</button>',first?1:0);
+    if(!first)window.scrollTo(0,sy);first=false;
+    [].forEach.call(A.querySelectorAll('[data-k]'),function(x){x.onclick=function(){sel=x.getAttribute('data-k');draw();};});
+    var g=on('go',function(){g.disabled=true;
+      api('/api/connect/espn/public/teams',{link:link,team:sel}).then(function(r){if(r.error){g.disabled=false;msg(r.error);return;}done(r.added||0,true);});});
+  }
+  draw();
+}
 function intro(dir,err){
-  if(S.linked)return linked(dir);
+  if(S.linked&&!NAT)return linked(dir);
+  if(NAT)return S.linked&&!err?linked(dir):natIntro(dir,err);
   var app=navigator.standalone;
   show('intro',H('link','Connect ESPN','Let the app set your lineup and make moves in your ESPN team. It takes a minute, once.'),
     (app?'<a class="btn" href="'+esc(S.page)+'" target="_blank" rel="noopener">Continue in Safari</a>'
         :'<button class="btn" id="go">Get Started</button>')
     +(ios?'<button class="lk" id="sh">Use a computer instead</button>':'')
     +'<button class="lk" id="mn">Enter sign-in values instead</button>'
+    +'<button class="lk" id="pub">Public league? Use its link</button>'
     +'<p class="note">'+LOCK+(app?'Setup uses Safari bookmarks, so it opens there. ':'')+'Your ESPN sign-in is encrypted. Nothing changes in ESPN unless you say so.</p>',dir);
-  on('go',function(){go(0,1);});on('mn',function(){manual(1);});
+  on('go',function(){go(0,1);});on('mn',function(){manual(1);});on('pub',function(){pub(1);});
   on('sh',function(){var d={title:'Connect ESPN',text:'Open this on your computer to connect ESPN:',url:S.page};
     if(navigator.share)navigator.share(d).catch(function(){});else if(navigator.clipboard)navigator.clipboard.writeText(S.page).then(function(){msg('Link copied.');});});
   if(err)msg(err);save();
@@ -353,7 +452,7 @@ function linked(dir){
   show('linked',H('check','ESPN is connected','Since '+esc(new Date(S.at*1000).toLocaleDateString('en-US',{month:'short',day:'numeric',year:'numeric'}))+'. If ESPN ever signs you out, connect again.','green'),
     '<button class="btn" id="pick">Pick Your Teams</button><button class="lk" id="again">Connect Again</button><button class="lk bad" id="fg">Disconnect ESPN</button>',dir);
   on('pick',function(){check(api('/api/connect/espn/teams'+(T?'?t='+encodeURIComponent(T):'')));});
-  on('again',function(){go(0,1);});
+  on('again',function(){if(NAT)natIntro(1);else go(0,1);});
   var fg=on('fg',function(){if(fg.dataset.c!=='1'){fg.dataset.c='1';fg.textContent='Tap again to disconnect';return;}
     api('/api/connect/espn/forget',{}).then(function(){S.linked=false;intro(-1);});});
   save();
@@ -366,7 +465,8 @@ function manual(dir){
   on('ps',function(){send(document.getElementById('s2').value,document.getElementById('sw').value);});
 }
 window.pnBack=function(){if(cur==='step'){if(step>0)go(step-1,-1);else intro(-1);return true;}
-  if(cur==='manual'||cur==='pick'&&S.linked&&!S.fromBm){intro(-1);return true;}return false;};
+  if(cur==='pubpick'){pub(-1);return true;}
+  if(cur==='manual'||cur==='pub'||cur==='pick'&&S.linked&&!S.fromBm){intro(-1);return true;}return false;};
 function send(s2,sw){S.fromBm=true;show('wait',H('link','Checking with ESPN…',''),'');check(api('/api/connect/espn',{s2:s2,swid:sw}));}
 function check(p){p.then(function(j){
   if(j._s===401)return signin();
@@ -375,7 +475,7 @@ function check(p){p.then(function(j){
 function pick(j){
   var ts=j.teams||[],have={};(j.have||[]).forEach(function(t){have[t.league+'-'+t.team]=1;});
   var cur_=ts.length?ts[0].season:'',now=ts.filter(function(t){return t.season===cur_;}),sel={},first=true;
-  if(!now.length){show('none',H('warn','No hockey team found','ESPN doesn’t show a fantasy hockey team for this sign-in. If yours is under another ESPN account, sign in to that one and tap the bookmark again.','orange'),
+  if(!now.length){show('none',H('warn','No hockey team found','ESPN doesn’t show a fantasy hockey team for this sign-in. If yours is under another ESPN account, sign in to that one'+(NAT?' instead.':' and tap the bookmark again.'),'orange'),
     '<a class="btn" href="/">Back to the App</a>',1);return;}
   now.forEach(function(t){if(!have[t.league+'-'+t.team]&&!t.why)sel[t.league+'-'+t.team]=1;});
   function draw(){
@@ -393,8 +493,10 @@ function pick(j){
   }
   draw();
 }
-function done(n){show('done',H('check','You’re all set',(n?'Added '+n+' team'+(n>1?'s':'')+'. ':'')+'The app can now make changes in your ESPN team when you tap one, and Autopilot can set your lineup.'
-  +(ios&&!navigator.standalone?' Open Ryft from your Home Screen to carry on.':''),'green'),'<a class="btn" href="/">Open the App</a>',1);}
+function done(n,pubOnly){show('done',H('check','You’re all set',(n?'Added '+n+' team'+(n>1?'s':'')+'. ':'')
+  +(pubOnly?'Ryft reads your league and builds your plan. To make moves in ESPN from Ryft, sign in with ESPN anytime in Settings.'
+    :'The app can now make changes in your ESPN team when you tap one, and Autopilot can set your lineup.')
+  +(ios&&!navigator.standalone&&!NAT?' Open Ryft from your Home Screen to carry on.':''),'green'),'<a class="btn" href="/">Open the App</a>',1);}
 var hs=new URLSearchParams(location.hash.replace(/^#/,''));
 if(hs.get('s2')&&hs.get('swid')){var s2=hs.get('s2'),sw=hs.get('swid');history.replaceState(null,'',location.pathname+location.search);send(s2,sw);}
 else{show('wait',H('link','Connect ESPN',''),'');

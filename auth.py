@@ -41,6 +41,7 @@ from pathlib import Path
 COOKIE = "fh_s"
 SESSION_DAYS = 180
 RENEW_DAYS = 7                     # renew a session's expiry at most once a week (fewer writes)
+HANDOFF_SECS = 120                  # iPhone app -> a server page (Yahoo sign-in): one-time code lifetime
 INVITE_DAYS = 7
 MAX_FAILS = 8                      # wrong passwords allowed per address and per account...
 FAIL_WINDOW = 15 * 60              # ...in this many seconds
@@ -111,7 +112,7 @@ def teams_of(u, home=None):
              "season": str(lg.get("season") or home.get("season") or ""), "team": t}]
 
 
-REF_FIELDS = ("platform", "league", "season", "team", "name", "league_name")
+REF_FIELDS = ("platform", "league", "season", "team", "name", "league_name", "public")   # public: read with no login
 
 
 def ref_key(t):
@@ -275,6 +276,9 @@ class Auth:
         if not (u and ok):
             self._fail(*keys)
             return None, "bad"
+        return self._new_session(name), None
+
+    def _new_session(self, name):
         tok = secrets.token_urlsafe(32)
         with self.lock:
             ss = self._read("sessions.json", {})
@@ -282,7 +286,28 @@ class Auth:
             ss = {k: v for k, v in ss.items() if v.get("exp", 0) > t}
             ss[_tok_hash(tok)] = {"user": name, "exp": int(t + SESSION_DAYS * 86400), "made": int(t)}
             self._write("sessions.json", ss)
-        return tok, None
+        return tok
+
+    # ------------------------------------------------------------ iPhone app: hand a sign-in to a web page
+    # The iPhone app signs in with a token it keeps (no cookies), so a page that has to run on the server itself (Yahoo's
+    # sign-in) opens with a one-time code instead: good once, for 2 minutes, and it makes a new session of its own.
+    def handoff(self, name):
+        code = secrets.token_urlsafe(24)
+        with self.lock:
+            t = self.now()
+            self._handoffs = {k: v for k, v in getattr(self, "_handoffs", {}).items() if v[1] > t}
+            self._handoffs[_tok_hash(code)] = (name, t + HANDOFF_SECS)
+        return code
+
+    def redeem(self, code):
+        """A new session token for a handoff code, or None (unknown, used or expired)."""
+        if not code or len(str(code)) > 100:
+            return None
+        with self.lock:
+            row = getattr(self, "_handoffs", {}).pop(_tok_hash(str(code)), None)
+        if not row or row[1] <= self.now() or row[0] not in self.users():
+            return None
+        return self._new_session(row[0])
 
     def session(self, tok):
         """The signed-in account {'name', 'operator', 'role', 'teams', 'team'} for a cookie token, or None. role ("owner"

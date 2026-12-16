@@ -1,0 +1,23 @@
+{
+  "name": "ryft-ios",
+  "version": "1.0.0",
+  "private": true,
+  "description": "Ryft iPhone app: a Capacitor shell that bundles the app's screens and reads data from the Ryft server.",
+  "scripts": {
+    "bundle": "python3 build_bundle.py",
+    "sync": "python3 build_bundle.py && npx cap sync ios",
+    "open": "npx cap open ios"
+  },
+  "dependencies": {
+    "@capacitor/app": "^9.0.2",
+    "@capacitor/browser": "^9.0.2",
+    "@capacitor/core": "^9.2.0",
+    "@capacitor/haptics": "^9.0.0",
+    "@capacitor/ios": "^9.2.0",
+    "@capacitor/push-notifications": "^9.0.2",
+    "@capacitor/status-bar": "^9.0.2"
+  },
+  "devDependencies": {
+    "@capacitor/cli": "^9.2.0"
+  }
+}

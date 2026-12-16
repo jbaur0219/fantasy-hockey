@@ -1,0 +1,15 @@
+{
+  "appId": "app.ryft.ios",
+  "appName": "Ryft",
+  "webDir": "www",
+  "ios": {
+    "contentInset": "never",
+    "scheme": "Ryft",
+    "backgroundColor": "#000000",
+    "allowsLinkPreview": false,
+    "scrollEnabled": true
+  },
+  "plugins": {
+    "PushNotifications": { "presentationOptions": ["badge", "sound", "alert"] }
+  }
+}

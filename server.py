@@ -316,8 +316,21 @@ def load_subs():
         return []
 
 
+def app_sub(sub):
+    """The iPhone app's phone code ({"apns": <device token>, "env"}) as a subs.json row, or None."""
+    import apns
+    if not isinstance(sub, dict) or not apns.valid_token(sub.get("apns")):
+        return None
+    tok = str(sub["apns"]).lower()
+    return {"endpoint": "apns:" + tok, "apns": tok, "env": "sandbox" if sub.get("env") == "sandbox" else "production",
+            "keys": {}}
+
+
 def add_sub(sub, user=None):
-    if not isinstance(sub, dict) or not str(sub.get("endpoint", "")).startswith("https://") \
+    native = app_sub(sub)
+    if native:
+        sub = native
+    elif not isinstance(sub, dict) or not str(sub.get("endpoint", "")).startswith("https://") \
             or not isinstance(sub.get("keys"), dict) or len(sub["endpoint"]) > 1000:
         return False
     with LOCK:
@@ -326,6 +339,8 @@ def add_sub(sub, user=None):
         subs = [s for s in old.values() if s.get("endpoint") != sub["endpoint"]]
         row = {"endpoint": sub["endpoint"], "keys": {k: str(v)[:200] for k, v in sub["keys"].items()
                                                      if k in ("p256dh", "auth")}, "welcome_ok": welcomed}
+        if native:
+            row.update(apns=native["apns"], env=native["env"])
         if user:
             row["user"] = user                   # whose phone: it gets that account's team's alerts (subs_for)
         elif old.get(sub["endpoint"], {}).get("user"):
@@ -392,11 +407,17 @@ def push_to(subs, payload, kind="alert"):
         log("push skipped: no phone is linked yet")
         return []
     import notify as N
+    import apns
+    web, app = [s for s in subs if not s.get("apns")], [s for s in subs if s.get("apns")]
+    res = []
     try:
-        res = N.send({"vapid_private": vapid()["private"], "subscriptions": subs}, payload)
+        if web:
+            res += N.send({"vapid_private": vapid()["private"], "subscriptions": web}, payload)
+        if app:                                                  # the iPhone app: straight to Apple (apns.py)
+            res += apns.send(app, payload)
     except Exception as e:                                       # never let an alert break a build
         log(f"push crashed: {type(e).__name__}: {e}")
-        return []
+        return res
     record_sends(payload.get("title", ""), res, kind)
     dead = {r["endpoint"] for r in res if r.get("dead")}
     if dead:
@@ -1072,6 +1093,8 @@ def team_login(ref, who):
         if pf == "espn":
             import espn_link
             c = espn_link.cookies_for(who)
+            if not c and ref.get("public"):              # a public league: read with no login at all
+                return {"ESPN_S2": "", "SWID": "", "ESPN_PUBLIC": "1"}, ""
             if not c:
                 return None, "no ESPN login saved (Connect ESPN)"
             return {"ESPN_S2": c.get("espn_s2") or c.get("ESPN_S2") or "", "SWID": c.get("SWID") or c.get("swid") or ""}, ""
@@ -1717,6 +1740,22 @@ def autopilot_save(st, team=None):
     write_atomic(d / AUTOPILOT, json.dumps(st, indent=1))
 
 
+HANDOFF_PAGES = {"/connect/yahoo"}         # the only pages the iPhone app may open signed in through /handoff
+
+
+def delete_account(name):
+    """Settings > Delete Account: the account, its sessions, its ESPN and Yahoo sign-ins and its phones, all gone."""
+    AU.remove(name)
+    for forget in (lambda: EL.forget(name), lambda: __import__("yahoo_link").forget(name)):
+        try:
+            forget()
+        except Exception as e:
+            log(f"account delete: a sign-in wasn't forgotten for {name}: {type(e).__name__}")
+    with LOCK:
+        write_atomic(DATA / "subs.json", json.dumps([x for x in load_subs() if x.get("user") != name]))
+    log(f"account deleted by its owner: {name}")
+
+
 def friend_cookies(me):
     """A friend's own ESPN sign-in (Connect ESPN), or None."""
     try:
@@ -2015,7 +2054,13 @@ def league_teams(include_me=False):
 # Reachable without signing in even when AUTH=1: the sign-in page and its API, plus what iOS needs to put the app on the
 # home screen (manifest, icons, service worker). None of these carry league data.
 OPEN_PATHS = {"/health", "/login", "/join", "/api/login", "/api/signup", "/api/logout", "/api/me", "/manifest.webmanifest", "/sw.js",
-              "/icon.svg"}
+              "/icon.svg", "/handoff"}
+# The iPhone app (native/): its screens are bundled in the app and served from this origin, and it signs in with a token
+# it keeps (Authorization: Bearer), never a cookie. Only these origins get CORS answers. Another app's web view can't
+# borrow a session: it has neither our cookie (each app has its own web storage) nor the app's token.
+APP_ORIGINS = {"capacitor://localhost"}
+APP_COOKIE = "fh_app"                     # set only inside the app's sign-in browser (Yahoo): "/" then returns to the app
+APP_RETURN = "ryft://connected"
 
 
 def is_open(path):
@@ -2043,7 +2088,15 @@ class Handler(BaseHTTPRequestHandler):
         if self.command != "HEAD":
             self.wfile.write(body)
 
+    def app_origin(self):
+        """The iPhone app's origin when the request comes from it, else None."""
+        o = self.headers.get("Origin")
+        return o if o in APP_ORIGINS else None
+
     def security_headers(self):
+        if self.app_origin():
+            self.send_header("Access-Control-Allow-Origin", self.app_origin())
+            self.send_header("Vary", "Origin")
         self.send_header("X-Content-Type-Options", "nosniff")
         self.send_header("Referrer-Policy", "same-origin")
         self.send_header("X-Frame-Options", "DENY")
@@ -2060,7 +2113,13 @@ class Handler(BaseHTTPRequestHandler):
         return xff.split(",")[-1].strip() if xff else self.client_address[0]   # last hop = added by Railway's proxy
 
     def token(self):
-        return AUTHM.token_from(self.headers.get("Cookie"))
+        """The session token: the web app's cookie, or the iPhone app's Authorization: Bearer header."""
+        tok = AUTHM.token_from(self.headers.get("Cookie"))
+        if not tok:
+            a = self.headers.get("Authorization") or ""
+            if a[:7].lower() == "bearer ":
+                tok = a[7:].strip() or None
+        return tok
 
     def user(self):
         try:
@@ -2085,6 +2144,8 @@ class Handler(BaseHTTPRequestHandler):
         if "application/json" not in (self.headers.get("Content-Type") or ""):
             return False
         origin = self.headers.get("Origin")
+        if origin in APP_ORIGINS:                 # the iPhone app: signs in with its own token, not a cookie
+            return True
         if not origin or origin == "null":
             return origin is None                 # no Origin header: not a browser cross-site request
         host = self.headers.get("X-Forwarded-Host") or self.headers.get("Host") or ""
@@ -2197,15 +2258,58 @@ class Handler(BaseHTTPRequestHandler):
         log(f"espn teams added for {name}: {n}")
         return self.json({"ok": True, "added": n})
 
+    def signed_in(self, tok):
+        """The answer to a sign-in: the iPhone app also gets the token itself (it keeps it in the Keychain and sends it
+        as Authorization: Bearer). Web pages only ever get the HttpOnly cookie."""
+        return {"ok": True, "token": tok} if self.app_origin() else {"ok": True}
+
+    def public_post(self, route, body, me):
+        """Add a team > Public league link: no ESPN sign-in. /public lists the league's teams, /public/teams adds one."""
+        if not me:
+            return self.json({"error": "Sign in first."}, 401)
+        key = "public:" + self.client_ip()
+        if AU._limited(key):
+            return self.json({"error": "Too many tries. Wait a few minutes."}, 429)
+        try:
+            teams = ELM.public_league(body.get("link") or body.get("league"), HOME["season"])
+        except ELM.LinkError as e:
+            AU._fail(key)
+            return self.json({"error": str(e)}, 400)
+        u = AU.users().get(me["name"]) or {}
+        if route == "/api/connect/espn/public":
+            return self.json({"teams": teams, "have": AUTHM.teams_of(u, AU.home)})
+        t = next((x for x in teams if x["team"] == str(body.get("team"))), None)
+        if not t:
+            return self.json({"error": "Pick your team from the list."}, 400)
+        if t["why"]:
+            return self.json({"error": "Only head-to-head points leagues work for now."}, 400)
+        if is_home(t) and AUTHM.is_open_signup(u):
+            return self.json({"error": "Teams in that league join by invite for now."}, 400)
+        ref = dict({k: t[k] for k in ("platform", "league", "season", "team", "league_name")}, name=t["team_name"],
+                   public=True)
+        n = AU.add_teams(me["name"], [ref])
+        log(f"public espn team added for {me['name']}: {n}")
+        return self.json({"ok": True, "added": n})
+
     def do_HEAD(self):
         self.do_GET()
+
+    def do_OPTIONS(self):
+        """CORS preflight, for the iPhone app's origin only."""
+        if not self.app_origin():
+            return self.send(405, b"", "text/plain")
+        return self.send(204, b"", "text/plain", {"Access-Control-Allow-Methods": "GET, POST",
+                                                  "Access-Control-Allow-Headers": "Authorization, Content-Type",
+                                                  "Access-Control-Max-Age": "600"})
 
     def do_POST(self):
         route = urlparse(self.path).path
         if route not in ("/api/refresh", "/api/subscribe", "/api/login", "/api/signup", "/api/logout", "/api/invite",
                          "/api/alerts/test", "/api/alerts/prefs", "/api/espn", "/api/autopilot", "/api/users/remove", "/api/team",
                          "/api/team/remove", "/api/connect/yahoo/teams", "/api/connect/espn", "/api/connect/espn/teams",
-                         "/api/connect/espn/forget", "/api/signups", "/api/client-error", "/api/league-kind"):
+                         "/api/connect/espn/forget", "/api/signups", "/api/client-error", "/api/league-kind",
+                         "/api/connect/espn/public", "/api/connect/espn/public/teams", "/api/handoff",
+                         "/api/account/delete"):
             return self.json({"error": "not found"}, 404)
         try:
             n = int(self.headers.get("Content-Length") or 0)
@@ -2232,7 +2336,7 @@ class Handler(BaseHTTPRequestHandler):
             if not tok:
                 msg = "Too many tries. Wait a few minutes." if why == "slow down" else "Wrong name or password."
                 return self.json({"error": msg}, 429 if why == "slow down" else 401)
-            return self.json({"ok": True}, extra={"Set-Cookie": AUTHM.cookie_header(tok, self.https())})
+            return self.json(self.signed_in(tok), extra={"Set-Cookie": AUTHM.cookie_header(tok, self.https())})
         if route == "/api/signup":
             name, pw = str(body.get("name") or "")[:64], str(body.get("password") or "")[:200]
             if str(body.get("code") or "").strip():
@@ -2244,11 +2348,27 @@ class Handler(BaseHTTPRequestHandler):
             if not tok:
                 return self.json({"error": msg}, 400)
             log(f"new account: {AUTHM.norm_name(name)}{'' if body.get('code') else ' (open sign-up)'}")
-            return self.json({"ok": True}, extra={"Set-Cookie": AUTHM.cookie_header(tok, self.https())})
+            return self.json(self.signed_in(tok), extra={"Set-Cookie": AUTHM.cookie_header(tok, self.https())})
         if route == "/api/logout":
             AU.logout(self.token())
             return self.json({"ok": True}, extra={"Set-Cookie": AUTHM.cookie_header("", self.https(), clear=True)})
         me = self.user()
+        if route == "/api/handoff":                              # iPhone app -> a server page (Yahoo sign-in)
+            if not me:
+                return self.json({"error": "Sign in first."}, 401)
+            nxt = str(body.get("next") or "")
+            if nxt not in HANDOFF_PAGES:
+                return self.json({"error": "not allowed"}, 400)
+            return self.json({"url": f"{self.origin()}/handoff?c={AU.handoff(me['name'])}&next={nxt}"})
+        if route == "/api/account/delete":                       # Settings > Delete Account (App Store rule 5.1.1)
+            if not me:
+                return self.json({"error": "Sign in first."}, 401)
+            if AUTHM.is_operator(me):
+                return self.json({"error": "The owner account runs the app and can’t be deleted here."}, 400)
+            if str(body.get("confirm") or "") != "delete":
+                return self.json({"error": "Confirm first."}, 400)
+            delete_account(me["name"])
+            return self.json({"ok": True}, extra={"Set-Cookie": AUTHM.cookie_header("", self.https(), clear=True)})
         if route == "/api/connect/yahoo/teams":                  # add the Yahoo teams picked after signing in
             if not me:
                 return self.json({"error": "Sign in first."}, 401)
@@ -2259,6 +2379,8 @@ class Handler(BaseHTTPRequestHandler):
             n = AU.add_teams(me["name"], [{k: v for k, v in t.items() if k not in ("supported", "why")} for t in pick])
             log(f"yahoo: {me['name']} added {n} team(s)")
             return self.json({"ok": True, "added": n})
+        if route.startswith("/api/connect/espn/public"):
+            return self.public_post(route, body, me)
         if route.startswith("/api/connect/espn"):
             return self.connect_post(route, body, me)
         if route in ("/api/team", "/api/team/remove"):          # Settings > Your teams: switch, or take one off
@@ -2389,6 +2511,25 @@ class Handler(BaseHTTPRequestHandler):
             return self.send(200, ELM.CONNECT_PAGE.encode(), "text/html; charset=utf-8", {"Cache-Control": "no-store"})
         if path in ("/api/connect/espn", "/api/connect/espn/teams"):
             return self.connect_get(path)
+        if path == "/handoff":                      # the iPhone app's sign-in browser: one-time code -> cookie -> page
+            q = parse_qs(urlparse(self.path).query)
+            nxt = q.get("next", [""])[0]
+            tok = AU.redeem(q.get("c", [""])[0]) if nxt in HANDOFF_PAGES else None
+            if not tok:
+                return self.send(200, plain_page("That link expired", "Go back to Ryft and try again.", glyph="warn",
+                                                 tint="orange"), "text/html; charset=utf-8", {"Cache-Control": "no-store"})
+            self.send_response(303)
+            self.security_headers()
+            for k, v in (("Location", nxt), ("Cache-Control", "no-store"), ("Content-Length", "0"),
+                         ("Set-Cookie", AUTHM.cookie_header(tok, self.https())),
+                         ("Set-Cookie", f"{APP_COOKIE}=1; Max-Age=1800; Path=/; SameSite=Lax"
+                                        + ("; Secure" if self.https() else ""))):
+                self.send_header(k, v)
+            self.end_headers()
+            return
+        if path == "/" and f"{APP_COOKIE}=1" in (self.headers.get("Cookie") or ""):
+            # inside the app's sign-in browser every "Back to the App" lands here: hand control back to the app
+            return self.send(303, b"", "text/plain", {"Location": APP_RETURN, "Cache-Control": "no-store"})
         if path in ("/login", "/join"):             # /join?code=...: an invite link opens straight on "Join"
             return self.send(200, AUTHM.LOGIN_PAGE.encode(), "text/html; charset=utf-8", {"Cache-Control": "no-store"})
         if path in ("/connect/yahoo", "/connect/yahoo/callback"):
@@ -2427,7 +2568,7 @@ class Handler(BaseHTTPRequestHandler):
             return self.send(303, b"", "text/plain", {"Location": "/login", "Cache-Control": "no-store"})
         me = self.user()
         if me and me.get("no_team"):                      # open sign-up, no team yet: only the "Add your team" page
-            if path.startswith("/api/"):
+            if path.startswith("/api/") or path == "/data.json":     # (the iPhone app opens Add your team on this)
                 return self.json({"error": "Add your team first.", "onboard": True}, 403)
             if path == "/" or path.endswith(".html"):
                 return self.send(200, onboard_page(connect_options()), "text/html; charset=utf-8", {"Cache-Control": "no-store"})
