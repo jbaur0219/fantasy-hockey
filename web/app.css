@@ -2250,6 +2250,14 @@ label.hap input{position:absolute;width:1px;height:1px;margin:0;opacity:0;pointe
 .mu-sum>div>b{font:italic 800 28px/1.05 var(--score);letter-spacing:.01em}
 .mu-p b,.mu-s,.rec2-v{font-family:var(--score);font-style:italic;letter-spacing:.01em}
 .mu-p b{font-size:21px}
+/* Score room (2026-12-16, Jack on the matchup sheet: "The stuff is too close together"): the wider SF Heavy Italic numbers
+   crowded the rail and each other (10.4|12.8 touched). Each score hugs its own side of the rail with a fixed gap, the
+   columns fit a double-digit score, and the tap highlight wraps the number instead of filling the column to the rail. */
+.mu-lr{grid-template-columns:minmax(0,1fr) 60px 4px 60px minmax(0,1fr)}
+.mu-p.a{justify-content:flex-end;padding-right:4px}
+.mu-p.b{justify-content:flex-start;padding-left:4px}
+.mu-p button.mu-nb{width:auto;min-width:44px;padding:0 6px;margin:-8px 0}
+.mu-p.a>.mu-pj,.mu-p.a>.mu-dash,.mu-p.a>b{padding-right:6px}.mu-p.b>.mu-pj,.mu-p.b>.mu-dash,.mu-p.b>b{padding-left:6px}
 .mu-s{font-size:30px}
 .rec2-v{font-size:24px}
 .rec2 b{font:italic 800 36px/38px var(--score);letter-spacing:.01em}
