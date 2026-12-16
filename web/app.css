@@ -2394,3 +2394,70 @@ button.rk:active,#modal button.rk:active{background:var(--fill4);box-shadow:0 0 
 .mu-sb>.gf-l{top:8px}
 .sb-top{transition:opacity .22s var(--ease)}
 .sb.gf-on>.sb-top{opacity:0}
+
+/* Settings, premium Ryft (2026-12-16, Jack: "revamp settings the same way", after the sign-in look): an account card with
+   the ice glow and three season numbers in the score type, small caps section labels, glossy symbol tiles, an Appearance
+   section, and a quiet RYFT mark at the bottom. Rows, switches and pushed pages stay iOS. */
+.st-hero{position:relative;overflow:hidden;margin:0 0 0;border-radius:28px;padding:20px 18px 0;background:var(--card);
+  box-shadow:0 0 0 .5px color-mix(in srgb,var(--tint) 22%,transparent),0 16px 36px -22px var(--glow)}
+.st-hero:before{content:"";position:absolute;left:-10%;right:-10%;top:-100px;height:220px;pointer-events:none;
+  background:radial-gradient(closest-side,var(--glow),transparent);opacity:.5}
+.st-id{position:relative;display:flex;align-items:center;gap:14px}
+.st-hero .st-av{width:66px;height:66px;padding:3px;box-sizing:border-box;background:var(--grad);box-shadow:0 8px 20px -8px var(--glow)}
+.st-hero .st-av>span{display:flex;width:100%;height:100%;border-radius:50%;align-items:center;justify-content:center;font-size:24px;font-weight:700;color:#fff;
+  box-shadow:0 0 0 2.5px var(--card)}
+.st-hero .row-m{min-width:0}
+.st-hero .row-t{font-size:23px;font-weight:700;letter-spacing:-.02em;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.st-hero .row-s{font-size:15px;margin-top:2px;color:var(--label2);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.st-chip{display:inline-block;margin-top:7px;padding:3px 9px;border-radius:999px;font:600 11px/16px var(--caps);letter-spacing:.08em;text-transform:uppercase;
+  color:var(--tint);background:color-mix(in srgb,var(--tint) 12%,transparent)}
+.st-nums{position:relative;display:grid;grid-auto-flow:column;grid-auto-columns:1fr;margin:18px -18px 0;border-top:.5px solid var(--sep)}
+.st-nums div{padding:12px 4px 14px;text-align:center;min-width:0}.st-nums div+div{border-left:.5px solid var(--sep)}
+.st-nums b{display:block;font:italic 800 22px/1.1 var(--score);letter-spacing:-.02em;font-variant-numeric:tabular-nums;color:var(--label)}
+.st-nums span{display:block;margin-top:4px;font:600 10.5px/1 var(--caps);letter-spacing:.08em;text-transform:uppercase;color:var(--label2)}
+.st-box .st-h{font:600 12px/1 var(--caps);letter-spacing:.08em;text-transform:uppercase;padding:0 20px 9px}
+.st-box .grp>.st-r{min-height:56px}
+.st-box .st-ic{width:32px;height:32px;border-radius:9px;background-image:linear-gradient(180deg,rgba(255,255,255,.22),rgba(255,255,255,0) 60%);
+  box-shadow:inset 0 1px 0 rgba(255,255,255,.28),0 3px 8px -4px rgba(0,0,0,.35)}
+.st-box .grp>.st-hi:not(:first-child):before,.st-box .grp>.st-ind:before{left:64px!important}
+.st-dot{flex:none;width:22px;height:22px;border-radius:50%;margin-left:-4px;box-shadow:0 0 0 2px var(--card),0 0 0 3.5px color-mix(in srgb,var(--tint) 45%,transparent)}
+.st-aic{flex:none;width:28px;height:28px;border-radius:7px;margin-left:-4px;display:block;box-shadow:0 0 0 .5px rgba(0,0,0,.12)}
+.st-brand{display:flex;flex-direction:column;align-items:center;gap:8px;margin-top:30px;color:var(--label2);font-size:13px;line-height:1.3}
+.st-brand img{width:40px;height:40px;border-radius:10px;box-shadow:0 8px 18px -8px var(--glow)}
+.st-brand b{font:italic 800 14px/1 var(--score);letter-spacing:.14em;color:var(--label)}
+/* Appearance page */
+.ap-pv{position:relative;overflow:hidden;margin:14px 0 0;border-radius:26px;padding:18px;background:var(--card);
+  box-shadow:0 0 0 .5px color-mix(in srgb,var(--tint) 20%,transparent),0 10px 30px -18px var(--glow)}
+.ap-pv:before{content:"";position:absolute;inset:-40% -20% auto;height:160px;background:radial-gradient(closest-side,var(--glow),transparent);opacity:.55;pointer-events:none}
+.ap-pvr{position:relative;display:flex;align-items:center;gap:12px}
+.ap-pvr img{width:46px;height:46px;border-radius:12px;box-shadow:0 6px 16px -6px var(--glow)}
+.ap-pvr b{font:italic 800 22px/1 var(--score);letter-spacing:.06em;color:var(--label)}
+.ap-chips{position:relative;display:flex;gap:8px;margin-top:16px}
+.ap-chips span{padding:7px 14px;border-radius:999px;font-size:14px;font-weight:600;line-height:1;background:var(--fill,rgba(120,120,128,.14));color:var(--label)}
+.ap-chips span.on{background:var(--grad);color:#fff;box-shadow:0 6px 14px -6px var(--glow)}
+.ap-btn{position:relative;margin-top:14px;height:46px;border-radius:999px;color:#fff;font-size:16px;font-weight:600;line-height:46px;text-align:center;
+  background:linear-gradient(180deg,rgba(255,255,255,.16),rgba(255,255,255,0) 55%),var(--grad);box-shadow:0 10px 24px -8px var(--glow),inset 0 1px 0 rgba(255,255,255,.28)}
+.ap-sw{display:grid;grid-template-columns:repeat(4,1fr);gap:4px;padding:16px 8px 12px}
+.ap-ic{display:grid;grid-template-columns:repeat(5,1fr);gap:4px;padding:16px 6px 14px}
+.ap-c{display:flex;flex-direction:column;align-items:center;gap:8px;min-width:0;padding:0;border:0;background:none;cursor:pointer;
+  font:500 12.5px/1.15 -apple-system,system-ui,sans-serif;color:var(--label2);text-align:center;-webkit-tap-highlight-color:transparent}
+.ap-c i{position:relative;display:block;width:46px;height:46px;border-radius:50%;box-shadow:inset 0 1px 0 rgba(255,255,255,.3);
+  transition:box-shadow .25s var(--ease),transform .25s var(--ease)}
+.ap-c:active i{transform:scale(.92);transition-duration:.08s}
+.ap-c.on{color:var(--label);font-weight:600}
+.ap-c.on i{box-shadow:0 0 0 3px var(--card),0 0 0 5.5px var(--tint)}
+.ap-sw .ap-c.on i:after{content:"";position:absolute;inset:0;background:center/24px no-repeat
+  url('data:image/svg+xml;utf8,<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 28 28"><path d="M8 14.6l4 4L20.5 10" fill="none" stroke="white" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/></svg>')}
+.ap-ic .ap-c i{width:56px;height:56px;border-radius:13px;overflow:hidden;box-shadow:0 0 0 .5px rgba(0,0,0,.12),0 6px 14px -8px rgba(0,0,0,.45)}
+.ap-ic .ap-c.on i{box-shadow:0 0 0 3px var(--card),0 0 0 5.5px var(--tint)}
+.ap-ic .ap-c i img{display:block;width:100%;height:100%}
+.ap-seg{display:flex;margin:12px;padding:2px;border-radius:10px;background:var(--fill,rgba(120,120,128,.14))}
+.ap-seg button{flex:1;min-height:32px;border:0;border-radius:8px;background:none;color:var(--label);font:500 14px/1 -apple-system,system-ui,sans-serif;cursor:pointer;
+  transition:background .25s var(--ease),box-shadow .25s var(--ease)}
+.ap-seg button.on{background:var(--card);font-weight:600;box-shadow:0 3px 8px rgba(0,0,0,.12),0 0 0 .5px rgba(0,0,0,.04)}
+@media (prefers-color-scheme:dark){.ap-seg button.on{background:#636366}}
+.ap-dot{flex:none;width:30px;height:30px;border-radius:50%;box-shadow:inset 0 1px 0 rgba(255,255,255,.3)}
+.ap-re{margin-top:12px}
+/* "Cold" means ice, not your accent: it keeps the signature blue whatever accent you pick */
+:root{--ice:#1463ff}@media (prefers-color-scheme:dark){:root{--ice:#4aa3ff}}
+.rd-fm.cold{color:var(--ice)}

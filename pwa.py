@@ -136,7 +136,9 @@ def write_files(site_dir="site"):
     out = Path(site_dir)
     out.mkdir(exist_ok=True)
     src = Path(__file__).parent / "pwa"
-    for name in ("apple-touch-icon-v5.png", "icon-192-v5.png", "icon-512-v5.png"):
+    # the icon-*-180 files are the other Home Screen icons you can pick in Settings > Appearance (ALT_ICONS in web/app.js)
+    for name in ("apple-touch-icon-v5.png", "icon-192-v5.png", "icon-512-v5.png",
+                 "icon-midnight-180.png", "icon-light-180.png", "icon-chrome-180.png", "icon-gold-180.png"):
         shutil.copyfile(src / name, out / name)
     (out / "manifest.webmanifest").write_text(json.dumps(MANIFEST, indent=2), encoding="utf-8")
     (out / "sw.js").write_text(SW, encoding="utf-8")
