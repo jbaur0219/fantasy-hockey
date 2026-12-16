@@ -1148,6 +1148,7 @@ body.nophoto .ps-r+.ps-r:before{left:16px}
 .ps-kme{color:var(--tint)}.ps-kfa{color:var(--green)}.ps-kwv{color:var(--orange)}.ps-kteam{color:var(--label2)}
 .ps-tg{flex:none;font-style:normal;font-size:11px;font-weight:700;padding:1px 6px;border-radius:6px;line-height:16px}
 .ps-tg.inj{color:var(--red);background:color-mix(in srgb,var(--red) 13%,transparent)}
+.ps-tg.inj.dtd{color:var(--orange);background:color-mix(in srgb,var(--orange) 15%,transparent)}
 .ps-tg.blk{color:var(--orange);background:color-mix(in srgb,var(--orange) 14%,transparent)}
 .ps-d{font-size:13px;color:var(--label2);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 .ps-v{flex:none;display:flex;flex-direction:column;align-items:flex-end}
@@ -1292,6 +1293,7 @@ table.edge thead th{font-size:11px;font-weight:600;letter-spacing:.04em;color:va
 .rd-s .sb-live{margin:0 2px 1px 1px;vertical-align:middle}
 .rd-no{font-weight:600;color:var(--orange)}
 .rd-inj{flex:none;font-style:normal;font-size:10.5px;line-height:16px;font-weight:700;letter-spacing:.03em;color:#fff;background:var(--red);border-radius:5px;padding:0 5px}
+.rd-inj.dtd{background:var(--orange)}
 .rd-pt{flex:none;width:52px;display:flex;flex-direction:column;align-items:flex-end;justify-content:center;text-align:right}
 .rd-pt>b,.rd-pt .mu-nb b{font:600 18px/22px -apple-system,system-ui,sans-serif;font-variant-numeric:tabular-nums}
 .rd-pj{color:var(--label3)}.rd-dash{color:var(--label3);font-weight:400!important}
@@ -2638,3 +2640,7 @@ html.op-play #v-today .sb:before{content:'';position:absolute;inset:0;z-index:-1
 .pz-hi b .bf-re{display:inline-flex;align-items:center;gap:5px;vertical-align:3px;margin-left:8px;border:0;padding:4px 10px 4px 6px;
   border-radius:99px;font:600 13px var(--caps);color:var(--tint);background:color-mix(in srgb,var(--tint) 12%,transparent)}
 .bf-re svg{width:14px;height:14px;padding:3px;border-radius:5px;fill:#fff;background:var(--grad);box-sizing:border-box}
+
+/* injury status chip in player rows (injChip): one tinted capsule after "C · CHI", red = can't play, amber = DTD */
+.ij{display:inline-block;vertical-align:1px;margin-left:6px;font-style:normal;font-size:10.5px;font-weight:700;letter-spacing:.03em;line-height:15px;padding:0 5px;border-radius:5px;white-space:nowrap;color:var(--red);background:color-mix(in srgb,var(--red) 15%,transparent)}
+.ij.dtd{color:var(--orange);background:color-mix(in srgb,var(--orange) 16%,transparent)}

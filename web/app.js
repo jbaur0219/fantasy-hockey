@@ -47,6 +47,10 @@ function isInj(p){return BAD.indexOf(p.inj)>=0;}
 var INJ_TXT={DAY_TO_DAY:['Day-to-day','DTD'],OUT:['Out','OUT'],INJURY_RESERVE:['Injured reserve','IR'],SUSPENSION:['Suspended','SUSP']};
 function injLabel(s){if(INJ_TXT[s])return INJ_TXT[s][0];var t=String(s||'').replace(/_/g,' ').toLowerCase();return t.charAt(0).toUpperCase()+t.slice(1);}
 function injShort(s){return INJ_TXT[s]?INJ_TXT[s][1]:injLabel(s);}
+/* the one status chip for player rows (user, 2026-12-16: gray "IR · IR" was easy to miss): said once, red when he
+   can't play (IR / OUT / SUSP, or parked in an IR spot), amber for day-to-day. cls = the row's chip class */
+function injChip(p,cls){p=p||{};var q=(p.inj==null&&ALL[p.id])?ALL[p.id]:p,c=q.inj&&q.inj!=='ACTIVE'?q.inj:(q.slot==='IR'?'INJURY_RESERVE':'');
+  return c?'<i class="'+(cls||'ij')+(c==='DAY_TO_DAY'?' dtd':'')+'">'+esc(injShort(c))+'</i>':'';}
 /* ESPN's expected return (p.ret "YYYY-MM-DD" or "season", injured players only). retDays: days from TODAY (New York)
    to the date; null when there is none. A date that has passed is stale, so it is shown nowhere but the player card. */
 function nyIso(ms){try{return new Intl.DateTimeFormat('en-CA',{timeZone:'America/New_York',year:'numeric',month:'2-digit',day:'2-digit'}).format(new Date(ms==null?Date.now():ms));}catch(e){return new Date().toISOString().slice(0,10);}}
@@ -332,7 +336,7 @@ function rdForm(p){
 }
 /* "Back Dec 5": red for OUT / IR / suspended, orange for day-to-day (he may still play) */
 function rdRet(p,rt){return '<b class="'+(BAD.indexOf(p.inj)>=0?'rd-no':'rd-ret')+'">'+esc(rt)+'</b>';}
-function rdInj(p){return (p.inj&&p.inj!=='ACTIVE')?'<i class="rd-inj">'+esc(injShort(p.inj))+'</i>':'';}
+function rdInj(p){return (p.inj&&p.inj!=='ACTIVE')?injChip(p,'rd-inj'):'';}
 function rdRow(p,s,i,S,pts,bench){
   var off=!s.g||s.np||bench;
   /* one number column; its label (Proj / Pts) is said once in the section header, not under every number (2026-12-13) */
@@ -1327,7 +1331,7 @@ function onBlock(p){var t=ownerTeam(p.id);return !!(t&&!t.me&&t.block&&t.block.i
 function listHtml(ps){
   if(!ps.length)return '';
   return '<div class="tl-lh">Pts/gm</div>'+ps.slice().sort(function(a,b){return b.out-a.out;}).map(function(p){
-    var sub=esc(p.pos)+' &middot; '+esc(p.tm)+(p.slot==='IR'?' &middot; IR':'')+(p.inj&&p.inj!=='ACTIVE'?' &middot; '+esc(injShort(p.inj)):'');
+    var sub=esc(p.pos)+' &middot; '+esc(p.tm)+injChip(p);
     return '<label class="opt tl-row"><input type="checkbox" value="'+p.id+'"><span class="tl-av">'+avHtml(p.id,p.tm)+'</span><span class="tl-nm"><b>'+esc(p.n)+'</b><span>'+sub+(onBlock(p)?' <i class="tag">on block</i>':'')+'</span></span><span class="tl-pt">'+f(p.out)+'</span></label>';}).join('');
 }
 function theTeam(){var id=$('#tradeTeam').value;return D.teams.filter(function(t){return String(t.id)===id;})[0];}
@@ -1632,7 +1636,7 @@ function luckTag(p,mine){
   return {w:w,good:mine===L.hot,why:L.why};
 }
 function luckChip(t){return t?'<i class="lk-tag'+(t.good?' good':'')+'">'+t.w+'</i>':'';}
-function tfSide(ps,mine){return ps.map(function(p){return '<a class="pl tf-p" data-av="1" data-id="'+p.id+'"><span class="tl-av">'+avHtml(p.id,p.tm)+'</span><span class="tf-pn"><b>'+esc(shortName(p.n))+'</b><span>'+esc(p.pos)+' &middot; '+esc(p.tm)+'</span>'+luckChip(luckTag(p,mine))+'</span></a>';}).join('');}
+function tfSide(ps,mine){return ps.map(function(p){return '<a class="pl tf-p" data-av="1" data-id="'+p.id+'"><span class="tl-av">'+avHtml(p.id,p.tm)+'</span><span class="tf-pn"><b>'+esc(shortName(p.n))+'</b><span>'+esc(p.pos)+' &middot; '+esc(p.tm)+injChip(p)+'</span>'+luckChip(luckTag(p,mine))+'</span></a>';}).join('');}
 function luckLines(r){
   /* the chosen player's reason is already under his header: his chip stays on each deal, the line isn't repeated */
   var sel=TF.mode!=='t'?TF.id:null,L=[];
@@ -2115,7 +2119,7 @@ function wiOptions(kind){
 }
 function wiOptHtml(p,kind){
   var av=(typeof avHtml==='function')?avHtml(p.id,p.tm):'';
-  return '<div class="opt2" data-pick="'+kind+'" data-id="'+p.id+'">'+av+'<div class="nm"><b>'+esc(p.n)+'</b><span>'+esc(p.pos)+' &middot; '+esc(p.tm)+(p.rl?' &middot; '+esc(rlTxt(p.rl)):'')+' &middot; '+p.gl+' gm left</span></div><div class="pt">'+f(p.e,1)+' pts</div></div>';
+  return '<div class="opt2" data-pick="'+kind+'" data-id="'+p.id+'">'+av+'<div class="nm"><b>'+esc(p.n)+'</b><span>'+esc(p.pos)+' &middot; '+esc(p.tm)+injChip(p)+(p.rl?' &middot; '+esc(rlTxt(p.rl)):'')+' &middot; '+p.gl+' gm left</span></div><div class="pt">'+f(p.e,1)+' pts</div></div>';
 }
 function wiListHtml(kind){
   var gs=wiOptions(kind),h='';
@@ -7322,10 +7326,10 @@ function gmPRow(p,e){
   var gs=p.grp==='G'?gmStarter(p,e):null,sbn=bn&&gs===true&&pre;
   if(bn)bits.push(sbn?'<b class="gm-warn">Starts tonight, benched</b>':'Bench');
   if(p.grp==='G'&&!sbn){if(p.ns||gs===false)bits.push('Not starting');else if(gs===true)bits.push('Starting');}
-  if(p.inj&&p.inj!=='ACTIVE')bits.push(esc(injShort(p.inj)));
+  var ij=injChip(p);
   if((pre||!L)&&p.grp!=='G'){var r=rlTxt(p.rl);if(r)bits.push(esc(r));}
-  var sub=bits.join(' &middot; ')+(pre&&!sbn?' '+rdForm(p):'');
-  if(!pre&&L)sub=bits.join(' &middot; ')+' &middot; <span class="gm-line">'+esc(L.s)+'</span>';
+  var sub=bits.join(' &middot; ')+ij+(pre&&!sbn?' '+rdForm(p):'');
+  if(!pre&&L)sub=bits.join(' &middot; ')+ij+' &middot; <span class="gm-line">'+esc(L.s)+'</span>';
   var v,card='';
   if(bn)v='<span class="gm-v z">&ndash;</span>';
   else if(pre)v=off?'<span class="gm-v z">&ndash;</span>':'<span class="gm-v pj">'+f(p.out||0,1)+'</span>';
@@ -7561,7 +7565,7 @@ function psMark(name,q){
     return '<b>'+esc(x.slice(0,hit.length))+'</b>'+esc(x.slice(hit.length));}).join(' ');
 }
 function psRow(e,q){
-  var p=e.p,s=e.s,inj=(p.inj&&p.inj!=='ACTIVE')?'<i class="ps-tg inj">'+esc(injShort(p.inj))+'</i>':'';
+  var p=e.p,s=e.s,inj=injChip(p,'ps-tg inj');
   var blk=(s.k==='team'&&s.team&&s.team.block&&s.team.block.indexOf(p.id)>=0)?'<i class="ps-tg blk">On the block</i>':'';
   var g=p.gl!=null?p.gl+' game'+(p.gl===1?'':'s')+' left':'';
   return '<button type="button" class="ps-r" data-psid="'+p.id+'">'+avHtml(p.id,p.tm)
@@ -7672,7 +7676,7 @@ function rkvTierNote(t){
   return ['The top '+T+' '+g,'Start every week','Good enough to start','Worth a spot on a big week','A free agent gives about the same'][t];
 }
 function rkvRow(e){
-  var p=e.p,s=e.s,inj=(p.inj&&p.inj!=='ACTIVE')?'<i class="ps-tg inj">'+esc(injShort(p.inj))+'</i>':'';
+  var p=e.p,s=e.s,inj=injChip(p,'ps-tg inj');
   var szn=RKV.by==='szn';
   var v='<b>'+(szn?f(rkvTot(p),1):f(p.out,2))+'</b>';   /* "per game" / "per start" / "total" is said once, in the header */
   var sh=szn?(p.gp?' &middot; '+f(p.ppg,2)+(p.grp==='G'?' a start':' a game'):''):(p.grp==='G'&&p.rk.sh!=null?' &middot; starts '+Math.round(p.rk.sh*100)+'%':'');
