@@ -52,7 +52,7 @@ class WriteError(Exception):
 def _get(cfg, params, get=None, headers=None, what="your team", tries=3, sleep=time.sleep):
     """One read from ESPN. ESPN's read server has brief hiccups (errors 5xx/429, dropped connections): try again
     twice before giving up. A refusal (4xx) isn't retried. The message says which check failed and ESPN's code."""
-    get = get or A.espn_get
+    get = get or (lambda *a, **kw: A.espn_get(*a, tries=1, **kw))   # this loop does the retrying
     for i in range(tries):
         try:
             if headers:

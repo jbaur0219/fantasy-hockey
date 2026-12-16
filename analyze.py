@@ -7,6 +7,7 @@ game: his luck-adjusted results blended with ESPN's projection). It NEVER adds, 
 import json
 import os
 import sys
+import time
 from pathlib import Path
 
 import requests
@@ -92,18 +93,48 @@ def yahoo_config(s2, swid):
 ESPN_GUARD = {"on": False, "pool": ""}
 
 
-def espn_get(url, cookies, params=None, headers=None):
+# ESPN's read server has brief hiccups (a 502/503, a dropped connection, a half-sent answer). One of those used to
+# fail the whole build, so the app kept old data and three in a row sent "updates are failing". Each read is tried
+# again after these waits (seconds); a refusal (401/403/404...) is never retried.
+RETRY_WAITS = (3, 10)
+RETRY_CODES = {429, 500, 502, 503, 504}
+
+
+def espn_get(url, cookies, params=None, headers=None, tries=None):
     if ESPN_GUARD["on"] and "/leagues/" in url and not (ESPN_GUARD["pool"] and url.rstrip("/").endswith(
             f"/leagues/{ESPN_GUARD['pool']}")):
         raise ValueError("this team isn't in an ESPN league")
-    r = requests.get(url, cookies=cookies, params=params, headers=headers, timeout=30)
-    if r.status_code in (401, 403):
-        sys.exit(
-            "ESPN rejected your login cookies (they probably expired).\n"
-            "Copy fresh ESPN_S2 and SWID values into .env (README step 3) and run again."
-        )
-    r.raise_for_status()
-    return r.json()
+    tries = len(RETRY_WAITS) + 1 if tries is None else max(1, tries)
+    for n in range(tries):
+        last = n == tries - 1
+        try:
+            r = requests.get(url, cookies=cookies, params=params, headers=headers, timeout=30)
+        except (requests.ConnectionError, requests.Timeout) as e:
+            if last:
+                raise
+            _espn_wait(n, f"{type(e).__name__}")
+            continue
+        if r.status_code in (401, 403):
+            sys.exit(
+                "ESPN rejected your login cookies (they probably expired).\n"
+                "Copy fresh ESPN_S2 and SWID values into .env (README step 3) and run again."
+            )
+        if r.status_code in RETRY_CODES and not last:
+            _espn_wait(n, f"HTTP {r.status_code}")
+            continue
+        r.raise_for_status()
+        try:
+            return r.json()
+        except ValueError:                            # a cut-off or HTML answer with a 200
+            if last:
+                raise
+            _espn_wait(n, "an unreadable answer")
+
+
+def _espn_wait(n, why):
+    w = RETRY_WAITS[min(n, len(RETRY_WAITS) - 1)] if RETRY_WAITS else 0
+    print(f"  (ESPN hiccup: {why}; trying again in {w}s)", flush=True)
+    time.sleep(w)
 
 
 # ----------------------------------------------------------------------------
