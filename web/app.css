@@ -2280,6 +2280,41 @@ label.hap input{position:absolute;width:1px;height:1px;margin:0;opacity:0;pointe
 .stchips .chip-btn.on.on,.chips .chip-btn.on.on,.controls .chip-btn.on.on,#rosterPos .chip-btn.on.on,#faPos .chip-btn.on.on{
   background:var(--grad)!important;color:#fff!important;border-color:transparent;box-shadow:0 6px 14px -6px var(--glow)}
 
+/* Sign-in look, app-wide (2026-12-16, Jack on the new sign-in, PR #117: "thats the kind of look and feel the app should
+   have"; then, on the before/after mockups in /mnt/project-files/screens/app-wide-signin-look/: "build all four"). Four
+   rules, the same on every screen, on top of the unchanged iOS skeleton (layouts, lists, sheets, controls, motion):
+   1. the sign-in's soft ice-blue glow behind the top of every tab and every sheet,
+   2. cards get the sign-in fields' hairline edge (and, in light mode, a soft blue-tinted lift),
+   3. what is selected or yours wears the sign-in focus ring: ice ring + soft halo,
+   4. text fields look like the sign-in fields: 50 px, rounder, hairline edge, ice ring + tinted symbol while typing. */
+:root{--si-ring:rgba(60,60,67,.10);--si-lift:0 10px 28px -18px rgba(20,60,140,.28),0 1px 2px rgba(16,24,40,.04);
+  --si-glw:rgba(26,120,255,.16);--si-glw2:rgba(23,178,238,.11);--si-halo:color-mix(in srgb,var(--tint) 16%,transparent);
+  --si-glow:radial-gradient(90% 360px at 50% 0,var(--si-glw),transparent 72%),radial-gradient(55% 260px at 92% 0,var(--si-glw2),transparent 70%)}
+@media (prefers-color-scheme:dark){:root{--si-ring:rgba(255,255,255,.08);--si-lift:0 0 transparent;
+  --si-glw:rgba(40,120,255,.26);--si-glw2:rgba(23,178,238,.15)}}
+/* 1. glow: on the page itself (scrolls away with the large title), and fixed to the top of each sheet. A sheet's grab
+      strip and header are sticky and opaque, so they carry the same glow at the same offset (header sits 20 px down):
+      the box's own background doesn't scroll with its content, so the three always line up, scrolled or not. */
+.wrap{background-image:var(--si-glow);background-repeat:no-repeat}
+#modal .box,#modal .grab{background-image:var(--si-glow);background-repeat:no-repeat}
+#modal .mhead{background-image:radial-gradient(90% 360px at 50% -20px,var(--si-glw),transparent 72%),
+  radial-gradient(55% 260px at 92% -20px,var(--si-glw2),transparent 70%);background-repeat:no-repeat}
+/* 2. card edges (only cards that have a fill; the four section wrappers drawn without one are left alone) */
+.grp,.rd-days,.rd-sum,.mu-tile,.cin:not(.card[data-ut="Today"] .cin):not(.card[data-ut="This week's moves"] .cin):not(.card[data-ut="Matchups"] .cin):not(.card[data-ut="My roster"] .cin){
+  box-shadow:inset 0 0 0 1px var(--si-ring),var(--si-lift)}
+#modal .grp,#modal .cin,.mu-sum,.mu-ct{box-shadow:inset 0 0 0 1px var(--si-ring)}
+/* 3. selected / yours */
+.rd-sel{box-shadow:0 0 0 4px var(--si-halo),0 6px 14px -6px var(--glow)}
+.mu-tile.mine{box-shadow:inset 0 0 0 1.5px var(--tint),0 0 0 4px var(--si-halo)}
+/* 4. fields: Players search, then every other text field's focus ring */
+.ps-f{height:50px;border-radius:18px;padding:0 12px 0 15px;background:var(--card);box-shadow:inset 0 0 0 1px var(--si-ring),var(--si-lift);
+  transition:box-shadow .25s,background-color .25s}
+.ps-f:focus-within{box-shadow:inset 0 0 0 1.5px var(--tint),0 0 0 4px var(--si-halo)}
+.ps-f:focus-within>svg{color:var(--tint)}
+input[type=text]:focus,input[type=search]:not(.ps-f input):focus{outline:none;box-shadow:inset 0 0 0 1.5px var(--tint),0 0 0 4px var(--si-halo)}
+/* the account picture glows like the app icon on sign-in */
+.st-av{box-shadow:0 12px 28px -12px var(--glow),inset 0 0 0 .5px rgba(255,255,255,.18)}
+
 /* iOS Home Screen app opened upright starts one status bar short (iOS 26 WebKit regression, bugs 301108/301994): a band as
    tall as the top safe area stays black at the bottom and nothing can be drawn there, so sheets and the tab bar look cut
    off (user, 2026-12-16). A root sized in vh (the full screen) makes iOS grow the app to the whole screen within a second;
