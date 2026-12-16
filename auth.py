@@ -502,32 +502,81 @@ def token_from(cookie_hdr):
 
 
 # ------------------------------------------------------------ the sign-in page (served by server.py)
+# User, 2026-12-16, on the old sign-in (a settings-style Name/Password list under "Sign in / Ryft"): "The sign in looks
+# pretty elementary." It is the first thing a new player sees, so it carries the premium Ryft look: an ice-blue glow
+# behind the app icon, a RYFT eyebrow in the label face, two separate fields with a symbol and a label that floats up,
+# an ice-blue ring on the field you're typing in, a show/hide eye, and a gentle shake on a wrong password. Still iOS:
+# SF text, capsule button pinned at the bottom, quiet text button under it, no launch animation that slows sign-in.
 LOGIN_PAGE = r"""<!doctype html><html lang="en"><head><meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
 <meta name="apple-mobile-web-app-capable" content="yes"><meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
-<meta name="color-scheme" content="light dark"><title>Sign in</title>
+<meta name="color-scheme" content="light dark"><title>Sign in · Ryft</title>
 <style>__OBCSS__
-.card label span{width:110px}
-#su{display:none}body.su #su{display:flex}body:not(.su) #su+label:before{display:none}
+__FONT__
+:root{--ff:#f2f2f7;--fr:rgba(60,60,67,.12);--glw:rgba(26,120,255,.20);--glw2:rgba(23,178,238,.14)}
+@media (prefers-color-scheme:dark){:root{--ff:#141416;--fr:rgba(255,255,255,.08);--glw:rgba(40,120,255,.34);--glw2:rgba(23,178,238,.20)}}
+body:before{content:"";position:fixed;inset:0 0 auto;height:62vh;pointer-events:none;z-index:0;
+background:radial-gradient(70% 55% at 50% 18%,var(--glw),transparent 72%),radial-gradient(45% 40% at 78% 6%,var(--glw2),transparent 70%)}
+body:after{content:"";position:fixed;left:-20%;right:-20%;top:calc(env(safe-area-inset-top) + 150px);height:1px;pointer-events:none;z-index:0;
+transform:rotate(-14deg);background:linear-gradient(90deg,transparent,rgba(74,163,255,.0) 20%,rgba(74,163,255,.55) 50%,rgba(34,211,238,.0) 80%,transparent);
+filter:blur(.4px);opacity:.7}
+main.ob{position:relative;z-index:1;padding-top:calc(env(safe-area-inset-top) + 64px)}
+.hero{padding:8px 8px 30px;animation:siIn .7s cubic-bezier(.2,.8,.2,1) both}
+.hero .gl{width:92px;height:92px;border-radius:24px;margin-bottom:26px;position:relative}
+.hero .gl img{width:92px;height:92px;border-radius:24px}
+.hero .gl:after{content:"";position:absolute;inset:0;border-radius:inherit;box-shadow:inset 0 0 0 .5px rgba(255,255,255,.16)}
+.hero .ey{font:600 13px/1 "FH Label",-apple-system,system-ui,sans-serif;letter-spacing:.32em;text-indent:.32em;margin:0 0 12px;
+background:linear-gradient(120deg,#2f5bff,#1a8cff 52%,#17b2ee);-webkit-background-clip:text;background-clip:text;color:transparent}
+.hero h1{font-size:32px;letter-spacing:-.6px;margin-bottom:8px}
+.flds{display:flex;flex-direction:column;gap:12px;animation:siIn .7s .06s cubic-bezier(.2,.8,.2,1) both}
+.fld{position:relative;display:flex;align-items:center;height:62px;border-radius:18px;background:var(--ff);
+box-shadow:inset 0 0 0 1px var(--fr);transition:box-shadow .25s,background-color .25s}
+.fld:focus-within{box-shadow:inset 0 0 0 1.5px var(--acc),0 0 0 4px color-mix(in srgb,var(--acc) 16%,transparent)}
+.fld>svg{flex:none;width:22px;height:22px;margin:0 12px 0 18px;color:var(--mut);transition:color .25s}
+.fld:focus-within>svg{color:var(--acc)}
+.fld input{flex:1;min-width:0;height:100%;border:0;background:transparent;color:var(--tx);font:inherit;padding:22px 0 4px;outline:none;border-radius:0}
+.fld input:-webkit-autofill{-webkit-box-shadow:0 0 0 40px var(--ff) inset;-webkit-text-fill-color:var(--tx);caret-color:var(--tx)}
+.fld label{position:absolute;left:52px;top:50%;transform:translateY(-50%);color:var(--mut);pointer-events:none;transform-origin:0 50%;
+transition:transform .22s cubic-bezier(.2,.8,.2,1),color .22s}
+.fld input:focus+label,.fld input:not(:placeholder-shown)+label,.fld input:-webkit-autofill+label{transform:translateY(-118%) scale(.74)}
+.fld input:focus+label{color:var(--acc)}
+.fld .eye{flex:none;width:52px;height:100%;border:0;background:none;color:var(--mut);display:flex;align-items:center;justify-content:center;cursor:pointer;padding:0}
+.fld .eye svg{width:22px;height:22px}.fld .eye:active{opacity:.4}.fld .eye .x{display:none}.fld .eye.on .x{display:block}
+#su{display:none}body.su #su{display:flex}
+.flds.bad{animation:siShake .42s cubic-bezier(.36,.07,.19,.97)}
+.flds.bad .fld:not(:focus-within){box-shadow:inset 0 0 0 1.5px color-mix(in srgb,var(--bad) 70%,transparent)}
+.dock{background:linear-gradient(to bottom,transparent,var(--bg) 18px)}
+.btn .ar{display:inline-block;width:18px;height:18px;margin-left:6px;vertical-align:-2px;transition:transform .3s}
+.btn:active .ar{transform:translateX(3px)}
+@keyframes siIn{from{opacity:0;transform:translateY(10px)}to{opacity:1;transform:none}}
+@keyframes siShake{20%,60%{transform:translateX(-7px)}40%,80%{transform:translateX(7px)}}
+@media (prefers-reduced-motion:reduce){.hero,.flds,.flds.bad{animation:none}}
 __NAVCSS__</style></head><body>__NAV__<main class="ob"><div class="ob-body">
-<div class="hero"><div class="gl" style="background:none;box-shadow:0 10px 24px -12px rgba(0,0,0,.5)"><img src="/apple-touch-icon-v5.png" alt=""></div>
-<h1 id="t">Sign in</h1><p id="s">Ryft</p></div>
-<form id="f" autocomplete="on" novalidate>
-<div class="card">
-<label id="su"><span>Invite code</span><input name="code" autocomplete="one-time-code" autocapitalize="none" spellcheck="false"></label>
-<label><span>Name</span><input name="name" autocomplete="username" autocapitalize="none" spellcheck="false" required></label>
-<label><span>Password</span><input name="pw" type="password" autocomplete="current-password" required></label>
-</div>
-<div class="msg" id="m" role="alert"></div>
+<div class="hero"><div class="gl" style="background:none;box-shadow:0 18px 44px -14px rgba(26,120,255,.65),0 6px 16px -8px rgba(0,0,0,.5)"><img src="/apple-touch-icon-v5.png" alt=""></div>
+<p class="ey">RYFT</p><h1 id="t">Welcome back</h1><p id="s">Sign in to your account.</p></div>
+<form id="f" autocomplete="on" novalidate><div class="flds" id="fl">
+<div class="fld" id="su"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3.5 9.5V7a1.5 1.5 0 0 1 1.5-1.5h14A1.5 1.5 0 0 1 20.5 7v2.5a2.5 2.5 0 0 0 0 5V17a1.5 1.5 0 0 1-1.5 1.5H5A1.5 1.5 0 0 1 3.5 17v-2.5a2.5 2.5 0 0 0 0-5z"/><path d="M14.5 6v2M14.5 11v2M14.5 16v2"/></svg>
+<input id="ic" name="code" placeholder=" " autocomplete="one-time-code" autocapitalize="none" spellcheck="false"><label for="ic">Invite code</label></div>
+<div class="fld"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="8.5" r="3.8"/><path d="M4.5 20c.8-3.6 3.8-5.8 7.5-5.8s6.7 2.2 7.5 5.8"/></svg>
+<input id="in" name="name" placeholder=" " autocomplete="username" autocapitalize="none" spellcheck="false" required><label for="in">Name</label></div>
+<div class="fld"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="5" y="10.5" width="14" height="10" rx="2.5"/><path d="M8 10.5V8a4 4 0 0 1 8 0v2.5"/><path d="M12 14.5v2"/></svg>
+<input id="ip" name="pw" type="password" placeholder=" " autocomplete="current-password" required><label for="ip">Password</label>
+<button class="eye" id="ey" type="button" aria-label="Show password"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M2.5 12S6 5.5 12 5.5 21.5 12 21.5 12 18 18.5 12 18.5 2.5 12 2.5 12z"/><circle cx="12" cy="12" r="3"/><path class="x" d="M4 20L20 4"/></svg></button></div>
+</div><div class="msg" id="m" role="alert"></div>
 </form></div>
-<div class="dock"><button class="btn" id="go" type="submit" form="f">Sign In</button>
+<div class="dock"><button class="btn" id="go" type="submit" form="f"><span id="gt">Sign In</span><svg class="ar" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 12h14M13 6l6 6-6 6"/></svg></button>
 <button class="lk" id="sw" type="button">Have an invite code?</button></div>
 </main><script>
-(function(){var f=document.getElementById('f'),m=document.getElementById('m'),go=document.getElementById('go'),sw=document.getElementById('sw'),
+(function(){var f=document.getElementById('f'),m=document.getElementById('m'),go=document.getElementById('go'),gt=document.getElementById('gt'),sw=document.getElementById('sw'),
+fl=document.getElementById('fl'),ey=document.getElementById('ey'),
 t=document.getElementById('t'),s=document.getElementById('s'),Q=new URLSearchParams(location.search),inv=Q.get('code'),su=false,open=false;
+function bad(msg){m.textContent=msg;fl.classList.remove('bad');void fl.offsetWidth;fl.classList.add('bad');go.disabled=false;}
+fl.addEventListener('animationend',function(e){if(e.animationName==='siShake')fl.classList.remove('bad');});
+ey.onclick=function(){var on=f.pw.type==='password';f.pw.type=on?'text':'password';ey.classList.toggle('on',on);
+ey.setAttribute('aria-label',on?'Hide password':'Show password');};
 function mode(on){su=on;document.body.classList.toggle('su',su&&(!open||!!inv));m.textContent='';
-t.textContent=su?(open&&!inv?'Create account':'Join'):'Sign in';go.textContent=su?'Create Account':'Sign In';
-s.textContent=su?(inv?'You’re invited. Pick a name and password.':(open?'Pick a name and password. Next, connect your ESPN or Yahoo league.':'Ryft')):'Ryft';
+t.textContent=su?(open&&!inv?'Create account':'Join Ryft'):'Welcome back';gt.textContent=su?'Create Account':'Sign In';
+s.textContent=su?(inv?'You’re invited. Pick a name and password.':(open?'Pick a name and password. Next, connect your ESPN or Yahoo league.':'Enter your invite code, then pick a name and password.')):'Sign in to your account.';
 sw.textContent=su?'I already have an account':(open?'New here? Create an account':'Have an invite code?');
 f.pw.autocomplete=su?'new-password':'current-password';if(su)(inv||open?f.name:f.code).focus();}
 sw.onclick=function(){mode(!su);};
@@ -537,9 +586,22 @@ if(j&&j.signup&&!inv){open=true;mode(su||Q.get('new')==='1');}}).catch(function(
 f.onsubmit=function(e){e.preventDefault();m.textContent='';go.disabled=true;
 var b={name:f.name.value,password:f.pw.value};if(su&&f.code.value)b.code=f.code.value;
 fetch(su?'api/signup':'api/login',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(b),credentials:'same-origin'})
-.then(function(r){return r.json().then(function(j){return [r,j];});}).then(function(x){if(x[0].ok){var n=Q.get('next')||'';location.replace(/^\/(?!\/)[^\\]*$/.test(n)?n:'./');}else{m.textContent=x[1].error||'That didn’t work.';go.disabled=false;}})
-.catch(function(){m.textContent='No connection. Try again.';go.disabled=false;});};})();
+.then(function(r){return r.json().then(function(j){return [r,j];});}).then(function(x){if(x[0].ok){var n=Q.get('next')||'';location.replace(/^\/(?!\/)[^\\]*$/.test(n)?n:'./');}else{bad(x[1].error||'That didn’t work.');}})
+.catch(function(){bad('No connection. Try again.');});};})();
 </script></body></html>"""
 import pagenav as _PN  # noqa: E402  (Back bar only when the app opened this page, e.g. Settings > Sign in)
 import onboard as _OB  # noqa: E402  (the shared look of the setup pages)
-LOGIN_PAGE = LOGIN_PAGE.replace("__OBCSS__", _OB.CSS).replace("__NAVCSS__", _PN.CSS).replace("__NAV__", _PN.bar("/", only_from_app=True))
+
+
+def _label_font():
+    """The app's caps label face (FH Label, inlined in web/app.css) for the RYFT eyebrow; empty if it can't be read."""
+    try:
+        css = (Path(__file__).with_name("web") / "app.css").read_text(encoding="utf-8")
+        hit = re.search(r'@font-face\{font-family:"FH Label"[^}]*\}', css)
+        return hit.group(0) if hit else ""
+    except OSError:
+        return ""
+
+
+LOGIN_PAGE = (LOGIN_PAGE.replace("__OBCSS__", _OB.CSS).replace("__FONT__", _label_font())
+              .replace("__NAVCSS__", _PN.CSS).replace("__NAV__", _PN.bar("/", only_from_app=True)))
