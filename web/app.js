@@ -2922,26 +2922,6 @@ function glPin(){
 }
 if(window.visualViewport){window.visualViewport.addEventListener('scroll',glPin);window.visualViewport.addEventListener('resize',glPin);}
 
-/* iOS 26 Home Screen app: the page can come back laid out shorter than the screen (after the keyboard, a rotation or
-   returning to the app), so fixed layers and 100dvh stop ~60px above the real bottom and a solid black bar covers the end
-   of every sheet (user, 2026-12-16, Settings cut off at Alerts). The screen itself is the truth there: --vgap is how much
-   the layout viewport falls short of it, and the sheet, its dim layer and the tab bar stretch down by that much. */
-function vGap(){
-  var de=document.documentElement,g=0;
-  if(appStandalone()&&window.screen){
-    var ae=document.activeElement,typing=ae&&/^(INPUT|SELECT|TEXTAREA)$/.test(ae.tagName);
-    var sw=screen.width||0,sh=screen.height||0,full=innerHeight>innerWidth?Math.max(sw,sh):Math.min(sw,sh);
-    g=Math.round(full-innerHeight);
-    if(typing||!(g>=1&&g<=160))g=0;                 /* the keyboard, or a number that can't be this bug: leave it alone */
-  }
-  if(g===vGap.g)return;vGap.g=g;
-  de.style.setProperty('--vgap',g+'px');de.classList.toggle('vfix',g>0);
-}
-vGap();
-['resize','orientationchange','pageshow','focusout'].forEach(function(t){window.addEventListener(t,function(){vGap();setTimeout(vGap,350);});});
-document.addEventListener('visibilitychange',function(){if(!document.hidden){vGap();setTimeout(vGap,350);}});
-if(window.visualViewport)window.visualViewport.addEventListener('resize',vGap);
-
 /* Page edges. The page itself never rubber-bands any more (html{overscroll-behavior:none}): on iOS that bounce is what
    dragged the fixed top bar and its blur down the screen, and sometimes left it stuck there. Instead only the content
    stretches at the top and bottom, under bars that stay put, and a fast flick into an edge gives a small spring. */
@@ -3100,7 +3080,6 @@ function spSet(v){var w=document.querySelector('.wrap'),m=document.getElementByI
   /* the tab bar slides away under the sheet and back with it; the nav bar fades with it (non-inherited --tbp, see app.css) */
   ['bnav','gnav'].forEach(function(id){var e=document.getElementById(id);if(e){if(v==null)e.style.removeProperty('--tbp');else e.style.setProperty('--tbp',String(v));}});}
 function sheetOpen(){
-  if(typeof vGap==='function')vGap();
   var m=document.getElementById('modal'),bx=m.querySelector('.box'),de=document.documentElement;if(!bx)return;
   clearTimeout(SH.closing);SH.closing_busy=false;
   var x=bx.querySelector('#mx');if(x){x.innerHTML=SF.xmark;x.className='x gbtn glass';x.setAttribute('aria-label','Close');}

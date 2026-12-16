@@ -21,6 +21,8 @@ CSS = (
     "body{overflow-x:hidden}"
     "main.ob{max-width:430px;margin:0 auto;min-height:100vh;min-height:100dvh;display:flex;flex-direction:column;"
     "padding:calc(env(safe-area-inset-top) + 56px) 20px 0}"
+    # iOS Home Screen app starts one status bar short unless the root is sized in vh (see the note at the end of app.css)
+    "@media (display-mode:standalone),(display-mode:fullscreen){html{height:100vh}main.ob{min-height:100vh}}"
     ".ob-body{flex:1}"
     # hero
     ".hero{text-align:center;padding:12px 8px 26px}"
