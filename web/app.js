@@ -6183,6 +6183,7 @@ function lvLineup(t){
 function lvOpp(){var M=D.matchup;if(!M)return [];var t=(D.teams||[]).filter(function(x){return x.id===M.opp_id;})[0];return t?lvLineup(t):[];}
 function lvW(id){var S=D.scoring||{};return +S[id]||0;}
 function lvBox(e,sm){
+  lvPPFix(sm);
   var bp=(sm&&sm.boxscore&&sm.boxscore.players)||[];
   if(bp.length)LIVE.bx[e.id]=1;
   bp.forEach(function(t){
@@ -6235,6 +6236,7 @@ function lvBox(e,sm){
 /* was this scoring play short-handed? (not an empty-net or shootout goal) */
 function lvSH(pl){
   var st=pl.strength||{},t=[st.text,st.abbreviation,st.name,pl.type&&pl.type.text,pl.type&&pl.type.abbreviation].join(' ');
+  if(String(st.id)==='703')return true;       /* ESPN's strength ids: 701 even, 702 power play, 703 short-handed */
   return /short[- ]?hand|\bshg?\b/i.test(t)||/\(SHG\)|short[- ]handed goal/i.test(pl.text||'');
 }
 /* did the game go past regulation? (more than 3 period scores, or ESPN's status says OT / SO) */
@@ -6242,8 +6244,21 @@ function lvOT(e){return (e.h.ls||[]).length>3||(e.a.ls||[]).length>3||/\b(OT|SO)
 /* was this scoring play on the power play? ESPN marks the strength on the play; read it whichever way it is written */
 function lvPP(pl){
   var st=pl.strength||{},t=[st.text,st.abbreviation,st.name,pl.type&&pl.type.text,pl.type&&pl.type.abbreviation].join(' ');
-  if(/short/i.test(t))return false;
+  if(String(st.id)==='702'||pl._pp)return true;   /* 2026-12-16: ESPN can send only the id (702), no words */
+  if(String(st.id)==='703'||/short/i.test(t))return false;
   return /power[- ]?play|\bppg?\b/i.test(t)||/\(PPG\)|power[- ]play goal/i.test(pl.text||'');
+}
+/* when ESPN's plays don't say which goals came on the power play, the box score's team count can: a team whose power-play
+   goals cover every one of its goals still unmarked gets them all marked (Rantanen at DAL, 2026-12-16: DAL 1 goal, 1 PPG) */
+function lvPPFix(sm){
+  var pl=((sm&&sm.plays)||[]).filter(function(p){return p.scoringPlay&&!((p.period&&p.period.number)>=5);}),T=(sm&&sm.boxscore&&sm.boxscore.teams)||[];
+  T.forEach(function(x){
+    var id=String(x.team&&x.team.id),n=null;
+    (x.statistics||[]).forEach(function(q){if(/^powerPlayGoals$/.test(q.name||'')||/^(power ?play goals|ppg)$/i.test(q.label||q.displayName||''))n=parseFloat(q.displayValue!=null?q.displayValue:q.value);});
+    if(!(n>0))return;
+    var mine=pl.filter(function(p){return String(p.team&&p.team.id)===id;}),have=mine.filter(lvPP).length,open=mine.filter(function(p){return !lvPP(p)&&!lvSH(p)&&!p.emptyNet;});
+    if(have<n&&open.length&&open.length===n-have)open.forEach(function(p){p._pp=1;});
+  });
 }
 /* a goal's strength as a short tag for the game page's Goals list: PP, SH, EN or PS, nothing at even strength
    (user, 2026-12-16: Rantanen's power-play goal at DAL showed no sign it was on the power play) */
@@ -6251,7 +6266,7 @@ function gmStr(pl){
   var st=pl.strength||{},t=[st.text,st.abbreviation,st.name].join(' ');
   if(lvPP(pl))return ['PP','Power play'];
   if(lvSH(pl))return ['SH','Short-handed'];
-  if(/empty[- ]?net/i.test(t)||/empty[- ]net/i.test(pl.text||''))return ['EN','Empty net'];
+  if(pl.emptyNet||/empty[- ]?net/i.test(t)||/empty[- ]net/i.test(pl.text||''))return ['EN','Empty net'];
   if(/penalty[- ]?shot/i.test(t)||/penalty[- ]shot/i.test(pl.text||''))return ['PS','Penalty shot'];
   return null;
 }
@@ -6653,6 +6668,7 @@ function gmGoalText(s,so){
 /* every goal, newest first, with the fantasy points it gave each side */
 function gmGoals(e){
   if(e.st==='pre'||!GM.sm)return '';
+  lvPPFix(GM.sm);
   var pl=(GM.sm.plays||[]).filter(function(p){return p.scoringPlay;});
   if(!pl.length)return '';
   var tm={};((GM.sm.header&&GM.sm.header.competitions&&GM.sm.header.competitions[0].competitors)||[]).forEach(function(c){if(c.team)tm[String(c.team.id)]=c.homeAway==='home'?e.h:e.a;});
