@@ -170,6 +170,33 @@ class SendsAt11(unittest.TestCase):
         (self.tmp / "alert_prefs.json").write_text(json.dumps({"hour": 3}))
         self.assertEqual(self.S.alert_prefs()["hour"], 11)
 
+    def test_settings_says_why_it_did_not_come(self):
+        """Settings > Alerts explains a missed daily update (user, 2026-12-16: "i still havent gotten one")."""
+        self.assertEqual(self.S.daily_status(None, self.at(10, 0))["state"], "waiting")
+        self.S.SEND_ALERTS = False
+        self.assertIn("SEND_ALERTS", self.S.daily_status(None, self.at(11, 5))["why"])
+        self.S.SEND_ALERTS = True
+        self.S.subs_for = lambda team=None: [{"endpoint": "https://x"}]
+        self.S.ST["last_error"] = "morning: build failed (exit 1)"
+        st = self.S.daily_status(None, self.at(11, 5))         # no build today
+        self.assertEqual(st["state"], "missed")
+        self.assertIn("hasn't been built", st["why"])
+        self.assertIn("exit 1", st["why"])
+        self.keep()
+        self.S.daily_tick.__globals__["et_now"] = lambda: self.at(11, 5)
+        self.S.daily_tick()
+        self.assertEqual(self.sent, ["Up 1"])
+        self.assertEqual(self.S.daily_status(None, self.at(11, 6))["state"], "sent")
+
+    def test_a_bad_friend_file_never_stops_the_owner(self):
+        bad = self.S.TEAMS / "1-5"
+        bad.mkdir(parents=True)
+        (bad / self.S.DAILY_FILE).write_text("[1, 2]")       # not a dict
+        self.keep()
+        self.S.et_now = lambda: self.at(11, 5)
+        self.S.daily_tick()
+        self.assertEqual(self.sent, ["Up 1"])
+
 
 class Pulse(unittest.TestCase):
     def test_keeps_the_last_number_before_puck_drop(self):
