@@ -747,13 +747,55 @@ def daily_send(team, early_ok=True, now=None):
     return True
 
 
+def daily_status(team=None, now=None):
+    """Settings > Alerts: did today's daily update go out, and if not, why (user, 2026-12-16: signed up for the 11 AM
+    update and it never came). {"state": "sent" | "waiting" | "missed", "why": plain words or None}."""
+    now = now or et_now()
+    today = now.strftime("%Y-%m-%d")
+    key = "owner" if team is None else tkey(team)
+    if (read_json(DATA / DAILY_SENT, {}) or {}).get(key) == today:
+        return {"state": "sent", "why": None}
+    rec = read_json(tdir(team) / DAILY_FILE)
+    pl = rec.get("p") if isinstance(rec, dict) else None
+    hour = alert_prefs(team)["hour"]
+    if now.hour < hour and not (isinstance(pl, dict) and pl.get("day") == today and daily_due(pl, now, hour=hour)):
+        return {"state": "waiting", "why": None}
+    if not SEND_ALERTS:
+        why = "alerts are switched off on the server (SEND_ALERTS)"
+    elif not subs_for(team):
+        why = "no phone is linked to this team's alerts"
+    elif not isinstance(pl, dict) or pl.get("day") != today:
+        err = ST["last_error"] if team is None else None
+        why = "today's update hasn't been built yet" + (f" (last error: {err})" if err else "")
+    elif now.hour >= DAILY_LAST_HOUR:
+        why = "it's past 6 PM, so it was skipped"
+    else:
+        why = "it's due and will go out within a minute"
+    return {"state": "missed", "why": why}
+
+
 def daily_tick():
-    """Every loop tick: send each team's morning push once it is due (11 AM Eastern, or earlier before an early game)."""
+    """Every loop tick: send each team's morning push once it is due (11 AM Eastern, or earlier before an early game).
+    One team's bad file never stops the others (the owner's goes first), and a missed owner update says why in the log
+    once a day."""
     now = et_now()
-    teams = [None] + [read_json(f, {}).get("team") for f in sorted(TEAMS.glob("*/" + DAILY_FILE))]
+    teams = [None]
+    for f in sorted(TEAMS.glob("*/" + DAILY_FILE)):
+        rec = read_json(f, {})
+        if isinstance(rec, dict) and rec.get("team") is not None:
+            teams.append(rec["team"])
     for t in teams:
         if t is not None or (DATA / DAILY_FILE).exists():
-            daily_send(t, early_ok=False, now=now)
+            try:
+                daily_send(t, early_ok=False, now=now)
+            except Exception as e:
+                log(f"daily push check failed for {'owner' if t is None else 'team ' + str(t)}: {type(e).__name__}: {e}")
+    today = now.strftime("%Y-%m-%d")
+    if ST.get("daily_said") != today:
+        st = daily_status(None, now)
+        if st["state"] == "missed" and "within a minute" not in st["why"]:
+            ST["daily_said"] = today
+            log(f"daily push NOT sent: {st['why']}")
 
 
 def extra_alerts_for(work, team=None):
@@ -2592,7 +2634,7 @@ class Handler(BaseHTTPRequestHandler):
         if path == "/api/alerts":
             return self.json(alerts_info(team))
         if path == "/api/alerts/prefs":
-            return self.json(alert_prefs(team))
+            return self.json(dict(alert_prefs(team), daily=daily_status(team)))
         if path == "/api/gamelog":
             return self.json(*gamelog_api(parse_qs(urlparse(self.path).query).get("ids", [""])[0]))
         if path.startswith("/api/"):
