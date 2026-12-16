@@ -7514,6 +7514,21 @@ function pushOpenStart(){
     navigator.serviceWorker.addEventListener('message',function(e){var d=e.data||{};if(d.fh==='open')pushOpen(d.what);});
   }
 }
+/* Opening moment (user, 2026-12-16, picked "B · Alive": opening the app should feel as premium as the sign-in page).
+   Only on a real open of Today: the header and each section rise in with the sign-in's motion, the page glow fades up,
+   your scores roll up from zero like a live score and both team colors glow once. The nav bar and tab bar are there
+   from the first frame, so it never feels slower. Never on a tab switch, a background reload (FH_RELOAD) or with
+   reduced motion. html.op-play drives the CSS ("Opening moment" in app.css) and comes off once it's done, so a
+   re-render later never replays it. */
+function opIntro(){
+  if(RM||window.FH_RELOAD||document.hidden||UI.view!=='today'||(window.scrollY||0)>8)return;
+  var R=document.documentElement;R.classList.add('op-play');
+  [].forEach.call(document.querySelectorAll('#v-today .sb-sc .num[data-cu]'),function(el){   /* the roll replaces the count-up */
+    var v=parseFloat(el.getAttribute('data-cu'));if(isNaN(v))return;var t=f(v,+(el.getAttribute('data-dec')||0));
+    el._cuStop=1;el.textContent=t.replace(/\d/g,'0');
+    setTimeout(function(){if(el.isConnected&&el.textContent===t.replace(/\d/g,'0'))rlSet(el,t);else if(el.isConnected&&!el._rl)el.textContent=t;},260);});
+  setTimeout(function(){R.classList.remove('op-play');},1900);
+}
 /* ---------- no pinch zoom, double-tap zoom, text selection or image drag (iOS ignores the viewport tag) ---------- */
 (function(){
   var stop=function(e){e.preventDefault();};
@@ -7528,7 +7543,7 @@ bootSafe(uiStart,'uiStart');bootSafe(psInit,'psInit');bootSafe(function(){showTa
 bootSafe(ewResume,'ewResume');bootSafe(espnSync,'espnSync');
 bootSafe(updStart,'updStart');bootSafe(hapStart,'hapStart');bootSafe(lvStart,'lvStart');
 bootSafe(pushOpenStart,'pushOpenStart');
-bootSafe(wmMaybe,'wmMaybe');bootSafe(tourMaybe,'tourMaybe');bootSafe(cfgReturn,'cfgReturn');
+bootSafe(opIntro,'opIntro');bootSafe(wmMaybe,'wmMaybe');bootSafe(tourMaybe,'tourMaybe');bootSafe(cfgReturn,'cfgReturn');
 (function(){var k=document.getElementById('fhsk');if(!k)return;k.classList.add('out');setTimeout(function(){if(k.parentNode)k.parentNode.removeChild(k);},RM?0:320);})();   /* first-ever open: the skeleton fades away */
 bootSafe(function(){var w=function(){glLoad();psLoad();};if(window.requestIdleCallback)requestIdleCallback(w,{timeout:4000});else setTimeout(w,2500);},'warm');   /* player cards and search open with their data already here */
 window.FH_UP=1;try{sessionStorage.removeItem('fh_boot');}catch(e){}   /* the loader's watchdog: the app has drawn */
