@@ -150,10 +150,17 @@ function skShow(){if(booted||sk||have||!document.body)return;sk=1;document.body.
 function start(txt,cached){if(booted)return;booted=txt;if(cached)window.FH_CACHED=1;boot(txt);}
 function fresh(txt){if(!booted){start(txt);return;}if(txt===booted)return;window.FH_FRESH=txt;if(window.FHFresh)window.FHFresh(txt);}
 setTimeout(skShow,120);
-try{if(window.caches&&caches.match)caches.match(new URL('data.json',location.href).href).then(function(r){
+/* the iPhone app (native/ryft.js) keeps its last copy itself: there is no service worker there */
+function cached(txt,at){if(!txt||booted||!(at>Date.now()-2*864e5))return;have=1;var w=GRACE-(Date.now()-t0);if(w>0)setTimeout(function(){start(txt,1);},w);else start(txt,1);}
+if(window.RYFT&&RYFT.native)RYFT.dataGet().then(function(o){if(o)cached(o.txt,o.at);}).catch(function(){});
+else try{if(window.caches&&caches.match)caches.match(new URL('data.json',location.href).href).then(function(r){
   if(!r||!r.ok)return null;var d=Date.parse(r.headers.get('date')||'');if(!(d>Date.now()-2*864e5))return null;return r.text();
 }).then(function(txt){if(!txt||booted)return;have=1;var w=GRACE-(Date.now()-t0);if(w>0)setTimeout(function(){start(txt,1);},w);else start(txt,1);}).catch(function(){});}catch(e){}
-var tries3=0;(function go(){fetch('data.json?t='+Date.now(),{cache:'no-store'}).then(function(r){if(r.status===401){location.replace('login');throw new Error('sign in');}if(!r.ok)throw new Error(r.status);return r.text();}).then(fresh).catch(function(e){if(e&&e.message==='sign in')return;if(booted)return;if(++tries3<3)setTimeout(go,800*tries3);else st='dfail';});})();
+var tries3=0;(function go(){fetch('data.json?t='+Date.now(),{cache:'no-store'}).then(function(r){if(r.status===401){location.replace('login');throw new Error('sign in');}
+  /* the iPhone app: no team yet -> Add your team; the team's first build still running -> keep the skeleton and ask again */
+  if(window.RYFT&&RYFT.native){if(r.status===403){location.replace('connect/espn');throw new Error('sign in');}
+    if(r.status===503){st='wait';setTimeout(go,5000);throw new Error('sign in');}}
+  if(!r.ok)throw new Error(r.status);return r.text();}).then(fresh).catch(function(e){if(e&&e.message==='sign in')return;if(booted)return;if(++tries3<3)setTimeout(go,800*tries3);else st='dfail';});})();
 })();</script>"""
 
 

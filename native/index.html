@@ -1,0 +1,31 @@
+<!doctype html><html lang="en"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,minimum-scale=1,user-scalable=no,viewport-fit=cover">
+__HEAD__
+<style>html,body{margin:0;background:#f2f2f7}@media (prefers-color-scheme:dark){html,body{background:#000}}</style>
+</head><body><script>
+/* Ryft iPhone app: which copy of the app to open (ryft.js, RYFT.live).
+   - The copy built into this install (shell.html + app.<code>.js/.css next to it), unless
+   - a newer copy came from the server since this install (same app files the web app runs). It is used only while it
+     starts properly: if it fails to draw twice in a row, it is dropped and the built-in copy opens again.
+   Both are written into this page, so the address stays capacitor://localhost/ and a reload comes back here. */
+(function(){
+  function open(html){document.open();document.write(html);document.close();}
+  function builtin(){return fetch('shell.html').then(function(r){return r.text();}).then(open);}
+  if(!window.RYFT){builtin();return;}
+  RYFT.live.get().then(function(o){
+    if(!o)return builtin();
+    if((o.fails||0)>=2){RYFT.live.drop();return builtin();}
+    var hook="s.src='app."+o.code+".js'",css=/<link rel="stylesheet" href="app\.[0-9a-f]+\.css">/;
+    if(o.html.indexOf(hook)<0||!css.test(o.html)){RYFT.live.drop();return builtin();}
+    o.fails=(o.fails||0)+1;
+    return RYFT.live.put(o).then(function(){
+      window.FH_APPJS=o.js;
+      var head=document.getElementById('rh').innerHTML;
+      open(o.html.replace('<head>','<head>'+head)
+        .replace(css,function(){return '<style>'+o.css.replace(/<\/style/gi,'<\\/style')+'</style>';})
+        .replace(hook,'s.text=window.FH_APPJS;window.FH_APPJS=null')
+        .replace('</body>','<script>(function c(){if(window.FH_UP){RYFT.live.get().then(function(x){if(x&&x.code==="'+o.code+'"){x.fails=0;RYFT.live.put(x);}});}else setTimeout(c,500);})();<\/script></body>'));
+    });
+  }).catch(builtin);
+})();
+</script><template id="rh">__HEAD__</template></body></html>

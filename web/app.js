@@ -2227,6 +2227,8 @@ function lkNote(pl){
 }
 
 /* ---------- phone app: install hint + push alerts ---------- */
+/* NATIVE: running inside the App Store iPhone app (native/ryft.js sets window.RYFT before this file loads) */
+var NATIVE=!!(window.RYFT&&window.RYFT.native);
 var APPKEY='BIUUEZQFmDcAdIOkdRLbYzUa0dwE69zLw65PNAYcu_K_j1Hi70WwzW8yXtJG3MtBN0_qC1rZ408ec5U1ETWG0kU';
 function appStandalone(){return window.navigator.standalone===true||(window.matchMedia&&window.matchMedia('(display-mode: standalone)').matches);}
 function appB64(s){var p='='.repeat((4-s.length%4)%4),b=(s+p).replace(/-/g,'+').replace(/_/g,'/'),r=atob(b),o=new Uint8Array(r.length);for(var i=0;i<r.length;i++)o[i]=r.charCodeAt(i);return o;}
@@ -2256,7 +2258,24 @@ function appCheck(){   /* stays hidden while alerts work; says what is wrong (an
     });
   }).catch(function(){});
 }
+/* The iPhone app (native/, window.RYFT): alerts come from Apple's own push (apns.py on the server) instead of Web Push.
+   Same card on Today while they're off; once allowed, the phone's device token is linked every time the app opens. */
+function appNative(){
+  RYFT.push.state().then(function(st){
+    if(st==='denied'){appBox('<span class="muted">Alerts are blocked. On iPhone: Settings, Notifications, Ryft.</span>');return;}
+    if(st!=='granted'){
+      appBox('<b>Daily alerts:</b> get the day\'s best move on your phone each morning. <button class="chip-btn" id="appOn" style="margin-left:6px">Turn on alerts</button><span id="appMsg" class="muted"></span>');
+      var b=document.getElementById('appOn');
+      if(b)b.addEventListener('click',function(){RYFT.push.ask().then(function(ok){
+        if(!ok){var m=document.getElementById('appMsg');if(m)m.textContent=' Not allowed.';return;}
+        appBox('&#128276; <b>Alerts are on.</b> <span class="muted">You\'re all set. Nothing else to do.</span>');});});
+      return;
+    }
+    appBox('');RYFT.push.link();
+  }).catch(function(){});
+}
 function appRender(done){
+  if(NATIVE)return appNative();
   var mobile=/iPhone|iPad|iPod|Android/i.test(navigator.userAgent);
   var canPush=('serviceWorker' in navigator)&&('PushManager' in window)&&('Notification' in window);
   if(!canPush){
@@ -2308,6 +2327,7 @@ function appRender(done){
   }).catch(function(){});
 }
 function appStart(){
+  if(NATIVE){appRender();return;}                 /* the iPhone app has its files built in: no service worker */
   if('serviceWorker' in navigator){try{navigator.serviceWorker.register('sw.js').then(appRender,appRender);}catch(e){appRender();}}else{appRender();}
 }
 
@@ -4336,6 +4356,7 @@ function cfgRow(t,right,o){o=o||{};
 function cfgSec(h,rows,foot){return '<div class="sec st-sec">'+(h?'<div class="st-h">'+h+'</div>':'')+'<div class="grp">'+rows+'</div>'+(foot?'<div class="st-f">'+foot+'</div>':'')+'</div>';}
 function cfgHealth(){var H=D.health||{};return {ok:['good','All data loaded'],warn:['warn','Some data is missing or old'],bad:['bad','Important data is missing']}[H.level||'ok'];}
 function cfgAlerts(){
+  if(NATIVE)return {granted:'On',denied:'Blocked'}[RYFT.push.last]||'Off';
   if(!(('serviceWorker' in navigator)&&('PushManager' in window)&&('Notification' in window)))return 'Not set up';
   return {granted:'On',denied:'Blocked',default:'Off'}[Notification.permission]||'Off';
 }
@@ -4408,6 +4429,9 @@ function cfgHtml(){
     +cfgRow('What the terms mean','',{tag:'button',attr:' data-set="terms"',go:1,ic:cfgIc('book')})
     +cfgRow('Data health','<span class="st-v">'+(lv[0]==='good'?'All good':lv[0]==='warn'?'Some missing':'Missing')+'</span>',{tag:'button',attr:' data-set="health"',go:1,ic:cfgIc('pulse')}));
   if(u)h+=cfgSec('',cfgRow('Sign Out','',{tag:'button',attr:' data-set="out"',cls:'st-out'}));
+  /* Delete Account (App Store rule 5.1.1: an app with accounts lets you delete yours in the app). Never the owner's. */
+  if(u&&!u.operator)h+=cfgSec('',cfgRow(CFG.del?'Tap again to delete your account':'Delete Account','',{tag:'button',attr:' data-set="del"',cls:'st-out'}),
+    CFG.delErr?'<span class="st-red">'+esc(CFG.delErr)+'</span>':'Deletes your Ryft account, its ESPN and Yahoo sign-ins and its alerts. Nothing changes in your ESPN or Yahoo team.');
   h+='<div class="st-brand"><img data-appic="1" src="'+apIconSrc(AP.icon)+'" alt=""><b>RYFT</b><span>Updated '+esc(D.updated)+'</span></div>';
   return h+'</div>';
 }
@@ -4506,7 +4530,8 @@ function apName(){
   if(AP.acc==='nhl'){var t=NHL_ACC.filter(function(x){return x[0]===AP.nhl;})[0];if(t)return t[1].split(' ').slice(-1)[0];}
   var a=AP_ACC.filter(function(x){return x[0]===AP.acc;})[0];return a?a[1]:'Ice';
 }
-function apLink(){return location.origin+location.pathname+'?look='+[AP.acc,AP.nhl,AP.icon,AP.look].map(encodeURIComponent).join('.');}
+function srvOrigin(){return NATIVE?RYFT.api:location.origin;}   /* links people open elsewhere point at the server */
+function apLink(){return srvOrigin()+(NATIVE?'/':location.pathname)+'?look='+[AP.acc,AP.nhl,AP.icon,AP.look].map(encodeURIComponent).join('.');}
 var AP_CHECK='<svg viewBox="0 0 28 28"><path class="s" d="M7 14.6l4.6 4.6L21.2 9.2"/></svg>';
 function apPage(){
   var me=apMe(),tc=apColor('team'),h='<div class="st-t">Accent color</div>';
@@ -4523,7 +4548,7 @@ function apIconPage(){
   var h='<div class="st-t">App icon</div>';
   h+=cfgSec('','<div class="ap-ic">'+ALT_ICONS.map(function(i){var on=AP.icon===i[0];
       return '<button type="button" class="ap-c'+(on?' on':'')+'" data-icon="'+i[0]+'" aria-pressed="'+on+'"><i><img src="'+i[2]+'" alt=""></i>'+esc(i[1])+'</button>';}).join('')+'</div>',
-    CFG.icMsg?CFG.icMsg:'Changes the icon inside Ryft right away. iPhone keeps the Home Screen icon from when you added Ryft, so pick one to see how to swap it.');
+    CFG.icMsg?CFG.icMsg:(NATIVE?'Changes your Home Screen icon too.':'Changes the icon inside Ryft right away. iPhone keeps the Home Screen icon from when you added Ryft, so pick one to see how to swap it.'));
   if(CFG.icMsg&&appStandalone())h+='<div class="sec st-sec ap-re"><div class="grp">'+cfgRow('<span class="st-blue">Copy link for Safari</span>','<span class="st-v" id="apCopy"></span>',{tag:'button',attr:' data-set="apcopy"'})+'</div></div>';
   return h;
 }
@@ -4546,6 +4571,7 @@ document.addEventListener('click',function(e){
   if(t.hasAttribute('data-acc')){AP.acc=t.getAttribute('data-acc');AP.nhl='';}
   else if(t.hasAttribute('data-nhl')){AP.acc='nhl';AP.nhl=t.getAttribute('data-nhl');}
   else if(t.hasAttribute('data-lookm'))AP.look=t.getAttribute('data-lookm');
+  else if(NATIVE){var ic=t.getAttribute('data-icon');if(ic===AP.icon)return;AP.icon=ic;CFG.icMsg='';RYFT.setIcon(ic);}   /* the real Home Screen icon */
   else{var ic=t.getAttribute('data-icon');if(ic===AP.icon)return;AP.icon=ic;
     CFG.icMsg=appStandalone()?'To put it on your Home Screen: tap Copy link for Safari, open Safari and paste it, tap Share, then Add to Home Screen. Then press and hold the old Ryft icon and remove it.'
       :'To put it on your Home Screen: tap Share, then Add to Home Screen. If Ryft is already there, press and hold the old icon and remove it.';}
@@ -4738,7 +4764,7 @@ document.addEventListener('click',function(e){
     if(!tm||CFG.ref.busy)return;CFG.ref={busy:id};refRepaint();
     fetch('/api/invite',{method:'POST',credentials:'same-origin',headers:{'Content-Type':'application/json'},body:JSON.stringify({team:id})})
       .then(function(x){return x.json();}).then(function(j){
-        CFG.ref=j&&j.code?{link:location.origin+'/join?code='+j.code,name:tm.name}:{err:(j&&j.error)||'Couldn’t make a link.'};refRepaint();})
+        CFG.ref=j&&j.code?{link:srvOrigin()+'/join?code='+j.code,name:tm.name}:{err:(j&&j.error)||'Couldn’t make a link.'};refRepaint();})
       .catch(function(){CFG.ref={err:'No connection.'};refRepaint();});
     return;}
   var go=e.target&&e.target.closest&&e.target.closest('#modal [data-go]');
@@ -4791,6 +4817,11 @@ document.addEventListener('click',function(e){
     return;}
   if(k==='back'){cfgOpen(true);return;}
   if(k==='in'){location.href='/login?next='+encodeURIComponent(location.pathname+location.search);return;}
+  if(k==='del'){if(!CFG.del){CFG.del=1;CFG.delErr='';cfgRepaint();return;}
+    fetch('/api/account/delete',{method:'POST',credentials:'same-origin',headers:{'Content-Type':'application/json'},body:'{"confirm":"delete"}'})
+      .then(function(r){return r.json();}).then(function(j){if(j&&j.ok){updForget();if(NATIVE)RYFT.signOut();location.href='/login';return;}
+        CFG.del=0;CFG.delErr=(j&&j.error)||'That didn’t work.';cfgRepaint();}).catch(function(){CFG.del=0;CFG.delErr='No connection.';cfgRepaint();});
+    return;}
   if(k==='out'){updForget();fetch('/api/logout',{method:'POST',credentials:'same-origin',headers:{'Content-Type':'application/json'},body:'{}'}).then(function(){location.href='/login';}).catch(function(){});return;}
   if(k==='test'){var m=document.getElementById('stTest');if(m)m.textContent='Sending…';
     fetch('api/alerts/test',{method:'POST',headers:{'Content-Type':'application/json'},body:'{}'}).then(function(r){return r.json();}).then(function(j){
@@ -6340,6 +6371,7 @@ function updPrep(){                                           /* fetch what the 
   if(w.k==='data')return fetch('data.json?t='+Date.now(),{cache:'no-store'}).then(function(r){return r.ok?r.text():null;}).then(keep).catch(function(){});
   var el=document.getElementById('data');keep(UPD.txt||(el&&el.textContent));
   var c=w.v.slice(1);
+  if(NATIVE)return RYFT.live.fetch(c).catch(function(){});   /* the iPhone app keeps the newest app files itself (ryft.js) */
   /* the new page too, so the service worker's copy (what opens the app instantly) names the new app files */
   return Promise.all(['js','css'].map(function(x){return fetch('app.'+c+'.'+x).catch(function(){});}).concat([fetch('./',{cache:'no-store'}).catch(function(){})])).catch(function(){});
 }
@@ -7459,7 +7491,7 @@ function navBack(){
    flows already send their own success/error patterns there).
    Key actions: checking off a To do item, "Do it in ESPN" and its confirm button, Keep, the Roster day strip and the
    matchup day picker. Never a link (a label would swallow its navigation) and never a control that is a label already. */
-var HAP={ios:/iPad|iPhone|iPod/.test(navigator.userAgent)||(navigator.platform==='MacIntel'&&navigator.maxTouchPoints>1),
+var HAP={ios:!NATIVE&&(/iPad|iPhone|iPod/.test(navigator.userAgent)||(navigator.platform==='MacIntel'&&navigator.maxTouchPoints>1)),
   sel:'.tdc,button.ewb,button.ew-go,[data-keep],[data-rday],button.mu-dr,[data-acc],[data-icon],[data-lookm]',and:'[data-keep],[data-rday],button.mu-dr,[data-acc],[data-icon],[data-lookm]',q:0};
 function hapAdd(el){
   if(el.tagName==='A'||el.tagName==='LABEL'||el.closest('label'))return;
@@ -7505,6 +7537,7 @@ function pushOpen(what){
   setTimeout(function(){muOpen(0);},250);
 }
 function pushOpenStart(){
+  if(NATIVE)RYFT.onPushOpen=function(url){var m=/[?&]open=(\w+)/.exec(url||'');if(m)pushOpen(m[1]);};   /* a tapped alert */
   var m=/[?&]open=(\w+)/.exec(location.search);
   if(m){
     try{history.replaceState(null,'',location.pathname+location.search.replace(/([?&])open=\w+&?/,'$1').replace(/[?&]$/,'')+location.hash);}catch(e){}
