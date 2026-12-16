@@ -3,7 +3,8 @@
 SCHEDULE EDGE (READ-ONLY): the weekly "who plays how much, against whom" matrix, per NHL team, with the best free
 agent skaters on each team. Two windows: the rest of this matchup week, and next week (when the schedule is out).
 
-Per team: games, home games, each opponent (with weak/avg/strong tag), and an edge score = sum over the games of the
+Per team: games, home games, each opponent (with weak/avg/strong tag, and ob=1 when that opponent played the night
+before), and an edge score = sum over the games of the
 same opponent/home multiplier the planner uses (so 3 easy games beat 3 average ones, and 4 games beat 3).
 Never fails the build: any problem just skips the card.
 """
@@ -28,12 +29,19 @@ def _window(data, standings, sp, ndays, fas, label, first_day):
         for i in range(ndays):
             for g in games.get(tid, {}).get(str(sp + i), [])[:1]:
                 home = g.get("homeProTeamId") == tid
-                opp = abbr.get(g.get("awayProTeamId") if home else g.get("homeProTeamId"), "?")
+                otid = g.get("awayProTeamId") if home else g.get("homeProTeamId")
+                opp = abbr.get(otid, "?")
                 m, tag = STR._mult(ab, opp, home, standings)
                 gl_total += 1
                 home_n += 1 if home else 0
                 edge += m
-                opps.append({"d": clock["labels"][i].split()[0], "o": opp, "h": 1 if home else 0, "t": tag})
+                o = {"d": clock["labels"][i].split()[0], "o": opp, "h": 1 if home else 0, "t": tag}
+                # the opponent played the night before (second night of its back-to-back): it usually starts its
+                # backup goalie, a softer game for your players. Checked against the full schedule, so the day
+                # before the window counts too.
+                if games.get(otid, {}).get(str(sp + i - 1)):
+                    o["ob"] = 1
+                opps.append(o)
         if not gl_total:
             continue
         fa = sorted(best.get(ab, []), key=lambda p: -(p["out"] or 0))[:2]

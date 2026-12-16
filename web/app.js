@@ -4543,18 +4543,19 @@ function uiEdge(){
   /* pinned copy of the header row (see edgeStick): sits exactly over the real header at rest, stays under the nav bar when scrolling */
   h+='<div class="edge-wrap"><div class="edge-sent"></div><div class="edge-sh" aria-hidden="true"><div class="edge-shbg"><div class="edge-shin scroll"><table class="edge"><thead><tr>'+hd+'</tr></thead></table></div></div></div>';
   h+='<div class="scroll"><table class="edge"><thead><tr>'+hd+'</tr></thead><tbody>';
-  /* matchup-sheet style (2026-12-13): bold team, games in one right-aligned column, each game a dot for how easy the
-     opponent is (green easy, gray average, red tough) with an orange ring for the second night of a back-to-back */
+  /* bold team, games in one right-aligned column. No dot on every game (user, 2026-12-16): easy games are a soft green
+     chip, tough ones a soft red chip, average plain text. A team's own back-to-back shows as two games in a row, so the
+     orange dot marks the OPPONENT that played the night before instead (likely backup goalie, softer game). */
   w.rows.forEach(function(r){
     var by={};r.opps.forEach(function(o){by[o.d]=o;});
     var n=mineBy[r.tm]||0;
     h+='<tr><td><b class="eg-tm'+(n?' own':'')+'">'+esc(r.tm)+'</b></td><td class="eg-gp">'+r.g+'</td>';
-    days.forEach(function(d){var di=w.days.indexOf(d),o=by[d],b2b=o&&di>0&&by[w.days[di-1]];
-      h+='<td>'+(o?'<span class="eg-g"><i class="sx-d '+(o.t==='weak'?'ez':o.t==='strong'?'hd':'md')+'"></i>'+(o.h?'':'<i class="eg-at">@</i>')+esc(o.o)+(b2b?'<i class="b2b"></i>':'')+'</span>':'')+'</td>';});
+    days.forEach(function(d){var o=by[d];
+      h+='<td>'+(o?'<span class="eg-g '+(o.t==='weak'?'ez':o.t==='strong'?'hd':'md')+'">'+(o.h?'':'<i class="eg-at">@</i>')+esc(o.o)+(o.ob?'<i class="eg-ob" title="Played the night before"></i>':'')+'</span>':'')+'</td>';});
     h+='<td>'+(r.fa.length?r.fa.map(function(p){return '<div class="eg-fa"><a class="pl" data-id="'+p.id+'" data-noav="1">'+esc(shortName(p.n))+'</a>'+(p.w?'<i class="eg-w">W</i>':'')+'</div>';}).join(''):'<span class="eg-none">None</span>')+'</td></tr>';
   });
   h+='</tbody></table></div></div>';
-  h+='<div class="sx-key"><span><i class="sx-d ez"></i>easy opponent</span><span><i class="sx-d md"></i>average</span><span><i class="sx-d hd"></i>tough</span><span><i class="b2b"></i>back-to-back</span><span><i class="eg-w">W</i>on waivers</span></div>';
+  h+='<div class="sx-key"><span><i class="eg-k ez"></i>Easy</span><span><i class="eg-k hd"></i>Tough</span><span><i class="eg-ob"></i>Opponent played the night before</span><span><i class="eg-w">W</i>On waivers</span></div>';
   uiPut('Schedule advantage',h,{v:'roster',s:'week',c:0});
   edgeStick();
 }
