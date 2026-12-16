@@ -2534,3 +2534,62 @@ html.op-play #v-today .sb:before{content:'';position:absolute;inset:0;z-index:-1
   background:radial-gradient(70% 90% at 0% 30%,hsl(var(--h1) 90% 55% / .55),transparent 70%),radial-gradient(70% 90% at 100% 30%,hsl(var(--h2) 90% 55% / .4),transparent 70%);
   animation:opSb 1.6s .3s ease-out both}
 @media (prefers-reduced-motion:reduce){html.op-play *{animation:none!important}}
+
+/* In-between moments (2026-12-16, Jack picked "Build all 7" from the before/after board): every pop-up, the refresh pill,
+   finishing the To do, "Done in ESPN" and empty states share the sign-in look: an icon tile, a short bold line, one muted
+   line, the signature gradient and a soft glow. */
+/* 1 + 2: one island pill for confirmations (#kptoast, kpToast in app.js) and the refresh (#rfmsg, say() in page.html) */
+#kptoast,#rfbar{display:flex!important;align-items:center;gap:11px;min-width:220px;width:max-content;flex-wrap:nowrap!important;padding:8px 20px 8px 8px!important;border-radius:100px!important;
+  box-shadow:var(--gl-sh),0 0 0 .5px color-mix(in srgb,var(--tint) 22%,transparent),0 12px 34px -12px var(--glow)!important}
+#rfbar{top:calc(var(--sat) + 10px)!important;z-index:120!important}
+#rfmsg{display:flex;align-items:center;gap:11px;min-width:0}
+.kt-ic{flex:none;width:36px;height:36px;border-radius:50%;display:grid;place-items:center;color:#fff;background:var(--grad);box-shadow:0 4px 12px -4px var(--glow)}
+.kt-ic.ok{background:linear-gradient(180deg,#4fd97a,#2fb85a);box-shadow:0 4px 12px -4px rgba(52,199,89,.6)}
+.kt-ic.warn{background:linear-gradient(180deg,#ffb340,#ff9500);box-shadow:0 4px 12px -4px rgba(255,149,0,.6)}
+.kt-ic.info{background:var(--fill);color:var(--label);box-shadow:none}
+.kt-ic svg{width:20px;height:20px}.kt-ic svg .s{stroke-width:3}
+.kt-ic.busy{background:none;box-shadow:none;color:var(--tint)}
+.kt-ic.busy svg{width:30px;height:30px;animation:spin .9s linear infinite}
+.kt-ic.busy .rg{fill:none;stroke:currentColor;stroke-width:3;stroke-linecap:round;stroke-dasharray:44 63}
+.kt-tx{display:flex;flex-direction:column;min-width:0;text-align:left}
+.kt-tx b{font-size:15px;line-height:19px;font-weight:600;letter-spacing:-.01em;color:var(--label)}
+.kt-tx span{font-size:13px;line-height:17px;color:var(--label2);font-weight:400}
+/* 3: today's list all checked off -> one "You're set" card; the rows fold away (tdAllDone) */
+#tdSec.alldone:not(.peek) .row.chk,#tdSec.alldone:not(.peek) .ew-all{display:none}
+.td-done,.td-set{position:relative;overflow:hidden;min-height:76px}
+.td-done:before,.td-set:before{content:"";position:absolute;left:-40px;top:50%;width:170px;height:170px;transform:translateY(-50%);border-radius:50%;
+  background:radial-gradient(closest-side,rgba(52,199,89,.2),transparent);pointer-events:none}
+.td-bd{position:relative;flex:none;width:42px;height:42px;margin:0 4px 0 -2px;border-radius:50%;display:grid;place-items:center;color:#fff;
+  background:linear-gradient(180deg,#4fd97a,#2fb85a);box-shadow:0 6px 18px -6px rgba(52,199,89,.7),inset 0 1px 0 rgba(255,255,255,.3)}
+.td-bd svg{width:24px;height:24px}.td-bd svg .s{stroke-width:3.2}
+.td-done .row-t,.td-set .row-t{font-size:18px;font-weight:700;letter-spacing:-.02em}
+.td-done.td-in{animation:tdIn .5s var(--spring) both}
+.td-done.td-in .td-bd{animation:tdPop .55s .05s var(--spring) both}
+.td-done.td-in .td-bd:after{content:"";position:absolute;inset:-2px;border-radius:50%;border:2px solid rgba(52,199,89,.6);animation:tdRing .9s .15s ease-out both}
+@keyframes tdIn{from{opacity:0;transform:translateY(6px)}}
+@keyframes tdPop{from{transform:scale(.4);opacity:0}}
+@keyframes tdRing{from{transform:scale(1);opacity:1}to{transform:scale(1.7);opacity:0}}
+/* 4: Do it in ESPN, the capsule you pressed becomes the answer (ewOkMorph) */
+.ew.busy .ew-go{opacity:1;overflow:hidden;position:relative}
+.ew.busy .ew-go:after{content:"";position:absolute;top:0;bottom:0;left:-50%;width:45%;background:linear-gradient(90deg,transparent,rgba(255,255,255,.4),transparent);
+  transform:skewX(-18deg);animation:ewSweep 1.2s cubic-bezier(.4,0,.2,1) infinite}
+.ew.busy .ew-sp{display:none}
+@keyframes ewSweep{to{left:120%}}
+.ew-go{transition:transform .45s var(--spring),opacity .2s,width .5s var(--spring),min-width .5s var(--spring),padding .5s var(--spring)}
+.ew-go.ew-okb{--bt:var(--green);width:58px;min-width:58px;padding:0;margin-left:auto;margin-right:auto;pointer-events:none;
+  background:linear-gradient(180deg,#4fd97a,#2fb85a)!important;box-shadow:0 10px 24px -8px rgba(52,199,89,.6),inset 0 1px 0 rgba(255,255,255,.28)!important}
+.ew-go.ew-okb svg{width:30px;height:30px;animation:ewPop .5s cubic-bezier(.34,1.56,.64,1)}.ew-go.ew-okb svg .s{stroke-width:3}
+.ew.okm .ew-list{display:block;opacity:.5;transition:opacity .4s}
+.ew.okm .ew-msg{margin-top:10px}.ew.okm .ew-ic{display:none}
+.ew.okm .ew-msg b{font-size:19px;font-weight:700}
+/* 5 + 6: empty and waiting states (emHero) */
+.emh{display:flex;flex-direction:column;align-items:center;text-align:center;padding:18px 14px 14px}
+.emh-t{width:50px;height:50px;border-radius:15px;display:grid;place-items:center;color:#fff;background:var(--grad);margin-bottom:12px;
+  box-shadow:0 10px 24px -10px var(--glow),inset 0 1px 0 rgba(255,255,255,.28)}
+.emh-t.wn{background:linear-gradient(180deg,#ffb340,#ff9500);box-shadow:0 10px 24px -10px rgba(255,149,0,.6)}
+.emh-t.gy{background:var(--fill3);color:var(--label2);box-shadow:none}
+.emh-t svg{width:27px;height:27px}.emh-t svg .s{stroke-width:2.4}
+.emh>b{font-size:18px;line-height:23px;font-weight:700;letter-spacing:-.02em;color:var(--label)}
+.emh>span{font-size:15px;line-height:20px;color:var(--label2);margin-top:4px;max-width:300px}
+.emh .ps-more{margin-top:12px}
+@media (prefers-reduced-motion:reduce){.td-done.td-in,.td-done.td-in .td-bd,.td-done.td-in .td-bd:after,.ew.busy .ew-go:after{animation:none}}

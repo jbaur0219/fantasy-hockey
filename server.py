@@ -488,7 +488,7 @@ def login_failed(tail):
     day = et_now().date()
     if ST["login_alert_day"] != day:
         ST["login_alert_day"] = day
-        alert("Ryft: ESPN sign-in expired",
+        alert("ESPN sign-in expired",
               "Updates are paused. Copy fresh ESPN_S2 and SWID cookies into Railway (Variables). "
               "The app keeps showing the last update until then.")
 
@@ -506,7 +506,7 @@ def build_failed(reason, code, tail):
         return False
     ST["fail_alert_at"] = time.time()
     what = "This morning's update" if reason.startswith("morning") else f"The last {ST['fail_streak']} updates"
-    alert("Ryft: updates are failing",
+    alert("Updates are failing",
           f"{what} failed, so the app is still showing the earlier data. It keeps trying by itself. "
           "If it lasts, check the Railway logs.")
     return True
@@ -523,7 +523,7 @@ def gate(site, team=None):
     live = read_json(ld / "health.json") if ld else None
     publish, why = G.decide(new, live if G.degraded(new) else None, int(time.time() * 1000))
     if not publish:
-        held = {"title": "Ryft: kept the last good update",
+        held = {"title": "Kept the last good update",
                 "body": f"The latest update was missing {G.what_failed(new)}, so the app is still showing the earlier "
                         "one. It will try again at the next scheduled update.", "url": "./", "tag": "fh-health"}
         return False, why, held
@@ -658,7 +658,7 @@ def promo_alert(pr, seen, team=None):
                 facts.append(f"rostered in {x['own']:.0f}% of leagues")
             if x.get("g7"):
                 facts.append(f"{x['g7']} game{'s' if x['g7'] != 1 else ''} in the next 7 days")
-            alert(f"Ryft \u00b7 {x['n']} moves up",
+            alert(f"{x['n']} moves up",
                   f"{x['n']} ({x['tm']}, {x['pos']}) is now on the {x['role']}"
                   + (f", up from the {was}" if was and was != "no line role" else "") + ". "
                   + ", ".join(facts) + ". Worth a look?", "fh-promo", team)
@@ -755,7 +755,7 @@ def extra_alerts_for(work, team=None):
             new = [i for i in lu["items"] if i["key"] not in keys]
             if new:
                 dl = f" Fix it in ESPN before {lu['deadline']}." if lu.get("deadline") else ""
-                alert("Ryft \u00b7 Fix your lineup", " ".join(i["text"] for i in new[:2]) + dl, "fh-lineup",
+                alert("Fix your lineup", " ".join(i["text"] for i in new[:2]) + dl, "fh-lineup",
                       team)
             seen["lineup"] = {"date": today, "keys": sorted(keys | {i["key"] for i in lu["items"]})}
         sw = st.get("swing")
@@ -766,7 +766,7 @@ def extra_alerts_for(work, team=None):
             elif abs(sw["p"] - b["p"]) >= SWING and b["n"] < SWING_MAX_PER_DAY:
                 up = sw["p"] > b["p"]
                 lead = "lead" if sw["me"] > sw["opp"] else ("trail" if sw["me"] < sw["opp"] else "are tied with")
-                alert(f"Ryft \u00b7 Win chance {'up' if up else 'down'} to {sw['p'] * 100:.0f}%",
+                alert(f"Win chance {'up' if up else 'down'} to {sw['p'] * 100:.0f}%",
                       f"It was {b['p'] * 100:.0f}%. You {lead} {sw['opp_name']} "
                       + (f"{sw['me']:.1f} to {sw['opp']:.1f}" if lead != "are tied with" else f"at {sw['me']:.1f}")
                       + f" with {sw['days_left']} day{'s' if sw['days_left'] != 1 else ''} left.", "fh-swing", team)
@@ -1275,7 +1275,7 @@ def stale_alert():
     ST["alerted_day"] = now.date()
     if ST["login"]:
         return                                    # the sign-in alert already said why
-    alert("Ryft: app is not updating",
+    alert("Ryft is not updating",
           f"The app has not updated in {age / 60:.0f} hours. The latest error: {ST['last_error'] or 'none recorded'}. "
           "Check the Railway logs.")
 
@@ -1506,7 +1506,7 @@ def backup_tick():
     else:
         log(f"backup FAILED ({res.get('fails')} night(s) in a row): {res.get('error')}")
         if res.get("fails", 0) >= 2:
-            alert("Ryft \u00b7 Backups failing",
+            alert("Backups failing",
                   f"The nightly backup failed {res['fails']} nights in a row. See /admin/backups.", "fh-backup")
     return res
 

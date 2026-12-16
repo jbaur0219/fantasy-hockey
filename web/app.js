@@ -541,7 +541,8 @@ var TD=(function(){
   function all(){try{return JSON.parse(localStorage.getItem(K)||'{}')||{};}catch(e){return {};}}
   function on(k){var t=all()[k],b=(D.clock&&D.clock.built)||0;return !!t&&!(b>t+90000);}
   function set(k,v){var o=all(),now=Date.now();for(var q in o)if(now-o[q]>3*864e5)delete o[q];if(v)o[k]=now;else delete o[k];try{localStorage.setItem(K,JSON.stringify(o));}catch(e){}}
-  return {on:on,set:set};
+  function any(day){var o=all();return Object.keys(o).some(function(k){return k.slice(-day.length-1)==='@'+day&&on(k);});}   /* something on this day's list was done */
+  return {on:on,set:set,any:any};
 })();
 function tdBox(k,on){
   return '<button type="button" class="tdc'+(on?' on':'')+'" data-chk="'+k+'" role="checkbox" aria-checked="'+(on?'true':'false')+'" aria-label="Done">'
@@ -554,7 +555,37 @@ function tdToggle(btn){
   if(on&&navigator.vibrate)try{navigator.vibrate(8);}catch(e){}
   if(on)tdSync();
   tdBadge();
+  clearTimeout(tdToggle._d);tdToggle._d=setTimeout(function(){tdAllDone(on);},on?420:0);
 }
+/* Finishing the To do (2026-12-16, Jack picked "Build all 7"): once every item on today's list is checked off, the rows
+   fold away (the same motion as a move done in ESPN) and one calm "You're set for today" card takes their place. Tap it
+   to see the checked rows again (to uncheck one); unchecking any brings the list back. */
+function tdDoneCard(n,peek){
+  return '<button type="button" class="row td-done" aria-expanded="'+(peek?'true':'false')+'"><span class="td-bd">'+KT_IC.ok+'</span><div class="row-m"><div class="row-t">You\u2019re set for today</div>'
+    +'<div class="row-s">'+(n>1?'All '+n+' done':'Done')+' &middot; '+(peek?'tap to hide them':'tap to see '+(n>1?'them':'it'))+'</div></div></button>';
+}
+function tdAllDone(anim){
+  var sec=document.querySelector('#s-today-main #tdSec[data-today]'),g=sec&&sec.querySelector('.grp');if(!g)return;
+  var bs=g.querySelectorAll('.tdc'),n=bs.length,left=g.querySelectorAll('.tdc:not(.on)').length,card=g.querySelector('.td-done');
+  if(!n||left){if(card)card.remove();sec.classList.remove('alldone','peek');return;}
+  if(card)return;
+  g.insertAdjacentHTML('afterbegin',tdDoneCard(n,false));card=g.querySelector('.td-done');
+  var rows=[].slice.call(g.querySelectorAll('.row.chk,.ew-all'));
+  if(!anim||RM){sec.classList.add('alldone');return;}
+  card.classList.add('td-in');                       /* the card rises in on top while the rows fold away under it */
+  rows.forEach(function(r){r.style.height=r.offsetHeight+'px';r.style.overflow='hidden';r.offsetHeight;r.classList.add('ew-wipe');});
+  if(navigator.vibrate)try{navigator.vibrate([8,40,8]);}catch(e){}
+  setTimeout(function(){
+    sec.classList.add('alldone');
+    rows.forEach(function(r){r.classList.remove('ew-wipe');r.style.height='';r.style.overflow='';});
+  },420);
+}
+document.addEventListener('click',function(e){
+  var c=e.target&&e.target.closest&&e.target.closest('.td-done');if(!c)return;
+  var sec=c.closest('#tdSec'),pk=!sec.classList.contains('peek');sec.classList.toggle('peek',pk);
+  var n=sec.querySelectorAll('.tdc').length,t=document.createElement('div');t.innerHTML=tdDoneCard(n,pk);c.replaceWith(t.firstChild);
+  if(pk)swIn([].slice.call(sec.querySelectorAll('.row.chk')));
+});
 /* The Home Screen icon shows how many To do items are left today, like a mail count (2026-12-16). Same list as Today's
    To do (claims, moves, lineup changes), minus the ones checked off; cleared when today has nothing left or the to-do
    is for a later day. iPhone only shows it with alerts allowed; elsewhere the calls quietly do nothing.
@@ -761,6 +792,19 @@ function ewOpen(k){
   el.classList.remove('ok','err','busy');
   el.setAttribute('aria-hidden','false');void c.offsetWidth;el.classList.add('open');
   if(navigator.vibrate)try{navigator.vibrate(6);}catch(e){}
+}
+/* Done (2026-12-16, Jack picked "Build all 7"): the capsule you pressed becomes the answer. It shrinks into a green circle
+   with a check, "Done in ESPN" and ESPN's one-line read-back sit under it, the players stay in view (dimmed), and the
+   sheet slides away on its own a moment later. */
+function ewOkMorph(msg){
+  var el=document.getElementById('ew'),c=el&&el.querySelector('.ew-card');if(!c)return;
+  el.classList.remove('busy','err');el.classList.add('ok','okm');
+  var go=c.querySelector('.ew-go'),cx=c.querySelector('.ew-cx'),m=c.querySelector('.ew-msg');
+  if(go){go.classList.add('ew-okb');go.setAttribute('aria-label','Done in ESPN');go.removeAttribute('data-ewgo');
+    var gl=go.querySelector('.ew-gl');if(gl)gl.innerHTML=KT_IC.ok;}
+  if(m)m.innerHTML='<b>Done in ESPN</b>'+(msg?'<span>'+esc(msg)+'</span>':'');
+  if(m&&go)go.insertAdjacentElement('afterend',m);
+  if(cx)cx.textContent='Close';
 }
 function ewClose(){
   var el=document.getElementById('ew');if(!el)return;clearTimeout(EW.t);
@@ -1084,7 +1128,7 @@ function ewGo(){
       if(j&&j.ok){
         ewMark(EW.k,o);
         if(o.req.kind==='lineup'&&j.fl){ewTakeFl(j.fl);ewSetSave();ewRepaint();}
-        ewState(j.verified?'ok':'err',j.verified?SF.check:SF.warn,j.verified?'Done in ESPN':'Check ESPN',j.msg);
+        if(j.verified)ewOkMorph(j.msg);else ewState('err',SF.warn,'Check ESPN',j.msg);
         if(navigator.vibrate)try{navigator.vibrate(j.verified?[8,40,8]:12);}catch(e){}
         if(j.verified)EW.t=setTimeout(ewClose,2200);
       }else if(j&&j.connect){
@@ -1337,7 +1381,7 @@ function blockRender(){
         +'<b class="tb-v">'+f(p.out)+'</b><span class="tb-v tb-g">'+(gm==null?'&ndash;':gm)+'</span><span class="tf-chev"></span></button>';});
     h+='</div>';
   });
-  if(!n)h='<div class="muted">Nobody in your league has players on the trading block right now.</div>';
+  if(!n)h=emHero('swap','The trading block is empty','Nobody in your league is shopping players right now.','gy');
   else h+='<div class="rd-note" style="padding:10px 2px 0">Players other managers marked as available in '+pfN()+'. Gms = games in the next '+(g28?'4 weeks':'7 days')+'. Tap one to see trades that help you without hurting them.</div>';
   $('#blockOut').innerHTML=h;
 }
@@ -2622,7 +2666,7 @@ function uiStreams(){
   if(sel!=='week'&&sel!=='goalies'&&open.indexOf(+sel)<0)sel=UI.st.sel='week';
   h+='<div class="stchips"><button type="button" class="chip-btn'+(sel==='week'?' on':'')+'" data-st="week">Week</button><button type="button" class="chip-btn'+(sel==='goalies'?' on':'')+'" data-st="goalies">Goalies</button>'
     +open.map(function(i){return '<button type="button" class="chip-btn'+(String(i)===String(sel)?' on':'')+'" data-st="'+i+'">'+esc(dayShort(S.days[i]))+'</button>';}).join('')+'</div>';
-  if(!open.length){h+='<div class="muted" style="margin-top:10px">Every game day left in this matchup week has started, so there is nothing left to add for. Next week appears after the next refresh.</div>';uiPut('Streams',h,{v:'moves',s:'streams',c:0});return;}
+  if(!open.length){h+=emHero('clock','No streams left this week','Every game day has started. Next week\u2019s streams appear after the next update.','gy');uiPut('Streams',h,{v:'moves',s:'streams',c:0});return;}
   var inPlan={},top={};
   if(G&&G.moves)(lkPlan(G).moves||[]).forEach(function(m){inPlan[m.add.id]=1;});
   open.forEach(function(i){['F','D'].forEach(function(g){
@@ -3375,7 +3419,8 @@ function uiToday(){
     h+=ewAllBtn(ewk);
   }else{
     var nx=P?P.moves.filter(function(m){return m.t>fi;})[0]:null;
-    h+='<button type="button" class="row" data-go="moves/plan"><span class="ric ok">'+SF.check+'</span><div class="row-m"><div class="row-t">Nothing to do '+(isToday?'today':'yet')+'</div><div class="row-s">'
+    var setT=isToday&&TD.any(dk);   /* the list emptied because you did it (in ESPN or checked off): say so, the same card as tdAllDone */
+    h+='<button type="button" class="row'+(setT?' td-set':'')+'" data-go="moves/plan">'+(setT?'<span class="td-bd">'+KT_IC.ok+'</span>':'<span class="ric ok">'+SF.check+'</span>')+'<div class="row-m"><div class="row-t">'+(setT?'You\u2019re set for today':'Nothing to do '+(isToday?'today':'yet'))+'</div><div class="row-s">'
       +(nx?'Next move: '+esc(dayShort(nx.day))+', add '+esc(nx.add.n)+' for '+esc(nx.drop.n):(D.gameplan&&D.gameplan.no_matchup?'No matchup this week':D.matchup&&D.matchup.over?'No NHL games left this week':'No move planned for the rest of this week'))+'</div></div><span class="rchev">'+SF.chev+'</span></button>';
     /* no games left this week: its leftover moves can set up next week today (weekplan.next_week, "now" moves) */
     var PVn=D.matchup&&D.matchup.over&&D.weekplan&&D.weekplan.preview,nw=PVn?PVn.moves.filter(function(m){return m.now;}):[];
@@ -3419,6 +3464,7 @@ function uiToday(){
     fx.map(function(x){return 'Start '+lastName(x.b.n);})),isToday,lk,tdDayWord(fi))+h.slice(nxAt);
   h+=pzRivalHtml();
   uiPut('Today',h,{v:'today',s:'main',c:0});
+  try{tdAllDone(false);}catch(e){}
   glCount(document.getElementById('s-today-main'));
   tdBadge();
 }
@@ -3535,12 +3581,27 @@ function kpClick(id){
   var r=KP.toggle(id),p=ALL[id],n=p?shortName(p.n):'He';
   try{gameplanRender();}catch(e){}
   try{uiLayout();}catch(e){}
-  kpToast(r.kept?(n+' is kept for this week. '+(r.synced?'Updating the plan and alerts now.':'Saved on this phone. Tap Refresh data to update the morning alert too.')):(n+' can be suggested as a drop again.'));
+  kpToast(r.kept?n+' is kept this week':n+' can be dropped again',r.kept?{ic:'pin',sub:r.synced?'Updating your plan now':'Saved on this phone'}:{ic:'info',sub:'He can be suggested as a drop'});
 }
-function kpToast(t){
+/* Empty and waiting states (2026-12-16): a small hero like the setup pages (tinted symbol tile, short bold title, one
+   muted line), never a paragraph in a card. tone: '' (signature gradient), 'wn' (orange), 'gy' (quiet gray). */
+function emHero(ic,title,line,tone,extra){
+  return '<div class="emh"><span class="emh-t'+(tone?' '+tone:'')+'">'+(SF[ic]||ic)+'</span><b>'+title+'</b>'+(line?'<span>'+line+'</span>':'')+(extra||'')+'</div>';
+}
+/* One pop-up for every confirmation (2026-12-16, Jack picked "Build all 7"): an island pill at the top with a small icon
+   tile, a short bold line and an optional muted line, the same look as the refresh pill. o.ic: ok (green check), pin,
+   warn, spark, info; o.sub: the second line. A plain string still works. */
+var KT_IC={ok:'<svg viewBox="0 0 28 28"><path class="s" d="M8 14.6l4 3.9 8-8.6"/></svg>',
+  pin:'<svg viewBox="0 0 28 28"><path class="f" d="M9 5h10l-1.6 6.2L21 15v1.6h-6.2V23L14 24.5 13.2 23v-6.4H7V15l3.6-3.8z"/></svg>',
+  warn:'<svg viewBox="0 0 28 28"><path class="s" d="M14 8v7.5M14 19.6v.1"/></svg>',
+  spark:'<svg viewBox="0 0 28 28"><path class="f" d="M14 4.5l2.3 6.6 6.7 2.4-6.7 2.4L14 22.5l-2.3-6.6L5 13.5l6.7-2.4z"/></svg>',
+  info:'<svg viewBox="0 0 28 28"><path class="s" d="M14 12.5v7M14 8.4v.1"/></svg>'};
+function ktHtml(t,o){o=o||{};var ic=o.ic||'ok';
+  return '<span class="kt-ic '+ic+'">'+(KT_IC[ic]||KT_IC.ok)+'</span><span class="kt-tx"><b>'+esc(t)+'</b>'+(o.sub?'<span>'+esc(o.sub)+'</span>':'')+'</span>';}
+function kpToast(t,o){
   var el=document.getElementById('kptoast');
   if(!el){el=document.createElement('div');el.id='kptoast';el.setAttribute('role','status');document.body.appendChild(el);}
-  el.textContent=t;el.classList.add('on');clearTimeout(kpToast._t);kpToast._t=setTimeout(function(){el.classList.remove('on');},4500);
+  el.innerHTML=ktHtml(t,o);el.classList.add('on');clearTimeout(kpToast._t);kpToast._t=setTimeout(function(){el.classList.remove('on');},o&&o.sub?4200:3200);
 }
 
 /* ---------- Track record: did the advice work? ---------- */
@@ -3548,12 +3609,12 @@ function uiRecord(){
   var R2=D.record;
   var h='';
   if(!R2){
-    h='<div class="muted">Every suggested move gets scored after its games: points the player you add scores minus the player you drop, over the same days. The first results show up after the next game day.</div>';
+    h=emHero('chart','Your track record starts soon','Every move is scored after its games. First results after the next game day.');
     uiPut('Track record',h,{v:'today',s:'main',c:0});return;
   }
   var M=R2.made,S=R2.skipped,st=R2.strong;
   if(!M.n&&!S.n){
-    h+='<div class="muted">Scoring starts with this week\'s next moves. Each one is scored after its games: points the player you add scores minus the player you drop, over the same days. Made and skipped moves both count, so you can see what following the advice is worth.</div>';
+    h+=emHero('chart','Scoring starts with your next move','Made and skipped moves both count, so you can see what following the advice is worth.');
     if(R2.untracked)h+='<div class="muted" style="margin-top:6px">'+R2.untracked+' earlier move'+(R2.untracked===1?' was':'s were')+' suggested before scoring started, so '+(R2.untracked===1?'it isn\'t':'they aren\'t')+' counted.</div>';
   }else{
     /* matchup-sheet style (2026-12-13): two numbers split by a hairline, then one move row per result like the To do list */
@@ -3787,7 +3848,7 @@ function rcShareNow(b){
   var name='week-'+D.recap.mp+'-recap.png',file;
   try{file=new File([b],name,{type:'image/png'});}catch(e){file=null;}
   if(file&&navigator.canShare&&navigator.canShare({files:[file]})){
-    navigator.share({files:[file]}).catch(function(e){if(e&&e.name!=='AbortError')kpToast('Couldn\'t open sharing: '+(e.message||e));});
+    navigator.share({files:[file]}).catch(function(e){if(e&&e.name!=='AbortError')kpToast('Couldn\u2019t open sharing',{ic:'warn',sub:String(e.message||e)});});
     return;
   }
   var u=URL.createObjectURL(b),a=document.createElement('a');a.href=u;a.download=name;document.body.appendChild(a);a.click();
@@ -3798,7 +3859,7 @@ document.addEventListener('click',function(e){
   if(!t||!D.recap)return;
   if(RC.blob){rcShareNow(RC.blob);return;}
   t.classList.add('busy');
-  rcPrep().then(function(b){t.classList.remove('busy');rcShareNow(b);},function(err){t.classList.remove('busy');kpToast('Couldn\'t make the picture: '+(err&&err.message||err));});
+  rcPrep().then(function(b){t.classList.remove('busy');rcShareNow(b);},function(err){t.classList.remove('busy');kpToast('Couldn\u2019t make the picture',{ic:'warn',sub:String(err&&err.message||err)});});
 });
 
 /* ---------- Week result moment: the first time you open the app after a week ends ----------
@@ -5672,7 +5733,7 @@ function muTile(g,i,S){
 function uiMatchups(){
   var S=D.sb,h='';
   if(!S||!S.games||!S.games.length){
-    uiPut('Matchups','<div class="muted">Every matchup in the league shows up here after the next data refresh.</div>',{v:'league',s:'games',c:0});return;}
+    uiPut('Matchups',emHero('league','Matchups show up soon','Every matchup in the league appears after the next update.'),{v:'league',s:'games',c:0});return;}
   var today=S.labels[Math.min(S.today,S.labels.length-1)]||'';
   h+='<div class="mu-head"><div><div class="mu-h1">Week '+esc(S.mp)+'</div><div class="mu-h2">'+esc(today)+' &middot; '+muDayTxt(S)+'</div></div>'
     +'<div class="mu-dots">'+S.dates.map(function(d,i){return '<i class="'+(i<S.today||S.done?'p':i===S.today?'t':'')+'"></i>';}).join('')+'</div></div>';
@@ -6351,7 +6412,7 @@ function updApply(){
   var done=false,go=function(){
     if(done)return;done=true;
     if(!updQuiet()){UPD.going=false;try{sessionStorage.removeItem('fh_pre');}catch(e){}UPD.tm=setTimeout(updApply,3000);return;}   /* you touched it meanwhile */
-    try{sessionStorage.setItem('fh_upd',JSON.stringify({k:UPD.want.k,v:UPD.want.v,y:window.pageYOffset||0}));}catch(e){}
+    try{sessionStorage.setItem('fh_upd',JSON.stringify({k:UPD.want.k,v:UPD.want.v,y:window.pageYOffset||0,pw:updPw()}));}catch(e){}
     location.reload();
   };
   updPrep().then(go,go);setTimeout(go,6000);
@@ -6392,13 +6453,20 @@ function updForget(){
 }
 /* the Refresh and Keep buttons: their update was asked for, so put it in now (still keeping tab and scroll) */
 window.FHUpdateNow=function(){UPD.vis=Date.now();UPD.t=0;try{sessionStorage.removeItem('fh_tried');}catch(e){}UPD.want=null;UPD.busy=false;updCheck();};
+/* after a swap-in: "Up to date" plus the one thing that moved, your win chance, when it did (2026-12-16) */
+function updPw(){var b=document.querySelector('#s-today-main .sb .wp-bar[data-pw]');return b?+b.getAttribute('data-pw'):null;}   /* the number on Today's scoreboard, so it always matches */
+function updToast(s){
+  if(s.k==='code'){kpToast('Ryft was just updated',{ic:'spark'});return;}
+  var a=s.pw,b=updPw();
+  kpToast('Up to date',{sub:a!=null&&b!=null&&a!==b?'Win chance '+a+'% \u2192 '+b+'%':'Latest from '+pfN()});
+}
 function updStart(){
   ['pointerdown','touchstart','keydown','scroll'].forEach(function(ev){document.addEventListener(ev,function(){UPD.t=Date.now();},{passive:true,capture:true});});
   document.addEventListener('visibilitychange',function(){if(!document.hidden){UPD.vis=Date.now();updCheck();if(UPD.want&&!UPD.going){clearTimeout(UPD.tm);UPD.tm=setTimeout(updApply,3000);}}});
   setInterval(function(){if(!document.hidden)updCheck();},15000);
   setTimeout(updCheck,3000);
   var s=null;try{s=JSON.parse(sessionStorage.getItem('fh_upd')||'null');sessionStorage.removeItem('fh_upd');if(s)sessionStorage.setItem('fh_tried',s.v);}catch(e){}
-  if(s){if(s.y){window.scrollTo(0,s.y);requestAnimationFrame(function(){if(Math.abs((window.pageYOffset||0)-s.y)>2)window.scrollTo(0,s.y);});}kpToast(s.k==='code'?'The app was just updated.':'Updated with the latest data.');}
+  if(s){if(s.y){window.scrollTo(0,s.y);requestAnimationFrame(function(){if(Math.abs((window.pageYOffset||0)-s.y)>2)window.scrollTo(0,s.y);});}updToast(s);}
 }
 
 /* ---------- Live repaint without rebuilding (2026-11-25) ----------
@@ -7242,8 +7310,8 @@ function psRender(){
   if(sc){sc.hidden=false;sc.innerHTML=PS_SC.map(function(x){return '<button type="button" class="ps-c'+(PS.scope===x[0]?' on':'')+'" data-pssc="'+x[0]+'">'+x[1]+(cnt[x[0]]?' <i>'+cnt[x[0]]+'</i>':'')+'</button>';}).join('');}
   var rows=all.filter(function(e){return psInScope(e,PS.scope);}),lim=PS.more?200:40;
   var h2='';
-  if(!rows.length)h2='<div class="ps-empty">No '+(PS.scope==='all'?'':PS_SC.filter(function(x){return x[0]===PS.scope;})[0][1].toLowerCase()+' ')+'players match &ldquo;'+esc(PS.q.trim())+'&rdquo;.'
-    +(PS.scope!=='all'&&cnt.all?'<br><button type="button" class="ps-more" data-pssc="all">Show all '+cnt.all+' matches</button>':'')+'</div>';
+  if(!rows.length)h2=emHero('players','No '+(PS.scope==='all'?'':PS_SC.filter(function(x){return x[0]===PS.scope;})[0][1].toLowerCase()+' ')+'players match','Nothing for &ldquo;'+esc(PS.q.trim())+'&rdquo;. Check the spelling or try a last name.','gy',
+    PS.scope!=='all'&&cnt.all?'<button type="button" class="ps-more" data-pssc="all">Show all '+cnt.all+' matches</button>':'');
   else{
     h2='<div class="ps-list">'+rows.slice(0,lim).map(function(e){return psRow(e,q);}).join('')+'</div>';
     if(rows.length>lim)h2+='<button type="button" class="ps-more" data-psmore="1">Show '+(Math.min(rows.length,200)-lim)+' more</button>';
