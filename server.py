@@ -832,16 +832,13 @@ def do_build(reason, keep):
     t0 = time.time()
     log(f"build start: {reason}")
     with open(work / "build.log", "w", encoding="utf-8") as f:
-        try:
-            r = subprocess.run(BUILD_CMD, cwd=work, env=env, stdout=f, stderr=subprocess.STDOUT, timeout=BUILD_TIMEOUT)
-            code = r.returncode
-        except subprocess.TimeoutExpired:
-            code = -9
+        code = run_build(env, work, f)
     tail = (work / "build.log").read_text(encoding="utf-8", errors="replace")[-1500:]
     shutil.copyfile(work / "build.log", DATA / "last_build.log")
     site = work / "site"
     if code != 0 or not (site / "index.html").exists():
-        ST["last_error"] = f"{reason}: build failed (exit {code})"
+        ST["last_error"] = f"{reason}: build failed (" + (f"timed out after {BUILD_TIMEOUT // 60} min"
+                                                          if "build stopped: still running" in tail else f"exit {code}") + ")"
         log(f"build FAILED ({code}) after {time.time() - t0:.0f}s\n{tail}")
         login_failed(tail)
         build_failed(reason, code, tail)
@@ -901,6 +898,19 @@ def do_build(reason, keep):
     return True
 
 
+def run_build(env, work, f):
+    """Run build.py, its output into the open log f. Exit code; -9 when it ran past BUILD_TIMEOUT, with a last log line
+    that says so (a -9 without it is the machine killing it, e.g. out of memory)."""
+    try:
+        return subprocess.run(BUILD_CMD, cwd=work, env=env, stdout=f, stderr=subprocess.STDOUT,
+                              timeout=BUILD_TIMEOUT).returncode
+    except subprocess.TimeoutExpired:
+        f.flush()
+        f.write(f"\nbuild stopped: still running after {BUILD_TIMEOUT // 60} min (BUILD_TIMEOUT)\n")
+        f.flush()
+        return -9
+
+
 def build_env():
     env = dict(os.environ)
     if not env.get("ESPN_S2") and env.get("ESPN_2"):
@@ -929,9 +939,11 @@ def friend_teams(reason):
 
 def friend_builds(reason, snapshot):
     """Build each friend's team on the owner build's ESPN answers. Never fails the owner's build."""
-    for t in friend_teams(reason):
+    ts = friend_teams(reason)
+    for i, t in enumerate(ts):
         with LOCK:
-            if ST["queued"]:
+            if ST["queued"]:                  # the rest are asked for, so they really do go after it (a morning
+                ST["team_want"].update(ts[i:])    # build's idle teams would otherwise wait for tomorrow's)
                 log("friends' teams: an owner build is waiting, the rest go after it")
                 return
         try:
@@ -977,9 +989,11 @@ def team_login(ref, who):
 
 def other_builds(reason):
     """Build each team outside the operator's league with its own person's login. Never fails the owner's build."""
-    for key, ref, who in other_teams(reason):
+    ts = other_teams(reason)
+    for i, (key, ref, who) in enumerate(ts):
         with LOCK:
             if ST["queued"]:
+                ST["team_want"].update(k for k, _, _ in ts[i:])
                 log("other leagues' teams: an owner build is waiting, the rest go after it")
                 return
         login, why = team_login(ref, who)
@@ -1019,11 +1033,7 @@ def do_team_build(team, reason, snapshot, ref=None, login=None):
         env["FH_SHARE"] = str(snapshot)
     t0 = time.time()
     with open(work / "build.log", "w", encoding="utf-8") as f:
-        try:
-            code = subprocess.run(BUILD_CMD, cwd=work, env=env, stdout=f, stderr=subprocess.STDOUT,
-                                  timeout=BUILD_TIMEOUT).returncode
-        except subprocess.TimeoutExpired:
-            code = -9
+        code = run_build(env, work, f)
     site = work / "site"
     if code != 0 or not (site / "index.html").exists():
         tail = (work / "build.log").read_text(encoding="utf-8", errors="replace")[-600:]
@@ -1060,11 +1070,15 @@ def _build_thread(reason, keep):
         ST["last_error"] = f"{reason}: {type(e).__name__}: {e}"
         log(f"build crashed: {type(e).__name__}: {e}")
     with LOCK:
-        runs = load_runs()
-        runs.append({"reason": reason, "ok": ok, "at": int(time.time())})
-        save_runs(runs)
-        ST["building"] = None
-        nxt, ST["queued"] = ST["queued"], None
+        try:
+            runs = load_runs()
+            runs.append({"reason": reason, "ok": ok, "at": int(time.time())})
+            save_runs(runs)
+        except Exception as e:                    # a full volume: never leave the slot taken, or no build runs again
+            log(f"build record not saved: {type(e).__name__}: {e}")
+        finally:
+            ST["building"] = None
+            nxt, ST["queued"] = ST["queued"], None
     if nxt:
         request_build(nxt[0], nxt[1], settle=False)          # a queued post-game build has already waited
 
