@@ -12,6 +12,26 @@ from unittest import mock
 
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
 
+# These tests swap pywebpush.webpush for a fake, so they only need the module's two names, never a real push.
+# CI and the Dockerfile install the real pywebpush (requirements.txt); where it can't be installed (some
+# sandboxes), a stand-in with the same two names keeps the tests running instead of failing on the import.
+try:
+    import pywebpush  # noqa: F401
+except ImportError:
+    import types
+    _stub = types.ModuleType("pywebpush")
+
+    class WebPushException(Exception):
+        def __init__(self, message, response=None):
+            super().__init__(message)
+            self.message, self.response = message, response
+
+    def _no_real_push(*a, **kw):
+        raise RuntimeError("pywebpush isn't installed here; tests must patch pywebpush.webpush")
+
+    _stub.WebPushException, _stub.webpush = WebPushException, _no_real_push
+    sys.modules["pywebpush"] = _stub
+
 import build as B
 import notify as N
 
