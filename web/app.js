@@ -3313,13 +3313,16 @@ function sheetOpen(){
   if(!SH.open){wrap.style.transformOrigin='50% '+y+'px';wrap.style.setProperty('--clipy',y+'px');}
   SH.open=true;
   de.classList.add('sheet-on','sh-anim');
+  /* pull-down to close is wired up before anything else: a sheet opened with no motion (reduced motion, or put back
+     after an update reload by updSheet) used to skip it, so it could not be swiped away and the page behind stayed
+     locked, which looked like a frozen app (user, 2026-12-16: "the app has frozen up on me") */
+  if(!bx._dr){bx._dr=1;sheetDrag(bx);}
   if(RM){spSet(1);return;}
   /* one style flush commits both starting points (sheet below the screen, page not stepped back yet); a second flush
      here used to cost another full-page layout on every open */
   bx.style.transition='none';bx.style.transform='translateY(100%)';spSet(0);void bx.offsetWidth;
   bx.style.transition='';bx.style.transform='';
   requestAnimationFrame(function(){spSet(1);});
-  if(!bx._dr){bx._dr=1;sheetDrag(bx);}
 }
 function sheetClose(dur){
   var m=document.getElementById('modal'),bx=m.querySelector('.box'),de=document.documentElement;

@@ -34,3 +34,11 @@ def test_snapshot_covers_lab_picks_fields_and_sheets():
         assert k in s
     assert re.search(r"WI:function\(\)\{return WI;\}", JS) and "TF:function(){return TF;}" in JS
     assert "UPD.pc=p.id" in body("modal") or "UPD.pc=p.id" in JS
+
+
+def test_a_sheet_put_back_with_no_motion_can_still_be_pulled_down():
+    """2026-12-16 "the app has frozen up on me": a sheet put back after an update reload (updSheet opens it with RM on)
+    skipped sheetDrag, so it couldn't be swiped away and the page behind stayed locked."""
+    s = body("sheetOpen")
+    assert s.index("sheetDrag(bx)") < s.index("if(RM)")
+    assert "RM=true" in body("updSheet")
