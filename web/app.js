@@ -1369,9 +1369,9 @@ function runTradeIn(){
   else if(c1<=-3*k&&c2>k){v='Lopsided against you: you would lose about '+f(-c1,1)+' '+u+'. Don\'t do this one.';vc='bd';}
   else if(c1<=k&&c2>k){v='Helps them more than you. You would lose about '+f(Math.max(0,-c1),1)+' '+u+'.';vc='bd';}
   else{v='Little change for either side.';vc='gy';}
-  var size=myAfter.length,note='';
-  if(size>22)note='<div class="tl-note warn">You would have '+size+' players and need to drop '+(size-22)+'.</div>';
-  else if(size<22)note='<div class="tl-note">You would have '+(22-size)+' open roster spot'+(22-size===1?'':'s')+(wkly()?'':(22-size===1?', counted':', the first counted')+' as a streaming spot worth about '+f(streamVal(),1)+' pts/wk')+'.</div>';
+  var cap=rosCap(),size=myAfter.filter(function(p){return p.slot!=='IR';}).length,note='';
+  if(size>cap)note='<div class="tl-note warn">You would have '+size+' players and need to drop '+(size-cap)+'.</div>';
+  else if(size<cap)note='<div class="tl-note">You would have '+(cap-size)+' open roster spot'+(cap-size===1?'':'s')+(wkly()?'':(cap-size===1?', counted':', the first counted')+' as a streaming spot worth about '+f(streamVal(),1)+' pts/wk'+(cap-size>1?', the rest as free agents at the 80% of their projection pickups really score':''))+'.</div>';
   out.innerHTML='<div class="tl-res">'+tlTile('You',b1,a1,d1)+tlTile(esc(t.name),b2,a2,d2)+'</div>'
     +(po?'<div class="tl-po"><span>In your playoffs</span>You '+delta(po[0])+' &middot; '+esc(t.name)+' '+delta(po[1])+' <span class="muted">pts/wk</span></div>':'')
     +tlRead(t,give,get,mine,theirs,b1,a1,myAfter,1+Math.max(0,give.length-get.length),c1,c2,k,u)
@@ -1397,10 +1397,19 @@ var RR_IC='<svg viewBox="0 0 24 24"><path d="M12 3l2.2 5.6L20 11l-5.8 2.4L12 19l
 function tlRead(t,give,get,mine,theirs,b1,a1,myAfter,kA,c1,c2,k,u){
   var G=give.map(function(id){return mine.filter(function(p){return p.id===id;})[0];}).filter(Boolean),
       R=get.map(function(id){return theirs.filter(function(p){return p.id===id;})[0];}).filter(Boolean),why=[],risk='';
-  var v,cls;
-  if(c1>k){v=c2<-3*k?'Great, if they say yes':'I’d take it';cls='good';}
+  var v,cls,extra=Math.abs(give.length-get.length),need=k*(1+extra),conf=rrConf(c1,k);
+  var gHave=mine.filter(function(p){return p.grp==='G'&&give.indexOf(p.id)<0&&plays(p);}).length+R.filter(function(p){return p.grp==='G';}).length,
+      gSlots=+((D.rules&&D.rules.lineup&&D.rules.lineup.G)||2),gHole=G.some(function(p){return p.grp==='G';})&&gHave<gSlots;
+  /* "I'd take it" only when the edge is clear (never a close call), big enough for an uneven deal (each extra player
+     you send or take adds k to the bar, like the Trade finder's), and it leaves no goalie hole the math fills with a free
+     agent (user, 2026-12-16: 5 of his best for MacKinnon read "I'd take it · Close call"; he wouldn't add a goalie). */
+  if(c1>=need&&conf!=='Close call'){
+    if(gHole){v='Only if you’ll add a goalie';cls='even';}
+    else{v=c2<-3*k?'Great, if they say yes':'I’d take it';cls='good';}
+  }
   else if(c1<-k){v=c2>k?'Ask for more':'I’d pass';cls='bad';}
-  else{v='It’s a wash';cls='even';}
+  else if(c1>k&&extra){v='Not enough for '+give.length+'-for-'+get.length;cls='bad';}
+  else{v=c1>k?'Too close to bother':'It’s a wash';cls='even';}
   var wk=u==='pts/week'?' a week':' a week, with playoffs';
   /* what each player is worth to YOUR lineup, against a free agent in his spot: in, on your lineup after the deal; out, on
      today's. In a 1-for-1 the two lines add up to the deal's total exactly. */
@@ -1424,10 +1433,11 @@ function tlRead(t,give,get,mine,theirs,b1,a1,myAfter,kA,c1,c2,k,u){
   why=[A[0],B[0],C].concat(A.slice(1),B.slice(1)).filter(Boolean).slice(0,3);
   /* the one thing that would flip it */
   var inj=ins.filter(function(x){var d=retDays(x.p);return d!=null&&d>0;})[0];
-  if(G.some(function(p){return p.grp==='G';})&&gLeft.length<=2&&c1>-k)risk='If '+(gLeft[0]?shortName(gLeft[0].n):'your starter')+' gets hurt, you’re a goalie short. Ask for a backup goalie back, or keep a third one.';
+  if(extra>=2&&c1>-k)risk='Sending '+Math.max(give.length,get.length)+' players for '+Math.min(give.length,get.length)+' leaves the spots to free agents, and one injury on the thin side costs more than this edge.';
+  else if(G.some(function(p){return p.grp==='G';})&&gLeft.length<=2&&c1>-k)risk='If '+(gLeft[0]?shortName(gLeft[0].n):'your starter')+' gets hurt, you’re a goalie short. Ask for a backup goalie back, or keep a third one.';
   else if(inj)risk='If '+shortName(inj.p.n)+'’s return slips past '+rrRet(inj.p)+', the edge shrinks.';
   else if(Math.abs(c1)<2*k&&c1>k)risk='It’s close enough that one hot or cold month flips it.';
-  return rrCard({v:v,cls:cls,conf:rrConf(c1,k),why:why,risk:risk});
+  return rrCard({v:v,cls:cls,conf:conf,why:why,risk:risk});
 }
 /* ---------- trading block + trade finder ---------- */
 var TF={id:null,q:'',team:'',mode:'p'};
@@ -1474,12 +1484,19 @@ function repFA(){
    with the four best free agents for free (user, 2026-12-07: Kaprizov + 3 starters for Vasilevskiy showed as -0.9).
    No goalie is picked up while a team still has a goalie for each G spot: "I probably wouldnt pick up another goalie".
    Then the whole roster counts, not just the best lineup (rosterExtra). */
+/* A free agent picked up to fill a spot is chosen because his projection is the highest left, so he scores below it
+   (winner's curse): backtest on 7 weeks of real points (proj-data, tools/fa_real_check.py), free
+   agents ranked 1-9 at F and D by projection scored 0.77-0.81 of it over the next 4 weeks, while rostered players
+   scored 1.01. So a pickup counts at FA_REAL of his projection (user, 2026-12-16: 5 of his best players for an injured
+   MacKinnon showed +0.8 a week, because four empty spots were refilled with free agents at full projection). */
+var FA_REAL=0.8;
+function faReal(f){if(f.fa)return f;var o={};for(var x in f)o[x]=f[x];o.out=(f.out||0)*FA_REAL;if(f.dv!=null)o.dv=f.dv*FA_REAL;o.fa=1;return o;}
 function lineupWithFA(ps,k){
   var cur=ps.slice(),best=lineup(cur),used={};
   for(var n=0;n<k;n++){
     var top=null,tv=best;
     var gN=cur.filter(function(p){return p.grp==='G'&&plays(p);}).length;
-    (n?repFA():topFA()).forEach(function(f){if(used[f.id]||(f.grp==='G'&&gN>=2))return;var v=lineup(cur.concat([f]));if(v>tv+0.01){tv=v;top=f;}});
+    (n?repFA():topFA()).forEach(function(f0){if(used[f0.id]||(f0.grp==='G'&&gN>=2))return;var f=faReal(f0),v=lineup(cur.concat([f]));if(v>tv+0.01){tv=v;top=f;}});
     if(!top)break;used[top.id]=1;cur.push(top);best=tv;
   }
   return best+rosterExtra(cur);
@@ -1512,7 +1529,7 @@ function rosterExtra(cur){
   var bench=held.filter(function(p){return !inL[p.id]&&p.grp!=='G'&&plays(p);}).map(val).sort(function(a,b){return b-a;});
   if(open<0)bench=bench.slice(0,Math.max(0,bench.length+open));   /* over the limit: the lowest bench skaters go */
   var v=BENCH_FIT*bench.reduce(function(a,b){return a+b;},0);
-  if(open>0){var rl=(repLv('F')+repLv('D'))/2;v+=streamVal()+(open-1)*BENCH_FIT*rl;}
+  if(open>0){var rl=FA_REAL*(repLv('F')+repLv('D'))/2;v+=streamVal()+(open-1)*BENCH_FIT*rl;}
   return v;
 }
 function swapEval(give,thTeam,get){
