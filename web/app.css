@@ -2710,3 +2710,15 @@ html.op-play #v-today .sb:before{content:'';position:absolute;inset:0;z-index:-1
 .tp-wkrow .row-t{white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 .tp-wkrow .row-m{min-width:0;flex:1}
 .tp .tf-tm{display:none}
+.tp-st2{margin-top:14px;padding-top:14px;border-top:.5px solid rgba(255,255,255,.14)}
+.tp-v2{font-size:22px}
+.tp-core{margin-top:14px;padding-top:12px;border-top:.5px solid rgba(255,255,255,.14)}
+.tp-core>.tp-k{text-align:center}
+.tp-cr{display:grid;grid-template-columns:repeat(3,1fr);gap:6px;margin-top:10px}
+.tp-cp{display:flex;flex-direction:column;align-items:center;gap:2px;min-width:0;border:0;background:none;color:#fff;font:inherit;padding:2px;cursor:pointer}
+.tp-cp .av{width:46px;height:46px;margin:0 0 4px;background:rgba(255,255,255,.16)}
+.tp-cp b{font-size:14px;font-weight:600;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;max-width:100%}
+.tp-cp span{font-size:12px;color:rgba(255,255,255,.58)}
+.tp-read{display:flex;gap:10px;align-items:flex-start;margin-top:14px;padding:12px 12px;border-radius:16px;background:rgba(255,255,255,.08);font-size:14.5px;line-height:1.4;color:rgba(255,255,255,.78)}
+.tp-read b{color:#fff}
+.tp-read .rr-ic{flex:none}

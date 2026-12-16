@@ -4928,6 +4928,18 @@ function tpWeeks(id){
     o.push({mp:m[0],opp:h?m[2]:m[1],pf:h?m[3]:m[4],pa:h?m[4]:m[3],r:m[5]===3?'T':((m[5]===1)===h?'W':'L')});});
   return o.sort(function(a,b){return a.mp-b.mp;});
 }
+/* season numbers from every finished week: points for and against a week (league rank), and the all-play record: how
+   the team would do if it played every other team every week, the fairest read of how good it really is */
+function tpSeason(id){
+  var wk={};(D.lsch||[]).forEach(function(m){if(!m[5])return;(wk[m[0]]=wk[m[0]]||{})[m[1]]=[m[3],m[4]];wk[m[0]][m[2]]=[m[4],m[3]];});
+  var T={};Object.keys(wk).forEach(function(k){var w=wk[k],ids=Object.keys(w);ids.forEach(function(a){var o=T[a]=T[a]||{pf:0,pa:0,n:0,aw:0,al:0,at:0};
+    o.pf+=w[a][0];o.pa+=w[a][1];o.n++;ids.forEach(function(b){if(b===a)return;var x=w[a][0],y=w[b][0];if(x>y)o.aw++;else if(x<y)o.al++;else o.at++;});});});
+  var ids=Object.keys(T);if(!T[id])return null;
+  function rk(fn,desc){var v=ids.map(function(k){return {k:k,v:fn(T[k])};}).sort(function(a,b){return desc?b.v-a.v:a.v-b.v;});for(var i=0;i<v.length;i++)if(+v[i].k===+id)return i+1;}
+  var o=T[id],ap=function(q){return (q.aw+q.at/2)/Math.max(1,q.aw+q.al+q.at);};
+  return {ppw:o.pf/o.n,ppwR:rk(function(q){return q.pf/q.n;},1),paw:o.pa/o.n,pawR:rk(function(q){return q.pa/q.n;},1),
+    aw:o.aw,al:o.al,at:o.at,apR:rk(ap,1),xw:ap(o)*o.n,n:o.n,teams:ids.length};
+}
 function tpStreak(W){if(!W.length)return '';var r=W[W.length-1].r,n=0;for(var i=W.length-1;i>=0&&W[i].r===r;i--)n++;return r+n;}
 function tpPower(t){var r=(D.teams||[]).map(function(x){return {id:x.id,v:lineup(x.players)};}).sort(function(a,b){return b.v-a.v;});
   for(var i=0;i<r.length;i++)if(r[i].id===t.id)return i+1;return null;}
@@ -4936,14 +4948,25 @@ function tpHero(t,W){
   var rk=pzRank(t),n=(D.teams||[]).length,st=tpStreak(W),pw=tpPower(t),rv=pzRivalTeam(),me=apMe();
   var tags=(t.me?'<i class="tp-tag">You</i>':'')+(rv&&rv.id===t.id?'<i class="tp-tag rv">Rival</i>':'');
   var mx=0;(D.lsch||[]).forEach(function(m){if(m[5])mx=Math.max(mx,m[3]||0,m[4]||0);});mx=mx||1;
-  var L=W.slice(-10);
-  var bars=L.length?'<div class="tp-form" aria-label="Week by week">'+L.map(function(w){
+  var L=W.slice(-10),SS=tpSeason(t.id),V=window.TPV||'a';
+  function sc(k,v,s){return '<div class="tp-c"><div class="tp-k">'+k+'</div><div class="tp-v tp-v2">'+v+'</div>'+(s?'<div class="tp-s">'+s+'</div>':'')+'</div>';}
+  var low='';
+  if(V==='a'&&SS)low='<div class="tp-st tp-st2">'+sc('Pts / wk',f(SS.ppw,1),pcOrd(SS.ppwR)+' most')+sc('Against',f(SS.paw,1),pcOrd(SS.pawR)+' most')+sc('All-play',SS.aw+'-'+SS.al,pcOrd(SS.apR)+' best')+'</div>';
+  if(V==='b'){var P=t.players.filter(okP).map(function(p){return {p:p,v:withROS(function(){return val(p);})};}).sort(function(a,b){return b.v-a.v;}).slice(0,3);
+    low='<div class="tp-core"><div class="tp-k">Best players</div><div class="tp-cr">'+P.map(function(x){return '<button type="button" class="tp-cp" data-tpl="'+x.p.id+'">'+avHtml(x.p.id,x.p.tm)+'<b>'+esc(shortName(x.p.n))+'</b><span>'+esc(x.p.pos)+' &middot; '+f(x.v,1)+'/wk</span></button>';}).join('')+'</div></div>';}
+  if(V==='c'&&SS){var lk=t.w-SS.xw,line;
+    if(lk>=1)line='<b>Luckier than their record.</b> Against every team every week they\u2019d be '+SS.aw+'-'+SS.al+', '+pcOrd(SS.apR)+' best. Their opponents have scored the '+pcOrd(SS.teams+1-SS.pawR)+' fewest points.';
+    else if(lk<=-1)line='<b>Better than their record.</b> Against every team every week they\u2019d be '+SS.aw+'-'+SS.al+', '+pcOrd(SS.apR)+' best. Only '+(SS.pawR-1)+' team'+(SS.pawR===2?' has':'s have')+' faced more points.';
+    else line='<b>Their record is fair.</b> Against every team every week they\u2019d be '+SS.aw+'-'+SS.al+', '+pcOrd(SS.apR)+' best, scoring '+f(SS.ppw,1)+' a week ('+pcOrd(SS.ppwR)+').';
+    low='<div class="tp-read"><span class="rr-ic">'+(typeof RR_IC!=='undefined'?RR_IC:'')+'</span><div>'+line+'</div></div>';}
+
+  var bars=L.length&&V==='bars'?'<div class="tp-form" aria-label="Week by week">'+L.map(function(w){
       return '<span class="tp-wk '+w.r.toLowerCase()+'" title="Week '+w.mp+': '+f(w.pf,1)+'-'+f(w.pa,1)+'"><i style="height:'+Math.max(8,Math.round((w.pf||0)/mx*100))+'%"></i><b>'+w.r+'</b></span>';}).join('')+'</div>':'';
   function cell(k,v,s){return '<div class="tp-c"><div class="tp-k">'+k+'</div><div class="tp-v">'+v+'</div>'+(s?'<div class="tp-s">'+s+'</div>':'')+'</div>';}
   return '<section class="sb tp-hero" style="--h1:'+teamHue(t)+';--h2:'+((teamHue(t)+40)%360)+'">'
     +'<div class="tp-id">'+muMono(t)+'<div class="tp-nm"><b>'+stName(t.name)+'</b><span>'+tags+(pw?'Power #'+pw+' of '+n:'')+'</span></div></div>'
     +'<div class="tp-st">'+cell('Place',rk?pcOrd(rk):'–',rk?'of '+n:'')+cell('Record',esc(t.rec||'–'),'')+cell('Streak',st||'–','')+'</div>'
-    +bars+'<div class="sb-ft"><span>Points for</span><b>'+f(t.pf,1)+'</b>'+(me&&!t.me?'<span>&middot; you</span><b>'+f(me.pf,1)+'</b>':'')+'</div></section>';
+    +(V==='bars'?bars:low)+'<div class="sb-ft"><span>Points for</span><b>'+f(t.pf,1)+'</b>'+(me&&!t.me?'<span>&middot; you</span><b>'+f(me.pf,1)+'</b>':'')+'</div></section>';
 }
 /* this week: their matchup (yours too when it's them), opens the matchup sheet */
 function tpWeekHtml(t){
@@ -4988,17 +5011,6 @@ function tpGroupsHtml(t){
   }
   return h+(L.length?'<div class="tp-gl">'+L.join(' ')+'</div>':'')+'</div>';
 }
-/* the best deal with them (the Trade finder's own list), filled in once the sheet has settled */
-function tpTradeHtml(t){
-  if(t.me)return '';
-  return '<div class="sec tp-sec"><div class="sec-h"><span>Trade fits</span></div><div id="tpDeals" data-tid="'+t.id+'"><div class="tf-none">Looking for deals with '+esc(t.name)+'…</div></div>'
-    +'<button type="button" class="tp-more" data-tptr="'+t.id+'">All deals with '+esc(t.name)+'<span class="rchev">'+SF.chev+'</span></button></div>';
-}
-function tpDealsFill(t){
-  var el=document.getElementById('tpDeals');if(!el||+el.getAttribute('data-tid')!==t.id)return;
-  var S=tfPick(teamDeals(t),false),r=S.yes.concat(S.lean).slice(0,1);
-  el.innerHTML=r.length?r.map(sugRow).join(''):'<div class="tp-gl">No deal with them clearly helps you right now without hurting them.</div>';
-}
 /* recent pickups: players they added or traded for in the last 3 weeks */
 function tpMovesHtml(t){
   var A=D.acq||{},now=Date.now(),L=[];
@@ -5022,22 +5034,16 @@ function tpRosterHtml(t){
 function tpHtml(t){
   var W=tpWeeks(t.id);
   return '<div class="mhead"><div class="pc-id"><b>'+(t.me?'Your team':'Team')+'</b><span class="muted">'+esc(D.league||'')+'</span></div><button class="x" id="mx">&times;</button></div>'
-    +'<div class="tp" data-tid="'+t.id+'">'+tpHero(t,W)+tpVsHtml(t,W)+tpWeekHtml(t)+tpGroupsHtml(t)+tpTradeHtml(t)+tpMovesHtml(t)+tpRosterHtml(t)+'</div>';
+    +'<div class="tp" data-tid="'+t.id+'">'+tpHero(t,W)+tpVsHtml(t,W)+tpWeekHtml(t)+tpGroupsHtml(t)+tpMovesHtml(t)+tpRosterHtml(t)+'</div>';
 }
 function tpOpen(id){
   var t=tpTeam(id);if(!t)return;
-  shOver(function(){sheetShow(tpHtml(t));setTimeout(function(){tpDealsFill(t);},420);});
-}
-function tpTrade(id){
-  closeModal();
-  setTimeout(function(){showTab('league/trade');var tp=$('#tfTeamPick');if(tp)tp.value=String(id);TF.lg=null;tfMode('t');
-    var b=$('#tfTeamBox');if(b&&b.scrollIntoView)b.scrollIntoView({behavior:'smooth',block:'start'});},360);
+  shOver(function(){sheetShow(tpHtml(t));});
 }
 document.addEventListener('click',function(e){var t=e.target;if(!t||!t.closest)return;
   var a=t.closest('[data-tp]');if(a&&!a.closest('.mu-ghost')){e.stopPropagation();var on=a.closest('.tp');if(on&&on.getAttribute('data-tid')===a.getAttribute('data-tp'))return;tpOpen(a.getAttribute('data-tp'));return;}
   var p=t.closest('[data-tpl]');if(p){var q=ALL[p.getAttribute('data-tpl')];if(q)shOver(function(){modal(q);});return;}
   var m=t.closest('[data-tpmu]');if(m){var gi=+m.getAttribute('data-tpmu');shOver(function(){muOpen(gi);});return;}
-  var r=t.closest('[data-tptr]');if(r)tpTrade(r.getAttribute('data-tptr'));
 },true);
 function pzRivalWeek(M){var t=pzRivalTeam();return !!(t&&M&&(M.opp_id===t.id||M.opp_name===t.name));}
 function pzPaint(k){var st=document.querySelector('#modal.open .st-box .st');
