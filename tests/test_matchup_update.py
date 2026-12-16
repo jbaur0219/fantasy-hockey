@@ -152,6 +152,24 @@ class SendsAt11(unittest.TestCase):
         self.assertFalse(self.S.daily_send(None, early_ok=False, now=nxt))
         self.assertFalse(self.S.daily_send(None, early_ok=False, now=self.at(18, 30)))
 
+    def test_hour_picked_in_settings(self):
+        # Settings > Alerts > Daily update (user, 2026-12-16): the push waits for the chosen hour instead of 11 AM
+        (self.tmp / "alert_prefs.json").write_text(json.dumps({"hour": 9}))
+        self.assertEqual(self.S.alert_prefs()["hour"], 9)
+        self.keep()
+        self.assertFalse(self.S.daily_send(None, early_ok=False, now=self.at(8, 59)))
+        self.assertTrue(self.S.daily_send(None, early_ok=False, now=self.at(9, 0)))
+
+    def test_late_hour_still_comes_before_an_early_game(self):
+        (self.tmp / "alert_prefs.json").write_text(json.dumps({"hour": 14}))
+        self.keep(lock_h=13)                                 # 1 PM puck drop: due at 11:30, not 2 PM
+        self.assertFalse(self.S.daily_send(None, early_ok=False, now=self.at(11, 29)))
+        self.assertTrue(self.S.daily_send(None, early_ok=False, now=self.at(11, 30)))
+
+    def test_bad_hour_falls_back_to_11(self):
+        (self.tmp / "alert_prefs.json").write_text(json.dumps({"hour": 3}))
+        self.assertEqual(self.S.alert_prefs()["hour"], 11)
+
 
 class Pulse(unittest.TestCase):
     def test_keeps_the_last_number_before_puck_drop(self):
