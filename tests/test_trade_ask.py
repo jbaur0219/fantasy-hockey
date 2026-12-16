@@ -11,8 +11,8 @@ from test_luck_tags_and_promotions import _js
 
 
 def ask(deals, fas):
-    js = _js(["isInj", "dynPg", "val", "repFA", "seenVal", "repLv", "askVal", "wouldAsk"],
-             ["BAD", "VMODE", "BC", "ASK_TOL"]) + """
+    js = _js(["isInj", "nyIso", "isoMs", "retDays", "availFrac", "dynPg", "val", "repFA", "seenVal", "repLv", "askVal", "wouldAsk"],
+             ["BAD", "VMODE", "RET_SLIP", "RET_GUESS", "BC", "ASK_TOL"]) + """
 var I=JSON.parse(require('fs').readFileSync(0,'utf8'));var D={fas:I.fas};
 process.stdout.write(JSON.stringify(I.deals.map(function(r){return wouldAsk(r);})));"""
     r = subprocess.run(["node", "-e", js], input=json.dumps({"deals": deals, "fas": fas}), capture_output=True,

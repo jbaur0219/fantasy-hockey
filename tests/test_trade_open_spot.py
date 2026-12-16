@@ -8,12 +8,12 @@ import pytest
 
 from test_luck_tags_and_promotions import _js
 
-FNS = ["isInj", "okP", "wkly", "dynPg", "val", "lineup", "topFA", "repFA", "lineupWithFA", "rosCap", "lineupIds",
+FNS = ["isInj", "okP", "nyIso", "isoMs", "retDays", "availFrac", "plays", "wkly", "dynPg", "val", "lineup", "topFA", "repFA", "lineupWithFA", "rosCap", "lineupIds",
        "repPg", "streamVal", "repLv", "rosterExtra"]
 
 
 def run(cases, fas, rules=None):
-    js = _js(FNS, ["BAD", "VMODE", "BC", "BENCH_FIT"]) + """
+    js = _js(FNS, ["BAD", "VMODE", "BC", "BENCH_FIT", "RET_SLIP", "RET_GUESS"]) + """
 var I=JSON.parse(require('fs').readFileSync(0,'utf8'));var D={fas:I.fas,rules:I.rules};
 process.stdout.write(JSON.stringify({s:streamVal(),v:I.cases.map(function(c){BC={};return lineupWithFA(c[0],c[1]);})}));"""
     r = subprocess.run(["node", "-e", js], input=json.dumps({"cases": cases, "fas": fas, "rules": rules}),
