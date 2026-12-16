@@ -2,3 +2,5 @@ requests
 openpyxl
 pillow
 cryptography
+pywebpush
+tzdata
