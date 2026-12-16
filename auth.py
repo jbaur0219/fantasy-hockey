@@ -510,7 +510,7 @@ LOGIN_PAGE = r"""<!doctype html><html lang="en"><head><meta charset="utf-8">
 .card label span{width:110px}
 #su{display:none}body.su #su{display:flex}body:not(.su) #su+label:before{display:none}
 __NAVCSS__</style></head><body>__NAV__<main class="ob"><div class="ob-body">
-<div class="hero"><div class="gl" style="background:none;box-shadow:0 10px 24px -12px rgba(0,0,0,.5)"><img src="/apple-touch-icon-v4.png" alt=""></div>
+<div class="hero"><div class="gl" style="background:none;box-shadow:0 10px 24px -12px rgba(0,0,0,.5)"><img src="/apple-touch-icon-v5.png" alt=""></div>
 <h1 id="t">Sign in</h1><p id="s">Fantasy Hockey</p></div>
 <form id="f" autocomplete="on" novalidate>
 <div class="card">

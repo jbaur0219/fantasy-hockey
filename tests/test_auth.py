@@ -110,7 +110,7 @@ class ServerAccess(unittest.TestCase):
         (site / "index.html").write_text("<!doctype html>app")
         (site / "data.json").write_text('{"team": "secret roster"}')
         (site / "manifest.webmanifest").write_text("{}")
-        (site / "icon-192-v4.png").write_bytes(b"png")
+        (site / "icon-192-v5.png").write_bytes(b"png")
         (cls.tmp / "live").symlink_to(site)
         (cls.tmp / "history").mkdir()
         (cls.tmp / "history" / "backtest.md").write_text("# Backtest")
@@ -166,7 +166,7 @@ class ServerAccess(unittest.TestCase):
         self.assertEqual(self.req("POST", "/api/subscribe", {})[0].status, 401)
 
     def test_home_screen_pieces_stay_open(self):
-        for p in ("/login", "/manifest.webmanifest", "/icon-192-v4.png"):
+        for p in ("/login", "/manifest.webmanifest", "/icon-192-v5.png"):
             self.assertEqual(self.req("GET", p)[0].status, 200, p)
 
     def test_signed_in_sees_the_app(self):

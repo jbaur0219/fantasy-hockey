@@ -103,7 +103,7 @@ GLYPHS = {
 # hero tile colors: (top, bottom) of the gradient
 TINTS = {"blue": ("#3d9bff", "#0057e0"), "green": ("#4cd964", "#1fa83a"), "orange": ("#ffb340", "#f07800"),
          "purple": ("#b36bff", "#6a2ee0"), "red": ("#ff6b5e", "#d9241a"), "gray": ("#a1a1a6", "#6c6c70")}
-APP_ICON = "<img src='/apple-touch-icon-v4.png' alt=''>"
+APP_ICON = "<img src='/apple-touch-icon-v5.png' alt=''>"
 
 
 def hero(glyph, title, sub="", tint="blue", small=False):
