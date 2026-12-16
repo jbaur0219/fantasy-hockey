@@ -3218,7 +3218,7 @@ function glCount(root){
     var v=parseFloat(el.getAttribute('data-cu')),dec=+(el.getAttribute('data-dec')||0),suf=el.getAttribute('data-suf')||'';
     if(RM||isNaN(v)){el.textContent=v.toFixed(dec)+suf;return;}
     var t0=null,dur=900;
-    function step(ts){if(!t0)t0=ts;var k=Math.min(1,(ts-t0)/dur),e=1-Math.pow(1-k,4);el.textContent=(v*e).toFixed(dec)+suf;if(k<1)requestAnimationFrame(step);}
+    function step(ts){if(el._cuStop)return;if(!t0)t0=ts;var k=Math.min(1,(ts-t0)/dur),e=1-Math.pow(1-k,4);el.textContent=(v*e).toFixed(dec)+suf;if(k<1)requestAnimationFrame(step);}
     requestAnimationFrame(step);
   });
 }
@@ -5329,7 +5329,7 @@ function ncdf(z){var t=1/(1+0.2316419*Math.abs(z)),d=0.3989423*Math.exp(-z*z/2),
 function sbLive(){
   var el=document.querySelector('section.sb'),N=muNowMine();if(!el||!N||D.matchup.cats||D.matchup.solo)return;
   var nm=el.querySelectorAll('.sb-sc .num'),pw=Math.round(N.pw*100),lead=N.me>=N.opp;
-  if(nm.length===2){[N.me,N.opp].forEach(function(v,i){var s=f(v,1);if(nm[i].textContent!==s){nm[i].textContent=s;nm[i].setAttribute('data-cu',v);}});
+  if(nm.length===2){[N.me,N.opp].forEach(function(v,i){rlSet(nm[i],f(v,1));nm[i].setAttribute('data-cu',v);});
     nm[0].classList.toggle('dim',!lead);nm[1].classList.toggle('dim',lead);}
   var bar=el.querySelector('.wp-bar'),wl=el.querySelectorAll('.wp-l b'),ft=el.querySelectorAll('.sb-ft b'),wh=el.querySelector('.wp-h span'),hd=sbWpHead(N);
   if(wh&&wh.textContent!==hd)wh.textContent=hd;
@@ -5346,7 +5346,7 @@ function muTilesLive(){
   $$('.mu-tile[data-mu]').forEach(function(el){
     var i=+el.getAttribute('data-mu'),g=S.games[i];if(!g)return;g=muG(g,S);
     var s=el.querySelectorAll('.mu-s'),r=el.querySelectorAll('.mu-r');if(s.length!==2)return;
-    s[0].textContent=f(g.as,1);s[1].textContent=f(g.bs,1);
+    rlSet(s[0],f(g.as,1));rlSet(s[1],f(g.bs,1));
     if(r.length===2){r[0].classList.toggle('lead',g.as>g.bs);r[1].classList.toggle('lead',g.bs>g.as);}
     var w=muWin(g),bi=el.querySelector('.mu-bar i'),wl=el.querySelectorAll('.mu-wl span');
     if(bi&&bi.style.width!==w.a+'%')bi.style.width=w.a+'%';
@@ -5700,7 +5700,9 @@ function muLive(){
   if(!S||!pg||!b||MU.dd||b.querySelector('.mu-bk'))return;
   var g=S.games[MU.open];if(!g)return;
   var sc=pg.querySelector('.sb-sc'),G=muG(g,S);
-  if(sc)sc.innerHTML='<span class="'+(G.as<G.bs?'dim':'')+'">'+f(G.as,1)+'</span><i class="sb-d"></i><span class="'+(G.bs<G.as?'dim':'')+'">'+f(G.bs,1)+'</span>';
+  var ss=sc?sc.querySelectorAll(':scope>span'):[];      /* the numbers change in place, so they roll up instead of jumping */
+  if(ss.length===2){rlSet(ss[0],f(G.as,1));rlSet(ss[1],f(G.bs,1));ss[0].className=G.as<G.bs?'dim':'';ss[1].className=G.bs<G.as?'dim':'';}
+  else if(sc)sc.innerHTML='<span class="'+(G.as<G.bs?'dim':'')+'">'+f(G.as,1)+'</span><i class="sb-d"></i><span class="'+(G.bs<G.as?'dim':'')+'">'+f(G.bs,1)+'</span>';
   /* the win bar follows too, so the last final turns it into the result without waiting for the next build */
   var w=muWin(G),wb=pg.querySelector('.mu-sb .wp-bar'),wl=pg.querySelectorAll('.mu-sb .wp-l span');
   if(wb&&wb.getAttribute('style')!==wpVars(w.a))wb.setAttribute('style',wpVars(w.a));
@@ -6155,6 +6157,86 @@ function uiMorph(el,html){
   moKids(el,t.content);
 }
 
+/* ---------- Live score roll-up (2026-12-16, Jack approved: "matchup numbers tick up like a scoreboard when points land,
+   instead of jumping") ----------
+   rlSet(el, text) changes a score in place. Each digit that changes rolls like a scoreboard drum: a strip of the digits in
+   between slides up (down for a correction) inside a softly masked window, one transform per digit, all digits together.
+   Digits that stay put don't move. When the roll ends the number goes back to plain text. Reduced motion, a hidden page or
+   a first value just set it. Used by every live team score: Today's scoreboard, the matchup sheet and League > Matchups. */
+var RL_DIG='0123456789',RL_BL=' ';      /* a figure space: the empty place a new leading digit rolls in from */
+function rlPad(s,n){while(s.length<n)s=RL_BL+s;return s;}
+function rlSet(el,txt){
+  if(!el)return;txt=String(txt);
+  var cur=el.querySelector('.rl-c')?el._rl:el.textContent;el._cuStop=1;el._rl=txt;
+  if(cur===txt)return;
+  clearTimeout(el._rlT);
+  var a0=parseFloat(cur),b0=parseFloat(txt);
+  if(RM||!el.animate||document.hidden||isNaN(a0)||isNaN(b0)){el.textContent=txt;return;}
+  var up=b0>a0,n=Math.max(cur.length,txt.length),a=rlPad(cur,n),b=rlPad(txt,n),runs=[],h='',long=0;
+  for(var i=0;i<n;i++){
+    var o=a.charAt(i),c=b.charAt(i),io=RL_DIG.indexOf(o),ic=RL_DIG.indexOf(c);
+    if(o===c||(io<0&&o!==RL_BL)||(ic<0&&c!==RL_BL)){h+='<span class="rl-c">'+esc(c)+'</span>';continue;}
+    var seq=[o];
+    if(io>=0&&ic>=0){var d=io,st=up?1:9;while(d!==ic){d=(d+st)%10;seq.push(RL_DIG.charAt(d));}}
+    else seq.push(c);
+    if(!up)seq.reverse();                    /* rolling down: the new digit sits on top and slides into view */
+    long=Math.max(long,seq.length);
+    runs.push(seq.length);
+    h+='<span class="rl-c rl-m"><span class="rl-s">'+seq.map(function(x){return '<span>'+esc(x)+'</span>';}).join('')+'</span></span>';
+  }
+  el.innerHTML=h;
+  var dur=Math.min(1200,680+long*60),k=0;
+  [].forEach.call(el.querySelectorAll('.rl-s'),function(s){
+    var len=runs[k++],end='translate3d(0,'+(-(len-1)/len*100)+'%,0)',beg='translate3d(0,0,0)';
+    s.animate(up?[{transform:beg},{transform:end}]:[{transform:end},{transform:beg}],{duration:dur,easing:'cubic-bezier(.3,.7,.2,1)',fill:'forwards'});
+  });
+  el._rlT=setTimeout(function(){if(el._rl===txt)el.textContent=txt;},dur+40);
+}
+
+/* ---------- Goal flash (2026-12-16, Jack approved: "a quick glow in the team's color on the matchup card when one of your
+   players scores") ----------
+   After each live refresh the goals of your starters are compared with the last refresh. A new goal glows your side of
+   your matchup card in your team's color (you are always the left side) and the card's top line briefly reads
+   "Goal · Kucherov". Only goals seen while the app is open: the first refresh just takes note, so opening the app never
+   replays goals from earlier. It shows on whichever of your matchup cards is on screen (the open matchup sheet, else
+   Today's scoreboard). Android also gives one light buzz; iPhone Safari doesn't let a page start a haptic on its own
+   (the switch trick in hapAdd needs a real tap), so iPhone gets the glow only. */
+var GF={g:null,tm:null};
+function gfCheck(){
+  if(!LIVE.at||!D.matchup||D.matchup.cats||D.matchup.solo)return [];
+  var me=lvStarters(lvMe()),first=!GF.g,hit=[];
+  if(first)GF.g={};
+  me.forEach(function(p){
+    var L=LIVE.pts[p.id];
+    if(!L){                                  /* no box score yet: a game still to start counts from 0 */
+      if(GF.g[p.id]==null&&!LIVE.ev.some(function(e){return e.st!=='pre'&&lvIn([p],e).length;}))GF.g[p.id]=0;
+      return;
+    }
+    if(L.gk||!L.c)return;
+    var g=+L.c.g||0,o=GF.g[p.id];GF.g[p.id]=g;
+    if(!first&&o!=null&&g>o)hit.push(p);
+  });
+  return hit;
+}
+function gfCard(){
+  var mi=muMine(),pg=document.getElementById('muPage');
+  if(pg&&SH.open){return MU.open===mi?pg.querySelector('.mu-sb'):null;}
+  var el=document.querySelector('section.sb.tap');if(!el||!el.offsetParent)return null;
+  var r=el.getBoundingClientRect();return (r.bottom>0&&r.top<(window.innerHeight||800))?el:null;
+}
+function gfFire(hit){
+  if(!hit.length||document.hidden)return;
+  var el=gfCard();if(!el)return;
+  var nm=lvLast(hit[0].n)+(hit.length>1?' +'+(hit.length-1):'');
+  [].forEach.call(el.querySelectorAll('.gf,.gf-l'),function(x){x.remove();});
+  var g=document.createElement('i');g.className='gf';g.setAttribute('aria-hidden','true');
+  var l=document.createElement('b');l.className='gf-l';l.setAttribute('role','status');l.textContent='Goal · '+nm;
+  el.appendChild(g);el.appendChild(l);el.classList.add('gf-on');      /* the pill takes the top line's place for a moment */
+  clearTimeout(GF.tm);GF.tm=setTimeout(function(){el.classList.remove('gf-on');},3150);   /* the top line comes back once the pill has gone */
+  setTimeout(function(){g.remove();l.remove();},3400);
+  if(!HAP.ios&&navigator.vibrate)try{navigator.vibrate(12);}catch(e){}
+}
+
 /* ---------- Live: tonight's games and roughly how many points your starters have scored so far ----------
    From ESPN's public scoreboard (the NHL's own feed blocks browser apps). It refreshes every 45 s while a game you
    care about is on and the app is open. Points use your league's scoring for goals, assists, shots, hits, blocks,
@@ -6424,12 +6506,14 @@ function lvHtml(){
 function lvPaint(){
   var el=document.getElementById('livebox');if(!el)return;
   uiMorph(el,lvHtml());                                   /* patched in place: no flash, scroll and taps survive */
+  var gh=[];try{gh=gfCheck();}catch(e){}
   try{sbLive();}catch(e){}
   try{muTilesLive();}catch(e){}
   try{rdLive();}catch(e){}
   try{muLive();}catch(e){}
   try{gmPaint();}catch(e){}
   try{glLivePaint();}catch(e){}
+  try{gfFire(gh);}catch(e){}
 }
 /* ---------- Game page (2026-11-25): tap a Tonight tile ----------
    One NHL game through your matchup's eyes. Top to bottom: the game (logos in team colors, score or puck drop, period line

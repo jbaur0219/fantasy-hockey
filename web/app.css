@@ -2369,3 +2369,28 @@ button.rk:active,#modal button.rk:active{background:var(--fill4);box-shadow:0 0 
    no height, % or dvh leaves it short. Installed app only: in a Safari tab 100vh runs under the toolbars.
    github.com/LivingSparks10/ios-pwa-status-bar-gap */
 @media (display-mode:standalone),(display-mode:fullscreen){html{height:100vh}body{min-height:100vh}}
+
+/* Live score roll-up (2026-12-16): while a live score changes, each character is its own column; a changed digit is a
+   strip of the digits in between that slides in a softly masked window (rlSet in app.js). The padding/margin pair gives
+   the italic glyphs and the soft fade room without moving anything. Back to plain text when the roll ends. */
+.rl-c{display:inline-block;vertical-align:top;height:1lh;line-height:inherit;white-space:pre}
+.rl-m{position:relative;padding:.24em .2em;margin:-.24em -.2em;overflow:hidden;box-sizing:content-box;
+  -webkit-mask-image:linear-gradient(transparent,#000 .26em,#000 calc(100% - .26em),transparent);mask-image:linear-gradient(transparent,#000 .26em,#000 calc(100% - .26em),transparent)}
+.rl-s{display:block;will-change:transform}
+.rl-s>span{display:block;box-sizing:content-box;height:1lh;padding-bottom:.32em}
+
+/* Goal flash (2026-12-16): one of your players scores -> your side of your matchup card glows in your team color and the
+   top line briefly reads "Goal · Name" (gfFire in app.js). Opacity and transform only. */
+.sb{isolation:isolate}
+.sb>.gf{position:absolute;inset:0;z-index:-1;pointer-events:none;border-radius:inherit;
+  background:radial-gradient(90% 120% at 0% 40%,hsl(var(--h1) 95% 62% / .85),hsl(var(--h1) 90% 52% / .28) 55%,transparent 80%);
+  box-shadow:inset 0 0 0 1.5px hsl(var(--h1) 95% 70% / .55);animation:gfGlow 2.4s cubic-bezier(.2,.8,.2,1) both}
+@keyframes gfGlow{0%{opacity:0}12%{opacity:1}30%{opacity:.75}42%{opacity:1}100%{opacity:0}}
+.sb>.gf-l{position:absolute;left:50%;top:12px;z-index:2;pointer-events:none;white-space:nowrap;max-width:calc(100% - 40px);overflow:hidden;text-overflow:ellipsis;
+  padding:4px 12px;border-radius:999px;color:#fff;font:700 12px/16px var(--caps);letter-spacing:.1em;text-transform:uppercase;
+  background:hsl(var(--h1) 80% 46%);box-shadow:0 4px 14px hsl(var(--h1) 80% 30% / .5),inset 0 0 0 .5px rgba(255,255,255,.3);
+  animation:gfTag 3s cubic-bezier(.32,.72,0,1) .12s both}
+@keyframes gfTag{0%{opacity:0;transform:translate(-50%,-6px) scale(.92)}10%,82%{opacity:1;transform:translate(-50%,0) scale(1)}100%{opacity:0;transform:translate(-50%,-4px) scale(.98)}}
+.mu-sb>.gf-l{top:8px}
+.sb-top{transition:opacity .22s var(--ease)}
+.sb.gf-on>.sb-top{opacity:0}
