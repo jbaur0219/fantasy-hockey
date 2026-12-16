@@ -274,7 +274,7 @@ max-height:min(48vh,380px);overflow:auto;box-shadow:0 8px 24px rgba(16,24,40,.25
 html{background:var(--bg);-webkit-tap-highlight-color:transparent;-webkit-text-size-adjust:100%}
 body{background:transparent;color:var(--label);font:17px/1.29 -apple-system,BlinkMacSystemFont,"SF Pro Text","Helvetica Neue",system-ui,sans-serif;
   letter-spacing:-.022em;-webkit-font-smoothing:antialiased;-moz-osx-font-smoothing:grayscale}
-.num,.pc-big,.big,.team .s,.rec-v,.sb-sc,.mono,.lh-t{font-family:ui-rounded,"SF Pro Rounded",-apple-system,system-ui,sans-serif;font-variant-numeric:tabular-nums}
+.num,.pc-big,.big,.team .s,.rec-v,.sb-sc,.mono,.lh-t{font-family:-apple-system,system-ui,sans-serif;font-variant-numeric:tabular-nums}
 .wrap{max-width:720px;margin:0 auto;padding:0 16px calc(118px + var(--sab));background:var(--bg);min-height:100vh;transform-origin:50% 0;overflow-x:clip}
 .muted{color:var(--label2);font-size:15px}.why{color:var(--label2);font-size:15px}
 .good{color:var(--green);font-weight:600}.warn{color:var(--orange)}.bad{color:var(--red);font-weight:600}
@@ -648,12 +648,12 @@ td{border-bottom:.5px solid var(--sep)!important}tr:last-child td{border-bottom:
 .pc-chip{border-radius:12px;font-weight:600}
 .pc-up{color:var(--green);background:color-mix(in srgb,var(--green) 15%,transparent)}
 .pc-down{color:var(--orange);background:color-mix(in srgb,var(--orange) 15%,transparent)}
-.pc-tiles{gap:10px}.pc-t{padding:12px 8px}.pc-tv{font-size:20px;font-weight:700;font-family:ui-rounded,-apple-system,system-ui,sans-serif}
+.pc-tiles{gap:10px}.pc-t{padding:12px 8px}.pc-tv{font-size:20px;font-weight:700;font-family:-apple-system,system-ui,sans-serif}
 .pc-inj{border-radius:14px}
 /* player rank (rkHtml): big number on the left, what it means on the right */
 .rk{display:flex;align-items:center;gap:14px;margin:16px 0 0;padding:14px 16px;border-radius:16px;background:var(--fill4,var(--soft))}
 .rk-n{flex:0 0 auto;min-width:64px;text-align:center}
-.rk-big{font-size:34px;font-weight:700;line-height:1;letter-spacing:-.02em;font-family:ui-rounded,-apple-system,system-ui,sans-serif}
+.rk-big{font-size:34px;font-weight:700;line-height:1;letter-spacing:-.02em;font-family:-apple-system,system-ui,sans-serif}
 .rk-of{font-size:12px;color:var(--label2);margin-top:3px}
 .rk-b{flex:1 1 auto;min-width:0}
 .rk-h{font-size:15px;font-weight:600;display:flex;align-items:center;gap:8px;flex-wrap:wrap}
@@ -727,7 +727,7 @@ td{border-bottom:.5px solid var(--sep)!important}tr:last-child td{border-bottom:
 .glc-base{stroke:var(--sep);stroke-width:1}
 .glc-proj{stroke:var(--tint);stroke-width:1.5;stroke-dasharray:4 4}
 .glc-pl{fill:var(--tint);font:600 10px -apple-system,system-ui,sans-serif;text-anchor:end}
-.glc-v{fill:var(--label);font:600 10px ui-rounded,-apple-system,system-ui,sans-serif;text-anchor:middle}
+.glc-v{fill:var(--label);font:600 10px -apple-system,system-ui,sans-serif;text-anchor:middle}
 .glc-d{fill:var(--label2);font:500 9px -apple-system,system-ui,sans-serif;text-anchor:middle}
 .glt-w{background:var(--fill4);border-radius:16px;padding:4px 6px;overflow-x:auto}
 .glt{width:100%;font-size:13px;font-variant-numeric:tabular-nums;border-collapse:collapse}
@@ -764,7 +764,7 @@ td{border-bottom:.5px solid var(--sep)!important}tr:last-child td{border-bottom:
 .cm-rows{margin-top:10px}
 .cm-r{display:grid;grid-template-columns:72px 1fr 72px;align-items:center;padding:11px 0 9px;border-bottom:.5px solid var(--sep)}
 .cm-r:last-child{border-bottom:0}
-.cm-v{font:600 17px ui-rounded,-apple-system,system-ui,sans-serif;font-variant-numeric:tabular-nums;color:var(--label2)}
+.cm-v{font:600 17px -apple-system,system-ui,sans-serif;font-variant-numeric:tabular-nums;color:var(--label2)}
 .cm-v.r{text-align:right}.cm-v.w{color:var(--label);font-weight:800}
 .cm-k{text-align:center;font-size:13px;font-weight:600;color:var(--label);line-height:1.25}
 .cm-k span{display:block;font-weight:400;font-size:11px;color:var(--label2);margin-top:1px}
@@ -787,7 +787,7 @@ td{border-bottom:.5px solid var(--sep)!important}tr:last-child td{border-bottom:
 .cm-opt .av{width:40px;height:40px;margin:0;flex:none}
 .cm-on{flex:1;min-width:0;display:flex;flex-direction:column}.cm-on b{font-size:16px;font-weight:600;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 .cm-on span{font-size:13px;color:var(--label2);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
-.cm-ov{font:700 16px ui-rounded,-apple-system,system-ui,sans-serif;text-align:right}.cm-ov i{display:block;font:400 11px -apple-system,system-ui,sans-serif;color:var(--label2)}
+.cm-ov{font:700 16px -apple-system,system-ui,sans-serif;text-align:right}.cm-ov i{display:block;font:400 11px -apple-system,system-ui,sans-serif;color:var(--label2)}
 @media (prefers-reduced-motion:reduce){.glc rect,#pcOv,#pcGl,#modal .box.sw-in>*{animation:none!important}}
 
 .gl-nx{display:flex;align-items:center;gap:8px;font-size:14px;color:var(--label2);margin:0 2px 8px}
@@ -869,7 +869,7 @@ table.edge th,table.edge td{padding:8px 4px!important}
 .mu-n b{font-size:16px;font-weight:600;line-height:1.2;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 .mu-n span{font-size:13px;color:var(--label2);margin-top:1px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 .mu-you{font-style:normal;font-size:11px;font-weight:700;color:var(--tint);background:color-mix(in srgb,var(--tint) 15%,transparent);padding:1px 6px;border-radius:6px;vertical-align:2px;margin-left:4px}
-.mu-s{flex:none;font:700 24px/1 ui-rounded,"SF Pro Rounded",-apple-system,system-ui,sans-serif;font-variant-numeric:tabular-nums;color:var(--label2);letter-spacing:-.02em}
+.mu-s{flex:none;font:700 24px/1 -apple-system,system-ui,sans-serif;font-variant-numeric:tabular-nums;color:var(--label2);letter-spacing:-.02em}
 .mu-r.lead .mu-s{color:var(--label)}
 .mu-wp{margin-top:10px}
 .mu-bar{display:flex;gap:3px;height:5px}
@@ -888,7 +888,7 @@ table.edge th,table.edge td{padding:8px 4px!important}
 .mu-hh span{max-width:48%;min-width:0;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}.mu-hh span:last-child{text-align:right}
 .mu-sum{display:grid;grid-template-columns:1fr auto 1fr;align-items:center;background:var(--fill4);border-radius:16px;padding:10px 14px;margin:6px 0 4px}
 .mu-sum>div{display:flex;flex-direction:column}.mu-sum>div:last-child{align-items:flex-end}
-.mu-sum b{font:700 22px/1.1 ui-rounded,-apple-system,system-ui,sans-serif;font-variant-numeric:tabular-nums}
+.mu-sum b{font:700 22px/1.1 -apple-system,system-ui,sans-serif;font-variant-numeric:tabular-nums}
 .mu-sum span{font-size:12px;color:var(--label2);margin-top:2px}
 .mu-sk{font-size:12px;font-weight:700;text-transform:uppercase;letter-spacing:.04em;color:var(--label2)}
 /* day picker: the centre label is a button with a down arrow; it opens a list of every day in the matchup */
@@ -917,7 +917,7 @@ button.mu-pick.open .mu-cv{transform:rotate(180deg)}
 .mu-dn{display:flex;align-items:baseline;gap:8px;min-width:0}
 .mu-dn b{font-size:16px;font-weight:600;white-space:nowrap}
 .mu-dn i{font-style:normal;font-size:11px;font-weight:700;text-transform:uppercase;letter-spacing:.04em;color:var(--tint)}
-.mu-ds{text-align:center;font:500 15px ui-rounded,-apple-system,system-ui,sans-serif;font-variant-numeric:tabular-nums;color:var(--label2)}
+.mu-ds{text-align:center;font:500 15px -apple-system,system-ui,sans-serif;font-variant-numeric:tabular-nums;color:var(--label2)}
 .mu-ds.w{font-weight:700;color:var(--label)}
 .mu-ds.pj{color:var(--label3);font-weight:500}
 .mu-sum b.mu-pjb{color:var(--label2)}
@@ -951,7 +951,7 @@ button.mu-pick.open .mu-cv{transform:rotate(180deg)}
 .mu-sum b.mu-lvn{font:inherit;color:var(--red);font-weight:600}
 .mu-nw{white-space:nowrap}
 .mu-inj{font-style:normal;font-size:10px;font-weight:700;color:var(--red);margin:0 4px}
-.mu-p{display:flex;align-items:center;justify-content:center;text-align:center;font:700 17px ui-rounded,-apple-system,system-ui,sans-serif;font-variant-numeric:tabular-nums}
+.mu-p{display:flex;align-items:center;justify-content:center;text-align:center;font:700 17px -apple-system,system-ui,sans-serif;font-variant-numeric:tabular-nums}
 .mu-pj{color:var(--label3);font-weight:500}.mu-dash{color:var(--label3);font-weight:400}
 .mu-c.empty .mu-dash{font-size:13px}
 .mu-bn{margin-top:14px;border-top:.5px solid var(--sep)}
@@ -967,7 +967,7 @@ button.mu-pick.open .mu-cv{transform:rotate(180deg)}
 .mu-bkr,.mu-bkt{display:flex;justify-content:space-between;align-items:baseline;padding:7px 0;font-size:14px}
 .mu-bkr+.mu-bkr{border-top:.5px solid var(--sep)}
 .mu-bkr i{font-style:normal;font-size:12.5px;color:var(--label2);margin-left:2px}
-.mu-bkr b,.mu-bkt b{font:600 14px ui-rounded,-apple-system,system-ui,sans-serif;font-variant-numeric:tabular-nums}
+.mu-bkr b,.mu-bkt b{font:600 14px -apple-system,system-ui,sans-serif;font-variant-numeric:tabular-nums}
 .mu-bkt{border-top:.5px solid var(--sep);margin-top:2px;font-weight:600}
 .mu-bkt b{font-size:15px}
 .mu-bkm{font-size:12.5px;line-height:1.4;color:var(--label2);padding:8px 0 8px}
@@ -983,12 +983,12 @@ button.mu-pick.open .mu-cv{transform:rotate(180deg)}
 .mu-bl{justify-content:flex-end}
 .mu-bl i,.mu-br i{display:block;height:12px;min-width:3px;border-radius:6px;background:hsl(var(--h) 75% 55%);transform-origin:right;animation:muGrow .6s var(--spring) both}
 .mu-br i{transform-origin:left}
-.mu-bl span,.mu-br span{font:600 12px ui-rounded,-apple-system,system-ui,sans-serif;font-variant-numeric:tabular-nums;flex:none}
+.mu-bl span,.mu-br span{font:600 12px -apple-system,system-ui,sans-serif;font-variant-numeric:tabular-nums;flex:none}
 @keyframes muGrow{from{transform:scaleX(0)}}
 .mu-stats{display:flex;flex-direction:column;gap:2px;margin:12px 0 0;background:var(--fill4);border-radius:16px;padding:6px 14px}
 .mu-stats>div{display:grid;grid-template-columns:1fr auto 1fr;align-items:center;padding:6px 0}
 .mu-stats>div+div{border-top:.5px solid var(--sep)}
-.mu-stats b{font:700 17px ui-rounded,-apple-system,system-ui,sans-serif;font-variant-numeric:tabular-nums}.mu-stats b:last-child{text-align:right}
+.mu-stats b{font:700 17px -apple-system,system-ui,sans-serif;font-variant-numeric:tabular-nums}.mu-stats b:last-child{text-align:right}
 .mu-stats span{font-size:12px;font-weight:600;text-transform:uppercase;color:var(--label2);letter-spacing:.03em}
 .mu-nm{display:flex;align-items:center;gap:4px;min-width:0;max-width:100%}
 .mu-c.r .mu-nm{justify-content:flex-end}
@@ -1009,7 +1009,7 @@ button.mu-pick.open .mu-cv{transform:rotate(180deg)}
 .tl-res{display:grid;grid-template-columns:1fr 1fr;gap:10px}
 .tl-tile{background:var(--fill4);border-radius:18px;padding:12px 14px;min-width:0}
 .tl-k{font-size:13px;font-weight:600;color:var(--label2);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
-.tl-v{font:700 30px/1.1 ui-rounded,"SF Pro Rounded",-apple-system,system-ui,sans-serif;font-variant-numeric:tabular-nums;margin-top:4px;letter-spacing:-.02em}
+.tl-v{font:700 30px/1.1 -apple-system,system-ui,sans-serif;font-variant-numeric:tabular-nums;margin-top:4px;letter-spacing:-.02em}
 .tl-d{font-size:14px;font-weight:600;margin-top:2px;color:var(--label2)}.tl-d.good{color:var(--green)}.tl-d.bad{color:var(--red)}
 .tl-s{font-size:12px;color:var(--label2);margin-top:2px}
 .tl-verdict{margin-top:10px;border-radius:16px;padding:12px 14px 12px 38px;font-size:15px;font-weight:500;line-height:1.35;position:relative;background:var(--fill4)}
@@ -1040,7 +1040,7 @@ button.mu-pick.open .mu-cv{transform:rotate(180deg)}
 .tl-nm b{font-weight:600;font-size:16px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 .tl-nm span{font-size:13px;color:var(--label2);margin-top:1px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 .tl-nm .tag{font-style:normal;font-size:11px;padding:0 6px;margin-left:4px;vertical-align:1px}
-.tl-pt{flex:none;text-align:right;font:700 16px ui-rounded,-apple-system,system-ui,sans-serif;font-variant-numeric:tabular-nums}
+.tl-pt{flex:none;text-align:right;font:700 16px -apple-system,system-ui,sans-serif;font-variant-numeric:tabular-nums}
 .tl-pt i{display:block;font:400 11px -apple-system,system-ui,sans-serif;color:var(--label2);margin-top:1px}
 .tl-list .tl-row:has(input:checked){background:color-mix(in srgb,var(--tint) 9%,transparent);margin:0 -10px;padding-left:12px;padding-right:12px;border-radius:12px}
 .tl-ph{display:flex;align-items:center;justify-content:space-between;min-height:28px}
@@ -1079,7 +1079,7 @@ img{-webkit-touch-callout:none;-webkit-user-drag:none}
 /* tab-bar alert badges: sit on the icon's top-right corner like iOS, ringed so they never blur into the icon, never wider than the tab.
    Any new badge on a tab just needs the .bdg class. */
 #bnav .tbcap button .bdg,#bnav .tbsearch .bdg{position:absolute;top:calc(50% - 27px);left:calc(50% + 5px);right:auto;min-width:18px;height:18px;max-height:none;display:block;padding:0 5px;box-sizing:border-box;
-  border-radius:9px;font:700 12px/18px ui-rounded,-apple-system,system-ui,sans-serif;font-variant-numeric:tabular-nums;text-align:center;white-space:nowrap;
+  border-radius:9px;font:700 12px/18px -apple-system,system-ui,sans-serif;font-variant-numeric:tabular-nums;text-align:center;white-space:nowrap;
   background:var(--red);color:#fff;box-shadow:0 0 0 2px #1c1c1e;z-index:4;pointer-events:none;transform:none;transition:opacity .25s}
 #bnav .tbcap button.on .bdg{box-shadow:0 0 0 2px #2c2c30}
 @media (prefers-color-scheme:light){#bnav .tbcap button .bdg{box-shadow:0 0 0 2px #fff}}
@@ -1151,7 +1151,7 @@ body.nophoto .ps-r+.ps-r:before{left:16px}
 .ps-tg.blk{color:var(--orange);background:color-mix(in srgb,var(--orange) 14%,transparent)}
 .ps-d{font-size:13px;color:var(--label2);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 .ps-v{flex:none;display:flex;flex-direction:column;align-items:flex-end}
-.ps-v b{font:700 19px/1.1 ui-rounded,"SF Pro Rounded",-apple-system,system-ui,sans-serif;font-variant-numeric:tabular-nums}
+.ps-v b{font:700 19px/1.1 -apple-system,system-ui,sans-serif;font-variant-numeric:tabular-nums}
 .ps-v span{font-size:11px;color:var(--label2)}
 .ps-hd{display:flex;justify-content:space-between;align-items:baseline;padding:0 4px 8px;font-size:20px;font-weight:700;letter-spacing:-.01em}
 .ps-clr{border:0;background:none;color:var(--tint);font:400 15px -apple-system,system-ui,sans-serif;cursor:pointer;padding:0}
@@ -1255,7 +1255,7 @@ table.edge thead th{font-size:11px;font-weight:600;letter-spacing:.04em;color:va
   cursor:pointer;font:inherit;-webkit-tap-highlight-color:transparent;transition:color .3s var(--ease)}
 .rd-d:active .rd-dd{transform:scale(.9);transition-duration:.1s}
 .rd-dn{font-size:11px;line-height:13px;font-weight:600;letter-spacing:.02em;text-transform:uppercase;color:var(--label2);transition:color .3s var(--ease)}
-.rd-dd{font:600 20px/24px ui-rounded,"SF Pro Rounded",-apple-system,system-ui,sans-serif;font-variant-numeric:tabular-nums;transition:transform .35s var(--spring)}
+.rd-dd{font:600 20px/24px -apple-system,system-ui,sans-serif;font-variant-numeric:tabular-nums;transition:transform .35s var(--spring)}
 .rd-d.past .rd-dd{color:var(--label2)}
 .rd-d.t .rd-dn{color:var(--tint)}
 .rd-m{display:block;width:24px;height:3px;border-radius:2px;background:var(--fill);overflow:hidden}
@@ -1267,7 +1267,7 @@ table.edge thead th{font-size:11px;font-weight:600;letter-spacing:.04em;color:va
 .rd-sum{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));background:var(--card);border-radius:22px;padding:13px 0 12px;margin:0 0 6px}
 .rd-tile{display:flex;flex-direction:column;align-items:center;text-align:center;gap:1px;min-width:0;padding:0 8px}
 .rd-tile+.rd-tile{box-shadow:inset .5px 0 0 var(--sep)}
-.rd-tile b{font:700 22px/26px ui-rounded,"SF Pro Rounded",-apple-system,system-ui,sans-serif;font-variant-numeric:tabular-nums;letter-spacing:-.01em;white-space:nowrap}
+.rd-tile b{font:700 22px/26px -apple-system,system-ui,sans-serif;font-variant-numeric:tabular-nums;letter-spacing:-.01em;white-space:nowrap}
 .rd-tile b i{font-style:normal;font-size:15px;font-weight:600;color:var(--label3)}
 .rd-tile b.ok{color:var(--green)}.rd-tile b.neg{color:var(--red)}
 .rd-tile span{font-size:12px;line-height:15px;color:var(--label2);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
@@ -1293,7 +1293,7 @@ table.edge thead th{font-size:11px;font-weight:600;letter-spacing:.04em;color:va
 .rd-no{font-weight:600;color:var(--orange)}
 .rd-inj{flex:none;font-style:normal;font-size:10.5px;line-height:16px;font-weight:700;letter-spacing:.03em;color:#fff;background:var(--red);border-radius:5px;padding:0 5px}
 .rd-pt{flex:none;width:52px;display:flex;flex-direction:column;align-items:flex-end;justify-content:center;text-align:right}
-.rd-pt>b,.rd-pt .mu-nb b{font:600 18px/22px ui-rounded,"SF Pro Rounded",-apple-system,system-ui,sans-serif;font-variant-numeric:tabular-nums}
+.rd-pt>b,.rd-pt .mu-nb b{font:600 18px/22px -apple-system,system-ui,sans-serif;font-variant-numeric:tabular-nums}
 .rd-pj{color:var(--label3)}.rd-dash{color:var(--label3);font-weight:400!important}
 .rd-k{font-size:11px;line-height:13px;color:var(--label3);font-weight:500}
 .rd-k.lv{color:var(--red);font-weight:600}
@@ -1778,7 +1778,7 @@ button.rk:active{background:var(--fill3);transition:none}
 body.nophoto .rkv-r+.rkv-r:before{left:44px}
 .rkv-r .av{width:40px!important;height:40px!important;margin:0!important;background:var(--fill3)}
 .rkv-r .av .tl{width:17px;height:17px}
-.rkv-n{flex:none;width:34px;text-align:right;font:600 15px/1 ui-rounded,"SF Pro Rounded",-apple-system,system-ui,sans-serif;font-variant-numeric:tabular-nums;color:var(--label2)}
+.rkv-n{flex:none;width:34px;text-align:right;font:600 15px/1 -apple-system,system-ui,sans-serif;font-variant-numeric:tabular-nums;color:var(--label2)}
 .rkv-r.me .rkv-n{color:var(--tint)}
 .rkv-r.me:after{content:'';position:absolute;left:0;top:10px;bottom:10px;width:3px;border-radius:0 3px 3px 0;background:var(--tint)}
 .rkv-r.hl{background:color-mix(in srgb,var(--tint) 14%,transparent)}
@@ -1840,7 +1840,7 @@ body.nophoto .rkv-r+.rkv-r:before{left:44px}
 .st-g{background:var(--card);border-radius:18px;overflow:hidden}
 .st-r{display:flex;align-items:center;gap:10px;min-height:60px;padding:9px 16px 9px 6px;position:relative}
 .st-r+.st-r:before{content:'';position:absolute;left:76px;right:0;top:0;border-top:.5px solid var(--sep)}
-.st-n{flex:none;width:24px;text-align:right;font:600 15px/1 ui-rounded,"SF Pro Rounded",-apple-system,system-ui,sans-serif;font-variant-numeric:tabular-nums;color:var(--label2)}
+.st-n{flex:none;width:24px;text-align:right;font:600 15px/1 -apple-system,system-ui,sans-serif;font-variant-numeric:tabular-nums;color:var(--label2)}
 .st-r.me .st-n{color:var(--tint)}
 .st-r.me:after{content:'';position:absolute;left:0;top:10px;bottom:10px;width:3px;border-radius:0 3px 3px 0;background:var(--tint)}
 .st-r .mono{flex:none}
@@ -2034,7 +2034,7 @@ html.nocaret input,html.nocaret textarea{caret-color:transparent}
 .sx-top{color:var(--tint);font-weight:600}
 .srow.st2 .sr{width:auto!important;flex:none;display:flex;flex-direction:column;align-items:flex-end;gap:8px}
 .sx-v{display:flex;flex-direction:column;align-items:flex-end;min-width:48px}
-.sx-v b{font:700 21px/24px ui-rounded,"SF Pro Rounded",-apple-system,system-ui,sans-serif;font-variant-numeric:tabular-nums}
+.sx-v b{font:700 21px/24px -apple-system,system-ui,sans-serif;font-variant-numeric:tabular-nums}
 .sx-v span{font-size:12px;color:var(--label2)}
 .srow.st2 .sr .chip-btn.sx-sw{min-height:32px;padding:5px 12px;font-size:14px;font-weight:600}
 .sx-key{display:flex;flex-wrap:wrap;gap:12px;font-size:12.5px;color:var(--label2);margin-top:10px}
@@ -2046,7 +2046,7 @@ body.nophoto .srow.st2 .av{display:none!important}
 .rec2>div{display:flex;flex-direction:column;gap:1px;padding:0 14px 0 2px;min-width:0}
 .rec2>div+div{box-shadow:inset .5px 0 0 var(--sep);padding-left:16px}
 .rec2 span{font-size:13px;color:var(--label2);line-height:17px}
-.rec2 b{font:800 30px/36px ui-rounded,"SF Pro Rounded",-apple-system,system-ui,sans-serif;font-variant-numeric:tabular-nums;letter-spacing:-.01em}
+.rec2 b{font:800 30px/36px -apple-system,system-ui,sans-serif;font-variant-numeric:tabular-nums;letter-spacing:-.01em}
 .rec2 b.muted{color:var(--label2)}
 .rec2-h{display:flex;justify-content:space-between;font-size:12px;font-weight:600;letter-spacing:.04em;text-transform:uppercase;color:var(--label3);padding:8px 2px 4px;border-top:.5px solid var(--sep)}
 .rec2-r{display:flex;align-items:center;gap:12px;padding:10px 0;position:relative}
@@ -2057,7 +2057,7 @@ body.nophoto .srow.st2 .av{display:none!important}
 .rec2-t span{color:var(--label2);font-weight:400}
 .rec2-s{font-size:13.5px;color:var(--label2);margin-top:2px;line-height:18px}
 .rec2-s b{font-weight:600}
-.rec2-v{flex:none;min-width:48px;text-align:right;font:700 20px/24px ui-rounded,"SF Pro Rounded",-apple-system,system-ui,sans-serif;font-variant-numeric:tabular-nums}
+.rec2-v{flex:none;min-width:48px;text-align:right;font:700 20px/24px -apple-system,system-ui,sans-serif;font-variant-numeric:tabular-nums}
 .rec2-v.muted{color:var(--label2)}
 body.nophoto .rec2-r .mvr-av{display:none}
 body.nophoto .rec2-r+.rec2-r:before{left:0}
@@ -2084,7 +2084,7 @@ body.nophoto .rec2-r+.rec2-r:before{left:0}
 .tfh.tb-h>span:first-child{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .tb-c{flex:none;width:52px;text-align:right;font-size:12px;color:var(--label3);letter-spacing:.04em}
 .tb-h .tb-g{width:38px;margin-right:22px}
-.tb-v{flex:none;width:52px;text-align:right;font:700 18px/22px ui-rounded,"SF Pro Rounded",-apple-system,system-ui,sans-serif;font-variant-numeric:tabular-nums}
+.tb-v{flex:none;width:52px;text-align:right;font:700 18px/22px -apple-system,system-ui,sans-serif;font-variant-numeric:tabular-nums}
 .tb-r .tb-g{width:30px;font-weight:600;font-size:16px;color:var(--label2)}
 .tb-go{font-style:normal;color:var(--tint);font-weight:600}
 /* Swap lab > who to look at: matchup-sheet style (2026-12-13) */
@@ -2098,7 +2098,7 @@ body.nophoto .rec2-r+.rec2-r:before{left:0}
 .au2-n{display:flex;align-items:center;gap:6px;min-width:0}
 .au2-n a.pl{font-weight:600;font-size:17px;color:var(--label);white-space:nowrap;overflow:hidden;text-overflow:ellipsis;min-width:0}
 .au2-s{font-size:13.5px;color:var(--label2);margin-top:1px}
-.au2-v{flex:none;min-width:44px;text-align:right;font:700 19px/23px ui-rounded,"SF Pro Rounded",-apple-system,system-ui,sans-serif;font-variant-numeric:tabular-nums}
+.au2-v{flex:none;min-width:44px;text-align:right;font:700 19px/23px -apple-system,system-ui,sans-serif;font-variant-numeric:tabular-nums}
 .au2-w{font-size:14px;line-height:1.35;color:var(--label2);margin:8px 0 0 52px}
 .au2-o{margin:10px 0 0 52px}
 .au2-ot{font-size:12px;font-weight:600;letter-spacing:.04em;text-transform:uppercase;color:var(--label3);margin-bottom:2px}
@@ -2140,7 +2140,7 @@ body.nophoto .au2-w,body.nophoto .au2-o{margin-left:0}
 .card[data-ut="Schedule advantage"] table.edge th:last-child,.card[data-ut="Schedule advantage"] table.edge td:last-child{padding-right:0!important}
 .eg-tm{font-size:15px;font-weight:600}
 .card[data-ut="Schedule advantage"] table.edge .eg-gp{text-align:right;padding-right:12px!important}
-td.eg-gp{font:700 17px/1 ui-rounded,"SF Pro Rounded",-apple-system,system-ui,sans-serif;font-variant-numeric:tabular-nums}
+td.eg-gp{font:700 17px/1 -apple-system,system-ui,sans-serif;font-variant-numeric:tabular-nums}
 /* each game: average is plain text, easy a soft green chip, tough a soft red chip (all the same size so columns line up) */
 .eg-g{display:inline-flex;align-items:center;justify-content:center;min-width:50px;height:26px;padding:0 8px;box-sizing:border-box;
   border-radius:13px;font-size:13.5px;font-weight:600;letter-spacing:-.01em;color:var(--label)}
@@ -2362,6 +2362,35 @@ button.rk,#modal button.rk,.mu-c[data-mpl],.tf-lgr[data-ndt]{transition:backgrou
 button.rk:active,#modal button.rk:active{background:var(--fill4);box-shadow:0 0 0 8px var(--fill4);transition:none}
 .mu-c[data-mpl]{border-radius:12px}
 .tf-lgr[data-ndt]{border-radius:12px}
+
+/* Premium sweep (2026-12-16): the screens the sign-in look hadn't reached yet (Trade lab, Swap lab, Streams, Rankings) get
+   the same few rules, no layout changes. Numbers anywhere are SF, never SF Rounded (Jack picked SF Heavy Italic over
+   Rounded; list numbers stay plain SF), so ui-rounded is gone from this file.
+   1. every text field on a tab looks like the sign-in field / Players search: 50 px, 18 px corners, card fill, hairline
+      ring; the trade partner picker matches it */
+.wrap input[type=text]:not(.ps-f input),.wrap input[type=search]:not(.ps-f input),.tl-partner select{height:50px;border-radius:18px;
+  background-color:var(--card);box-shadow:inset 0 0 0 1px var(--si-ring),var(--si-lift);transition:box-shadow .25s}
+.wrap input[type=text]:not(.ps-f input){background-position:14px 50%;padding-left:39px!important}
+/* in dark mode a field on a card is one step lighter than the card, or it disappears into it */
+@media (prefers-color-scheme:dark){.wrap input[type=text]:not(.ps-f input),.wrap input[type=search]:not(.ps-f input),.tl-partner select{background-color:var(--card2)}}
+.wrap input[type=text]:not(.ps-f input):focus,.wrap input[type=search]:not(.ps-f input):focus{box-shadow:inset 0 0 0 1.5px var(--tint),0 0 0 4px var(--si-halo)}
+/* 2. Trade lab: the result's two big numbers use the score type, its tiles are cards with the hairline edge (not gray
+      blocks), and "pts/gm" is said once above the list instead of under every number */
+.tl-v{font:italic 800 30px/1.1 var(--score);font-variant-numeric:tabular-nums;letter-spacing:-.02em}
+.tl-tile{background:var(--card);box-shadow:inset 0 0 0 1px var(--si-ring),var(--si-lift)}
+.tl-lh{padding:2px 2px 6px;text-align:right;font:600 12px/16px var(--caps);letter-spacing:.06em;text-transform:uppercase;color:var(--label2)}
+.tl-list .tl-lh+.tl-row{border-top:0}
+/* 3. Rankings: "per game" once in each tier header, not under every number */
+.rkv-th span{flex:1;min-width:0}
+.rkv-r .ps-n{font-weight:600}
+.rkv-u{flex:none;font:600 12px/16px var(--caps);font-style:normal;letter-spacing:.06em;text-transform:uppercase;color:var(--label2);padding-right:12px}
+/* 4. Streams: easy and tough opponents are soft chips like Schedule advantage; average is plain; no dot on every game */
+.sx-c{padding:2px 8px}
+.sx-c.ez{background:color-mix(in srgb,var(--green) 18%,transparent);color:color-mix(in srgb,var(--green) 80%,var(--label));
+  box-shadow:inset 0 0 0 .5px color-mix(in srgb,var(--green) 40%,transparent)}
+.sx-c.hd{background:color-mix(in srgb,var(--red) 15%,transparent);color:color-mix(in srgb,var(--red) 78%,var(--label));
+  box-shadow:inset 0 0 0 .5px color-mix(in srgb,var(--red) 38%,transparent)}
+.sx-key .eg-k{display:inline-block;width:18px;height:12px;border-radius:6px}
 
 /* iOS Home Screen app opened upright starts one status bar short (iOS 26 WebKit regression, bugs 301108/301994): a band as
    tall as the top safe area stays black at the bottom and nothing can be drawn there, so sheets and the tab bar look cut

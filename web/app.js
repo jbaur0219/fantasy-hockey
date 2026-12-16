@@ -1249,9 +1249,10 @@ function faRender(){
 function ownerTeam(id){return D.teams.filter(function(t){return t.players.some(function(x){return x.id===id;});})[0];}
 function onBlock(p){var t=ownerTeam(p.id);return !!(t&&!t.me&&t.block&&t.block.indexOf(p.id)>=0);}
 function listHtml(ps){
-  return ps.slice().sort(function(a,b){return b.out-a.out;}).map(function(p){
+  if(!ps.length)return '';
+  return '<div class="tl-lh">Pts/gm</div>'+ps.slice().sort(function(a,b){return b.out-a.out;}).map(function(p){
     var sub=esc(p.pos)+' &middot; '+esc(p.tm)+(p.slot==='IR'?' &middot; IR':'')+(p.inj&&p.inj!=='ACTIVE'?' &middot; '+esc(injShort(p.inj)):'');
-    return '<label class="opt tl-row"><input type="checkbox" value="'+p.id+'"><span class="tl-av">'+avHtml(p.id,p.tm)+'</span><span class="tl-nm"><b>'+esc(p.n)+'</b><span>'+sub+(onBlock(p)?' <i class="tag">on block</i>':'')+'</span></span><span class="tl-pt">'+f(p.out)+'<i>pts/gm</i></span></label>';}).join('');
+    return '<label class="opt tl-row"><input type="checkbox" value="'+p.id+'"><span class="tl-av">'+avHtml(p.id,p.tm)+'</span><span class="tl-nm"><b>'+esc(p.n)+'</b><span>'+sub+(onBlock(p)?' <i class="tag">on block</i>':'')+'</span></span><span class="tl-pt">'+f(p.out)+'</span></label>';}).join('');
 }
 function theTeam(){var id=$('#tradeTeam').value;return D.teams.filter(function(t){return String(t.id)===id;})[0];}
 function checked(sel){return $$(sel+' input:checked').map(function(c){return +c.value;});}
@@ -2590,13 +2591,14 @@ function stRow(r,sub,pts,unit,games,tags){
     +'<div class="sr"><div class="sx-v"><b>'+pts+'</b>'+(unit?'<span>'+unit+'</span>':'')+'</div><button type="button" class="chip-btn sx-sw" data-sw="'+r.id+'">Swap</button></div></div>';
 }
 /* "Sat @ CGY (weak), Sun vs EDM (strong)" -> one chip per game; weak opponent = easy (green), strong = hard (red) */
-function stChip(day,opp,tag){return '<span class="sx-c"><i class="sx-d '+(tag==='weak'?'ez':(tag==='strong'?'hd':'md'))+'"></i>'+(day?esc(day)+' ':'')+esc(opp)+'</span>';}
+/* easy games a soft green chip, tough a soft red chip, average plain: same as Schedule advantage, no dot on every game */
+function stChip(day,opp,tag){return '<span class="sx-c'+(tag==='weak'?' ez':(tag==='strong'?' hd':''))+'">'+(day?esc(day)+' ':'')+esc(opp)+'</span>';}
 function stChips(opps){
   return String(opps||'').split(/,\s*/).filter(Boolean).map(function(x){
     var m=/^(\S+)\s+(vs|@)\s*(\S+)(?:\s*\((\w+)\))?/.exec(x.trim());
     return m?stChip(m[1],(m[2]==='@'?'@':'vs ')+m[3],m[4]):'<span class="sx-c">'+esc(x)+'</span>';}).join('');
 }
-var ST_KEY='<div class="sx-key"><span><i class="sx-d ez"></i>easy opponent</span><span><i class="sx-d md"></i>average</span><span><i class="sx-d hd"></i>tough</span></div>';
+var ST_KEY='<div class="sx-key"><span><i class="eg-k ez"></i>Easy opponent</span><span><i class="eg-k hd"></i>Tough</span></div>';
 function uiStreams(){
   var S=D.streams,G=D.gameplan,Pl=D.planner;
   if(!S){return;}
@@ -7296,7 +7298,7 @@ function rkvTierNote(t){
 }
 function rkvRow(e){
   var p=e.p,s=e.s,inj=(p.inj&&p.inj!=='ACTIVE')?'<i class="ps-tg inj">'+esc(injShort(p.inj))+'</i>':'';
-  var v=p.grp==='G'?'<b>'+f(p.out,2)+'</b><span>per start</span>':'<b>'+f(p.out,2)+'</b><span>per game</span>';
+  var v='<b>'+f(p.out,2)+'</b>';   /* "per game" / "per start" is said once, in the tier header */
   var sh=p.grp==='G'&&p.rk.sh!=null?' &middot; starts '+Math.round(p.rk.sh*100)+'%':'';
   return '<button type="button" class="rkv-r'+(s.k==='me'?' me':'')+(String(RKV.hl)===String(p.id)?' hl':'')+'" data-rkvid="'+p.id+'">'
     +'<span class="rkv-n">'+e.r+'</span>'+avHtml(p.id,p.tm)
@@ -7337,7 +7339,7 @@ function rkvRender(){
     var n=Math.max(RKV.n,hi+20),lt=-1;
     h+='<div class="rkv-list">';
     L.slice(0,n).forEach(function(e){
-      if(e.p.rk.t!==lt){if(lt!==-1)h+='</div></div>';lt=e.p.rk.t;h+='<div class="rkv-tier"><div class="rkv-th"><b class="rk-t t'+lt+'">'+RKV_TH[lt]+'</b><span>'+esc(rkvTierNote(lt))+'</span></div><div class="rkv-g">';}
+      if(e.p.rk.t!==lt){if(lt!==-1)h+='</div></div>';lt=e.p.rk.t;h+='<div class="rkv-tier"><div class="rkv-th"><b class="rk-t t'+lt+'">'+RKV_TH[lt]+'</b><span>'+esc(rkvTierNote(lt))+'</span><em class="rkv-u">'+(RKV.g==='G'?'Per start':'Per game')+'</em></div><div class="rkv-g">';}
       h+=rkvRow(e);
     });
     h+='</div></div></div>';
