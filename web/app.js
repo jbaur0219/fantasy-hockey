@@ -5241,7 +5241,7 @@ function modal(p){
     +'<div class="pc-id"><b>'+esc(p.n)+'</b><div class="muted">'+sub.join(' &middot; ')+'</div></div>'
     +'<button class="x" id="mx">&times;</button></div>';
   h+=injBox(p,'pc-inj');
-  var pct=UI.pct==='gl'?'gl':'ov';CMP.on=false;
+  var pct=UI.pct==='gl'?'gl':'ov';CMP.on=false;UPD.pc=p.id;
   h+='<div class="pcseg'+(pct==='gl'?' two':'')+'" role="tablist"><i class="th"></i><button type="button" role="tab" data-pct="ov"'+(pct==='ov'?' class="on"':'')+'>Overview</button><button type="button" role="tab" data-pct="gl"'+(pct==='gl'?' class="on"':'')+'>Game log</button></div><div id="pcOv"'+(pct==='gl'?' hidden':'')+'>';
 
   /* headline + plain-English verdict */
@@ -6527,22 +6527,23 @@ document.addEventListener('click',function(e){
 /* ---------- Auto-update: the open app reloads itself when new data or new app code is live ---------- */
 /* The published app has window.FH_CODE (see site_builder.LOADER). It asks version.json every 15 s while open and whenever it
    comes back to the screen.
-   - New data never reloads the page you are reading. It is put in right after you open the app (within 2 minutes, once you
-     have not touched the screen for 4 s). Otherwise it waits for that.
-   - New app code goes in at the next quiet moment (no sheet open, not typing, no touch for 5 s).
+   - New data and new app code go in right away, even mid-task (user, 2026-12-16: "i am fine updating mid task i just was
+     wondering if they could update during the task seemlessly ... this goes for any page"). It only waits out a finger on
+     the screen, an open keyboard or picker, and "Do it in ESPN".
+   - The page you were on comes back exactly: tab, scroll, open sheet (and a player card pushed over it), every field,
+     switch and checkbox, Trade lab and Swap lab picks, segments and open drop-downs (updSnap / updRestore).
    - Never while the app is in the background (2026-11-28): iOS freezes a hidden page soon after you leave, and a reload
      cut off halfway left an empty shell with only the footer. The loader's watchdog (site_builder.LOADER) is the backstop.
    Before reloading it fetches what the new page needs (data.json, or the new app files), so the reload itself is instant,
    and it keeps your tab, scroll and open sections. */
-var UPD={t:0,busy:false,want:null,tm:null,vis:Date.now(),going:false};
+var UPD={t:0,busy:false,want:null,tm:null,vis:Date.now(),going:false,down:0,pc:null};
 function updQuiet(){
   if(document.hidden)return false;   /* never reload in the background: iOS can freeze it halfway and leave an empty page (2026-11-28) */
-  var m=document.getElementById('modal');if(m&&m.classList.contains('open'))return false;
-  var a=document.activeElement;if(a&&/^(INPUT|TEXTAREA|SELECT)$/.test(a.tagName))return false;
-  var idle=Date.now()-UPD.t;
-  var ew=document.getElementById('ew');if(ew&&ew.classList.contains('open'))return false;
-  if(UPD.want&&UPD.want.k==='data')return (Date.now()-UPD.vis<120000||Date.now()-((typeof EW!=='undefined'&&EW.after)||0)<300000)&&idle>4000;
-  return idle>5000;
+  if(UPD.down||Date.now()-UPD.t<1500)return false;           /* a finger on the screen, or a scroll still gliding */
+  var a=document.activeElement;if(a&&/^(INPUT|TEXTAREA|SELECT)$/.test(a.tagName))return false;   /* the keyboard or a picker is up */
+  var ew=document.getElementById('ew');if(ew&&ew.classList.contains('open'))return false;        /* mid "Do it in ESPN" */
+  if(SH.closing_busy||(typeof TR!=='undefined'&&TR.open)||(typeof WM!=='undefined'&&WM.open))return false;
+  return true;
 }
 function updPrep(){                                           /* fetch what the new page needs, so the reload shows it at once */
   var w=UPD.want,keep=function(txt){if(txt){try{sessionStorage.setItem('fh_pre',txt);}catch(e){}}};
@@ -6562,7 +6563,8 @@ function updApply(){
   var done=false,go=function(){
     if(done)return;done=true;
     if(!updQuiet()){UPD.going=false;try{sessionStorage.removeItem('fh_pre');}catch(e){}UPD.tm=setTimeout(updApply,3000);return;}   /* you touched it meanwhile */
-    try{sessionStorage.setItem('fh_upd',JSON.stringify({k:UPD.want.k,v:UPD.want.v,y:window.pageYOffset||0,pw:updPw()}));}catch(e){}
+    var snap={};try{snap=updSnap();}catch(e){}
+    try{sessionStorage.setItem('fh_upd',JSON.stringify({k:UPD.want.k,v:UPD.want.v,y:window.pageYOffset||0,pw:updPw(),s:snap}));}catch(e){}
     location.reload();
   };
   updPrep().then(go,go);setTimeout(go,6000);
@@ -6612,11 +6614,97 @@ function updToast(s){
 }
 function updStart(){
   ['pointerdown','touchstart','keydown','scroll'].forEach(function(ev){document.addEventListener(ev,function(){UPD.t=Date.now();},{passive:true,capture:true});});
-  document.addEventListener('visibilitychange',function(){if(!document.hidden){UPD.vis=Date.now();updCheck();if(UPD.want&&!UPD.going){clearTimeout(UPD.tm);UPD.tm=setTimeout(updApply,3000);}}});
+  document.addEventListener('pointerdown',function(){UPD.down=1;},{passive:true,capture:true});
+  ['pointerup','pointercancel','touchend','touchcancel'].forEach(function(ev){document.addEventListener(ev,function(){UPD.down=0;UPD.t=Date.now();},{passive:true,capture:true});});
+  document.addEventListener('visibilitychange',function(){if(!document.hidden){UPD.vis=Date.now();UPD.down=0;updCheck();if(UPD.want&&!UPD.going){clearTimeout(UPD.tm);UPD.tm=setTimeout(updApply,1500);}}});
   setInterval(function(){if(!document.hidden)updCheck();},15000);
   setTimeout(updCheck,3000);
   var s=null;try{s=JSON.parse(sessionStorage.getItem('fh_upd')||'null');sessionStorage.removeItem('fh_upd');if(s)sessionStorage.setItem('fh_tried',s.v);}catch(e){}
-  if(s){if(s.y){window.scrollTo(0,s.y);requestAnimationFrame(function(){if(Math.abs((window.pageYOffset||0)-s.y)>2)window.scrollTo(0,s.y);});}updToast(s);}
+  if(!s)return;
+  if(s.s)bootSafe(function(){updRestore(s.s);},'updRestore');
+  if(s.y){window.scrollTo(0,s.y);requestAnimationFrame(function(){if(Math.abs((window.pageYOffset||0)-s.y)>2&&!SH.open)window.scrollTo(0,s.y);});}
+  if(s.s&&s.s.sh)bootSafe(function(){updSheet(s.s.sh);},'updSheet');   /* after the page scroll: an open sheet holds the page still */
+  updToast(s);
+}
+/* ---------- Keep your place across an update reload (user, 2026-12-16, Trade lab picks lost mid-trade) ----------
+   updSnap() writes down everything you set on the page just before the reload; updRestore() puts it back on the new page,
+   with no motion, before the first paint you see:
+   - the state of each screen's filters (Roster, Players, Streams, Rankings, Trade finder, Swap lab picks), then those
+     screens are redrawn from it;
+   - every field, switch, checkbox and picker on the page (Trade lab team and both pick lists included), by its id, or by
+     the id of the nearest box around it plus its value or place; a restored one fires its own change so the screen reacts;
+   - Trade lab's Give/Get segment and every open drop-down;
+   - the open sheet: matchup (page, tab, day), game page, Settings or a player card, plus a player card pushed over it,
+     and how far the sheet was scrolled. */
+var UPD_ST={R:function(){return R;},FA:function(){return FA;},ST:function(){return ST;},RKV:function(){return RKV;},TF:function(){return TF;},WI:function(){return WI;}};
+function updKey(el){
+  if(el.id)return '#'+el.id;
+  var p=el.parentElement;while(p&&!p.id)p=p.parentElement;if(!p)return null;
+  var ty=el.tagName==='INPUT'?(el.type||'text').toLowerCase():el.tagName.toLowerCase();
+  if((ty==='checkbox'||ty==='radio')&&el.value&&el.value!=='on')return '#'+p.id+'|'+ty+'|'+(el.name||'')+'|'+el.value;
+  var same=[].filter.call(p.querySelectorAll(el.tagName),function(x){return !x.id&&(x.type||'')===(el.type||'');});
+  return '#'+p.id+'|'+ty+'|@'+same.indexOf(el);
+}
+function updFind(k){
+  if(k.indexOf('|')<0)return document.getElementById(k.slice(1));
+  var q=k.split('|'),p=document.getElementById(q[0].slice(1));if(!p||p.closest('#modal'))return null;
+  if(q[2]&&q[2].charAt(0)==='@'){var ty=q[1],i=+q[2].slice(1),tag=(ty==='select'||ty==='textarea')?ty:'input';
+    var same=[].filter.call(p.querySelectorAll(tag),function(x){return !x.id&&(x.type||tag)===(tag==='input'?ty:x.type);});return same[i]||null;}
+  return [].filter.call(p.querySelectorAll('input'),function(x){return (x.type||'')===q[1]&&(x.name||'')===q[2]&&x.value===q[3];})[0]||null;
+}
+function updSnap(){
+  var o={st:{},f:[],dt:[]};
+  Object.keys(UPD_ST).forEach(function(n){var v=UPD_ST[n](),c={};if(!v)return;
+    Object.keys(v).forEach(function(k){var x=v[k];if(x==null||/^(string|number|boolean)$/.test(typeof x))c[k]=x;});o.st[n]=c;});
+  var wrap=document.querySelector('.wrap')||document.body;
+  [].forEach.call(wrap.querySelectorAll('input,select,textarea'),function(el){
+    if(el.closest('#modal')||el.classList.contains('cbq')||/^(password|hidden|file|button|submit)$/.test(el.type))return;
+    var k=updKey(el);if(!k)return;
+    if(el.type==='checkbox'||el.type==='radio'){if(el.checked!==el.defaultChecked)o.f.push([k,el.checked?1:0]);}
+    else if(el.tagName==='SELECT'){var d=[].filter.call(el.options,function(x){return x.defaultSelected;})[0]||el.options[0];if(!d||el.value!==d.value)o.f.push([k,el.value]);}
+    else if(el.value!==el.defaultValue)o.f.push([k,el.value]);
+  });
+  [].forEach.call(wrap.querySelectorAll('details'),function(d,i){var k=d.parentElement;while(k&&!k.id)k=k.parentElement;
+    if(d.open&&k)o.dt.push([k.id,[].indexOf.call(k.querySelectorAll('details'),d)]);});
+  var gl=document.getElementById('getList');if(gl&&!gl.hidden)o.tls='get';
+  var m=document.getElementById('modal'),bx=m&&m.querySelector('.box');
+  if(SH.open&&bx&&!m.classList.contains('fading')){
+    var has=function(id){return bx.querySelector('#'+id+',[data-shid="'+id+'"]');},sh=null;
+    if(has('muPage'))sh={k:'mu',i:MU.open,t:MU.tab,d:MU.day};
+    else if(has('gmBody'))sh={k:'gm',id:GM.id};
+    else if(bx.classList.contains('st-box'))sh={k:'cfg'};
+    else if(UPD.pc!=null&&bx.querySelector('.pcseg'))sh={k:'p',id:UPD.pc};
+    if(sh){sh.y=bx.scrollTop;if(bx._shl&&UPD.pc!=null&&sh.k!=='p'&&bx._shl.L.querySelector('.pcseg'))sh.top=UPD.pc;o.sh=sh;}
+  }
+  return o;
+}
+function updRestore(o){
+  var redraw={R:'rosterRender',FA:'faRender',ST:'streamsRender',WI:'streamsRender',RKV:'rkvRender',TF:'finderRender'},run={};
+  Object.keys(o.st||{}).forEach(function(n){var v=UPD_ST[n]&&UPD_ST[n](),c=o.st[n];if(!v)return;
+    var ch=false;Object.keys(c).forEach(function(k){if(v[k]!==c[k]){v[k]=c[k];ch=true;}});if(ch)run[redraw[n]]=1;});
+  if(run.finderRender||TF.mode==='t'){delete run.finderRender;bootSafe(function(){tfMode(TF.mode);},'updTF');}
+  var fn={rosterRender:rosterRender,faRender:faRender,streamsRender:streamsRender,rkvRender:rkvRender,finderRender:finderRender};
+  Object.keys(run).forEach(function(k){if(fn[k])bootSafe(fn[k],'upd '+k);});
+  (o.f||[]).forEach(function(x){var el=updFind(x[0]);if(!el)return;   /* one at a time: a restored team pick redraws the list the next ones live in */
+    var ev='change';
+    if(el.type==='checkbox'||el.type==='radio'){if(el.checked===!!x[1])return;el.checked=!!x[1];}
+    else{if(el.value===x[1])return;el.value=x[1];if(el.value!==x[1])return;if(el.tagName!=='SELECT')ev='input';}
+    try{el.dispatchEvent(new Event(ev,{bubbles:true}));if(ev==='input'&&el.tagName!=='SELECT')el.dispatchEvent(new Event('change',{bubbles:true}));}catch(e){}
+  });
+  if(o.tls==='get'){var seg=document.getElementById('tlSeg'),gi=document.getElementById('giveList'),ge=document.getElementById('getList');
+    if(seg&&gi&&ge){seg.classList.add('two');$$('button',seg).forEach(function(b){b.classList.toggle('on',b.getAttribute('data-tls')==='get');});gi.hidden=true;ge.hidden=false;}}
+  (o.dt||[]).forEach(function(x){var k=document.getElementById(x[0]),d=k&&k.querySelectorAll('details')[x[1]];if(d&&!d.open)d.open=true;});
+}
+function updSheet(sh){
+  var rm=RM;RM=true;                                           /* the sheet is simply there, as you left it: no slide-up */
+  try{
+    if(sh.k==='mu'&&D.sb&&D.sb.games&&D.sb.games[sh.i]){muOpen(sh.i);if(sh.t!==MU.tab||sh.d!=null){MU.tab=sh.t||'tn';MU.day=sh.d;muBody();}}
+    else if(sh.k==='gm'&&sh.id)gmOpen(sh.id);
+    else if(sh.k==='cfg')cfgOpen();
+    else if(sh.k==='p'&&ALL[sh.id])modal(ALL[sh.id]);
+    var bx=document.querySelector('#modal .box');if(bx&&sh.y)bx.scrollTop=sh.y;
+    if(sh.top!=null&&ALL[sh.top]&&SH.open)modal(ALL[sh.top]);
+  }finally{RM=rm;}
 }
 
 /* ---------- Live repaint without rebuilding (2026-11-25) ----------
