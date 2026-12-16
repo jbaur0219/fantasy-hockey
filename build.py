@@ -22,6 +22,7 @@ from datetime import datetime, timedelta
 from pathlib import Path
 
 import analyze as A
+import brief as BR
 import core as C
 import dashboard as D
 import dynasty as DY
@@ -329,6 +330,10 @@ def notify_texts(site_data, now_ms, pulse=None):
             out.append(f"{gp['moves_left']} move{'s' if gp['moves_left'] != 1 else ''} left")
         body = [mu["night"], todo, " \u00b7 ".join(out)]
         morning = {"title": mu["title"], "body": "\n".join(x for x in body if x), "url": "./?open=matchup", "tag": "fh-daily"}
+    bl = BR.push_line(site_data.get("brief"))
+    if bl:                                        # Your brief's line (2026-12-16): the push and Today's brief are one note,
+        morning["body"] += ("\n" if mu else " ") + bl  # and tapping it opens Today, where the brief sits under the score
+        morning["url"] = "./"
     nowd = datetime.fromtimestamp(now_ms / 1000, D.et_zone()).strftime("%Y-%m-%d")
     morning["badge"] = len(today) + len(claims) if is_today else 0   # Home Screen icon count (pwa.py service worker)
     morning["day"] = nowd                         # the server sends it at 11 AM that day (server.daily_tick)
@@ -889,6 +894,11 @@ def _main():
     if miss:
         print("  roster skaters without NHL stats:", ", ".join(miss))
     Path("site").mkdir(exist_ok=True)
+    try:                                                    # Your brief (brief.py): an extra, never fails the build
+        site_data["brief"] = BR.brief(site_data, now_ms)
+    except Exception as e:
+        print(f"  brief skipped ({type(e).__name__}: {e})")
+        site_data["brief"] = None
     html_text = SB.render_site(site_data)
     missing = [k for k in REQUIRED if k not in html_text]
     if missing:                                            # never publish a page with a section silently missing

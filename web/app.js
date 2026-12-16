@@ -1374,9 +1374,60 @@ function runTradeIn(){
   else if(size<22)note='<div class="tl-note">You would have '+(22-size)+' open roster spot'+(22-size===1?'':'s')+(wkly()?'':(22-size===1?', counted':', the first counted')+' as a streaming spot worth about '+f(streamVal(),1)+' pts/wk')+'.</div>';
   out.innerHTML='<div class="tl-res">'+tlTile('You',b1,a1,d1)+tlTile(esc(t.name),b2,a2,d2)+'</div>'
     +(po?'<div class="tl-po"><span>In your playoffs</span>You '+delta(po[0])+' &middot; '+esc(t.name)+' '+delta(po[1])+' <span class="muted">pts/wk</span></div>':'')
-    +'<div class="tl-verdict v-'+vc+'">'+esc(v)+'</div>'
+    +tlRead(t,give,get,mine,theirs,b1,a1,myAfter,1+Math.max(0,give.length-get.length),c1,c2,k,u)
     +'<div class="tl-sum"><div><span>You give</span>'+tlNames(give,mine)+'</div><div><span>You get</span>'+tlNames(get,theirs)+'</div></div>'+note
     +'<details class="tl-how"><summary>How this is calculated</summary><div class="muted">Points per week over the rest of the season: each player\'s projected points per game times his team\'s games, using each team\'s best lineup (9 F, 5 D, 1 UTIL, 2 G). Goalies count only the share of games they are expected to start. An injured player counts from his expected return in ESPN (plus a couple of days, since those dates slip), and only out-for-the-season counts as zero. Bench skaters count too, for the 85% of their games that land in an open lineup spot. A roster spot a trade opens counts as a streaming spot: a typical free agent with a game, about 4 games a week, at the 70% of his projection streamers really score (about '+f(streamVal(),1)+' pts/wk). A second open spot holds a typical free agent. '+(D.dyn?'In your '+D.dyn.kind+' league each player\'s next '+(D.dyn.kind==='keeper'?'season':'seasons')+' count too, from his age and draft pick: young players rise, players past 30 fade. ':'')+'It does not know what a manager actually needs, so treat it as a starting point.</div></details>';
+}
+/* ---------- Ryft's read (user, 2026-12-16: "make Ryft like a personal assistant... personally advising trades, and giving
+   insight to free agent adds", picked "B, then A"). The advice in an advisor's voice: one verdict, how sure, the 2-3 reasons
+   that decide it (each from the same math as the numbers above it), and the one thing that would change the call. Written
+   from the app's own numbers, never an AI. Shared by the Trade lab and every add (rrCard). */
+function rrRet(p){var d=new Date(isoMs(p.ret));return RET_MO[d.getUTCMonth()]+'\u00a0'+d.getUTCDate();}
+function rrConf(x,k){x=Math.abs(x);return x>=4*k?'Clear call':(x>=2*k?'Fairly sure':'Close call');}
+function rrCard(o){
+  /* o: {v: verdict, cls: good|bad|even, pill, conf, why: [[tone, bold, line]], risk: [bold, line]} */
+  var h='<div class="rr rr-'+(o.cls||'even')+'"><div class="rr-h"><span class="rr-ic">'+RR_IC+'</span><span>Ryft&rsquo;s read</span>'+(o.conf?'<em>'+esc(o.conf)+'</em>':'')+'</div>';
+  if(o.v)h+='<div class="rr-v">'+esc(o.v)+'</div>';
+  if(o.pill)h+='<div class="rr-p">'+o.pill+'</div>';
+  (o.why||[]).forEach(function(w){h+='<div class="rr-l"><i class="rr-d '+(w[0]||'g')+'"></i><div><b>'+esc(w[1])+'</b>'+(w[2]?'<span>'+esc(w[2])+'</span>':'')+'</div></div>';});
+  if(o.risk)h+='<div class="rr-l rr-r"><i class="rr-d o"></i><div><b>What would change my mind</b><span>'+esc(o.risk)+'</span></div></div>';
+  return h+'</div>';
+}
+var RR_IC='<svg viewBox="0 0 24 24"><path d="M12 3l2.2 5.6L20 11l-5.8 2.4L12 19l-2.2-5.6L4 11l5.8-2.4z"/></svg>';
+function tlRead(t,give,get,mine,theirs,b1,a1,myAfter,kA,c1,c2,k,u){
+  var G=give.map(function(id){return mine.filter(function(p){return p.id===id;})[0];}).filter(Boolean),
+      R=get.map(function(id){return theirs.filter(function(p){return p.id===id;})[0];}).filter(Boolean),why=[],risk='';
+  var v,cls;
+  if(c1>k){v=c2<-3*k?'Great, if they say yes':'I’d take it';cls='good';}
+  else if(c1<-k){v=c2>k?'Ask for more':'I’d pass';cls='bad';}
+  else{v='It’s a wash';cls='even';}
+  var wk=u==='pts/week'?' a week':' a week, with playoffs';
+  /* what each player is worth to YOUR lineup, against a free agent in his spot: in, on your lineup after the deal; out, on
+     today's. In a 1-for-1 the two lines add up to the deal's total exactly. */
+  var ins=R.map(function(p){return {p:p,d:a1-lineupWithFA(myAfter.filter(function(x){return x.id!==p.id;}),kA+1)};}),
+      outs=G.map(function(p){return {p:p,d:b1-lineupWithFA(mine.filter(function(x){return x.id!==p.id;}),2)};});
+  ins.sort(function(a,b){return b.d-a.d;});outs.sort(function(a,b){return b.d-a.d;});
+  var gLeft=mine.filter(function(p){return p.grp==='G'&&give.indexOf(p.id)<0&&p.slot!=='IR'&&!isInj(p);}).concat(R.filter(function(p){return p.grp==='G';}));
+  var A=[],B=[];
+  ins.slice(0,2).forEach(function(x){var p=x.p,r=ltRole(p),L=luckTag(p,false),rd=retDays(p);
+    var line=[f(p.out,1)+' a game'+(r?', '+r:'')];
+    if(rd!=null&&rd>0)line.push('out now, counted from about '+rrRet(p));
+    if(L&&!L.good)line.push('running hot, so this already expects him to cool off');
+    if(L&&L.good)line.push('running cold, so he should pick up');
+    A.push([x.d>0.3?'g':'n',shortName(p.n)+(x.d>0.3?' adds about '+f(x.d,1)+wk:' barely changes your lineup'),line.join('; ')+'.']);});
+  outs.slice(0,2).forEach(function(x){var p=x.p;
+    if(p.grp==='G'&&gLeft.length>=2){B.push(['g','Your goalies still cover both spots',gLeft.slice(0,2).map(function(g){return shortName(g.n);}).join(' and ')+' start most nights, so losing '+shortName(p.n)+(x.d<-0.3?' frees a spot worth about '+f(-x.d,1)+wk+' more to you as a streaming spot.':(x.d<0.3?' costs you almost nothing.':' costs about '+f(x.d,1)+wk+'.'))]);return;}
+    var L=luckTag(p,true);
+    B.push([x.d>1.5*k?'o':'g','Losing '+shortName(p.n)+(x.d<-0.3?' frees a spot worth '+f(-x.d,1)+wk+' more':(x.d<0.3?' costs almost nothing':' costs about '+f(x.d,1)+wk)),(L?L.w+': '+L.why:(p.grp==='G'?'You’d be down to '+gLeft.length+' healthy goalie'+(gLeft.length===1?'':'s')+'.':f(p.out,1)+' a game for you now.'))]);});
+  /* will they say yes: the same cut-offs as the verdict the lab always gave */
+  var C=c1>k?[c2>=-k?'g':'o',c2>k?'Helps them too':(c2>=-k?'About even for them':'They’d lose about '+f(-c2,1)+wk),c2>=-k?'So they might say yes.':'Expect a no unless they badly need what you send.']:null;
+  why=[A[0],B[0],C].concat(A.slice(1),B.slice(1)).filter(Boolean).slice(0,3);
+  /* the one thing that would flip it */
+  var inj=ins.filter(function(x){var d=retDays(x.p);return d!=null&&d>0;})[0];
+  if(G.some(function(p){return p.grp==='G';})&&gLeft.length<=2&&c1>-k)risk='If '+(gLeft[0]?shortName(gLeft[0].n):'your starter')+' gets hurt, you’re a goalie short. Ask for a backup goalie back, or keep a third one.';
+  else if(inj)risk='If '+shortName(inj.p.n)+'’s return slips past '+rrRet(inj.p)+', the edge shrinks.';
+  else if(Math.abs(c1)<2*k&&c1>k)risk='It’s close enough that one hot or cold month flips it.';
+  return rrCard({v:v,cls:cls,conf:rrConf(c1,k),why:why,risk:risk});
 }
 /* ---------- trading block + trade finder ---------- */
 var TF={id:null,q:'',team:'',mode:'p'};
@@ -1899,6 +1950,32 @@ function mvFacts(m){
   if(m.ir)L.push('<span>'+esc(String(m.drop.n).split(' ').slice(-1)[0])+' stays on your roster</span>');
   else if(m.lt)L.push(m.lt.v==='none'?'<span>No long-term cost</span>':'<span class="'+(m.lt.v==='real'?'warn':'')+'">'+(m.lt.v==='small'?'Small':'Real')+' long-term cost ('+f(m.lt.pts,1)+')</span>');
   return L.length?'<div class="rx-n mv-facts">'+L.join('')+'</div>':'';
+}
+/* Ryft's read on an add (2026-12-16, see tlRead): the reasons that decide the move as an advisor would say them, plus the
+   one thing that would change the call. The rest of the reasons stay one tap further, under More reasons. */
+function mvRead(m){
+  var A=(m.why_add||[]).slice(),Dr=(m.why_drop||[]).slice(),why=[],risk='',add=ALL[m.add.id]||m.add,last=String(m.drop.n).split(' ').pop();
+  /* lead with where the points come from (empty slots / games), then his role, then the drop's side */
+  var fill=A.filter(function(x){return /^Fills an empty|lineup spot you already fill/.test(x);})[0],
+      gm=A.filter(function(x){return /left this week:/.test(x);})[0],
+      role=A.filter(function(x){return x!==fill&&x!==gm;})[0];
+  function split(x){var i=x.indexOf(': ');return i>0&&i<40?[x.slice(0,i),x.slice(i+2)]:[x,''];}
+  if(gm)why.push(['g',split(gm)[0],fill||split(gm)[1]]);
+  else if(fill)why.push(['g',fill,'']);
+  /* "Alex Ovechkin is on the second line and first power play for WSH (F2-PP1)." -> "On the second line and ..." */
+  if(role)why.push(['g',role.replace(/^.*? is on the /,'On the ').replace(/\s*\([^)]*\)\.?$/,'.'),'']);
+  if(Dr[0])why.push(['n',m.ir?'Why IR':'Why drop '+last,Dr[0]]);
+  var used=[gm,fill,role,Dr[0]];
+  /* the flip side */
+  var rd=retDays(ALL[m.drop.id]||m.drop),inj=add.inj&&add.inj!=='ACTIVE';
+  if(inj)risk='He’s listed '+injLabel(add.inj).toLowerCase()+'. If he’s ruled out, skip this one.';
+  else if(m.lt&&!m.ir&&m.lt.v==='real')risk='It costs about '+f(m.lt.pts,1)+' later on. If you care more about the coming weeks than this one, keep '+last+'.';
+  else if(rd!=null&&rd>0&&!m.ir)risk=last+' is due back '+rrRet(ALL[m.drop.id]||m.drop)+'. If that date holds and you have room, think twice about dropping him.';
+  var g=m.gain||0,conf=cMode()?'':(m.close?'Close call':(g>=3?'Clear call':(g>=1.5?'Fairly sure':'Close call')));
+  var rest=A.filter(function(x){return used.indexOf(x)<0;}).concat(Dr.slice(1)),lt=ltLines(m);
+  var more=(rest.length||lt.length)?'<details class="pc-det rr-more"><summary>More reasons</summary><ul class="why">'+rest.concat(lt).map(function(x){return '<li>'+esc(x)+'</li>';}).join('')+'</ul></details>':'';
+  if(!why.length)return more;
+  return rrCard({conf:conf,why:why,risk:risk})+more;
 }
 function reasonsHtml(m){
   var h='';
@@ -2779,7 +2856,7 @@ function gpRow(m,o){
     +(m.swapped?'<div class="rx-n">Instead of dropping '+esc(m.swapped)+', who you chose to keep.</div>':'')
     +(m.waiver?'<div class="rx-n warn">He is on waivers: put the claim in the day before.</div>':'')
     +mvFacts(m)
-    +(((m.why_add&&m.why_add.length)||(m.why_drop&&m.why_drop.length)||ltLines(m).length)?'<details class="pc-det"><summary>Full reasons</summary>'+reasonsHtml(m)+'</details>':'')
+    +mvRead(m)
     +'<div class="rx-act">'+(m.ir?'':keepBtn(m.drop))+cmpBtn(m.add,m.drop)+(o.week?'<button type="button" class="gbtn2" data-go="moves/plan">Whole week</button>':'')+'</div>'
     +'</div></div>';
 }
@@ -3434,6 +3511,7 @@ function uiToday(){
     :((H.level&&H.level!=='ok'&&H.items&&H.items.length)?H.items[0]+(H.level==='bad'?' Double-check a move before you make it until it is back.':''):'');
   if(fi>=n){
     h+='<div class="sec"><div class="grp"><div class="row"><span class="ric ok">'+SF.check+'</span><div class="row-m"><div class="row-t">You\'re set for this week</div><div class="row-s">Every game day has started. Next week\'s plan shows up after the next update.</div></div></div></div></div>';
+    h=h.slice(0,nxAt)+bfHtml()+h.slice(nxAt);
     h+=pzRivalHtml();uiPut('Today',h,{v:'today',s:'main',c:0});glCount(document.getElementById('s-today-main'));appBadge(0);return;
   }
   var lk=C.lock[fi],S=D.sb,si=S&&S.dates?S.dates.indexOf(C.dates[fi]):-1,dk=C.dates[fi];
@@ -3498,7 +3576,7 @@ function uiToday(){
   if(isToday&&!gl.length)h+='<div class="row"><span class="ric gy">'+SF.clock+'</span><div class="row-m"><div class="row-s">None of your goalies play</div></div></div>';
   h+='</div><div class="sec-f">Lineup changes are made in '+pfN()+' &middot; updated '+esc(String(D.updated||'').replace(/^.*?,\s*/,''))+'</div></div>';
   h=h.slice(0,nxAt)+tdNext(cl.map(function(m){return 'Claim '+lastName(m.add.n);}).concat(all.map(function(m){return 'Add '+lastName(m.add.n);}),
-    fx.map(function(x){return 'Start '+lastName(x.b.n);})),isToday,lk,tdDayWord(fi))+h.slice(nxAt);
+    fx.map(function(x){return 'Start '+lastName(x.b.n);})),isToday,lk,tdDayWord(fi))+bfHtml()+h.slice(nxAt);
   h+=pzRivalHtml();
   uiPut('Today',h,{v:'today',s:'main',c:0});
   try{tdAllDone(false);}catch(e){}
@@ -4737,7 +4815,7 @@ function pzLine(){
 /* On Today the line under the large title is the greeting (your team and record are on the scoreboard right below);
    every other tab keeps "team · record" */
 function pzHead(){var el=document.querySelector('#lhead .lh-sub');if(!el)return;
-  var html=UI.view==='today'?(function(){var n=pzFirst(pzName()),l=pzLine();
+  var html=UI.view==='today'?(function(){var n=pzFirst(pzName()),l=bfHas('week')?'':pzLine();
     return '<span class="pz-hi"><b>'+esc(pzHello()+(n?', '+n:''))+'</b>'+(l?'<span>'+esc(l)+'</span>':'')+'</span>';})():esc(D.me)+' &middot; '+esc(D.rec);
   if(el.innerHTML!==html)el.innerHTML=html;}
 var PZ_ME=0;
@@ -4756,6 +4834,21 @@ function pzRank(t){var P=D.playoffs||{},sd=P.seeds||{},T=(D.teams||[]).slice();i
   var i=T.indexOf(t);return i<0?null:i+1;}
 /* Today's rival row: who they play, their score and win chance, their season. Tap opens that matchup. When the rival is
    your own opponent the scoreboard already shows it, so the row is skipped and the scoreboard says "Rivalry week". */
+/* Your brief (2026-12-16, brief.py): Ryft's short note under the scoreboard: the week's story, one free agent worth a
+   look (his name opens his card, the call stays yours), one thing about your roster. Numbers the scoreboard and To do
+   already show are never repeated here. The same note's top line is in the morning push. */
+function bfItems(){var B=D.brief;return (B&&B.items)||[];}
+function bfHas(k){return bfItems().some(function(x){return x.k===k;});}
+function bfHtml(){
+  var I=bfItems();if(!I.length)return '';
+  var at=D.brief.at?'As of '+etTime(D.brief.at):'';
+  var h='<div class="sec bf"><div class="rr bf-c"><div class="rr-h"><span class="rr-ic">'+RR_IC+'</span><span>Your brief</span>'+(at?'<em>'+esc(at)+'</em>':'')+'</div>';
+  I.forEach(function(x,i){
+    var b=esc(x.b);
+    if(x.id&&ALL[x.id])b=b.replace(esc(ALL[x.id].n),'<a class="pl" data-noav="1" data-id="'+x.id+'">'+esc(ALL[x.id].n)+'</a>');
+    h+='<div class="rr-l bf-l"><span class="bf-n bf-'+esc(x.k)+'">'+(i+1)+'</span><div><b>'+b+'</b>'+(x.t?'<span>'+esc(x.t)+'</span>':'')+'</div></div>';});
+  return h+'</div></div>';
+}
 function pzRivalHtml(){
   var t=pzRivalTeam(),me=apMe();if(!t)return '';
   var S=D.sb,gi=-1;if(S&&S.games)S.games.forEach(function(g,i){if(gi<0&&(g.a===t.id||g.b===t.id))gi=i;});
