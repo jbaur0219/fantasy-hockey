@@ -330,6 +330,7 @@ def notify_texts(site_data, now_ms, pulse=None):
         body = [mu["night"], todo, " \u00b7 ".join(out)]
         morning = {"title": mu["title"], "body": "\n".join(x for x in body if x), "url": "./?open=matchup", "tag": "fh-daily"}
     nowd = datetime.fromtimestamp(now_ms / 1000, D.et_zone()).strftime("%Y-%m-%d")
+    morning["badge"] = len(today) + len(claims) if is_today else 0   # Home Screen icon count (pwa.py service worker)
     morning["day"] = nowd                         # the server sends it at 11 AM that day (server.daily_tick)
     if clock and clock.get("dates") and clock["dates"][0] == nowd and clock.get("lock") and clock["lock"][0]:
         morning["lock"] = clock["lock"][0]        # ...or 90 minutes before an earlier first puck drop
@@ -337,7 +338,7 @@ def notify_texts(site_data, now_ms, pulse=None):
     if today and is_today:
         reminder = {"title": "Ryft \u00b7 moves lock " + (dl or "soon"),
                     "body": f"Still to do{' before ' + dl if dl else ''}: " + "; ".join(line(x) for x in today[:3]) + ".",
-                    "url": "./", "tag": "fh-reminder"}
+                    "url": "./", "tag": "fh-reminder", "badge": len(today) + len(claims)}
     return morning, reminder
 
 

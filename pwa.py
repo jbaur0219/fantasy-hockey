@@ -112,6 +112,12 @@ self.addEventListener('activate', function (e) {
 self.addEventListener('push', function (e) {
   var d = {};
   try { d = e.data ? e.data.json() : {}; } catch (x) { d = { body: e.data ? e.data.text() : '' }; }
+  // the Home Screen icon count of today's to-do (build.py puts "badge" on the morning push and the pre-game reminder);
+  // other pushes leave it alone. iPhone needs alerts allowed, which a push already means.
+  if (typeof d.badge === 'number') {
+    try { var b = d.badge > 0 ? self.navigator.setAppBadge && self.navigator.setAppBadge(d.badge) : self.navigator.clearAppBadge && self.navigator.clearAppBadge();
+          if (b && b.catch) b.catch(function () {}); } catch (x) {}
+  }
   e.waitUntil(self.registration.showNotification(d.title || 'Ryft', {
     body: d.body || '', icon: 'icon-192-v5.png', badge: 'icon-192-v5.png', tag: d.tag || 'fh-daily', data: { url: d.url || './' }
   }));

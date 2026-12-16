@@ -200,6 +200,8 @@ class Alerts(unittest.TestCase):
         self.assertIn("5 moves left this week", morning["body"])
         self.assertIn("Connor Brown", reminder["body"])
         self.assertNotIn("Yamamoto", reminder["body"])           # tomorrow's move waits for tomorrow
+        self.assertEqual(morning["badge"], 2)                    # Home Screen icon count: today's two moves
+        self.assertEqual(reminder["badge"], 2)
 
     def test_no_reminder_without_moves_today(self):
         from datetime import datetime
@@ -209,6 +211,7 @@ class Alerts(unittest.TestCase):
             morning, reminder = B.notify_texts({"clock": clock, "gameplan": {"moves": []}}, now)
         self.assertIsNone(reminder)
         self.assertIn("No move to make today.", morning["body"])
+        self.assertEqual(morning["badge"], 0)                    # nothing today clears the icon count
 
 
 if __name__ == "__main__":
