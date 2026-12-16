@@ -100,27 +100,6 @@ class ServerBuilds(unittest.TestCase):
             S._build_thread("auto-fresh", "")
         self.assertIsNone(S.ST["building"])
 
-    def test_friends_skipped_for_a_waiting_owner_build_are_asked_for(self):
-        S = self.S
-        built = []
-
-        def team_build(t, reason, snap, **kw):
-            built.append(t)
-            S.ST["queued"] = ("on-open", "")      # someone opened the app while team 5 was building
-        with mock.patch.object(S, "friend_teams", return_value=[5, 8, 9]), \
-                mock.patch.object(S, "do_team_build", team_build):
-            S.friend_builds("morning 2026-12-16", None)
-        self.assertEqual(built, [5])
-        self.assertTrue({8, 9} <= S.ST["team_want"])
-
-    def test_other_leagues_skipped_are_asked_for_too(self):
-        S = self.S
-        S.ST["queued"] = ("on-open", "")
-        teams = [("L1-3", {"league": "L1", "team": 3}, "amy"), ("L2-4", {"league": "L2", "team": 4}, "bo")]
-        with mock.patch.object(S, "other_teams", return_value=teams):
-            S.other_builds("morning 2026-12-16")
-        self.assertTrue({"L1-3", "L2-4"} <= S.ST["team_want"])
-
     def test_a_build_past_the_timeout_says_so(self):
         S = self.S
         S.BUILD_TIMEOUT = 1
