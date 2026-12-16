@@ -604,10 +604,15 @@ PROMO_AGAIN_DAYS = 21        # the same player is never pushed twice within thre
 ALERT_PREFS = "alert_prefs.json"
 
 
+DAILY_HOURS = (8, 9, 10, 11, 12, 13, 14)   # Settings > Alerts > Daily update: when the morning push may arrive
+
+
 def alert_prefs(team=None):
-    """Settings > Alerts switches for this team. Line promotions are on unless turned off."""
+    """Settings > Alerts switches for this team. Line promotions are on unless turned off; the daily update comes at
+    the hour picked in Settings (user, 2026-12-16: "a choice of when the daily alert arrives"), 11 AM unless changed."""
     st = read_json(tdir(team) / ALERT_PREFS, {}) or {}
-    return {"promo": st.get("promo", True) is not False}
+    hr = st.get("hour")
+    return {"promo": st.get("promo", True) is not False, "hour": hr if hr in DAILY_HOURS else DAILY_HOUR}
 
 
 def promo_alert(pr, seen, team=None):
@@ -672,14 +677,15 @@ def daily_keep(work, team=None):
         log(f"daily push not kept: {type(e).__name__}: {e}")
 
 
-def daily_due(pl, now, early_ok=False):
-    """Is this morning text due now? It must be today's; due at DAILY_HOUR, or DAILY_LEAD_MIN before an earlier first
-    puck; never after DAILY_LAST_HOUR. early_ok: a pre-game build asks whether it's owed at all today."""
+def daily_due(pl, now, early_ok=False, hour=None):
+    """Is this morning text due now? It must be today's; due at the team's chosen hour (DAILY_HOUR unless changed in
+    Settings), or DAILY_LEAD_MIN before an earlier first puck; never after DAILY_LAST_HOUR. early_ok: a pre-game build
+    asks whether it's owed at all today."""
     if not isinstance(pl, dict) or pl.get("day") != now.strftime("%Y-%m-%d") or now.hour >= DAILY_LAST_HOUR:
         return False
     if early_ok:
         return True
-    due = now.replace(hour=DAILY_HOUR, minute=0, second=0, microsecond=0)
+    due = now.replace(hour=DAILY_HOUR if hour is None else hour, minute=0, second=0, microsecond=0)
     if pl.get("lock"):
         due = min(due, datetime.fromtimestamp(pl["lock"] / 1000 - DAILY_LEAD_MIN * 60, now.tzinfo))
     return now >= due
@@ -691,7 +697,7 @@ def daily_send(team, early_ok=True, now=None):
     separate move reminder, so an early-game day still gets one push."""
     now = now or et_now()
     rec = read_json(tdir(team) / DAILY_FILE)
-    if not isinstance(rec, dict) or not daily_due(rec.get("p"), now, early_ok):
+    if not isinstance(rec, dict) or not daily_due(rec.get("p"), now, early_ok, alert_prefs(team)["hour"]):
         return False
     sent_f = DATA / DAILY_SENT
     sent = read_json(sent_f, {}) or {}
@@ -2209,6 +2215,14 @@ class Handler(BaseHTTPRequestHandler):
             st = read_json(tdir(team) / ALERT_PREFS, {}) or {}
             if "promo" in body:
                 st["promo"] = bool(body.get("promo"))
+            if "hour" in body:
+                try:
+                    hr = int(body.get("hour"))
+                except (TypeError, ValueError):
+                    hr = None
+                if hr not in DAILY_HOURS:
+                    return self.json(dict(alert_prefs(team), ok=False, error="Pick one of the listed times."), 400)
+                st["hour"] = hr
             d = tdir(team)
             d.mkdir(parents=True, exist_ok=True)
             write_atomic(d / ALERT_PREFS, json.dumps(st))

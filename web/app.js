@@ -2522,7 +2522,7 @@ function showTab(n){
   if(!same){sn.setAttribute('data-v',v);sn.innerHTML=V.subs.length>1?'<div class="thumb"></div>'+V.subs.map(function(y){return '<button type="button" data-go="'+v+'/'+y.id+'">'+y.label+'</button>';}).join(''):'';}
   $$('button',sn).forEach(function(b){b.classList.toggle('on',b.getAttribute('data-go')===v+'/'+s);});
   glThumb(same&&UI.booted);
-  var lt=document.getElementById('lhT'),gt=document.getElementById('gnT');if(lt)lt.textContent=V.label;if(gt)gt.textContent=V.label;
+  var lt=document.getElementById('lhT'),gt=document.getElementById('gnT');if(lt)lt.textContent=V.label;if(gt)gt.textContent=V.label;pzHead();
   glLens(UI.booted&&pv!==v);
   if(moved)glEnter(document.getElementById('s-'+v+'-'+s),dir);
   try{history.replaceState(null,'','#'+v+(V.subs.length>1?'/'+s:''));}catch(e){}
@@ -3275,6 +3275,7 @@ function uiToday(){
   if(!C)return;
   var fi=LK.first(),n=C.labels.length,isToday=fi<n&&C.dates[fi]===etToday();
   var age=C.built?(Date.now()-C.built)/3600000:0,H=D.health||{};
+  pzHead();pzSync();
   /* scoreboard */
   if(M&&(M.cats||M.solo)){h+=cBoard(M);}
   else if(M){
@@ -3284,7 +3285,7 @@ function uiToday(){
     /* tap the scoreboard for the full head-to-head sheet (same one as League > Matchups) */
     h+='<section class="sb'+(mi>=0?' tap':'')+'" style="--h1:'+h1+';--h2:'+h2+'"'
       +(mi>=0?' data-mu="'+mi+'" role="button" tabindex="0" aria-label="Open your matchup: '+esc(me)+' '+f(N.me,1)+', '+esc(op)+' '+f(N.opp,1)+'"':'')+'>'
-      +'<div class="sb-top">'+(N.over?'':'<span class="sb-live"></span>')+(mp?'Week '+mp+' &middot; ':'')+(N.over?'No games left':M.days_left+' day'+(M.days_left===1?'':'s')+' left')+'</div>'
+      +'<div class="sb-top">'+(N.over?'':'<span class="sb-live"></span>')+(mp?'Week '+mp+' &middot; ':'')+(pzRivalWeek(M)?'Rivalry week &middot; ':'')+(N.over?'No games left':M.days_left+' day'+(M.days_left===1?'':'s')+' left')+'</div>'
       +'<div class="sb-row">'
       +'<div class="sb-tm"><div class="mono" style="--h:'+h1+'">'+esc(initials(me))+muImg(todayTeam(true))+'</div><div class="sb-n">'+esc(me)+'</div><div class="sb-r">'+esc(D.rec)+'</div></div>'
       +'<div class="sb-sc"><span class="num'+(lead?'':' dim')+'" data-cu="'+N.me+'" data-dec="1">'+f(N.me,1)+'</span><span class="sb-d"></span><span class="num'+(lead?' dim':'')+'" data-cu="'+N.opp+'" data-dec="1">'+f(N.opp,1)+'</span></div>'
@@ -3303,7 +3304,7 @@ function uiToday(){
     :((H.level&&H.level!=='ok'&&H.items&&H.items.length)?H.items[0]+(H.level==='bad'?' Double-check a move before you make it until it is back.':''):'');
   if(fi>=n){
     h+='<div class="sec"><div class="grp"><div class="row"><span class="ric ok">'+SF.check+'</span><div class="row-m"><div class="row-t">You\'re set for this week</div><div class="row-s">Every game day has started. Next week\'s plan shows up after the next update.</div></div></div></div></div>';
-    uiPut('Today',h,{v:'today',s:'main',c:0});glCount(document.getElementById('s-today-main'));return;
+    h+=pzRivalHtml();uiPut('Today',h,{v:'today',s:'main',c:0});glCount(document.getElementById('s-today-main'));return;
   }
   var lk=C.lock[fi],S=D.sb,si=S&&S.dates?S.dates.indexOf(C.dates[fi]):-1,dk=C.dates[fi];
   /* a move whose add is already on your roster is made, whatever the plan says (user 2026-12-09, Wennberg) */
@@ -3367,6 +3368,7 @@ function uiToday(){
   h+='</div><div class="sec-f">Lineup changes are made in '+pfN()+' &middot; updated '+esc(String(D.updated||'').replace(/^.*?,\s*/,''))+'</div></div>';
   h=h.slice(0,nxAt)+tdNext(cl.map(function(m){return 'Claim '+lastName(m.add.n);}).concat(all.map(function(m){return 'Add '+lastName(m.add.n);}),
     fx.map(function(x){return 'Start '+lastName(x.b.n);})),isToday,lk,tdDayWord(fi))+h.slice(nxAt);
+  h+=pzRivalHtml();
   uiPut('Today',h,{v:'today',s:'main',c:0});
   glCount(document.getElementById('s-today-main'));
 }
@@ -4269,6 +4271,8 @@ var CFG_IC={
   book:['#8e8e93',CFG_G('<path d="M12 6.5C10 5 7 4.5 4 5v13.5c3-.5 6 0 8 1.5 2-1.5 5-2 8-1.5V5c-3-.5-6 0-8 1.5zM12 6.5V20"/>')],
   hour:['#ff9500',CFG_G('<path d="M7 3.5h10M7 20.5h10M8 3.5c0 4.5 8 4.5 8 8.5s-8 4-8 8.5M16 3.5c0 4.5-8 4.5-8 8.5"/>')],
   up:['#34c759',CFG_G('<path d="M12 19V5M6 11l6-6 6 6"/>')],
+  clock:['#ff9500',CFG_G('<circle cx="12" cy="12" r="8.5"/><path d="M12 7.5V12l3 2"/>')],
+  rival:['#ff3b30',CFG_G('<path d="M5 19l9.5-9.5M14.5 6.5l3 3M4 4l3 1 12 12 1 3-3-1L5 7z"/>')],
   pulse:['#34c759',CFG_G('<path d="M3 12h4l2.5-6 5 12 2.5-6h4"/>')],
   palette:['#1a8cff',CFG_G('<circle cx="12" cy="12" r="8.5"/><path d="M12 3.5a8.5 8.5 0 0 0 0 17z" fill="currentColor"/>')],
   appicon:['#2c2c2e',CFG_G('<rect x="4.5" y="4.5" width="15" height="15" rx="4"/><path d="M9 15.5l3-7 3 7"/>')],
@@ -4340,11 +4344,14 @@ function cfgHtml(){
   var al=cfgAlerts();
   var pr=CFG.apr;
   h+=cfgSec('Alerts',cfgRow('Alerts on this phone','<span class="st-v">'+esc(al)+'</span>',{ic:cfgIc('bell')})
+    +(al==='On'&&pr&&pr.hour!=null?cfgRow('Daily update','<span class="st-v">'+esc(pzHour(pr.hour))+'</span>',{tag:'button',attr:' data-set="dhour"',go:1,ic:cfgIc('clock')}):'')
     +(al==='On'&&pr?'<label class="row st-r st-hi">'+cfgIc('up')+'<div class="row-m"><div class="row-t">Line promotions</div></div><input type="checkbox" id="prSw"'+(pr.promo?' checked':'')+'></label>':'')
     +(al==='On'?cfgRow('<span class="st-blue">Send a test alert</span>','<span class="st-v" id="stTest"></span>',{tag:'button',attr:' data-set="test"',cls:'st-ind'}):''),
     al==='Blocked'?'Turn them back on in iPhone Settings, Notifications, Ryft.':(al==='Off'?'Turn them on from the card on Today.':(al==='Not set up'?'Add the app to your Home Screen (Share, Add to Home Screen) and open it from there to get alerts.'
       :(pr?'Line promotions: one alert when a good free agent moves up to a top-six line or the first power-play unit, so you can take a look. At most one a day.'+(CFG.prErr?' <span class="st-red">'+esc(CFG.prErr)+'</span>':''):''))));
-  h+=cfgSec('League',cfgRow('League type','<span class="st-v">'+esc(lkName(lkNow()))+'</span>',{tag:'button',attr:' data-set="kind"',go:1,ic:cfgIc('hour')}),
+  var rv=pzRivalTeam();
+  h+=cfgSec('League',cfgRow('League type','<span class="st-v">'+esc(lkName(lkNow()))+'</span>',{tag:'button',attr:' data-set="kind"',go:1,ic:cfgIc('hour')})
+    +((D.teams||[]).length>2?cfgRow('Rival','<span class="st-v">'+esc(rv?rv.name:'None')+'</span>',{tag:'button',attr:' data-set="rival"',go:1,ic:cfgIc('rival')}):''),
     lkNow()==='redraft'?'':'The app also looks at the next seasons for this league.');
   var lv=cfgHealth();
   h+=cfgSec('Help',cfgRow('Take the tour','',{tag:'button',attr:' data-set="tour"',go:1,ic:cfgIc('tour')})
@@ -4531,9 +4538,21 @@ function cfgPage(k){
     h+='<div class="st-t">League type</div>';
     h+=cfgSec('',[['auto','Automatic','Read from your league: '+lkName(R.read||'redraft')],['redraft','Redraft','Everyone is drafted again next season'],
         ['keeper','Keeper','You keep a few players each season'],['dynasty','Dynasty','You keep your whole roster year to year']].map(function(o){
-      return cfgRow(esc(o[1]),cur===o[0]?'<span class="st-ok"><svg viewBox="0 0 28 28"><path class="s" d="M7 14.6l4.6 4.6L21.2 9.2"/></svg></span>':'',{tag:'button',attr:' data-lk="'+o[0]+'"',sub:esc(o[2])});}).join(''),
+      return cfgRow(esc(o[1]),cur===o[0]?CFG_OK:'',{tag:'button',attr:' data-lk="'+o[0]+'"',sub:esc(o[2])});}).join(''),
       CFG.lkErr?'<span class="st-red">'+esc(CFG.lkErr)+'</span>':(CFG.lk&&CFG.lk!==(R.set?R.kind:'auto')?'Updating your advice. It takes a minute or two.'
         :'Keeper and dynasty leagues also count the next seasons, from age and draft pick: players worth keeping are never suggested as stream drops, and the Trade lab weighs the long run.'));
+  }else if(k==='dhour'){
+    var hr=(CFG.apr&&CFG.apr.hour)||11;
+    h+='<div class="st-t">Daily update</div>';
+    h+=cfgSec('',PZ_HOURS.map(function(x){return cfgRow(esc(pzHour(x))+(x===11?' <span class="st-v">(default)</span>':''),hr===x?CFG_OK:'',{tag:'button',attr:' data-dh="'+x+'"'});}).join(''),
+      CFG.dhErr?'<span class="st-red">'+esc(CFG.dhErr)+'</span>':'Your score, last night and today’s moves, once a day at this time (Eastern). On days the first game starts earlier, it comes 90 minutes before puck drop.');
+  }else if(k==='rival'){
+    var me=apMe(),cur=pzRival();
+    h+='<div class="st-t">Rival</div>';
+    h+=cfgSec('',cfgRow('None',cur==null?CFG_OK:'',{tag:'button',attr:' data-rv=""'})
+      +(D.teams||[]).filter(function(t){return !me||t.id!==me.id;}).map(function(t){
+        return cfgRow(esc(t.name),cur===t.id?CFG_OK:'',{tag:'button',attr:' data-rv="'+t.id+'"',sub:esc([t.rec,pzRank(t)?cfgOrd(pzRank(t)):''].filter(Boolean).join(' · '))});}).join(''),
+      'Today shows how your rival is doing this week. Only on this phone, and nothing changes in your league.');
   }else if(k==='terms'){
     h+='<div class="st-t">What the terms mean</div>'+cfgSec('',CFG_TERMS.filter(function(t){return pfIsEspn()||t[0]!=='Do it in ESPN';}).map(function(t){return cfgRow('<b>'+esc(t[0])+'</b>','',{sub:esc(t[1]),cls:'st-term'});}).join(''));
   }else{
@@ -4543,6 +4562,63 @@ function cfgPage(k){
   }
   return h+'</div>';
 }
+/* Personal touches (user, 2026-12-16, "just run them all" on: a "Good evening, Jack" greeting on Today with a line about
+   your week, a choice of when the daily alert arrives, and a rival tag that tracks one league rival).
+   The greeting uses the phone's clock and your account's first name (kept on the phone so it draws at once). The rival is
+   kept per phone and per team (fh_rival:<league>:<your team id>); Today shows their matchup this week under your own. */
+var CFG_OK='<span class="st-ok"><svg viewBox="0 0 28 28"><path class="s" d="M7 14.6l4.6 4.6L21.2 9.2"/></svg></span>';
+var PZ_HOURS=[8,9,10,11,12,13,14];
+function pzHour(h){return h===12?'Noon':((h%12)||12)+(h<12?' AM':' PM');}
+function pzName(){try{return localStorage.getItem('fh_name')||'';}catch(e){return '';}}
+function pzFirst(n){var w=String(n||'').trim().split(/[\s._@-]+/)[0]||'';return /^[A-Za-z][A-Za-z']{0,14}$/.test(w)?w.charAt(0).toUpperCase()+w.slice(1):'';}
+function pzHello(){var h=new Date().getHours();return h>=4&&h<12?'Good morning':(h>=12&&h<17?'Good afternoon':'Good evening');}
+/* one plain line about the week, never a number the scoreboard right under it already shows */
+function pzLine(){
+  var M=D.matchup;if(!M)return '';
+  var N=(M.cats||M.solo)?null:muNowMine(),mp=D.gameplan&&D.gameplan.mp;
+  if(N&&N.over)return N.me>N.opp?'You won '+(mp?'week '+mp:'this week')+'. Enjoy it.':(N.me<N.opp?(mp?'Week '+mp:'This week')+' is done. Fresh start next week.':(mp?'Week '+mp:'This week')+' ended in a tie.');
+  var pw=N?N.pw:M.p_win;if(pw==null)return '';
+  return pw>=0.8?'You’re in control this week.':pw>=0.6?'You’re ahead. Keep the pressure on.':pw>0.4?'It’s a coin flip. Every start counts.':pw>0.2?'You’re behind, but there’s time.':'Uphill this week. Moves can still swing it.';
+}
+/* On Today the line under the large title is the greeting (your team and record are on the scoreboard right below);
+   every other tab keeps "team · record" */
+function pzHead(){var el=document.querySelector('#lhead .lh-sub');if(!el)return;
+  var html=UI.view==='today'?(function(){var n=pzFirst(pzName()),l=pzLine();
+    return '<span class="pz-hi"><b>'+esc(pzHello()+(n?', '+n:''))+'</b>'+(l?'<span>'+esc(l)+'</span>':'')+'</span>';})():esc(D.me)+' &middot; '+esc(D.rec);
+  if(el.innerHTML!==html)el.innerHTML=html;}
+var PZ_ME=0;
+function pzSync(){if(PZ_ME)return;PZ_ME=1;
+  fetch('/api/me',{cache:'no-store',credentials:'same-origin'}).then(function(r){return r.ok?r.json():null;}).then(function(j){
+    var n=j&&j.user&&j.user.name;if(!n||n===pzName())return;
+    try{localStorage.setItem('fh_name',n);}catch(e){}
+    pzHead();
+  }).catch(function(){});}
+function pzRivKey(){var me=apMe();return 'fh_rival:'+(D.league||'')+':'+(me?me.id:'');}
+function pzRival(){try{var v=localStorage.getItem(pzRivKey());return v==null||v===''?null:+v;}catch(e){return null;}}
+function pzRivalSet(id){try{if(id==null)localStorage.removeItem(pzRivKey());else localStorage.setItem(pzRivKey(),String(id));}catch(e){}}
+function pzRivalTeam(){var id=pzRival(),me=apMe(),t=null;if(id==null||(me&&id===me.id))return null;(D.teams||[]).forEach(function(x){if(x.id===id)t=x;});return t;}
+function pzRank(t){var P=D.playoffs||{},sd=P.seeds||{},T=(D.teams||[]).slice();if(T.length<2)return null;
+  var bySeed=T.every(function(x){return sd[x.id];});T.sort(function(a,b){return bySeed?sd[a.id]-sd[b.id]:((b.w-a.w)||(b.pf-a.pf));});
+  var i=T.indexOf(t);return i<0?null:i+1;}
+/* Today's rival row: who they play, their score and win chance, their season. Tap opens that matchup. When the rival is
+   your own opponent the scoreboard already shows it, so the row is skipped and the scoreboard says "Rivalry week". */
+function pzRivalHtml(){
+  var t=pzRivalTeam(),me=apMe();if(!t)return '';
+  var S=D.sb,gi=-1;if(S&&S.games)S.games.forEach(function(g,i){if(gi<0&&(g.a===t.id||g.b===t.id))gi=i;});
+  var sub=[],right='';
+  if(gi>=0){var g=muG(S.games[gi],S),a=g.a===t.id,oid=a?g.b:g.a;if(me&&oid===me.id)return '';
+    var ts=a?g.as:g.bs,os=a?g.bs:g.as,w=muWin(g),wp=a?w.a:w.b,ov=muOver();
+    sub.push('vs '+muTeam(oid).name);
+    right='<span class="pz-r"><span class="pz-sc"><b'+(ts<os?' class="dim"':'')+'>'+f(ts,1)+'</b><i></i><b'+(os<ts?' class="dim"':'')+'>'+f(os,1)+'</b></span>'
+      +'<small>'+(ov?(ts>os?'Won':ts<os?'Lost':'Tied'):wp+'% to win')+'</small></span>';
+  }else sub.push('No matchup this week');
+  var rk=pzRank(t),mr=me?pzRank(me):null,ss=[rk?cfgOrd(rk):'',t.rec||''].filter(Boolean).join(', ')+(rk&&mr?(rk<mr?' · ahead of you':' · behind you'):'');
+  return '<div class="sec pz-rv"><div class="sec-h"><span>Rival</span>'+(ss?'<span class="sec-r">'+esc(ss)+'</span>':'')+'</div><div class="grp"><'+(gi>=0?'button type="button" data-mu="'+gi+'"':'div')+' class="row">'+muMono(t)
+    +'<div class="row-m"><div class="row-t">'+esc(t.name)+'</div><div class="row-s">'+esc(sub.join(' · '))+'</div></div>'+right+(gi>=0?'<span class="rchev">'+SF.chev+'</span></button>':'</div>')+'</div></div>';
+}
+function pzRivalWeek(M){var t=pzRivalTeam();return !!(t&&M&&(M.opp_id===t.id||M.opp_name===t.name));}
+function pzPaint(k){var st=document.querySelector('#modal.open .st-box .st');
+  if(st&&!st.querySelector('.st-acct')){var x=document.createElement('div');x.innerHTML=cfgPage(k);uiMorph(st,x.querySelector('.st').innerHTML);}}
 function cfgShow(html,dir){SH.dir=dir||null;var bx=sheetShow(html);if(bx)bx.classList.add('st-box');cfgWire();return bx;}
 function cfgOpen(back){
   cfgShow(cfgHtml(),back?'l':null);
@@ -4585,7 +4661,7 @@ function cfgWire(){
   if(ps&&!ps._w){ps._w=1;ps.addEventListener('change',function(){var on=ps.checked;ps.disabled=true;CFG.prErr='';
     fetch('/api/alerts/prefs',{method:'POST',credentials:'same-origin',headers:{'Content-Type':'application/json'},body:JSON.stringify({promo:on})})
       .then(function(r){return r.json().catch(function(){return {error:'The server didn’t answer properly.'};});})
-      .then(function(j){ps.disabled=false;if(j&&j.ok){CFG.apr={promo:j.promo};}else{ps.checked=!on;CFG.prErr=(j&&j.error)||'Couldn’t change it.';}cfgRepaint();})
+      .then(function(j){ps.disabled=false;if(j&&j.ok){CFG.apr={promo:j.promo,hour:j.hour};}else{ps.checked=!on;CFG.prErr=(j&&j.error)||'Couldn’t change it.';}cfgRepaint();})
       .catch(function(){ps.disabled=false;ps.checked=!on;CFG.prErr='No connection.';cfgRepaint();});});}
   var sw=document.getElementById('phSw');
   if(sw&&!sw._w){sw._w=1;sw.addEventListener('change',function(){UI.photos=sw.checked;try{localStorage.setItem('fh_photos',UI.photos?'on':'off');}catch(x){}uiPhotos();});}
@@ -4626,6 +4702,15 @@ document.addEventListener('click',function(e){
         CFG.sw=null;CFG.swErr=(j&&j.error)||'Couldn’t switch.';cfgRepaint();})
       .catch(function(){CFG.sw=null;CFG.swErr='No connection.';cfgRepaint();});
     return;}
+  var rvb=e.target&&e.target.closest&&e.target.closest('#modal [data-rv]');
+  if(rvb){var rid=rvb.getAttribute('data-rv');pzRivalSet(rid===''?null:+rid);pzPaint('rival');uiToday();return;}
+  var dh=e.target&&e.target.closest&&e.target.closest('#modal [data-dh]');
+  if(dh){var hv=+dh.getAttribute('data-dh'),was0=CFG.apr?CFG.apr.hour:11;CFG.apr=Object.assign({},CFG.apr||{},{hour:hv});CFG.dhErr='';pzPaint('dhour');
+    fetch('/api/alerts/prefs',{method:'POST',credentials:'same-origin',headers:{'Content-Type':'application/json'},body:JSON.stringify({hour:hv})})
+      .then(function(r){return r.json().catch(function(){return {ok:false,error:'The server didn’t answer properly.'};});})
+      .then(function(j){if(j&&j.ok){CFG.apr={promo:j.promo,hour:j.hour};}else{CFG.apr.hour=was0;CFG.dhErr=(j&&j.error)||'Couldn’t change it.';}pzPaint('dhour');})
+      .catch(function(){CFG.apr.hour=was0;CFG.dhErr='No connection.';pzPaint('dhour');});
+    return;}
   var lk=e.target&&e.target.closest&&e.target.closest('#modal [data-lk]');
   if(lk){var kd=lk.getAttribute('data-lk'),was=CFG.lk;CFG.lk=kd;CFG.lkErr='';lkPaint();
     fetch('/api/league-kind',{method:'POST',credentials:'same-origin',headers:{'Content-Type':'application/json'},body:JSON.stringify({kind:kd})})
@@ -4637,6 +4722,8 @@ document.addEventListener('click',function(e){
   var k=t.getAttribute('data-set');
   if(k==='terms'||k==='health'||k==='add'||k==='kind'){CFG.lkErr='';cfgShow(cfgPage(k),'r');return;}
   if(k==='acc'){cfgShow(cfgPage('acc'),'r');return;}
+  if(k==='dhour'){CFG.dhErr='';cfgShow(cfgPage('dhour'),'r');return;}
+  if(k==='rival'){cfgShow(cfgPage('rival'),'r');return;}
   if(k==='icon'){CFG.icMsg='';cfgShow(cfgPage('icon'),'r');return;}
   if(k==='nhl'){cfgShow(cfgPage('nhl'),'r');return;}
   if(k==='lookback'){cfgShow(cfgPage('acc'),'l');return;}
