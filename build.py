@@ -317,7 +317,7 @@ def notify_texts(site_data, now_ms, pulse=None):
     h = site_data.get("health") or {}
     if h.get("level") == "bad":
         parts.append("Warning: " + " ".join(h.get("items", [])[:1]))
-    morning = {"title": f"Fantasy Hockey \u00b7 {label}", "body": " ".join(parts), "url": "./", "tag": "fh-daily"}
+    morning = {"title": f"Ryft \u00b7 {label}", "body": " ".join(parts), "url": "./", "tag": "fh-daily"}
     if mu:                                        # one push a day: the matchup, with today's to-do in the middle
         safe = float(m["p_win"]) >= C.SAFE_WIN and int(m.get("days_left", 99)) <= C.SAFE_DAYS   # ease off late, as the plan does
         nxt = None if today else next((x for x in moves if first_open is None or x.get("t", 0) > first_open), None)
@@ -335,7 +335,7 @@ def notify_texts(site_data, now_ms, pulse=None):
         morning["lock"] = clock["lock"][0]        # ...or 90 minutes before an earlier first puck drop
     reminder = None
     if today and is_today:
-        reminder = {"title": "Fantasy Hockey \u00b7 moves lock " + (dl or "soon"),
+        reminder = {"title": "Ryft \u00b7 moves lock " + (dl or "soon"),
                     "body": f"Still to do{' before ' + dl if dl else ''}: " + "; ".join(line(x) for x in today[:3]) + ".",
                     "url": "./", "tag": "fh-reminder"}
     return morning, reminder
@@ -392,7 +392,7 @@ def injury_alerts(site_data, now_ms):
             body = f"{head} {act} ({mv['add']['tm']}) {when} ({L.gain_text(mv['gain'])})."
         else:
             body = f"{head} No pickup beats keeping him this week, so no move is needed."
-        out[str(p["id"])] = {"title": f"Fantasy Hockey \u00b7 {p['n']} {INJURY_WORD[p['inj']].replace('is ', '')}",
+        out[str(p["id"])] = {"title": f"Ryft \u00b7 {p['n']} {INJURY_WORD[p['inj']].replace('is ', '')}",
                              "body": body, "url": "./", "tag": f"fh-injury-{p['id']}"}
     # Back from injury (user, 2026-12-04): a player still in an IR spot who is no longer OUT / IR / suspended. The server
     # pushes once per new key, so this fires the first build he shows up healthy, with the in-app alert's wording.
@@ -400,7 +400,7 @@ def injury_alerts(site_data, now_ms):
         if p.get("slot") != "IR" or p.get("inj") in INJURY_WORD or p.get("irn"):
             continue
         txt = next((a["t"] for a in site_data.get("alerts") or [] if a.get("t", "").startswith(f"{p['n']} is healthy")), None)
-        out[f"back-{p['id']}"] = {"title": f"Fantasy Hockey \u00b7 {p['n']} is back",
+        out[f"back-{p['id']}"] = {"title": f"Ryft \u00b7 {p['n']} is back",
                                   "body": txt or f"{p['n']} is healthy but still in an IR spot. Move him into your lineup.",
                                   "url": "./", "tag": f"fh-back-{p['id']}"}
     return out
@@ -446,7 +446,7 @@ def extra_alerts(site_data, now_ms):
                     f" ({L.gain_text(pv['gain'])}): " + "; ".join(parts) + more + ".")
         else:
             body = f"Next week starts tomorrow. {first}No move is worth making yet; check again Monday morning."
-        out["lookahead"] = {"mp": wp["mp"], "title": "Fantasy Hockey \u00b7 Next week's plan", "body": body}
+        out["lookahead"] = {"mp": wp["mp"], "title": "Ryft \u00b7 Next week's plan", "body": body}
     out["playoffs"] = playoff_alert(site_data, now_ms)
     out["promo"] = promo_state(site_data)
     return out
@@ -508,10 +508,10 @@ def playoff_alert(site_data, now_ms):
     dld = datetime.fromtimestamp(dl / 1000, D.et_zone()) if dl else None
     if dld and (dld.date() - now.date()).days == 1:
         t = dld.strftime("%-I:%M %p")
-        return {"key": f"eve-{dld.date().isoformat()}", "title": "Fantasy Hockey \u00b7 Trade deadline tomorrow",
+        return {"key": f"eve-{dld.date().isoformat()}", "title": "Ryft \u00b7 Trade deadline tomorrow",
                 "body": f"Trades close tomorrow at {t}. {tip}"}
     when = f" Trade deadline: {dld.strftime('%a %b %-d')}." if dld else ""
-    return {"key": f"open-{P['from']}", "title": "Fantasy Hockey \u00b7 Playoff trades",
+    return {"key": f"open-{P['from']}", "title": "Ryft \u00b7 Playoff trades",
             "body": f"Your playoffs are Weeks {W[0]['mp']}-{W[-1]['mp']} ({_short_day(W[0]['d0'])} to "
                     f"{_short_day(W[-1]['d1'])}).{when} {tip} More in League > Trade lab."}
 

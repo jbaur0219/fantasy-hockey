@@ -56,7 +56,7 @@ def main():
             et_hour = datetime.now(scheduler.ET).hour
             print(f"last successful live build: {age:.1f} h ago")
             if age > STALE_HOURS and not alerted and 9 <= et_hour <= 21:
-                alert("Fantasy Hockey: site is not updating",
+                alert("Ryft: site is not updating",
                       f"The site has not updated in {age:.0f} hours. ESPN login cookies may have expired; "
                       "check the Actions tab on GitHub.")
                 alerted = True

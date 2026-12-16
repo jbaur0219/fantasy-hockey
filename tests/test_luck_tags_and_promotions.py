@@ -114,7 +114,7 @@ class PromoAlertTests(unittest.TestCase):
         self.S.promo_alert(self.st(True, "second line and first power-play unit"), seen)
         self.assertEqual(len(self.sent), 1)
         t, b, tag = self.sent[0]
-        self.assertEqual(t, "Fantasy Hockey · Jiri Kulich moves up")
+        self.assertEqual(t, "Ryft · Jiri Kulich moves up")
         self.assertEqual(b, "Jiri Kulich (BUF, C) is now on the second line and first power-play unit, up from the third "
                             "line. He's a free agent in your league, rostered in 12% of leagues, 3 games in the next 7 "
                             "days. Worth a look?")

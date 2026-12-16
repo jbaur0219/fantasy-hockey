@@ -6,7 +6,7 @@ and make changes in their own team (Do it in ESPN, Autopilot) with their login, 
 How a person connects (the page is /connect/espn, server.py):
   - ESPN has no sign-in for other apps, and its password login is behind a captcha. What ESPN's own site keeps after you
     sign in is two cookies, espn_s2 and SWID, and both can be read by a script on an espn.com page (checked live
-    2026-12-10). So the page gives the person a "Connect to Fantasy Hockey" bookmark: they open ESPN Fantasy (already
+    2026-12-10). So the page gives the person a "Connect to Ryft" bookmark: they open ESPN Fantasy (already
     signed in on their phone or computer), tap the bookmark, and ESPN's page sends them straight back to /connect/espn
     with the two values after the '#' (never sent to any server but ours, never in a server log).
   - The bookmark carries a connect token (connect_token) that names the account, because on an iPhone the home-screen
@@ -336,7 +336,7 @@ function steps(){return ios?[
   {g:'paste',t:'Paste the code into it',s:'Swap the bookmark’s address for the code.',x:path([chip('Bookmarks',BOOK),chip('Edit'),chip('Connect'),q('Paste over the address'),chip('Done')]),b:'<button class="btn" id="nx">Next</button>'},
   {g:'tap',t:'Tap it on ESPN',s:'Sign in to ESPN Fantasy, type <b>Connect</b> in the address bar and tap the bookmark. You’ll land right back here.',b:'<a class="btn" href="https://fantasy.espn.com/hockey/" target="_blank" rel="noopener">Open ESPN Fantasy</a>'}
 ]:[
-  {g:'bookmark',t:'Drag this to your bookmarks bar',s:'No bookmarks bar? Press Ctrl+Shift+B, or Cmd+Shift+B on a Mac.',x:'<div class="ctr"><a class="bm" id="bm" href="#" draggable="true">'+BOOK+'Connect to Fantasy Hockey</a></div>',b:'<button class="btn" id="nx">Next</button>'},
+  {g:'bookmark',t:'Drag this to your bookmarks bar',s:'No bookmarks bar? Press Ctrl+Shift+B, or Cmd+Shift+B on a Mac.',x:'<div class="ctr"><a class="bm" id="bm" href="#" draggable="true">'+BOOK+'Connect to Ryft</a></div>',b:'<button class="btn" id="nx">Next</button>'},
   {g:'tap',t:'Click it on ESPN',s:'Sign in to ESPN Fantasy, then click the bookmark. You’ll land right back here.',b:'<a class="btn" href="https://fantasy.espn.com/hockey/" target="_blank" rel="noopener">Open ESPN Fantasy</a>'}
 ];}
 function go(i,dir){var L=steps();step=Math.max(0,Math.min(i,L.length-1));var st=L[step],pr='<div class="prog">';
@@ -394,7 +394,7 @@ function pick(j){
   draw();
 }
 function done(n){show('done',H('check','You’re all set',(n?'Added '+n+' team'+(n>1?'s':'')+'. ':'')+'The app can now make changes in your ESPN team when you tap one, and Autopilot can set your lineup.'
-  +(ios&&!navigator.standalone?' Open Fantasy Hockey from your Home Screen to carry on.':''),'green'),'<a class="btn" href="/">Open the App</a>',1);}
+  +(ios&&!navigator.standalone?' Open Ryft from your Home Screen to carry on.':''),'green'),'<a class="btn" href="/">Open the App</a>',1);}
 var hs=new URLSearchParams(location.hash.replace(/^#/,''));
 if(hs.get('s2')&&hs.get('swid')){var s2=hs.get('s2'),sw=hs.get('swid');history.replaceState(null,'',location.pathname+location.search);send(s2,sw);}
 else{show('wait',H('link','Connect ESPN',''),'');
