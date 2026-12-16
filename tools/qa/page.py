@@ -22,7 +22,7 @@ if not SNAP.exists():
 if "--fresh" in sys.argv or not DATA.exists():
     work = OUT / "work"
     shutil.rmtree(work, ignore_errors=True)
-    shutil.copytree(ROOT, work, ignore=shutil.ignore_patterns(".git", "__pycache__", "site"))
+    shutil.copytree(ROOT, work, ignore=shutil.ignore_patterns(".git", "__pycache__", "site", "native"))
     subprocess.run(["sh", "tools/replay.sh", str(SNAP), "", str(OUT / "full.html")], cwd=work, check=True,
                    stdout=subprocess.DEVNULL)
     h = (OUT / "full.html").read_text(encoding="utf-8")
