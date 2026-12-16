@@ -6509,9 +6509,13 @@ function gmStake(e){
   var net=a-b,op=(M&&M.opp_name)||'Them',ph=pairHues(todayTeam(true),todayTeam(false,M)),h1=ph[0],h2=ph[1];
   var tot=a+b,w=tot>0?Math.round(a/tot*100):(na||nb?Math.round(na/(na+nb)*100):50);
   var big=Math.abs(net)<0.05?'Even':(net>0?'+':'−')+f(Math.abs(net),1);
-  var lbl=pre?(Math.abs(net)<0.05?'An even game for your matchup':(net>0?'Projected edge for you in this game':'Projected edge for '+op+' in this game'))
-    :(e.st==='post'?(Math.abs(net)<0.05?'Even in this game':(net>0?'You won this game':op+' won this game'))
-      :(Math.abs(net)<0.05?'Even so far':(net>0?'You’re ahead in this game':op+' is ahead in this game')));
+  /* the headline already says "Even" or the margin, so the line beside it adds what the headline can't:
+     both sides' points when even, who is ahead or won otherwise. Never the same word twice. */
+  var even=Math.abs(net)<0.05,post=e.st==='post';
+  var lbl=even?(Math.abs(a)<0.05?(pre?'No projected points either way':(post?'Nobody scored for either side':'No fantasy points yet'))
+      :(pre?'Both projected for '+f(a,1):(post?f(a,1)+' points each':f(a,1)+' points each so far')))
+    :pre?(net>0?'Projected edge for you in this game':'Projected edge for '+op+' in this game')
+    :(post?(net>0?'You won this game':op+' won this game'):(net>0?'You’re ahead in this game':op+' is ahead in this game'));
   return '<div class="sec gm-stake" data-k="stake"><div class="grp gm-sk" style="--h1:'+h1+';--h2:'+h2+'">'
     +'<div class="gm-skt"><b class="'+(net>0.05?'up':(net<-0.05?'dn':''))+'">'+big+'</b><span>'+esc(lbl)+'</span></div>'
     +'<div class="wp-bar gm-bar" style="'+wpVars(Math.max(4,Math.min(96,w)))+'"><i class="a"></i><i class="b"></i></div>'
