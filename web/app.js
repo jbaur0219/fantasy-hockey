@@ -1645,7 +1645,7 @@ function luckLines(r){
 }
 function sugRow(r){
   var net=r.get.length-r.give.length,note=net>0?'You would need to drop '+net:(net<0?(wkly()?'Opens a roster spot':'Frees a streaming spot, worth +'+f(withROS(streamVal),1)):'');
-  return '<div class="tf-card"><div class="tf-top"><span class="tf-kind">'+r.kind+'</span><span class="tf-tm">'+esc(r.team.name)+'</span>'+(r.blk?'<i class="tag">on block</i>':'')+(needHelp(r)?'<i class="tag tf-ndt">Helps your '+NEED_W[teamNeeds().weak]+'</i>':'')+'</div>'
+  return '<div class="tf-card"><div class="tf-top"><span class="tf-kind">'+r.kind+'</span><span class="tf-tm" role="button" data-tp="'+r.team.id+'">'+esc(r.team.name)+'</span>'+(r.blk?'<i class="tag">on block</i>':'')+(needHelp(r)?'<i class="tag tf-ndt">Helps your '+NEED_W[teamNeeds().weak]+'</i>':'')+'</div>'
     +'<div class="tf-cols"><div><div class="tf-lb">You give</div>'+tfSide(r.give,true)+'</div><div><div class="tf-lb">You get</div>'+tfSide(r.get,false)+'</div></div>'+luckLines(r)
     +'<div class="tf-bot"><div class="tf-nums"><div>You '+delta(r.d1)+' <span class="tf-sep">&middot;</span> Them '+delta(r.d2)+'</div>'
     +'<div class="muted">Points a week'+(note?' &middot; '+note:'')+'</div>'
@@ -1805,6 +1805,7 @@ function tfTeamRender(){
   var k=String(t.id)+(poOn()?'p':'');
   if(!TFC[k]){out.innerHTML='<div class="tf-none">Looking for deals with '+esc(t.name)+'…</div>';setTimeout(function(){if($('#tfTeamPick').value===id){teamDeals(t);tfTeamRender();}},30);return;}
   var N=teamNeeds(),only=!!(TF.only&&N.weak),S=tfPick(TFC[k],only),h=needsHtml(t.id);
+  h='<button type="button" class="tp-more tp-see" data-tp="'+t.id+'">'+muMono(t,'mono-s')+'<span>See '+esc(t.name)+'\u2019s team</span><span class="rchev">'+SF.chev+'</span></button>'+h;
   if(N.weak)h+='<label class="tf-only"><span>Only deals that help your '+NEED_W[N.weak]+'</span><input type="checkbox" id="tfOnly"'+(only?' checked':'')+'></label>';
   if(S.yes.length)h+='<div class="tfh">They\'d likely say yes</div><div class="tf-sub">Better for you, and it doesn\'t cost them.</div>'+S.yes.map(sugRow).join('');
   if(S.lean.length)h+='<div class="tfh">Leans your way</div><div class="tf-sub">Costs them a little, so they may want a small sweetener.</div>'+S.lean.map(sugRow).join('');
@@ -1893,7 +1894,7 @@ function leagueRender(){
   $('#leagueTbl').innerHTML='<div class="st-g"><div class="st-hd"><span>Team</span><span class="st-c">PF</span><span class="st-c st-cr">W-L-T</span></div>'
     +rows.map(function(r,i){
     return (spots&&i===spots?'<div class="st-po" role="separator"><span>Playoff line</span></div>':'')
-      +'<div class="st-r'+(r.me?' me':'')+(spots&&i>=spots?' out':'')+'"><span class="st-n">'+(i+1)+'</span>'+muMono(r,'mono-s')
+      +'<div class="st-r tap'+(r.me?' me':'')+(spots&&i>=spots?' out':'')+'" role="button" tabindex="0" data-tp="'+r.id+'"><span class="st-n">'+(i+1)+'</span>'+muMono(r,'mono-s')
       +'<span class="st-b"><span class="st-nm">'+stName(r.name)+'</span><span class="st-s">Power #'+r.pr+'</span></span>'
       +'<span class="st-c">'+f(r.pf,1)+'</span><span class="st-c st-cr st-rec">'+esc(r.rec)+'</span></div>';}).join('')+'</div>'
     +'<p class="st-ft">'+(spots?'The top '+spots+' make the playoffs'+(P.byes?' and the top '+(P.byes>1?P.byes+' get byes':'seed gets a bye'):'')+'. ':'')
@@ -4913,6 +4914,135 @@ function pzRivalHtml(){
   return '<div class="sec pz-rv"><div class="sec-h"><span>Rival</span>'+(ss?'<span class="sec-r">'+esc(ss)+'</span>':'')+'</div><div class="grp"><'+(gi>=0?'button type="button" data-mu="'+gi+'"':'div')+' class="row">'+muMono(t)
     +'<div class="row-m"><div class="row-t">'+esc(t.name)+'</div><div class="row-s">'+esc(sub.join(' · '))+'</div></div>'+right+(gi>=0?'<span class="rchev">'+SF.chev+'</span></button>':'</div>')+'</div></div>';
 }
+/* ---------- team page (user, 2026-12-16: "a team view page for each [team in] my league... clicking on a team within a
+   matchup or in standings opens up their individual team page. Shows their league rankings"). One sheet per team, opened
+   from Standings, the matchup sheet's team names and Trade finder deals; pushed over the matchup when opened from there.
+   Hero: place, record, streak, points a week for and against, the all-play record and one plain line on whether the
+   record flatters them (user picked "A and C" over win/loss bars, 2026-12-16). Then what changes a decision: how you stack up
+   against them (series, next meeting), their week, where their lineup is deep or thin (the Trade finder's group ranks),
+   their recent pickups and the roster with rest-of-season points a week.
+   All from data the build already has (D.teams, D.lsch from the league fetch, D.acq, D.sb): no new request. */
+function tpTeam(id){id=+id;for(var i=0;i<(D.teams||[]).length;i++)if(D.teams[i].id===id)return D.teams[i];return null;}
+/* every finished week of a team, oldest first: {mp, opp, pf, pa, r:'W'|'L'|'T'} */
+function tpWeeks(id){
+  var o=[];(D.lsch||[]).forEach(function(m){if(!m[5]||(m[1]!==id&&m[2]!==id))return;var h=m[1]===id;
+    o.push({mp:m[0],opp:h?m[2]:m[1],pf:h?m[3]:m[4],pa:h?m[4]:m[3],r:m[5]===3?'T':((m[5]===1)===h?'W':'L')});});
+  return o.sort(function(a,b){return a.mp-b.mp;});
+}
+/* season numbers from every finished week: points for and against a week (league rank), and the all-play record: how
+   the team would do if it played every other team every week, the fairest read of how good it really is */
+function tpSeason(id){
+  var wk={};(D.lsch||[]).forEach(function(m){if(!m[5])return;(wk[m[0]]=wk[m[0]]||{})[m[1]]=[m[3],m[4]];wk[m[0]][m[2]]=[m[4],m[3]];});
+  var T={};Object.keys(wk).forEach(function(k){var w=wk[k],ids=Object.keys(w);ids.forEach(function(a){var o=T[a]=T[a]||{pf:0,pa:0,n:0,aw:0,al:0,at:0};
+    o.pf+=w[a][0];o.pa+=w[a][1];o.n++;ids.forEach(function(b){if(b===a)return;var x=w[a][0],y=w[b][0];if(x>y)o.aw++;else if(x<y)o.al++;else o.at++;});});});
+  var ids=Object.keys(T);if(!T[id])return null;
+  function rk(fn,desc){var v=ids.map(function(k){return {k:k,v:fn(T[k])};}).sort(function(a,b){return desc?b.v-a.v:a.v-b.v;});for(var i=0;i<v.length;i++)if(+v[i].k===+id)return i+1;}
+  var o=T[id],ap=function(q){return (q.aw+q.at/2)/Math.max(1,q.aw+q.al+q.at);};
+  return {ppw:o.pf/o.n,ppwR:rk(function(q){return q.pf/q.n;},1),paw:o.pa/o.n,pawR:rk(function(q){return q.pa/q.n;},1),
+    aw:o.aw,al:o.al,at:o.at,apR:rk(ap,1),xw:ap(o)*o.n,n:o.n,teams:ids.length};
+}
+function tpStreak(W){if(!W.length)return '';var r=W[W.length-1].r,n=0;for(var i=W.length-1;i>=0&&W[i].r===r;i--)n++;return r+n;}
+function tpPower(t){var r=(D.teams||[]).map(function(x){return {id:x.id,v:lineup(x.players)};}).sort(function(a,b){return b.v-a.v;});
+  for(var i=0;i<r.length;i++)if(r[i].id===t.id)return i+1;return null;}
+function tpGame(id){var S=D.sb,gi=-1;if(S&&S.games)S.games.forEach(function(g,i){if(gi<0&&(g.a===id||g.b===id))gi=i;});return gi;}
+function tpHero(t,W){
+  var rk=pzRank(t),n=(D.teams||[]).length,st=tpStreak(W),pw=tpPower(t),rv=pzRivalTeam(),me=apMe();
+  var tags=(t.me?'<i class="tp-tag">You</i>':'')+(rv&&rv.id===t.id?'<i class="tp-tag rv">Rival</i>':'');
+  var SS=tpSeason(t.id);
+  function sc(k,v,s){return '<div class="tp-c"><div class="tp-k">'+k+'</div><div class="tp-v tp-v2">'+v+'</div>'+(s?'<div class="tp-s">'+s+'</div>':'')+'</div>';}
+  var low='';
+  if(SS)low='<div class="tp-st tp-st2">'+sc('Pts / wk',f(SS.ppw,1),pcOrd(SS.ppwR)+' most')+sc('Against',f(SS.paw,1),pcOrd(SS.pawR)+' most')+sc('All-play',SS.aw+'-'+SS.al,pcOrd(SS.apR)+' best')+'</div>';
+  if(SS){var lk=t.w-SS.xw,line;
+    var nw=Math.round(Math.abs(lk));
+    if(lk>=1)line='<b>Their record flatters them.</b> They\u2019ve won about '+nw+' more game'+(nw===1?'':'s')+' than their scoring earns.';
+    else if(lk<=-1)line='<b>Better than their record.</b> Their scoring has earned about '+nw+' more win'+(nw===1?'':'s')+' than they have.';
+    else line='<b>Their record is fair.</b> They\u2019ve won about as often as their scoring earns.';
+    if(t.me)line=line.replace('than their record','than your record').replace('Their record flatters them','Your record flatters you').replace('Their record','Your record').replace('They\u2019ve','You\u2019ve').replace('their scoring','your scoring').replace('Their scoring','Your scoring').replace('than they have','than you have');
+    low+='<div class="tp-read"><span class="rr-ic">'+(typeof RR_IC!=='undefined'?RR_IC:'')+'</span><div>'+line+'</div></div>';}
+
+  function cell(k,v,s){return '<div class="tp-c"><div class="tp-k">'+k+'</div><div class="tp-v">'+v+'</div>'+(s?'<div class="tp-s">'+s+'</div>':'')+'</div>';}
+  return '<section class="sb tp-hero" style="--h1:'+teamHue(t)+';--h2:'+((teamHue(t)+40)%360)+'">'
+    +'<div class="tp-id">'+muMono(t)+'<div class="tp-nm"><b>'+stName(t.name)+'</b><span>'+tags+(pw?'Power #'+pw+' of '+n:'')+'</span></div></div>'
+    +'<div class="tp-st">'+cell('Place',rk?pcOrd(rk):'–',rk?'of '+n:'')+cell('Record',esc(t.rec||'–'),'')+cell('Streak',st||'–','')+'</div>'
+    +low+'<div class="sb-ft"><span>Points for</span><b>'+f(t.pf,1)+'</b>'+(me&&!t.me?'<span>&middot; you</span><b>'+f(me.pf,1)+'</b>':'')+'</div></section>';
+}
+/* this week: their matchup (yours too when it's them), opens the matchup sheet */
+function tpWeekHtml(t){
+  var S=D.sb,gi=tpGame(t.id);if(gi<0)return '';
+  var g=muG(S.games[gi],S),a=g.a===t.id,o=muTeam(a?g.b:g.a),ts=a?g.as:g.bs,os=a?g.bs:g.as,w=muWin(g),wp=a?w.a:w.b,ov=muOver(),me=apMe();
+  var vsMe=me&&o.id===me.id;
+  return '<div class="sec tp-sec"><div class="sec-h"><span>This week</span>'+(vsMe?'<span class="sec-r">Against you</span>':'')+'</div><div class="grp"><button type="button" class="row tp-wkrow" data-tpmu="'+gi+'">'+muMono(o)
+    +'<div class="row-m"><div class="row-t">vs '+esc(o.name)+'</div><div class="row-s">'+(ov?(ts>os?'Won':ts<os?'Lost':'Tied'):wp+'% to win')+'</div></div>'
+    +'<span class="pz-sc"><b'+(ts<os?' class="dim"':'')+'>'+f(ts,1)+'</b><i></i><b'+(os<ts?' class="dim"':'')+'>'+f(os,1)+'</b></span><span class="rchev">'+SF.chev+'</span></button></div></div>';
+}
+/* you against them: the season series, each meeting, and when you meet next */
+function tpVsHtml(t,W){
+  var me=apMe();if(!me||t.me)return '';
+  var mine=W.filter(function(w){return w.opp===me.id;}),cur=D.sb&&D.sb.mp,nx=null;
+  (D.lsch||[]).forEach(function(m){if(!m[5]&&m[0]>(cur||0)&&((m[1]===t.id&&m[2]===me.id)||(m[2]===t.id&&m[1]===me.id))&&(nx==null||m[0]<nx))nx=m[0];});
+  var ww=0,ll=0,tt=0;mine.forEach(function(w){if(w.r==='L')ww++;else if(w.r==='W')ll++;else tt++;});   /* their loss is your win */
+  var h='<div class="sec tp-sec"><div class="sec-h"><span>You vs them</span></div><div class="grp tp-vs">'
+    +'<div class="tp-ser"><div><div class="tp-k">Season series</div><div class="tp-v">'+ww+'-'+ll+(tt?'-'+tt:'')+'</div></div>'
+    +'<div class="tp-nx"><div class="tp-k">Next meeting</div><div class="tp-nxv">'+(nx?'Week '+nx:(tpGame(t.id)>=0&&D.sb.games[tpGame(t.id)]&&(D.sb.games[tpGame(t.id)].a===me.id||D.sb.games[tpGame(t.id)].b===me.id)?'This week':'Not scheduled'))+'</div></div></div>';
+  mine.slice(-3).reverse().forEach(function(w){var you=w.r==='L'?'Won':w.r==='W'?'Lost':'Tied';
+    h+='<div class="tp-mt"><span class="tp-res '+(w.r==='L'?'w':w.r==='W'?'l':'')+'">'+you.charAt(0)+'</span><span class="tp-mtw">Week '+w.mp+'</span><span class="tp-mts">'+f(w.pa,1)+' <i>-</i> '+f(w.pf,1)+'</span></div>';});
+  if(!mine.length)h+='<div class="tp-mt tp-none">You haven\'t played them yet this season.</div>';
+  return h+'</div></div>';
+}
+/* where their lineup is deep and thin: the Trade finder's group ranks, for this team */
+function tpGroupsHtml(t){
+  var N=teamNeeds(),G=['F','D','G'].filter(function(g){return N.g[g]&&N.g[g].rk[t.id];});if(!G.length)return '';
+  var n=N.g[G[0]].n,rk={};G.forEach(function(g){rk[g]=N.g[g].rk[t.id];});
+  var best=G.slice().sort(function(a,b){return rk[a]-rk[b];})[0],worst=G.slice().sort(function(a,b){return rk[b]-rk[a];})[0];
+  var h='<div class="sec tp-sec"><div class="sec-h"><span>Lineup strength</span><span class="sec-r">League rank</span></div><div class="tp-gr">';
+  G.forEach(function(g){var r=rk[g],cls=r<=3?' top':(r>n/2&&g===worst?' thin':'');
+    h+='<div class="tp-g'+cls+'"><div class="tf-ndk">'+NEED_W[g].charAt(0).toUpperCase()+NEED_W[g].slice(1)+'</div><div class="tp-gv">'+pcOrd(r)+'</div><div class="tf-ndn">'+f(N.g[g].rows.filter(function(x){return x.id===t.id;})[0].v,1)+' pts/wk</div></div>';});
+  h+='</div>';
+  var L=[];
+  if(rk[best]<=n/2)L.push((t.me?'You are':'They are')+' deepest at '+NEED_W[best]+' ('+pcOrd(rk[best])+').');
+  if(rk[worst]>n/2&&worst!==best)L.push((t.me?'Your':'Their')+' thinnest spot is '+NEED_W[worst]+' ('+pcOrd(rk[worst])+').');
+  if(!t.me){
+    var my=N.g,fit=[];
+    if(N.weak&&rk[N.weak]<=3)fit.push('they have the '+NEED_W[N.weak]+' depth you need');
+    if(rk[worst]>n/2&&my[worst]&&my[worst].rank<=n/2)fit.push('you have the '+NEED_W[worst]+' they need');
+    if(fit.length)L.push('<b>Trade fit:</b> '+fit.join(', and ')+'.');
+  }
+  return h+(L.length?'<div class="tp-gl">'+L.join(' ')+'</div>':'')+'</div>';
+}
+/* recent pickups: players they added or traded for in the last 3 weeks */
+function tpMovesHtml(t){
+  var A=D.acq||{},now=Date.now(),L=[];
+  t.players.forEach(function(p){var a=A[p.id];if(a&&a[0]!=='DRAFT'&&a[1]&&now-a[1]<21*864e5)L.push({p:p,how:a[0],at:a[1]});});
+  if(!L.length)return '';
+  L.sort(function(a,b){return b.at-a.at;});
+  return '<div class="sec tp-sec"><div class="sec-h"><span>Recent pickups</span></div><div class="grp">'+L.slice(0,3).map(function(x){var p=x.p,d=new Date(x.at);
+    return '<button type="button" class="row tp-pr" data-tpl="'+p.id+'">'+avHtml(p.id,p.tm)+'<div class="row-m"><div class="row-t">'+esc(p.n)+injChip(p)+'</div><div class="row-s">'+(x.how==='TRADE'?'Traded for':'Added')+' '+d.toLocaleDateString('en-US',{month:'short',day:'numeric',timeZone:'America/New_York'})+' &middot; '+esc(p.pos)+' &middot; '+esc(p.tm)+'</div></div><span class="tp-pv">'+f(withROS(function(){return val(p);}),1)+'</span></button>';}).join('')+'</div></div>';
+}
+function tpRosterHtml(t){
+  var V={};t.players.forEach(function(p){V[p.id]=withROS(function(){return val(p);});});
+  var h='<div class="sec tp-sec"><div class="sec-h"><span>Roster</span><span class="sec-r">Pts / wk</span></div>';
+  [['F','Forwards'],['D','Defense'],['G','Goalies'],['IR','Injured reserve']].forEach(function(gp){
+    var ps=t.players.filter(function(p){return gp[0]==='IR'?p.slot==='IR':(p.slot!=='IR'&&p.grp===gp[0]);}).sort(function(a,b){return V[b.id]-V[a.id];});
+    if(!ps.length)return;
+    h+='<div class="tp-gh">'+gp[1]+'</div><div class="grp">'+ps.map(function(p){var bl=t.block&&t.block.indexOf(p.id)>=0;
+      return '<button type="button" class="row tp-pr" data-tpl="'+p.id+'">'+avHtml(p.id,p.tm)+'<div class="row-m"><div class="row-t">'+esc(p.n)+injChip(p)+(bl?'<i class="tp-blk">Block</i>':'')+'</div><div class="row-s">'+esc(p.pos)+' &middot; '+esc(p.tm)+(p.rl?' &middot; '+esc(p.rl):'')+'</div></div><span class="tp-pv">'+f(V[p.id],1)+'</span></button>';}).join('')+'</div>';
+  });
+  return h+'<div class="tp-ft">Rest-of-season points a week, the same estimate the Trade lab uses. Block = on their trading block.</div></div>';
+}
+function tpHtml(t){
+  var W=tpWeeks(t.id);
+  return '<div class="mhead"><div class="pc-id"><b>'+(t.me?'Your team':'Team')+'</b><span class="muted">'+esc(D.league||'')+'</span></div><button class="x" id="mx">&times;</button></div>'
+    +'<div class="tp" data-tid="'+t.id+'">'+tpHero(t,W)+tpVsHtml(t,W)+tpWeekHtml(t)+tpGroupsHtml(t)+tpMovesHtml(t)+tpRosterHtml(t)+'</div>';
+}
+function tpOpen(id){
+  var t=tpTeam(id);if(!t)return;
+  shOver(function(){sheetShow(tpHtml(t));});
+}
+document.addEventListener('click',function(e){var t=e.target;if(!t||!t.closest)return;
+  var a=t.closest('[data-tp]');if(a&&!a.closest('.mu-ghost')){e.stopPropagation();var on=a.closest('.tp');if(on&&on.getAttribute('data-tid')===a.getAttribute('data-tp'))return;tpOpen(a.getAttribute('data-tp'));return;}
+  var p=t.closest('[data-tpl]');if(p){var q=ALL[p.getAttribute('data-tpl')];if(q)shOver(function(){modal(q);});return;}
+  var m=t.closest('[data-tpmu]');if(m){var gi=+m.getAttribute('data-tpmu');shOver(function(){muOpen(gi);});return;}
+},true);
 function pzRivalWeek(M){var t=pzRivalTeam();return !!(t&&M&&(M.opp_id===t.id||M.opp_name===t.name));}
 function pzPaint(k){var st=document.querySelector('#modal.open .st-box .st');
   if(st&&!st.querySelector('.st-acct')){var x=document.createElement('div');x.innerHTML=cfgPage(k);uiMorph(st,x.querySelector('.st').innerHTML);}}
@@ -6371,7 +6501,7 @@ function muMine(){var S=D.sb,k=-1;if(S&&S.games)S.games.forEach(function(g,i){if
 /* one matchup: the scoreboard, the Tonight / Week switch and the two lineups. This is the part that slides. */
 function muPageHtml(i){
   var S=D.sb,g=muG(S.games[i],S),A=muTeam(g.a),B=muTeam(g.b),w=muWin(g);
-  function side(t,sc,pr){return '<div class="sb-tm">'+muMono(t)+'<div class="sb-n">'+esc(t.name)+'</div><div class="sb-r">'+esc(t.rec)+' &middot; proj '+f(pr,0)+'</div></div>';}
+  function side(t,sc,pr){return '<div class="sb-tm tp-go" role="button" data-tp="'+t.id+'" aria-label="'+esc(t.name)+' team page">'+muMono(t)+'<div class="sb-n">'+esc(t.name)+'</div><div class="sb-r">'+esc(t.rec)+' &middot; proj '+f(pr,0)+'</div></div>';}
   var ph=pairHues(A,B),h='<div class="sb mu-sb" style="--h1:'+ph[0]+';--h2:'+ph[1]+'"><div class="sb-row">'+side(A,g.as,g.ap)
     +'<div class="sb-sc"><span class="'+(g.as<g.bs?'dim':'')+'">'+f(g.as,1)+'</span><i class="sb-d"></i><span class="'+(g.bs<g.as?'dim':'')+'">'+f(g.bs,1)+'</span></div>'+side(B,g.bs,g.bp)+'</div>'
     +'<div class="wp"><div class="wp-bar" style="'+wpVars(w.a)+'"><i class="a"></i><i class="b"></i></div><div class="wp-l"><span>'+w.a+'%</span><span>'+(muOver()?'Final':'Win chance')+'</span><span>'+w.b+'%</span></div></div></div>';
