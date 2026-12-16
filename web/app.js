@@ -80,9 +80,26 @@ function poWk(tm){var P=D.playoffs,g=P&&P.teams&&P.teams[tm];return g?g.reduce(f
 /* keeper / dynasty leagues (D.dyn, dynasty.py): trades blend this season's per game with the long-term one (p.dv), the future
    seasons weighted D.dyn.w weeks next to the weeks left. Redraft leagues have no D.dyn: per game is p.out, as always. */
 function dynPg(p){var o=p.out||0;if(VMODE!=='ros'||!D.dyn||p.dv==null)return o;var lt=p.grp==='G'?p.dv/(p.sp||0.5):p.dv,R=D.grosw||1,w=D.dyn.w||0;return (R*o+w*lt)/(R+w);}
-function val(p){var g=VMODE==='po'?poWk(p.tm):(VMODE==='ros'&&D.gros&&D.gros[p.tm]!=null)?D.gros[p.tm]/(D.grosw||1):(D.g28&&D.g28[p.tm]!=null)?D.g28[p.tm]/4:p.g7;var o=dynPg(p);return p.grp==='G'?o*g*(p.sp||0.5):o*g;}
+/* Trades (rest of season 'ros', playoff weeks 'po'): an injured player counts from his return, never as zero all year
+   (user, 2026-12-16, Vasilevskiy-for-Tage Thompson: an OUT player used to be worth nothing for the rest of the season,
+   so trading him away looked free). Share of the weeks left he plays = days after ESPN's expected return (p.ret, plus
+   RET_SLIP days because those dates often slip a game or two) over the days left. No date, or one that has passed:
+   RET_GUESS days by status (a guess, not measured; accuracy.py logs "ret" so it can be checked). Out for the season = 0.
+   Playoff weeks are months away, so only out-for-the-season counts there. The week views (VMODE '') are unchanged. */
+var RET_SLIP=2;
+var RET_GUESS={OUT:14,INJURY_RESERVE:28,SUSPENSION:7};
+function availFrac(p){
+  if((VMODE!=='ros'&&VMODE!=='po')||!p||!p.inj||p.inj==='ACTIVE'||(BAD.indexOf(p.inj)<0&&p.slot!=='IR'))return 1;
+  if(p.ret==='season')return 0;
+  if(VMODE==='po')return 1;
+  var n=retDays(p);if(n==null||n<=0)n=RET_GUESS[p.inj]||7;
+  var span=(D.grosw||1)*7;return Math.max(0,Math.min(1,(span-n-RET_SLIP)/span));
+}
+/* who can fill a lineup spot: week views drop anyone on IR or out; trade views keep anyone who will be back (availFrac) */
+function plays(p){return (VMODE==='ros'||VMODE==='po')?availFrac(p)>0:(p.slot!=='IR'&&!isInj(p));}
+function val(p){var g=VMODE==='po'?poWk(p.tm):(VMODE==='ros'&&D.gros&&D.gros[p.tm]!=null)?D.gros[p.tm]/(D.grosw||1):(D.g28&&D.g28[p.tm]!=null)?D.g28[p.tm]/4:p.g7;var o=dynPg(p)*availFrac(p);return p.grp==='G'?o*g*(p.sp||0.5):o*g;}
 function lineup(players){
-  var a=players.filter(function(p){return p.slot!=='IR'&&!isInj(p);});
+  var a=players.filter(plays);
   function by(g){return a.filter(function(p){return p.grp===g;}).sort(function(x,y){return val(y)-val(x);});}
   var F=by('F'),Dd=by('D'),G=by('G');
   var used=F.slice(0,9).concat(Dd.slice(0,5));
@@ -1359,7 +1376,7 @@ function runTradeIn(){
     +(po?'<div class="tl-po"><span>In your playoffs</span>You '+delta(po[0])+' &middot; '+esc(t.name)+' '+delta(po[1])+' <span class="muted">pts/wk</span></div>':'')
     +'<div class="tl-verdict v-'+vc+'">'+esc(v)+'</div>'
     +'<div class="tl-sum"><div><span>You give</span>'+tlNames(give,mine)+'</div><div><span>You get</span>'+tlNames(get,theirs)+'</div></div>'+note
-    +'<details class="tl-how"><summary>How this is calculated</summary><div class="muted">Points per week over the rest of the season: each player\'s projected points per game times his team\'s games, using each team\'s best lineup (9 F, 5 D, 1 UTIL, 2 G). Goalies count only the share of games they are expected to start. Bench skaters count too, for the 85% of their games that land in an open lineup spot. A roster spot a trade opens counts as a streaming spot: a typical free agent with a game, about 4 games a week, at the 70% of his projection streamers really score (about '+f(streamVal(),1)+' pts/wk). A second open spot holds a typical free agent. '+(D.dyn?'In your '+D.dyn.kind+' league each player\'s next '+(D.dyn.kind==='keeper'?'season':'seasons')+' count too, from his age and draft pick: young players rise, players past 30 fade. ':'')+'It does not know what a manager actually needs, so treat it as a starting point.</div></details>';
+    +'<details class="tl-how"><summary>How this is calculated</summary><div class="muted">Points per week over the rest of the season: each player\'s projected points per game times his team\'s games, using each team\'s best lineup (9 F, 5 D, 1 UTIL, 2 G). Goalies count only the share of games they are expected to start. An injured player counts from his expected return in ESPN (plus a couple of days, since those dates slip), and only out-for-the-season counts as zero. Bench skaters count too, for the 85% of their games that land in an open lineup spot. A roster spot a trade opens counts as a streaming spot: a typical free agent with a game, about 4 games a week, at the 70% of his projection streamers really score (about '+f(streamVal(),1)+' pts/wk). A second open spot holds a typical free agent. '+(D.dyn?'In your '+D.dyn.kind+' league each player\'s next '+(D.dyn.kind==='keeper'?'season':'seasons')+' count too, from his age and draft pick: young players rise, players past 30 fade. ':'')+'It does not know what a manager actually needs, so treat it as a starting point.</div></details>';
 }
 /* ---------- trading block + trade finder ---------- */
 var TF={id:null,q:'',team:'',mode:'p'};
@@ -1410,7 +1427,7 @@ function lineupWithFA(ps,k){
   var cur=ps.slice(),best=lineup(cur),used={};
   for(var n=0;n<k;n++){
     var top=null,tv=best;
-    var gN=cur.filter(function(p){return p.grp==='G'&&okP(p);}).length;
+    var gN=cur.filter(function(p){return p.grp==='G'&&plays(p);}).length;
     (n?repFA():topFA()).forEach(function(f){if(used[f.id]||(f.grp==='G'&&gN>=2))return;var v=lineup(cur.concat([f]));if(v>tv+0.01){tv=v;top=f;}});
     if(!top)break;used[top.id]=1;cur.push(top);best=tv;
   }
@@ -1430,7 +1447,7 @@ function lineupWithFA(ps,k){
 var BENCH_FIT=0.85,STREAM_G=4,STREAM_REAL=0.7;
 function rosCap(){var R=D.rules||{},L=R.lineup;if(!L||R.bench==null)return 22;var n=0;for(var k in L)n+=+L[k]||0;return n+(+R.bench||0);}
 function lineupIds(players){
-  var a=players.filter(function(p){return p.slot!=='IR'&&!isInj(p);});
+  var a=players.filter(plays);
   function by(g){return a.filter(function(p){return p.grp===g;}).sort(function(x,y){return val(y)-val(x);});}
   var F=by('F'),Dd=by('D'),G=by('G'),used=F.slice(0,9).concat(Dd.slice(0,5)),rest=F.slice(9).concat(Dd.slice(5)).sort(function(x,y){return val(y)-val(x);});
   if(rest.length)used.push(rest[0]);used=used.concat(G.slice(0,2));
@@ -1441,7 +1458,7 @@ function streamVal(){return STREAM_G*repPg()*STREAM_REAL;}
 function rosterExtra(cur){
   if(wkly())return 0;
   var inL=lineupIds(cur),held=cur.filter(function(p){return p.slot!=='IR';}),open=rosCap()-held.length;
-  var bench=held.filter(function(p){return !inL[p.id]&&p.grp!=='G'&&!isInj(p);}).map(val).sort(function(a,b){return b-a;});
+  var bench=held.filter(function(p){return !inL[p.id]&&p.grp!=='G'&&plays(p);}).map(val).sort(function(a,b){return b-a;});
   if(open<0)bench=bench.slice(0,Math.max(0,bench.length+open));   /* over the limit: the lowest bench skaters go */
   var v=BENCH_FIT*bench.reduce(function(a,b){return a+b;},0);
   if(open>0){var rl=(repLv('F')+repLv('D'))/2;v+=streamVal()+(open-1)*BENCH_FIT*rl;}
