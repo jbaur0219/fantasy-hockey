@@ -6017,7 +6017,7 @@ var BD_GK=[[4,'1','Win'],[6,'6','Saves'],[5,'4','Goals against'],[8,'7','Shutout
 /* scoring stats with no game-log column; the server adds them as a trailing {stat id: count} on the row (gamelog.EXTRA) */
 var BD_EX={'2':'Loss','9':'Overtime loss','22':'Game-winning goals','39':'Short-handed points'},BD_ONE={'Win':1,'Shutout':1,'Loss':1,'Overtime loss':1};
 function muNum(id,v,sc,cls){
-  return '<button type="button" class="mu-nb" data-bd="'+id+'" data-bs="'+sc+'" data-bv="'+v+'" aria-expanded="false" aria-label="How these '+f(v,1)+' points were scored"><b'+(cls?' class="'+cls+'"':'')+'>'+f(v,1)+'</b></button>';
+  return '<button type="button" class="mu-nb'+(f(v,1).length>4?' wd':'')+'" data-bd="'+id+'" data-bs="'+sc+'" data-bv="'+v+'" aria-expanded="false" aria-label="How these '+f(v,1)+' points were scored"><b'+(cls?' class="'+cls+'"':'')+'>'+f(v,1)+'</b></button>';
 }
 function bdF(x){var r=Math.round(x*100)/100;return Math.abs(r*10-Math.round(r*10))<1e-9?r.toFixed(1):r.toFixed(2);}
 function bdKeys(sc,S){

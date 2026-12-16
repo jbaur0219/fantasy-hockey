@@ -2257,7 +2257,9 @@ label.hap input{position:absolute;width:1px;height:1px;margin:0;opacity:0;pointe
 .mu-lr{grid-template-columns:minmax(0,1fr) 60px 4px 60px minmax(0,1fr)}
 .mu-p.a{justify-content:flex-end;padding-right:4px}
 .mu-p.b{justify-content:flex-start;padding-left:4px}
-.mu-p button.mu-nb{width:auto;min-width:44px;padding:0 6px;margin:-8px 0}
+/* A wide score (-10.0, 12.8) is wider than its column: the highlight sizes to the number (flex:none) and spills outward, away from the rail, instead of shrinking under it, and a five-character score steps down a size so it fits beside the name (Jack, 2026-12-16: "The grey box isn't covering -10.0"). */
+.mu-p button.mu-nb{flex:none;width:auto;min-width:44px;padding:0 6px;margin:-8px 0;white-space:nowrap}
+.mu-p button.mu-nb.wd b{font-size:18px;letter-spacing:-.01em}
 .mu-p.a>.mu-pj,.mu-p.a>.mu-dash,.mu-p.a>b{padding-right:6px}.mu-p.b>.mu-pj,.mu-p.b>.mu-dash,.mu-p.b>b{padding-left:6px}
 .mu-s{font-size:30px}
 .rec2-v{font-size:24px}
