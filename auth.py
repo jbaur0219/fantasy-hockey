@@ -511,7 +511,7 @@ LOGIN_PAGE = r"""<!doctype html><html lang="en"><head><meta charset="utf-8">
 #su{display:none}body.su #su{display:flex}body:not(.su) #su+label:before{display:none}
 __NAVCSS__</style></head><body>__NAV__<main class="ob"><div class="ob-body">
 <div class="hero"><div class="gl" style="background:none;box-shadow:0 10px 24px -12px rgba(0,0,0,.5)"><img src="/apple-touch-icon-v5.png" alt=""></div>
-<h1 id="t">Sign in</h1><p id="s">Fantasy Hockey</p></div>
+<h1 id="t">Sign in</h1><p id="s">Ryft</p></div>
 <form id="f" autocomplete="on" novalidate>
 <div class="card">
 <label id="su"><span>Invite code</span><input name="code" autocomplete="one-time-code" autocapitalize="none" spellcheck="false"></label>
@@ -527,7 +527,7 @@ __NAVCSS__</style></head><body>__NAV__<main class="ob"><div class="ob-body">
 t=document.getElementById('t'),s=document.getElementById('s'),Q=new URLSearchParams(location.search),inv=Q.get('code'),su=false,open=false;
 function mode(on){su=on;document.body.classList.toggle('su',su&&(!open||!!inv));m.textContent='';
 t.textContent=su?(open&&!inv?'Create account':'Join'):'Sign in';go.textContent=su?'Create Account':'Sign In';
-s.textContent=su?(inv?'You’re invited. Pick a name and password.':(open?'Pick a name and password. Next, connect your ESPN or Yahoo league.':'Fantasy Hockey')):'Fantasy Hockey';
+s.textContent=su?(inv?'You’re invited. Pick a name and password.':(open?'Pick a name and password. Next, connect your ESPN or Yahoo league.':'Ryft')):'Ryft';
 sw.textContent=su?'I already have an account':(open?'New here? Create an account':'Have an invite code?');
 f.pw.autocomplete=su?'new-password':'current-password';if(su)(inv||open?f.name:f.code).focus();}
 sw.onclick=function(){mode(!su);};

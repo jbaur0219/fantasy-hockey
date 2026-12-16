@@ -2202,7 +2202,7 @@ label.hap input{position:absolute;width:1px;height:1px;margin:0;opacity:0;pointe
    1. a signature "ice" blue + gradient taken from the app icon's glowing trail (replaces iOS system blue),
    2. scoreboard-style numbers (Barlow Condensed italic, SIL Open Font License, subset to Basic Latin and inlined so it
       is there the moment the cached CSS is; ~25 KB),
-   3. a FANTASY HOCKEY wordmark in the nav bar (fades out as the inline title fades in),
+   3. a RYFT wordmark (app icon + name) in the nav bar (fades out as the inline title fades in),
    4. hockey motif: the trail on move rows (rink markings on the scoreboard were dropped as too busy, 2026-12-15).
    Team colors still come from logos, and green/red keep their meanings: none of this touches them.
    ===================================================================================================== */
@@ -2225,6 +2225,7 @@ label.hap input{position:absolute;width:1px;height:1px;margin:0;opacity:0;pointe
 #gnav.scrolled .gn-wm{opacity:0;transform:translate(-50%,calc(-50% - 6px))}
 .gn-wm i{width:22px;height:22px;border-radius:7px;background:var(--grad);display:flex;align-items:center;justify-content:center;
   box-shadow:0 3px 8px -2px var(--glow),inset 0 1px 0 rgba(255,255,255,.3)}
+.gn-wm i img{width:100%;height:100%;border-radius:inherit;display:block}
 .gn-wm i svg{width:14px;height:14px;fill:none;stroke:#fff;stroke-width:3.2;stroke-linecap:round;stroke-linejoin:round}
 .gn-wm b{font:italic 700 17px/1 var(--score);letter-spacing:.06em;color:var(--label);padding-right:2px}
 .gn-wm b em{font-style:italic;background:var(--grad);-webkit-background-clip:text;background-clip:text;color:transparent;padding-right:2px}

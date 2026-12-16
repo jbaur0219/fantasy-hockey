@@ -72,7 +72,7 @@ class ServerTests(unittest.TestCase):
             self.assertTrue(S.build_failed("morning (fresh by 9)", 1, ""))   # a morning build: at once
             S.ST.update(fail_alert_at=0, login=True)
             self.assertFalse(S.build_failed("morning", 1, ""))         # sign-in expired has its own alert
-        self.assertEqual(sent, ["Fantasy Hockey: updates are failing"] * 2)
+        self.assertEqual(sent, ["Ryft: updates are failing"] * 2)
 
     def test_health_is_open_with_sign_in_on(self):
         S = self.S

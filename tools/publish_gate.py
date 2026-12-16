@@ -78,7 +78,7 @@ def main():
             publish, reason = decide(new, live, int(time.time() * 1000))
             if not publish:
                 Path("held_alert.json").write_text(json.dumps({
-                    "title": "Fantasy Hockey: kept the last good update",
+                    "title": "Ryft: kept the last good update",
                     "body": f"The latest update was missing {what_failed(new)}, so the app is still showing the "
                             "earlier one. It will try again at the next scheduled update.",
                     "url": "./", "tag": "fh-health"}), encoding="utf-8")

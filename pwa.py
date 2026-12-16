@@ -16,8 +16,8 @@ from pathlib import Path
 VAPID_PUBLIC = "BIUUEZQFmDcAdIOkdRLbYzUa0dwE69zLw65PNAYcu_K_j1Hi70WwzW8yXtJG3MtBN0_qC1rZ408ec5U1ETWG0kU"
 
 MANIFEST = {
-    "name": "Fantasy Hockey Manager",
-    "short_name": "Fantasy Hockey",
+    "name": "Ryft",
+    "short_name": "Ryft",
     "description": "Daily streams, move plan and lineup help for my ESPN hockey team",
     "start_url": "./",
     "scope": "./",
@@ -32,7 +32,7 @@ MANIFEST = {
     ],
 }
 
-SW = r"""/* Fantasy Hockey service worker: push alerts, an instant-opening app, and an offline copy.
+SW = r"""/* Ryft service worker: push alerts, an instant-opening app, and an offline copy.
    - app.<code>.js / .css and the icons never change under the same name, so they come straight from the phone.
    - the page itself (opening the app) comes straight from the phone too, and is refreshed in the background for next
      time (2026-12-15, "make screens open instantly"). It only names the app files, which change only with new code, and
@@ -112,7 +112,7 @@ self.addEventListener('activate', function (e) {
 self.addEventListener('push', function (e) {
   var d = {};
   try { d = e.data ? e.data.json() : {}; } catch (x) { d = { body: e.data ? e.data.text() : '' }; }
-  e.waitUntil(self.registration.showNotification(d.title || 'Fantasy Hockey', {
+  e.waitUntil(self.registration.showNotification(d.title || 'Ryft', {
     body: d.body || '', icon: 'icon-192-v5.png', badge: 'icon-192-v5.png', tag: d.tag || 'fh-daily', data: { url: d.url || './' }
   }));
 });

@@ -2221,7 +2221,7 @@ function appRender(done){
         if(sub&&srvKey&&!appSame(sub,srvKey))return sub.unsubscribe().then(function(){return null;});
         return sub;
       }).then(function(sub){
-        if(Notification.permission==='denied'){appBox('<span class="muted">Alerts are blocked. On iPhone: Settings, Notifications, Fantasy Hockey.</span>');return;}
+        if(Notification.permission==='denied'){appBox('<span class="muted">Alerts are blocked. On iPhone: Settings, Notifications, Ryft.</span>');return;}
         if(!sub){
           appBox('<b>Daily alerts:</b> get the day\'s best move on your phone each morning. <button class="chip-btn" id="appOn" style="margin-left:6px">Turn on alerts</button><span id="appMsg" class="muted"></span>');
           var b=document.getElementById('appOn');
@@ -2848,7 +2848,7 @@ function glBuild(){
   /* glass nav bar: inline title + refresh button */
   var nb=document.createElement('div');nb.id='gnav';
   nb.innerHTML='<div class="gn-edge"></div><div class="gn-row"><div class="gn-side"></div><div class="gn-t" id="gnT">Today</div><div class="gn-side gn-r"></div>'
-    +'<div class="gn-wm" aria-hidden="true"><i><svg viewBox="0 0 24 24"><path d="M3 17l6-6 4 3 8-9"/></svg></i><b>FANTASY <em>HOCKEY</em></b></div></div>';
+    +'<div class="gn-wm" aria-hidden="true"><i><img src="apple-touch-icon-v5.png" alt=""></i><b>RYFT</b></div></div>';
   document.body.appendChild(nb);
   var rf=document.getElementById('rfbar');if(rf&&rf.parentNode!==document.body)document.body.appendChild(rf);
   var rb=document.getElementById('rfbtn');
@@ -3728,7 +3728,7 @@ function rcDraw(R){
     if(R.mv)row(rcMoveK(R),'Added '+rcLast(R.mv.add.n)+', dropped '+rcLast(R.mv.drop.n),f(R.mv.pts,1),false,null,'⇄');
     var H2=Math.min(H,Math.max(1350,y+90)),o=document.createElement('canvas');o.width=W;o.height=H2;
     var ox=o.getContext('2d');ox.drawImage(c,0,0);
-    ox.textAlign='center';ox.fillStyle='rgba(255,255,255,.4)';ox.font='500 28px '+RC_FONT;ox.fillText('Fantasy Hockey',W/2,H2-48);
+    ox.textAlign='center';ox.fillStyle='rgba(255,255,255,.4)';ox.font='500 28px '+RC_FONT;ox.fillText('Ryft',W/2,H2-48);
     return new Promise(function(res,rej){o.toBlob(function(b){b?res(b):rej(new Error('no picture'));},'image/png');});
   });
 }
@@ -4317,7 +4317,7 @@ function cfgHtml(){
   h+=cfgSec('Alerts',cfgRow('Alerts on this phone','<span class="st-v">'+esc(al)+'</span>',{ic:cfgIc('bell')})
     +(al==='On'&&pr?'<label class="row st-r st-hi">'+cfgIc('up')+'<div class="row-m"><div class="row-t">Line promotions</div></div><input type="checkbox" id="prSw"'+(pr.promo?' checked':'')+'></label>':'')
     +(al==='On'?cfgRow('<span class="st-blue">Send a test alert</span>','<span class="st-v" id="stTest"></span>',{tag:'button',attr:' data-set="test"',cls:'st-ind'}):''),
-    al==='Blocked'?'Turn them back on in iPhone Settings, Notifications, Fantasy Hockey.':(al==='Off'?'Turn them on from the card on Today.':(al==='Not set up'?'Add the app to your Home Screen (Share, Add to Home Screen) and open it from there to get alerts.'
+    al==='Blocked'?'Turn them back on in iPhone Settings, Notifications, Ryft.':(al==='Off'?'Turn them on from the card on Today.':(al==='Not set up'?'Add the app to your Home Screen (Share, Add to Home Screen) and open it from there to get alerts.'
       :(pr?'Line promotions: one alert when a good free agent moves up to a top-six line or the first power-play unit, so you can take a look. At most one a day.'+(CFG.prErr?' <span class="st-red">'+esc(CFG.prErr)+'</span>':''):''))));
   h+=cfgSec('Display','<label class="row st-r st-hi">'+cfgIc('photo')+'<div class="row-m"><div class="row-t">Player photos</div></div><input type="checkbox" id="phSw"'+(UI.photos?' checked':'')+'></label>');
   h+=cfgSec('League',cfgRow('League type','<span class="st-v">'+esc(lkName(lkNow()))+'</span>',{tag:'button',attr:' data-set="kind"',go:1,ic:cfgIc('hour')}),
@@ -4480,7 +4480,7 @@ document.addEventListener('click',function(e){
   if(k==='users'){CFG.rm=null;CFG.uerr='';cfgShow(cfgPage('users'),'r');usersLoad();return;}
   if(k==='refsend'){var R=CFG.ref||{},m=document.getElementById('refMsg'),
       x='Here’s the fantasy hockey app I’ve been using. Open this on your iPhone in Safari, make an account, then tap Share, Add to Home Screen.';
-    if(navigator.share)navigator.share({title:'Fantasy Hockey',text:x,url:R.link}).catch(function(){});
+    if(navigator.share)navigator.share({title:'Ryft',text:x,url:R.link}).catch(function(){});
     else if(navigator.clipboard)navigator.clipboard.writeText(x+' '+R.link).then(function(){if(m)m.textContent='Copied';}).catch(function(){});
     return;}
   if(k==='back'){cfgOpen(true);return;}
