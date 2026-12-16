@@ -512,7 +512,6 @@ LOGIN_PAGE = r"""<!doctype html><html lang="en"><head><meta charset="utf-8">
 <meta name="apple-mobile-web-app-capable" content="yes"><meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
 <meta name="color-scheme" content="light dark"><title>Sign in · Ryft</title>
 <style>__OBCSS__
-__FONT__
 :root{--ff:#f2f2f7;--fr:rgba(60,60,67,.12);--glw:rgba(26,120,255,.20);--glw2:rgba(23,178,238,.14)}
 @media (prefers-color-scheme:dark){:root{--ff:#141416;--fr:rgba(255,255,255,.08);--glw:rgba(40,120,255,.34);--glw2:rgba(23,178,238,.20)}}
 body:before{content:"";position:fixed;inset:0 0 auto;height:62vh;pointer-events:none;z-index:0;
@@ -525,7 +524,7 @@ main.ob{position:relative;z-index:1;padding-top:calc(env(safe-area-inset-top) + 
 .hero .gl{width:92px;height:92px;border-radius:24px;margin-bottom:26px;position:relative}
 .hero .gl img{width:92px;height:92px;border-radius:24px}
 .hero .gl:after{content:"";position:absolute;inset:0;border-radius:inherit;box-shadow:inset 0 0 0 .5px rgba(255,255,255,.16)}
-.hero .ey{font:600 13px/1 "FH Label",-apple-system,system-ui,sans-serif;letter-spacing:.32em;text-indent:.32em;margin:0 0 12px;
+.hero .ey{font:700 13px/1 -apple-system,system-ui,sans-serif;letter-spacing:.3em;text-indent:.32em;margin:0 0 12px;
 background:linear-gradient(120deg,#2f5bff,#1a8cff 52%,#17b2ee);-webkit-background-clip:text;background-clip:text;color:transparent}
 .hero h1{font-size:32px;letter-spacing:-.6px;margin-bottom:8px}
 .flds{display:flex;flex-direction:column;gap:12px;animation:siIn .7s .06s cubic-bezier(.2,.8,.2,1) both}
@@ -593,15 +592,6 @@ import pagenav as _PN  # noqa: E402  (Back bar only when the app opened this pag
 import onboard as _OB  # noqa: E402  (the shared look of the setup pages)
 
 
-def _label_font():
-    """The app's caps label face (FH Label, inlined in web/app.css) for the RYFT eyebrow; empty if it can't be read."""
-    try:
-        css = (Path(__file__).with_name("web") / "app.css").read_text(encoding="utf-8")
-        hit = re.search(r'@font-face\{font-family:"FH Label"[^}]*\}', css)
-        return hit.group(0) if hit else ""
-    except OSError:
-        return ""
 
-
-LOGIN_PAGE = (LOGIN_PAGE.replace("__OBCSS__", _OB.CSS).replace("__FONT__", _label_font())
+LOGIN_PAGE = (LOGIN_PAGE.replace("__OBCSS__", _OB.CSS)
               .replace("__NAVCSS__", _PN.CSS).replace("__NAV__", _PN.bar("/", only_from_app=True)))
