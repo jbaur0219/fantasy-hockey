@@ -88,7 +88,24 @@ def build_site_data(cfg, data, league, standings, now_ms):
         "mine": [slim(p, standings) for p in ctx["mine"]],
         "fas": [slim(p, standings) for p in ctx["fas"]],
         "teams": teams,
+        "lsch": league_schedule(league),
     }
+
+
+def league_schedule(league):
+    """Every head-to-head week of the season for the team page (form, streak, results versus you, next meeting):
+    [week, home id, away id, home pts, away pts, result] with result 1 home won, 2 away won, 3 tie, 0 not played yet.
+    Read from the league fetch the build already makes, so no new request."""
+    res = {"HOME": 1, "AWAY": 2, "TIE": 3}
+    out = []
+    for m in league.get("schedule") or []:
+        h, a = m.get("home"), m.get("away")
+        if not isinstance(h, dict) or not isinstance(a, dict) or h.get("teamId") is None or a.get("teamId") is None:
+            continue                                   # byes, roto and total-points leagues
+        w = res.get(m.get("winner"), 0)
+        out.append([m.get("matchupPeriodId"), h["teamId"], a["teamId"],
+                    r3(h.get("totalPoints") or 0) if w else None, r3(a.get("totalPoints") or 0) if w else None, w])
+    return out
 
 
 WEB = Path(os.environ.get("FH_WEB_DIR") or Path(__file__).with_name("web"))
