@@ -7642,8 +7642,8 @@ function psInit(){
 }
 
 /* =====================================================================================================
-   RANKINGS (Players > Rankings): every NHL player in order, from ranks.py. Forwards / Defense / Goalies; forwards can
-   narrow to C, LW or RW; Everyone / Free agents / Your team. Tier headers split the list (Elite, Strong starters...).
+   RANKINGS (Players > Rankings): every NHL player in order, from ranks.py. One row of pop-up filters: position (forwards can
+   narrow to C, LW or RW), Projected / Season, and Everyone / Free agents / Your team. Tier headers split the list (Elite, Strong starters...).
    The rank box on a player card opens this at his position with his row highlighted.
    ===================================================================================================== */
 var RKV={g:'F',pos:'all',who:'all',n:60,hl:null,by:'proj'};
@@ -7689,32 +7689,45 @@ function rkvRow(e){
     +'<span class="ps-d">'+esc(p.pos)+' &middot; '+esc(p.tm)+sh+'</span></span>'
     +'<span class="ps-v">'+v+'</span></button>';
 }
-/* same capsule segmented control as the rest of the app; the list re-renders on every tap, so the thumb starts where the old
-   one was (RKV.si) and slides to the new choice instead of jumping */
-function rkvSeg(items,cur,attr){
-  var i=0;items.forEach(function(x,k){if(cur===x[0])i=k;});
-  var from=(RKV.si&&RKV.si[attr]!=null&&RKV.si[attr]<items.length)?RKV.si[attr]:i;
-  return '<div class="pcseg rkv-seg" role="tablist" data-sg="'+attr+'" data-i="'+i+'" style="--n:'+items.length+';--i:'+from+'"><i class="th"></i>'
-    +items.map(function(x){return '<button type="button" role="tab" '+attr+'="'+x[0]+'"'+(cur===x[0]?' class="on"':'')+'>'+x[1]+'</button>';}).join('')+'</div>';
+/* Filters (2026-12-16, Jack: the header was "pretty busy"; picked one row): three iOS pop-up buttons, position, Projected /
+   Season and who, instead of four segmented rows and an explainer sentence. What each choice means is the menu's own
+   subtitle. A pill changed from its default wears the gradient. The menu opens under its pill; a tap anywhere else closes it. */
+var RKV_PN={F:'Forwards',C:'C',LW:'LW',RW:'RW',D:'Defense',G:'Goalies'};   /* C / LW / RW on the pill so the row fits a 375 px phone */
+function rkvPosKey(){return RKV.g==='F'&&RKV.pos!=='all'?RKV.pos:RKV.g;}
+function rkvCtl(what){
+  var B={proj:'Projected',szn:'Season'},W={all:'Everyone',fa:'Free agents',me:'Your team'};
+  function pl(k,t,ch){return '<button type="button" class="rkv-pl'+(ch?' ch':'')+(RKV.mn===k?' open':'')+'" data-rko="'+k+'" aria-haspopup="menu" aria-expanded="'+(RKV.mn===k)+'">'+t+'<span class="mu-cv">'+MU_CV+'</span></button>';}
+  return '<div class="rkv-ctl"><div class="rkv-pls">'+pl('g',RKV_PN[rkvPosKey()])+pl('b',B[RKV.by],RKV.by!=='proj')+pl('w',W[RKV.who],RKV.who!=='all')+'</div>'+(RKV.mn?rkvMenu(RKV.mn,what):'')+'</div>';
 }
-function rkvSegSlide(box){
-  RKV.si=RKV.si||{};var segs=box.querySelectorAll('.rkv-seg[data-sg]'),move=false;
-  segs.forEach(function(sg){var i=+sg.getAttribute('data-i');RKV.si[sg.getAttribute('data-sg')]=i;if(String(i)!==sg.style.getPropertyValue('--i').trim())move=true;});
-  if(!move)return;
-  void box.offsetWidth;                                 /* commit the old spot once, then slide */
-  segs.forEach(function(sg){sg.style.setProperty('--i',sg.getAttribute('data-i'));});
+function rkvMenu(k,what){
+  var it,cur;
+  if(k==='g'){cur=rkvPosKey();it=[['F','Forwards'],['C','Centers'],['LW','Left wings'],['RW','Right wings'],'-',['D','Defense'],['G','Goalies']];}
+  else if(k==='b'){cur=RKV.by;it=[['proj','Projected',RKV.g==='G'?'Points a start from here on, and share of starts':'Points a game from here on'],['szn','Season','Fantasy points scored so far']];}
+  else{var gN=(RK_G[RKV.g]||['','players'])[1],w=RKV.g==='F'&&RKV.pos!=='all'?RK_P[RKV.pos]:gN;
+    var one=RKV.g==='F'&&RKV.pos!=='all'?{C:'center',LW:'left wing',RW:'right wing'}[RKV.pos]:(RK_G[RKV.g]||['player'])[0];
+    cur=RKV.who;it=[['all','Everyone','Every NHL '+one],['fa','Free agents','Ranked among all '+w],['me','Your team','Ranked among all '+w]];}
+  return '<div class="rkv-mn'+(it.some(function(x){return x[2];})?' tw':'')+'" role="menu" data-rkmn="'+k+'">'+it.map(function(x){
+    if(x==='-')return '<i class="rkv-ms"></i>';
+    return '<button type="button" role="menuitemradio" aria-checked="'+(cur===x[0])+'" data-rkm="'+k+':'+x[0]+'"><span class="ck">'+(cur===x[0]?'\u2713':'')+'</span><span class="mt">'+x[1]+(x[2]?'<i>'+esc(x[2])+'</i>':'')+'</span></button>';
+  }).join('')+'</div>';
+}
+function rkvMenuPlace(box){
+  var m=box.querySelector('.rkv-mn'),b=m&&box.querySelector('.rkv-pl.open');if(!m||!b)return;
+  var c=box.querySelector('.rkv-ctl'),x=b.getBoundingClientRect().left-c.getBoundingClientRect().left;   /* the pills can scroll on narrow phones */
+  m.style.left=Math.max(0,Math.min(x,c.clientWidth-m.offsetWidth))+'px';
+}
+function rkvMenuClose(){
+  if(!RKV.mn)return;RKV.mn=null;
+  var box=document.getElementById('s-players-rank');if(!box)return;
+  box.querySelectorAll('.rkv-pl.open').forEach(function(b){b.classList.remove('open');b.setAttribute('aria-expanded','false');});
+  var m=box.querySelector('.rkv-mn');if(m){m.classList.add('out');setTimeout(function(){if(m.parentNode)m.parentNode.removeChild(m);},200);}
 }
 function rkvRender(){
   var box=document.getElementById('s-players-rank');if(!box)return;
   if(!rkvAll().length){box.innerHTML='<div class="rkv"><div class="ps-empty">Player rankings show up after the next data refresh.</div></div>';return;}
   var L=rkvList(),gN=(RK_G[RKV.g]||['','players'])[1],byPos=RKV.g==='F'&&RKV.pos!=='all';
   var what=byPos?RK_P[RKV.pos]:gN;
-  var h='<div class="rkv">'
-    +'<div class="rkv-ctl">'+rkvSeg([['proj','Projected'],['szn','Season']],RKV.by,'data-rkb')+rkvSeg([['F','Forwards'],['D','Defense'],['G','Goalies']],RKV.g,'data-rkg')
-    +(RKV.g==='F'?rkvSeg([['all','All'],['C','C'],['LW','LW'],['RW','RW']],RKV.pos,'data-rkp'):'')
-    +'<div class="rkv-who">'+[['all','Everyone'],['fa','Free agents'],['me','Your team']].map(function(x){return '<button type="button" class="ps-c'+(RKV.who===x[0]?' on':'')+'" data-rkw="'+x[0]+'">'+x[1]+'</button>';}).join('')+'</div></div>'
-    +'<div class="rkv-hd">Every NHL '+esc(byPos?{C:'center',LW:'left wing',RW:'right wing'}[RKV.pos]:(RK_G[RKV.g]||['player'])[0])+', ranked by '+(RKV.by==='szn'?'fantasy points so far this season':'projected '+(RKV.g==='G'?'points a start and share of starts':'points a game'))+' in your league\'s scoring.'
-    +(RKV.who!=='all'?' Numbers are their rank among all '+esc(what)+'.':'')+'</div>';
+  var h='<div class="rkv">'+rkvCtl(what);
   if(!L.length)h+='<div class="ps-empty">'+(RKV.who==='me'?'None of your players are '+esc(what)+'.':'No players here.')+'</div>';
   else{
     var hi=-1;if(RKV.hl!=null)L.forEach(function(e,i){if(String(e.p.id)===String(RKV.hl))hi=i;});
@@ -7731,12 +7744,12 @@ function rkvRender(){
   if(PS.pp&&!PS.pool&&D.pool&&D.pool.n)h+='<div class="ps-foot"><span class="spin"></span>Adding the rest of the free agents</div>';
   h+='</div>';
   box.innerHTML=h;
-  rkvSegSlide(box);
+  rkvMenuPlace(box);
 }
 function rkvLoad(){var pr=psLoad();if(pr&&pr.then)pr.then(function(){rkvRender();});}
 /* from a player card: his position's list, scrolled to him, his row flashing once */
 function rkvOpen(p){
-  RKV.g=p.grp;RKV.pos=p.grp==='F'&&RK_P[p.pos]?p.pos:'all';RKV.who='all';RKV.by='proj';RKV.n=60;RKV.hl=p.id;
+  RKV.g=p.grp;RKV.pos=p.grp==='F'&&RK_P[p.pos]?p.pos:'all';RKV.who='all';RKV.by='proj';RKV.n=60;RKV.hl=p.id;RKV.mn=null;
   sheetCloseNow();
   showTab('players/rank');rkvRender();rkvLoad();
   setTimeout(function(){
@@ -7749,14 +7762,25 @@ function rkvOpen(p){
 function rkvInit(){
   rkvRender();
   document.addEventListener('click',function(e){
-    var t=e.target;if(!t||!t.closest||!t.closest('#s-players-rank, #snav, #bnav, #gnav'))return;
+    var t=e.target;if(!t||!t.closest)return;
+    if(RKV.mn&&!t.closest('#s-players-rank'))rkvMenuClose();
+    if(!t.closest('#s-players-rank, #snav, #bnav, #gnav'))return;
     if(t.closest('[data-go="players/rank"]')){rkvRender();rkvLoad();return;}
     if(!t.closest('#s-players-rank'))return;
-    var rkSw=function(){var bx=document.getElementById('s-players-rank');if(bx)swIn([].slice.call(bx.querySelectorAll('.rkv-hd,.rkv-list,.rkv .ps-empty,.ps-more')));};
-    var b=t.closest('[data-rkb]');if(b){if(RKV.by===b.getAttribute('data-rkb'))return;RKV.by=b.getAttribute('data-rkb');RKV.n=60;RKV.hl=null;rkvRender();rkSw();return;}
-    b=t.closest('[data-rkg]');if(b){if(RKV.g===b.getAttribute('data-rkg'))return;RKV.g=b.getAttribute('data-rkg');RKV.pos='all';RKV.n=60;RKV.hl=null;rkvRender();rkSw();return;}
-    b=t.closest('[data-rkp]');if(b){if(RKV.pos===b.getAttribute('data-rkp'))return;RKV.pos=b.getAttribute('data-rkp');RKV.n=60;RKV.hl=null;rkvRender();rkSw();return;}
-    b=t.closest('[data-rkw]');if(b){if(RKV.who===b.getAttribute('data-rkw'))return;RKV.who=b.getAttribute('data-rkw');RKV.n=60;RKV.hl=null;rkvRender();rkSw();return;}
+    var box0=function(){return document.getElementById('s-players-rank');};
+    var rkSw=function(){var bx=document.getElementById('s-players-rank');if(bx)swIn([].slice.call(bx.querySelectorAll('.rkv-list,.rkv .ps-empty,.ps-more')));};
+    var b=t.closest('[data-rko]');
+    if(b){var k=b.getAttribute('data-rko');if(RKV.mn===k){rkvMenuClose();return;}
+      var sc=box0().querySelector('.rkv-pls'),sx=sc?sc.scrollLeft:0;RKV.mn=k;rkvRender();
+      sc=box0().querySelector('.rkv-pls');if(sc&&sx){sc.scrollLeft=sx;rkvMenuPlace(box0());}return;}
+    b=t.closest('[data-rkm]');
+    if(b){var kv=b.getAttribute('data-rkm').split(':'),v=kv[1],was=JSON.stringify([RKV.g,RKV.pos,RKV.by,RKV.who]);
+      if(kv[0]==='g'){if(v==='D'||v==='G'){RKV.g=v;RKV.pos='all';}else{RKV.g='F';RKV.pos=v==='F'?'all':v;}}
+      else if(kv[0]==='b')RKV.by=v;else RKV.who=v;
+      RKV.mn=null;
+      if(JSON.stringify([RKV.g,RKV.pos,RKV.by,RKV.who])===was){rkvRender();return;}
+      RKV.n=60;RKV.hl=null;rkvRender();rkSw();return;}
+    if(RKV.mn&&!t.closest('.rkv-mn')){rkvMenuClose();return;}
     if(t.closest('[data-rkmore]')){RKV.n+=100;rkvRender();return;}
     b=t.closest('[data-rkvid]');if(b){var p=ALL[b.getAttribute('data-rkvid')];if(p)modal(p);}
   });
