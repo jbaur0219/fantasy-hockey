@@ -553,6 +553,21 @@ function tdToggle(btn){
   $$('[data-chk="'+k+'"]').forEach(function(b){b.classList.toggle('on',on);b.setAttribute('aria-checked',on?'true':'false');var r=b.closest('.row');if(r)r.classList.toggle('done',on);});
   if(on&&navigator.vibrate)try{navigator.vibrate(8);}catch(e){}
   if(on)tdSync();
+  tdBadge();
+}
+/* The Home Screen icon shows how many To do items are left today, like a mail count (2026-12-16). Same list as Today's
+   To do (claims, moves, lineup changes), minus the ones checked off; cleared when today has nothing left or the to-do
+   is for a later day. iPhone only shows it with alerts allowed; elsewhere the calls quietly do nothing.
+   The morning push sets it too (badge in build.notify_texts, set in pwa.py's service worker). */
+function appBadge(n){
+  try{
+    var p=n>0?(navigator.setAppBadge&&navigator.setAppBadge(n)):(navigator.clearAppBadge&&navigator.clearAppBadge());
+    if(p&&p.catch)p.catch(function(){});
+  }catch(e){}
+}
+function tdBadge(){
+  var s=document.getElementById('s-today-main'),t=s&&s.querySelector('#tdSec[data-today]');
+  appBadge(t?t.querySelectorAll('.tdc:not(.on)').length:0);
 }
 /* Checking an item off means a change was just made in ESPN: read ESPN again so the row goes away for real (user,
    2026-12-09: two moves made a second apart, the update that followed showed only the first). Quietly, at most one
@@ -3338,7 +3353,7 @@ function uiToday(){
     :((H.level&&H.level!=='ok'&&H.items&&H.items.length)?H.items[0]+(H.level==='bad'?' Double-check a move before you make it until it is back.':''):'');
   if(fi>=n){
     h+='<div class="sec"><div class="grp"><div class="row"><span class="ric ok">'+SF.check+'</span><div class="row-m"><div class="row-t">You\'re set for this week</div><div class="row-s">Every game day has started. Next week\'s plan shows up after the next update.</div></div></div></div></div>';
-    h+=pzRivalHtml();uiPut('Today',h,{v:'today',s:'main',c:0});glCount(document.getElementById('s-today-main'));return;
+    h+=pzRivalHtml();uiPut('Today',h,{v:'today',s:'main',c:0});glCount(document.getElementById('s-today-main'));appBadge(0);return;
   }
   var lk=C.lock[fi],S=D.sb,si=S&&S.dates?S.dates.indexOf(C.dates[fi]):-1,dk=C.dates[fi];
   /* a move whose add is already on your roster is made, whatever the plan says (user 2026-12-09, Wennberg) */
@@ -3350,7 +3365,7 @@ function uiToday(){
   var fx=si>=0?tdFixes(si,S).filter(function(x){return !dropT[x.b.id];}):[];
   UI.exp=UI.exp||{};
   /* To do (2026-11-27): everything to do before the first puck drop, one checklist: waiver claims, moves, lineup changes */
-  h+='<div class="sec" id="tdSec"><div class="sec-h"><span>To do</span>'+(lk?'<span class="sec-r">'+SF.clock+(isToday?'':esc(tdDayWord(fi))+', ')+(isToday?'Before ':'before ')+etTime(lk)+'</span>':'')+'</div><div class="grp">';
+  h+='<div class="sec" id="tdSec"'+(isToday?' data-today="1"':'')+'><div class="sec-h"><span>To do</span>'+(lk?'<span class="sec-r">'+SF.clock+(isToday?'':esc(tdDayWord(fi))+', ')+(isToday?'Before ':'before ')+etTime(lk)+'</span>':'')+'</div><div class="grp">';
   if(warn)h+='<div class="row"><span class="ric wn">'+SF.warn+'</span><div class="row-m"><div class="row-t">Check the data</div><div class="row-s">'+esc(warn)+'</div></div></div>';
   h+=gpPendingRows(P);
   if(all.length||cl.length||fx.length){
@@ -3405,6 +3420,7 @@ function uiToday(){
   h+=pzRivalHtml();
   uiPut('Today',h,{v:'today',s:'main',c:0});
   glCount(document.getElementById('s-today-main'));
+  tdBadge();
 }
 
 /* ---------- Move cards and the "Keep him" list ---------- */
