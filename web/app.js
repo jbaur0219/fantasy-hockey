@@ -4317,10 +4317,9 @@ function cfgHtml(){
   h+=cfgHero(u,name,tn);
   if(!u&&CFG.auth)h+=cfgSec('',cfgRow('<span class="st-blue">Sign in</span>','',{tag:'button',attr:' data-set="in"'}));
   if(u&&u.teams)h+=cfgTeams(u.teams);
-  var lk=AP_LOOK.filter(function(o){return o[0]===AP.look;})[0];
-  h+=cfgSec('Appearance',cfgRow('Accent color','<span class="st-v">'+esc(apName())+'</span><span class="st-dot" style="background:'+apSwatch(apColor(AP.acc,AP.nhl))+'"></span>',{tag:'button',attr:' data-set="look"',go:1,ic:cfgIc('palette')})
-    +cfgRow('App icon','<span class="st-v">'+esc((ALT_ICONS.filter(function(i){return i[0]===AP.icon;})[0]||ALT_ICONS[0])[1])+'</span><img class="st-aic" src="'+apIconSrc(AP.icon)+'" alt="">',{tag:'button',attr:' data-set="look"',go:1,ic:cfgIc('appicon')})
-    +cfgRow('Look','<span class="st-v">'+(lk?lk[1]:'Automatic')+'</span>',{tag:'button',attr:' data-set="look"',go:1,ic:cfgIc('moon')})
+  h+=cfgSec('Appearance',cfgRow('Accent color','<span class="st-v">'+esc(apName())+'</span><span class="st-dot" style="background:'+apSwatch(apColor(AP.acc,AP.nhl))+'"></span>',{tag:'button',attr:' data-set="acc"',go:1,ic:cfgIc('palette')})
+    +cfgRow('App icon','<span class="st-v">'+esc((ALT_ICONS.filter(function(i){return i[0]===AP.icon;})[0]||ALT_ICONS[0])[1])+'</span><img class="st-aic" src="'+apIconSrc(AP.icon)+'" alt="">',{tag:'button',attr:' data-set="icon"',go:1,ic:cfgIc('appicon')})
+    +'<div class="row st-r st-hi st-look">'+cfgIc('moon')+'<div class="row-m"><div class="row-t">Look</div></div>'+apLookSeg()+'</div>'
     +'<label class="row st-r st-hi">'+cfgIc('photo')+'<div class="row-m"><div class="row-t">Player photos</div></div><input type="checkbox" id="phSw"'+(UI.photos?' checked':'')+'></label>');
   var ap=CFG.ap;
   if(ap){
@@ -4453,22 +4452,28 @@ function apName(){
 function apLink(){return location.origin+location.pathname+'?look='+[AP.acc,AP.nhl,AP.icon,AP.look].map(encodeURIComponent).join('.');}
 var AP_CHECK='<svg viewBox="0 0 28 28"><path class="s" d="M7 14.6l4.6 4.6L21.2 9.2"/></svg>';
 function apPage(){
-  var me=apMe(),tc=apColor('team'),h='<div class="st-t">Appearance</div>';
+  var me=apMe(),tc=apColor('team'),h='<div class="st-t">Accent color</div>';
   h+='<div class="ap-pv" aria-hidden="true"><div class="ap-pvr"><img data-appic="1" src="'+apIconSrc(AP.icon)+'" alt=""><b>RYFT</b></div>'
     +'<div class="ap-chips"><span class="on">Today</span><span>Tomorrow</span><span>Week</span></div><div class="ap-btn">Do it in ESPN</div></div>';
-  h+=cfgSec('Accent color','<div class="ap-sw">'+AP_ACC.map(function(a){
+  h+=cfgSec('','<div class="ap-sw">'+AP_ACC.map(function(a){
       var on=AP.acc===a[0];
       return '<button type="button" class="ap-c'+(on?' on':'')+'" data-acc="'+a[0]+'" aria-pressed="'+on+'"><i style="background:'+apSwatch(a[0]==='team'?tc:apColor(a[0]))+'"></i>'+esc(a[1])+'</button>';}).join('')+'</div>'
     +cfgRow('NHL team colors','<span class="st-v">'+(AP.acc==='nhl'?esc(apName()):'Pick a team')+'</span>',{tag:'button',attr:' data-set="nhl"',go:1}),
     'Colors buttons, the day you pick and the Ryft wordmark.'+(me?' Your team uses your league logo’s color.':'')+' Scores, team colors and green/red never change.');
-  h+=cfgSec('App icon','<div class="ap-ic">'+ALT_ICONS.map(function(i){var on=AP.icon===i[0];
+  return h;
+}
+function apIconPage(){
+  var h='<div class="st-t">App icon</div>';
+  h+=cfgSec('','<div class="ap-ic">'+ALT_ICONS.map(function(i){var on=AP.icon===i[0];
       return '<button type="button" class="ap-c'+(on?' on':'')+'" data-icon="'+i[0]+'" aria-pressed="'+on+'"><i><img src="'+i[2]+'" alt=""></i>'+esc(i[1])+'</button>';}).join('')+'</div>',
     CFG.icMsg?CFG.icMsg:'Changes the icon inside Ryft right away. iPhone keeps the Home Screen icon from when you added Ryft, so pick one to see how to swap it.');
-  if(CFG.icMsg)h+='<div class="sec st-sec ap-re"><div class="grp">'+cfgRow('<span class="st-blue">Copy link for Safari</span>','<span class="st-v" id="apCopy"></span>',{tag:'button',attr:' data-set="apcopy"'})+'</div></div>';
-  h+=cfgSec('Look','<div class="ap-seg" role="radiogroup">'+AP_LOOK.map(function(o){var on=AP.look===o[0];
-      return '<button type="button" role="radio" aria-checked="'+on+'"'+(on?' class="on"':'')+' data-lookm="'+o[0]+'">'+o[1]+'</button>';}).join('')+'</div>'
-);
+  if(CFG.icMsg&&appStandalone())h+='<div class="sec st-sec ap-re"><div class="grp">'+cfgRow('<span class="st-blue">Copy link for Safari</span>','<span class="st-v" id="apCopy"></span>',{tag:'button',attr:' data-set="apcopy"'})+'</div></div>';
   return h;
+}
+/* Look sits in Settings itself, as a segmented control (no page of its own) */
+function apLookSeg(){
+  return '<div class="ap-seg" role="radiogroup" aria-label="Look">'+AP_LOOK.map(function(o){var on=AP.look===o[0];
+    return '<button type="button" role="radio" aria-checked="'+on+'"'+(on?' class="on"':'')+' data-lookm="'+o[0]+'">'+o[1]+'</button>';}).join('')+'</div>';
 }
 function apNhlPage(){
   return '<div class="st-t">NHL team colors</div>'+cfgSec('',NHL_ACC.map(function(t){
@@ -4488,14 +4493,15 @@ document.addEventListener('click',function(e){
     CFG.icMsg=appStandalone()?'To put it on your Home Screen: tap Copy link for Safari, open Safari and paste it, tap Share, then Add to Home Screen. Then press and hold the old Ryft icon and remove it.'
       :'To put it on your Home Screen: tap Share, then Add to Home Screen. If Ryft is already there, press and hold the old icon and remove it.';}
   apSave();apApply();
-  apPaint(t.hasAttribute('data-nhl')?'nhl':'look');
+  if(t.hasAttribute('data-lookm'))cfgRepaint();else apPaint(t.hasAttribute('data-nhl')?'nhl':t.hasAttribute('data-icon')?'icon':'acc');
 });
 apLoad();
 try{apApply();}catch(e){}
 function cfgPage(k){
-  var bk=k==='nhl'?['lookback','Appearance']:['back','Settings'];
+  var bk=k==='nhl'?['lookback','Accent color']:['back','Settings'];
   var h='<div class="gm-bk"><button type="button" class="gm-back" data-set="'+bk[0]+'" aria-label="Back to '+bk[1]+'">'+SF.chev+'<span>'+bk[1]+'</span></button></div><div class="st">';
-  if(k==='look')h+=apPage();
+  if(k==='acc')h+=apPage();
+  else if(k==='icon')h+=apIconPage();
   else if(k==='nhl')h+=apNhlPage();
   else if(k==='users'){
     var U=CFG.users,tn={};(D.teams||[]).forEach(function(t){tn[t.id]=t.name;});
@@ -4630,9 +4636,10 @@ document.addEventListener('click',function(e){
   var t=e.target&&e.target.closest&&e.target.closest('#modal [data-set]');if(!t)return;
   var k=t.getAttribute('data-set');
   if(k==='terms'||k==='health'||k==='add'||k==='kind'){CFG.lkErr='';cfgShow(cfgPage(k),'r');return;}
-  if(k==='look'){CFG.icMsg='';cfgShow(cfgPage('look'),'r');return;}
+  if(k==='acc'){cfgShow(cfgPage('acc'),'r');return;}
+  if(k==='icon'){CFG.icMsg='';cfgShow(cfgPage('icon'),'r');return;}
   if(k==='nhl'){cfgShow(cfgPage('nhl'),'r');return;}
-  if(k==='lookback'){cfgShow(cfgPage('look'),'l');return;}
+  if(k==='lookback'){cfgShow(cfgPage('acc'),'l');return;}
   if(k==='apcopy'){var cm=document.getElementById('apCopy'),ln=apLink();
     if(navigator.clipboard)navigator.clipboard.writeText(ln).then(function(){if(cm)cm.textContent='Copied';}).catch(function(){if(cm)cm.textContent=ln;});
     else if(cm)cm.textContent=ln;
