@@ -2349,6 +2349,19 @@ input[type=text]:focus,input[type=search]:not(.ps-f input):focus{outline:none;bo
 /* the account picture glows like the app icon on sign-in */
 .st-av{box-shadow:0 12px 28px -12px var(--glow),inset 0 0 0 .5px rgba(255,255,255,.18)}
 
+/* Press states feel like iOS, not a box (2026-12-16, Jack on the player card's rank block while pressed: "too boxy and
+   doesn't look natural"). A free-standing tappable block (not a row inside a grouped card, which keeps the native
+   full-width highlight) lights up as a soft rounded pill that reaches a little past its content (a same-color spread
+   shadow, so nothing moves), appears at once on touch and fades out on release. */
+#modal .rk{position:relative;border-radius:14px;border-top:0;border-bottom:0}
+#modal .rk:before,#modal .rk:after{content:'';position:absolute;left:0;right:0;height:.5px;background:var(--sep);transition:opacity .3s var(--ease)}
+#modal .rk:before{top:0}#modal .rk:after{bottom:0}
+#modal button.rk:active:before,#modal button.rk:active:after{opacity:0;transition:none}
+button.rk,#modal button.rk,.mu-c[data-mpl],.tf-lgr[data-ndt]{transition:background-color .3s var(--ease),box-shadow .3s var(--ease)}
+button.rk:active,#modal button.rk:active{background:var(--fill4);box-shadow:0 0 0 8px var(--fill4);transition:none}
+.mu-c[data-mpl]{border-radius:12px}
+.tf-lgr[data-ndt]{border-radius:12px}
+
 /* iOS Home Screen app opened upright starts one status bar short (iOS 26 WebKit regression, bugs 301108/301994): a band as
    tall as the top safe area stays black at the bottom and nothing can be drawn there, so sheets and the tab bar look cut
    off (user, 2026-12-16). A root sized in vh (the full screen) makes iOS grow the app to the whole screen within a second;
