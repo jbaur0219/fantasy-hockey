@@ -6243,7 +6243,17 @@ function lvOT(e){return (e.h.ls||[]).length>3||(e.a.ls||[]).length>3||/\b(OT|SO)
 function lvPP(pl){
   var st=pl.strength||{},t=[st.text,st.abbreviation,st.name,pl.type&&pl.type.text,pl.type&&pl.type.abbreviation].join(' ');
   if(/short/i.test(t))return false;
-  return /power ?play|\bppg?\b/i.test(t)||/\(PPG\)|power[- ]play goal/i.test(pl.text||'');
+  return /power[- ]?play|\bppg?\b/i.test(t)||/\(PPG\)|power[- ]play goal/i.test(pl.text||'');
+}
+/* a goal's strength as a short tag for the game page's Goals list: PP, SH, EN or PS, nothing at even strength
+   (user, 2026-12-16: Rantanen's power-play goal at DAL showed no sign it was on the power play) */
+function gmStr(pl){
+  var st=pl.strength||{},t=[st.text,st.abbreviation,st.name].join(' ');
+  if(lvPP(pl))return ['PP','Power play'];
+  if(lvSH(pl))return ['SH','Short-handed'];
+  if(/empty[- ]?net/i.test(t)||/empty[- ]net/i.test(pl.text||''))return ['EN','Empty net'];
+  if(/penalty[- ]?shot/i.test(t)||/penalty[- ]shot/i.test(pl.text||''))return ['PS','Penalty shot'];
+  return null;
 }
 /* ONE number per player per game, wherever it shows (game page, Tonight tiles, Roster, matchup sheet). While a game is on it is
    our live count from the box score; once ESPN's own total for the day is in (the update after the final horn), ESPN's number
@@ -6649,14 +6659,18 @@ function gmGoals(e){
   var mine={},them={};lvStarters(lvMe()).forEach(function(p){mine[p.id]=1;});lvStarters(lvOpp()).forEach(function(p){them[p.id]=1;});
   var wg=lvW('13'),wa=lvW('14');
   var rows=pl.slice().reverse().map(function(p){
-    var t=tm[String(p.team&&p.team.id)]||null,pa=(p.participants||[]).map(function(x){return +(x.athlete&&x.athlete.id);}).filter(Boolean);
+    var t=tm[String(p.team&&p.team.id)]||null,pa=(p.participants||[]).filter(function(x){return !(x.type&&/goalie/i.test(x.type));})
+      .map(function(x){return +(x.athlete&&x.athlete.id);}).filter(Boolean);
     /* a shootout goal is not a real goal: no stats and no fantasy points (2026-12-02, RNH's SO goal showed +2.0 them) */
-    var so=gmSO(p),me=0,th=0;if(!so)pa.forEach(function(id,i){var w=i===0?wg:wa;if(mine[id])me+=w;if(them[id])th+=w;});
+    var so=gmSO(p),sg=so?null:gmStr(p),me=0,th=0;
+    /* power-play and short-handed points count in the chip too, so it matches the player's own breakdown */
+    var xw=so?0:(lvPP(p)?lvW('38'):(lvSH(p)?lvW('39'):0));
+    if(!so)pa.forEach(function(id,i){var w=(i===0?wg:wa)+xw;if(mine[id])me+=w;if(them[id])th+=w;});
     var per=p.period&&p.period.number,pt=(per?(per<=3?'P'+per:(per===4?'OT':'SO')):'')+(p.clock&&p.clock.displayValue?' '+p.clock.displayValue:'');
     var chips=(me?'<i class="gm-tag me">+'+f(me,1)+' you</i>':'')+(th?'<i class="gm-tag th">+'+f(th,1)+' them</i>':'');
     var g=gmGoalText(p.text,so);
     return '<div class="row gm-gl" data-k="g'+(per||0)+'-'+esc(p.clock&&p.clock.displayValue)+'-'+(pa[0]||0)+'">'+(t?'<span class="rav gm-glg">'+lvLogo(t).replace(/\btn-lg\b/g,'gm-sl')+'</span>':'<span class="ric gy">'+SF.clock+'</span>')
-      +'<div class="row-m"><div class="row-t gm-glt">'+esc(g.who)+'</div>'
+      +'<div class="row-m"><div class="row-t gm-glt">'+esc(g.who)+(sg?'<i class="gm-str" title="'+sg[1]+'">'+sg[0]+'</i>':'')+'</div>'
       +'<div class="row-s">'+esc([pt,g.how].filter(Boolean).join(' · '))+'</div>'
       +(g.ast?'<div class="row-s gm-gla">'+esc(g.ast)+'</div>':'')+'</div>'+(chips?'<span class="gm-gch">'+chips+'</span>':'')+'</div>';
   }).join('');
