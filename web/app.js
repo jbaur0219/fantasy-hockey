@@ -3633,7 +3633,7 @@ function uiRecap(){
 }
 var RC_SHARE='<svg viewBox="0 0 24 24"><path d="M12 3v12M7.5 7.5L12 3l4.5 4.5M8 11H6.5A1.5 1.5 0 0 0 5 12.5v7A1.5 1.5 0 0 0 6.5 21h11a1.5 1.5 0 0 0 1.5-1.5v-7a1.5 1.5 0 0 0-1.5-1.5H16"/></svg>';
 function rcPrep(){
-  var R=D.recap,k=JSON.stringify([R.mp,R.me.pts,R.op.pts,R.mvp&&R.mvp.id,R.mv&&R.mv.pts]);
+  var R=D.recap,k=JSON.stringify([R.mp,R.me.pts,R.op.pts,R.mvp&&R.mvp.id,R.mv&&R.mv.pts,AP.icon]);
   if(RC.key===k&&(RC.blob||RC.busy))return RC.busy||Promise.resolve(RC.blob);
   RC.key=k;RC.blob=null;
   var go=function(){return rcDraw(R).then(function(b){if(RC.key===k)RC.blob=b;RC.busy=null;return b;},function(e){RC.busy=null;throw e;});};
@@ -3662,75 +3662,73 @@ function rcCircle(x,cx,cy,r,hue,img,txt,photo){
   x.restore();
   x.save();x.beginPath();x.arc(cx,cy,r,0,Math.PI*2);x.strokeStyle='rgba(255,255,255,.18)';x.lineWidth=3;x.stroke();x.restore();
 }
-function rcH(R){
-  var h=890+(R.hl?3*64+6:0)+(R.story?4*48:0)+(R.facts&&R.facts.length?140:0)+24+(R.mvp?196:0)+(R.mv?196:0)+90;
-  return Math.max(1350,Math.min(2000,Math.round(h/10)*10));
-}
+/* The share picture is a Ryft-branded story (2026-12-16, Jack approved the mockup in /mnt/project-files/screens/personalize/):
+   1080 x 1920 so it fills an Instagram story or a group chat preview, the Ryft icon you picked and RYFT on top, the week's
+   result as one big word, both scores in the score type, the story, and tiles for MVP, best pickup, record and league rank. */
 function rcDraw(R){
   var I=R.img||{};
-  return Promise.all([rcImg(I.me),rcImg(I.op),rcImg(I.mvp)]).then(function(im){
-    var W=1080,H=rcH(R),c=document.createElement('canvas');c.width=W;c.height=H;
-    var x=c.getContext('2d'),ta=rcTeam(R.me.id),tb=rcTeam(R.op.id),ph=pairHues(ta,tb),won=R.res==='W',lost=R.res==='L';
-    x.fillStyle='#141416';x.fillRect(0,0,W,H);
-    [[0,ph[0],.62],[W,ph[1],.55]].forEach(function(q){
-      var g=x.createRadialGradient(q[0],0,0,q[0],0,W*.95);g.addColorStop(0,'hsla('+q[1]+',85%,46%,'+q[2]+')');g.addColorStop(.62,'hsla('+q[1]+',85%,46%,0)');
-      x.fillStyle=g;x.fillRect(0,0,W,H);
-    });
-    x.textAlign='center';x.textBaseline='alphabetic';
-    x.fillStyle='rgba(255,255,255,.62)';x.font='600 34px '+RC_FONT;
-    var top=('Week '+R.mp+' final'+(rcDates(R)?'  ·  '+rcDates(R):'')).toUpperCase();
-    if(x.letterSpacing!==undefined)x.letterSpacing='3px';
-    x.fillText(top,W/2,120);
-    if(x.letterSpacing!==undefined)x.letterSpacing='0px';
-    rcCircle(x,270,320,120,ph[0],im[0],initials(ta.name));
-    rcCircle(x,810,320,120,ph[1],im[1],initials(tb.name));
-    x.fillStyle='#fff';
-    rcFit(x,ta.name||'',380,40,'600');x.fillText(ta.name||'',270,500);
-    rcFit(x,tb.name||'',380,40,'600');x.fillText(tb.name||'',810,500);
-    x.font='700 132px '+RC_FONT;
-    x.fillStyle=lost?'rgba(255,255,255,.5)':'#fff';x.fillText(f(R.me.pts,1),270,660);
-    x.fillStyle=won?'rgba(255,255,255,.5)':'#fff';x.fillText(f(R.op.pts,1),810,660);
-    x.fillStyle='rgba(255,255,255,.35)';x.fillRect(W/2-14,612,28,6);
-    var rt=rcResTxt(R);x.font='700 46px '+RC_FONT;var rw=x.measureText(rt).width+64;
-    x.fillStyle=won?'rgba(48,209,88,.22)':lost?'rgba(255,69,58,.22)':'rgba(255,255,255,.14)';
-    x.beginPath();if(x.roundRect)x.roundRect(W/2-rw/2,712,rw,80,40);else x.rect(W/2-rw/2,712,rw,80);x.fill();
-    x.fillStyle=won?'#30d158':lost?'#ff6961':'#fff';x.fillText(rt,W/2,768);
-    var y=890;
+  return Promise.all([rcImg(I.me),rcImg(I.op),rcImg(apIconSrc(AP.icon))]).then(function(im){
+    var W=1080,H=1920,c=document.createElement('canvas');c.width=W;c.height=H;
+    var x=c.getContext('2d'),ta=rcTeam(R.me.id),tb=rcTeam(R.op.id),ph=pairHues(ta,tb),won=R.res==='W',lost=R.res==='L',
+        SC='italic 800 ',ls=function(v){if(x.letterSpacing!==undefined)x.letterSpacing=v;},
+        rr=function(X,Y,w,h,r){x.beginPath();if(x.roundRect)x.roundRect(X,Y,w,h,r);else x.rect(X,Y,w,h);},
+        glow=function(cx,cy,r,col){var g=x.createRadialGradient(cx,cy,0,cx,cy,r);g.addColorStop(0,col);g.addColorStop(1,'rgba(0,0,0,0)');x.fillStyle=g;x.fillRect(0,0,W,H);};
+    x.fillStyle='#0a0b0f';x.fillRect(0,0,W,H);
+    glow(W*.5,-80,980,'rgba(26,120,255,.55)');glow(W*1.02,180,640,'rgba(23,178,238,.30)');
+    glow(150,760,520,'hsla('+ph[0]+',85%,50%,.30)');glow(930,760,520,'hsla('+ph[1]+',85%,50%,.22)');
+    /* header: your Ryft icon + RYFT, the week on the right */
+    if(im[2]){x.save();rr(72,92,88,88,22);x.clip();x.drawImage(im[2],72,92,88,88);x.restore();}
+    x.textBaseline='alphabetic';x.textAlign='left';x.fillStyle='#fff';x.font=SC+'50px '+RC_FONT;ls('8px');x.fillText('RYFT',im[2]?184:72,154);
+    x.textAlign='right';x.font='600 28px '+RC_FONT;ls('5px');x.fillStyle='rgba(255,255,255,.62)';x.fillText('WEEK '+R.mp+' RECAP',W-72,130);
+    ls('1px');x.font='500 26px '+RC_FONT;x.fillStyle='rgba(255,255,255,.42)';x.fillText(rcDates(R),W-72,170);ls('0px');
+    /* the result, big */
+    x.textAlign='center';x.font=SC+'300px '+RC_FONT;
+    var g=x.createLinearGradient(240,0,840,0);g.addColorStop(0,'#5a86ff');g.addColorStop(.5,'#3aa0ff');g.addColorStop(1,'#5fd6ff');
+    x.fillStyle=won?g:'rgba(255,255,255,.9)';if(won){x.shadowColor='rgba(40,140,255,.55)';x.shadowBlur=60;}
+    rcFit(x,won?'WIN':lost?'LOSS':'TIE',960,300,'italic 800');x.fillText(won?'WIN':lost?'LOSS':'TIE',W/2-10,520);x.shadowBlur=0;
+    /* teams and scores */
+    rcCircle(x,250,660,76,ph[0],im[0],initials(ta.name));rcCircle(x,830,660,76,ph[1],im[1],initials(tb.name));
+    x.fillStyle='rgba(255,255,255,.85)';rcFit(x,ta.name||'',400,32,'600');x.fillText(ta.name||'',250,784);rcFit(x,tb.name||'',400,32,'600');x.fillText(tb.name||'',830,784);
+    x.font=SC+'136px '+RC_FONT;ls('-3px');
+    x.fillStyle=lost?'rgba(255,255,255,.45)':'#fff';x.fillText(f(R.me.pts,1),250,950);
+    x.fillStyle=won?'rgba(255,255,255,.45)':'#fff';x.fillText(f(R.op.pts,1),830,950);ls('0px');
+    x.fillStyle='rgba(255,255,255,.35)';x.fillRect(W/2-16,900,32,7);
+    var rt=rcResTxt(R);x.font='700 38px '+RC_FONT;var rw=x.measureText(rt).width+60;
+    x.fillStyle=won?'rgba(48,209,88,.18)':lost?'rgba(255,69,58,.18)':'rgba(255,255,255,.12)';rr(W/2-rw/2,1000,rw,70,35);x.fill();
+    x.fillStyle=won?'#30d158':lost?'#ff6961':'#fff';x.fillText(rt,W/2,1048);
+    /* headline and story */
+    var y=1180;
     function wrap(t,maxw,lh,max){
       var w=String(t||'').split(' '),lines=[],cur='';
       w.forEach(function(word){var tr=cur?cur+' '+word:word;if(x.measureText(tr).width>maxw&&cur){lines.push(cur);cur=word;}else cur=tr;});
       if(cur)lines.push(cur);
-      if(lines.length>max){lines=lines.slice(0,max);lines[max-1]=lines[max-1].replace(/\s*\S*$/,'')+'\u2026';}
+      if(lines.length>max){lines=lines.slice(0,max);lines[max-1]=lines[max-1].replace(/\s*\S*$/,'')+'…';}
       lines.forEach(function(l){x.fillText(l,W/2,y);y+=lh;});
     }
-    if(R.hl){x.fillStyle='#fff';x.font='700 54px '+RC_FONT;wrap(R.hl,940,64,3);y+=6;}
-    if(R.story){x.fillStyle='rgba(255,255,255,.72)';x.font='400 36px '+RC_FONT;wrap(R.story,920,48,4);}
-    if(R.facts&&R.facts.length){
-      x.font='600 30px '+RC_FONT;var fs=R.facts.slice(0,4),pw=fs.map(function(t){return x.measureText(t).width+44;}),rows=[[]],rw=[0];
-      fs.forEach(function(t,i){var r=rows.length-1;if(rw[r]+pw[i]+(rows[r].length?14:0)>960){rows.push([]);rw.push(0);r++;}rows[r].push(i);rw[r]+=pw[i]+(rows[r].length>1?14:0);});
-      y+=24;
-      rows.forEach(function(r,ri){var xx=W/2-rw[ri]/2;r.forEach(function(i){
-        x.fillStyle='rgba(255,255,255,.1)';x.beginPath();if(x.roundRect)x.roundRect(xx,y-38,pw[i],56,28);else x.rect(xx,y-38,pw[i],56);x.fill();
-        x.fillStyle='rgba(255,255,255,.85)';x.fillText(fs[i],xx+pw[i]/2,y);xx+=pw[i]+14;});y+=70;});
-    }
-    y+=24;
-    function row(k,t,v,good,img,ic){
-      x.fillStyle='rgba(255,255,255,.07)';x.beginPath();if(x.roundRect)x.roundRect(60,y,W-120,170,36);else x.rect(60,y,W-120,170);x.fill();
-      if(img!==undefined)rcCircle(x,150,y+85,58,ph[0],img,ic||'',true);
-      x.textAlign='left';
-      x.fillStyle='rgba(255,255,255,.55)';x.font='600 28px '+RC_FONT;
-      if(x.letterSpacing!==undefined)x.letterSpacing='2px';
-      x.fillText(k.toUpperCase(),240,y+68);if(x.letterSpacing!==undefined)x.letterSpacing='0px';
-      x.fillStyle='#fff';rcFit(x,t,540,46,'600');x.fillText(t,240,y+124);
-      x.textAlign='right';x.font='700 56px '+RC_FONT;x.fillStyle=good?'#30d158':'#fff';x.fillText(v,W-100,y+106);
-      x.textAlign='center';y+=196;
-    }
-    if(R.mvp)row('MVP',R.mvp.n,f(R.mvp.pts,1),false,im[2],initials(R.mvp.n));
-    if(R.mv)row(rcMoveK(R),'Added '+rcLast(R.mv.add.n)+', dropped '+rcLast(R.mv.drop.n),f(R.mv.pts,1),false,null,'⇄');
-    var H2=Math.min(H,Math.max(1350,y+90)),o=document.createElement('canvas');o.width=W;o.height=H2;
-    var ox=o.getContext('2d');ox.drawImage(c,0,0);
-    ox.textAlign='center';ox.fillStyle='rgba(255,255,255,.4)';ox.font='500 28px '+RC_FONT;ox.fillText('Ryft',W/2,H2-48);
-    return new Promise(function(res,rej){o.toBlob(function(b){b?res(b):rej(new Error('no picture'));},'image/png');});
+    if(R.hl){x.fillStyle='#fff';x.font='800 54px '+RC_FONT;wrap(R.hl,980,64,2);y+=8;}
+    if(R.story){x.fillStyle='rgba(255,255,255,.66)';x.font='400 34px '+RC_FONT;wrap(R.story,900,48,y>1260?2:3);}
+    /* tiles: MVP and best pickup, then record and league rank */
+    var rk=cfgRank(),tiles=[];
+    if(R.mvp)tiles.push(['MVP',R.mvp.n,f(R.mvp.pts,1),false]);
+    if(R.mv)tiles.push([rcMoveK(R),rcLast(R.mv.add.n),'+'+f(R.mv.pts,1),true]);
+    if(D.rec)tiles.push(['Record',D.rec,'']);
+    if(rk)tiles.push(['League',cfgOrd(rk),'of '+D.teams.length]);
+    var tw=(W-168)/2,th=190,rows=Math.ceil(tiles.length/2),ty=Math.max(y+30,H-100-rows*(th+20));
+    tiles.forEach(function(t,i){
+      var tx=72+(i%2)*(tw+24),yy=ty+Math.floor(i/2)*(th+20);
+      x.fillStyle='rgba(255,255,255,.06)';rr(tx,yy,tw,th,36);x.fill();x.strokeStyle='rgba(120,170,255,.18)';x.lineWidth=2;x.stroke();
+      x.textAlign='left';x.fillStyle='rgba(255,255,255,.5)';x.font='600 24px '+RC_FONT;ls('3px');x.fillText(t[0].toUpperCase(),tx+34,yy+58);ls('0px');
+      if(t.length>3){
+        x.fillStyle='#fff';rcFit(x,t[1],tw-68,38,'600');x.fillText(t[1],tx+34,yy+108);
+        x.font=SC+'52px '+RC_FONT;x.fillStyle=t[3]?'#30d158':'#fff';x.fillText(t[2],tx+34,yy+164);var w2=x.measureText(t[2]).width;
+        x.font='500 26px '+RC_FONT;x.fillStyle='rgba(255,255,255,.5)';x.fillText(' pts',tx+34+w2,yy+164);
+      }else{
+        x.fillStyle='#fff';x.font=SC+'76px '+RC_FONT;x.fillText(t[1],tx+34,yy+150);var w3=x.measureText(t[1]).width;
+        x.font='500 30px '+RC_FONT;x.fillStyle='rgba(255,255,255,.5)';x.fillText(t[2],tx+34+w3+14,yy+150);
+      }
+    });
+    x.textAlign='center';x.fillStyle='rgba(255,255,255,.5)';x.font='600 26px '+RC_FONT;ls('4px');x.fillText('MADE WITH RYFT',W/2,H-40);ls('0px');
+    return new Promise(function(res,rej){c.toBlob(function(b){b?res(b):rej(new Error('no picture'));},'image/png');});
   });
 }
 function rcShareNow(b){
