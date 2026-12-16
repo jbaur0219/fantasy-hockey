@@ -4834,8 +4834,9 @@ function pzLine(){
 /* On Today the line under the large title is the greeting (your team and record are on the scoreboard right below);
    every other tab keeps "team · record" */
 function pzHead(){var el=document.querySelector('#lhead .lh-sub');if(!el)return;
-  var html=UI.view==='today'?(function(){var n=pzFirst(pzName()),l=bfHas('week')?'':pzLine();
-    return '<span class="pz-hi"><b>'+esc(pzHello()+(n?', '+n:''))+'</b>'+(l?'<span>'+esc(l)+'</span>':'')+'</span>';})():esc(D.me)+' &middot; '+esc(D.rec);
+  var html=UI.view==='today'?(function(){var sh=bfShown(),n=pzFirst(pzName()),l=sh&&bfHas('week')?'':pzLine();
+    var re=bfItems().length&&!sh?' <button type="button" class="bf-re" data-bfre="1">'+RR_IC+'Brief</button>':'';
+    return '<span class="pz-hi"><b>'+esc(pzHello()+(n?', '+n:''))+re+'</b>'+(l?'<span>'+esc(l)+'</span>':'')+'</span>';})():esc(D.me)+' &middot; '+esc(D.rec);
   if(el.innerHTML!==html)el.innerHTML=html;}
 var PZ_ME=0;
 function pzSync(){if(PZ_ME)return;PZ_ME=1;
@@ -4858,16 +4859,39 @@ function pzRank(t){var P=D.playoffs||{},sd=P.seeds||{},T=(D.teams||[]).slice();i
    already show are never repeated here. The same note's top line is in the morning push. */
 function bfItems(){var B=D.brief;return (B&&B.items)||[];}
 function bfHas(k){return bfItems().some(function(x){return x.k===k;});}
+/* read once (user, 2026-12-16: "I don't really need the brief to stay there. More of a read it once then ok I got it"):
+   "Got it" folds the card away until a brief with something new (a new day, a different free agent or roster note);
+   a small "Brief" capsule after the greeting brings it back. Remembered per phone. */
+function bfKey(){var B=D.brief;if(!B||!B.items)return '';return nyIso(B.at)+'|'+B.items.map(function(x){return x.k+(x.id||'');}).join(',');}
+function bfSeen(){try{return localStorage.getItem('fh_brief_seen')===bfKey();}catch(e){return false;}}
+var BF={open:false};
+function bfShown(){return bfItems().length&&(BF.open||!bfSeen());}
 function bfHtml(){
-  var I=bfItems();if(!I.length)return '';
+  var I=bfItems();if(!I.length||!bfShown())return '';
   var at=D.brief.at?'As of '+etTime(D.brief.at):'';
   var h='<div class="sec bf"><div class="rr bf-c"><div class="rr-h"><span class="rr-ic">'+RR_IC+'</span><span>Your brief</span>'+(at?'<em>'+esc(at)+'</em>':'')+'</div>';
   I.forEach(function(x,i){
     var b=esc(x.b);
     if(x.id&&ALL[x.id])b=b.replace(esc(ALL[x.id].n),'<a class="pl" data-noav="1" data-id="'+x.id+'">'+esc(ALL[x.id].n)+'</a>');
     h+='<div class="rr-l bf-l"><span class="bf-n bf-'+esc(x.k)+'">'+(i+1)+'</span><div><b>'+b+'</b>'+(x.t?'<span>'+esc(x.t)+'</span>':'')+'</div></div>';});
+  h+='<div class="bf-ft"><button type="button" class="bf-ok" data-bfok="1">Got it</button></div>';
   return h+'</div></div>';
 }
+function bfDismiss(btn){
+  try{localStorage.setItem('fh_brief_seen',bfKey());}catch(e){}
+  BF.open=false;
+  var sec=btn.closest('.bf');pzHead();
+  if(!sec)return;
+  var h=sec.offsetHeight,cs=getComputedStyle(sec),mb=parseFloat(cs.marginBottom)||0;
+  sec.style.overflow='hidden';
+  var a=sec.animate([{height:h+'px',marginBottom:mb+'px',opacity:1,transform:'scale(1)'},{height:'0px',marginBottom:'0px',opacity:0,transform:'scale(.97)'}],
+    {duration:matchMedia('(prefers-reduced-motion: reduce)').matches?1:380,easing:'cubic-bezier(.32,.72,0,1)',fill:'forwards'});
+  a.onfinish=function(){sec.remove();};
+}
+function bfReopen(){BF.open=true;if(UI.view==='today')uiToday();var s=document.querySelector('.bf');if(s){s.animate([{opacity:0,transform:'translateY(-8px)'},{opacity:1,transform:'none'}],{duration:320,easing:'cubic-bezier(.32,.72,0,1)'});}}
+document.addEventListener('click',function(e){var t=e.target;if(!t||!t.closest)return;
+  var b=t.closest('[data-bfok]');if(b){bfDismiss(b);return;}
+  if(t.closest('[data-bfre]'))bfReopen();});
 function pzRivalHtml(){
   var t=pzRivalTeam(),me=apMe();if(!t)return '';
   var S=D.sb,gi=-1;if(S&&S.games)S.games.forEach(function(g,i){if(gi<0&&(g.a===t.id||g.b===t.id))gi=i;});
@@ -7785,7 +7809,7 @@ function navBack(){
    Key actions: checking off a To do item, "Do it in ESPN" and its confirm button, Keep, the Roster day strip and the
    matchup day picker. Never a link (a label would swallow its navigation) and never a control that is a label already. */
 var HAP={ios:!NATIVE&&(/iPad|iPhone|iPod/.test(navigator.userAgent)||(navigator.platform==='MacIntel'&&navigator.maxTouchPoints>1)),
-  sel:'.tdc,button.ewb,button.ew-go,[data-keep],[data-rday],button.mu-dr,[data-acc],[data-icon],[data-lookm]',and:'[data-keep],[data-rday],button.mu-dr,[data-acc],[data-icon],[data-lookm]',q:0};
+  sel:'.tdc,button.ewb,button.ew-go,button.bf-ok,[data-keep],[data-rday],button.mu-dr,[data-acc],[data-icon],[data-lookm]',and:'[data-keep],[data-rday],button.mu-dr,[data-acc],[data-icon],[data-lookm]',q:0};
 function hapAdd(el){
   if(el.tagName==='A'||el.tagName==='LABEL'||el.closest('label'))return;
   var l=el.lastElementChild;if(l&&l.hasAttribute&&l.hasAttribute('data-hap'))return;
