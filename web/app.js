@@ -4917,9 +4917,10 @@ function pzRivalHtml(){
 /* ---------- team page (user, 2026-12-16: "a team view page for each [team in] my league... clicking on a team within a
    matchup or in standings opens up their individual team page. Shows their league rankings"). One sheet per team, opened
    from Standings, the matchup sheet's team names and Trade finder deals; pushed over the matchup when opened from there.
-   Hero: place, record, streak and a bar per week (green won, red lost). Then what changes a decision: how you stack up
+   Hero: place, record, streak, points a week for and against, the all-play record and one plain line on whether the
+   record flatters them (user picked "A and C" over win/loss bars, 2026-12-16). Then what changes a decision: how you stack up
    against them (series, next meeting), their week, where their lineup is deep or thin (the Trade finder's group ranks),
-   the trade that fits both of you, their recent pickups and the roster with rest-of-season points a week.
+   their recent pickups and the roster with rest-of-season points a week.
    All from data the build already has (D.teams, D.lsch from the league fetch, D.acq, D.sb): no new request. */
 function tpTeam(id){id=+id;for(var i=0;i<(D.teams||[]).length;i++)if(D.teams[i].id===id)return D.teams[i];return null;}
 /* every finished week of a team, oldest first: {mp, opp, pf, pa, r:'W'|'L'|'T'} */
@@ -4947,26 +4948,23 @@ function tpGame(id){var S=D.sb,gi=-1;if(S&&S.games)S.games.forEach(function(g,i)
 function tpHero(t,W){
   var rk=pzRank(t),n=(D.teams||[]).length,st=tpStreak(W),pw=tpPower(t),rv=pzRivalTeam(),me=apMe();
   var tags=(t.me?'<i class="tp-tag">You</i>':'')+(rv&&rv.id===t.id?'<i class="tp-tag rv">Rival</i>':'');
-  var mx=0;(D.lsch||[]).forEach(function(m){if(m[5])mx=Math.max(mx,m[3]||0,m[4]||0);});mx=mx||1;
-  var L=W.slice(-10),SS=tpSeason(t.id),V=window.TPV||'a';
+  var SS=tpSeason(t.id);
   function sc(k,v,s){return '<div class="tp-c"><div class="tp-k">'+k+'</div><div class="tp-v tp-v2">'+v+'</div>'+(s?'<div class="tp-s">'+s+'</div>':'')+'</div>';}
   var low='';
-  if(V==='a'&&SS)low='<div class="tp-st tp-st2">'+sc('Pts / wk',f(SS.ppw,1),pcOrd(SS.ppwR)+' most')+sc('Against',f(SS.paw,1),pcOrd(SS.pawR)+' most')+sc('All-play',SS.aw+'-'+SS.al,pcOrd(SS.apR)+' best')+'</div>';
-  if(V==='b'){var P=t.players.filter(okP).map(function(p){return {p:p,v:withROS(function(){return val(p);})};}).sort(function(a,b){return b.v-a.v;}).slice(0,3);
-    low='<div class="tp-core"><div class="tp-k">Best players</div><div class="tp-cr">'+P.map(function(x){return '<button type="button" class="tp-cp" data-tpl="'+x.p.id+'">'+avHtml(x.p.id,x.p.tm)+'<b>'+esc(shortName(x.p.n))+'</b><span>'+esc(x.p.pos)+' &middot; '+f(x.v,1)+'/wk</span></button>';}).join('')+'</div></div>';}
-  if(V==='c'&&SS){var lk=t.w-SS.xw,line;
-    if(lk>=1)line='<b>Luckier than their record.</b> Against every team every week they\u2019d be '+SS.aw+'-'+SS.al+', '+pcOrd(SS.apR)+' best. Their opponents have scored the '+pcOrd(SS.teams+1-SS.pawR)+' fewest points.';
-    else if(lk<=-1)line='<b>Better than their record.</b> Against every team every week they\u2019d be '+SS.aw+'-'+SS.al+', '+pcOrd(SS.apR)+' best. Only '+(SS.pawR-1)+' team'+(SS.pawR===2?' has':'s have')+' faced more points.';
-    else line='<b>Their record is fair.</b> Against every team every week they\u2019d be '+SS.aw+'-'+SS.al+', '+pcOrd(SS.apR)+' best, scoring '+f(SS.ppw,1)+' a week ('+pcOrd(SS.ppwR)+').';
-    low='<div class="tp-read"><span class="rr-ic">'+(typeof RR_IC!=='undefined'?RR_IC:'')+'</span><div>'+line+'</div></div>';}
+  if(SS)low='<div class="tp-st tp-st2">'+sc('Pts / wk',f(SS.ppw,1),pcOrd(SS.ppwR)+' most')+sc('Against',f(SS.paw,1),pcOrd(SS.pawR)+' most')+sc('All-play',SS.aw+'-'+SS.al,pcOrd(SS.apR)+' best')+'</div>';
+  if(SS){var lk=t.w-SS.xw,line;
+    var nw=Math.round(Math.abs(lk));
+    if(lk>=1)line='<b>Their record flatters them.</b> They\u2019ve won about '+nw+' more game'+(nw===1?'':'s')+' than their scoring earns.';
+    else if(lk<=-1)line='<b>Better than their record.</b> Their scoring has earned about '+nw+' more win'+(nw===1?'':'s')+' than they have.';
+    else line='<b>Their record is fair.</b> They\u2019ve won about as often as their scoring earns.';
+    if(t.me)line=line.replace('than their record','than your record').replace('Their record flatters them','Your record flatters you').replace('Their record','Your record').replace('They\u2019ve','You\u2019ve').replace('their scoring','your scoring').replace('Their scoring','Your scoring').replace('than they have','than you have');
+    low+='<div class="tp-read"><span class="rr-ic">'+(typeof RR_IC!=='undefined'?RR_IC:'')+'</span><div>'+line+'</div></div>';}
 
-  var bars=L.length&&V==='bars'?'<div class="tp-form" aria-label="Week by week">'+L.map(function(w){
-      return '<span class="tp-wk '+w.r.toLowerCase()+'" title="Week '+w.mp+': '+f(w.pf,1)+'-'+f(w.pa,1)+'"><i style="height:'+Math.max(8,Math.round((w.pf||0)/mx*100))+'%"></i><b>'+w.r+'</b></span>';}).join('')+'</div>':'';
   function cell(k,v,s){return '<div class="tp-c"><div class="tp-k">'+k+'</div><div class="tp-v">'+v+'</div>'+(s?'<div class="tp-s">'+s+'</div>':'')+'</div>';}
   return '<section class="sb tp-hero" style="--h1:'+teamHue(t)+';--h2:'+((teamHue(t)+40)%360)+'">'
     +'<div class="tp-id">'+muMono(t)+'<div class="tp-nm"><b>'+stName(t.name)+'</b><span>'+tags+(pw?'Power #'+pw+' of '+n:'')+'</span></div></div>'
     +'<div class="tp-st">'+cell('Place',rk?pcOrd(rk):'–',rk?'of '+n:'')+cell('Record',esc(t.rec||'–'),'')+cell('Streak',st||'–','')+'</div>'
-    +(V==='bars'?bars:low)+'<div class="sb-ft"><span>Points for</span><b>'+f(t.pf,1)+'</b>'+(me&&!t.me?'<span>&middot; you</span><b>'+f(me.pf,1)+'</b>':'')+'</div></section>';
+    +low+'<div class="sb-ft"><span>Points for</span><b>'+f(t.pf,1)+'</b>'+(me&&!t.me?'<span>&middot; you</span><b>'+f(me.pf,1)+'</b>':'')+'</div></section>';
 }
 /* this week: their matchup (yours too when it's them), opens the matchup sheet */
 function tpWeekHtml(t){
