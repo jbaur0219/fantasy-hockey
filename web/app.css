@@ -2279,3 +2279,10 @@ label.hap input{position:absolute;width:1px;height:1px;margin:0;opacity:0;pointe
 .rd-sel{background:var(--grad);box-shadow:0 6px 14px -6px var(--glow),inset 0 1px 0 rgba(255,255,255,.25)}
 .stchips .chip-btn.on.on,.chips .chip-btn.on.on,.controls .chip-btn.on.on,#rosterPos .chip-btn.on.on,#faPos .chip-btn.on.on{
   background:var(--grad)!important;color:#fff!important;border-color:transparent;box-shadow:0 6px 14px -6px var(--glow)}
+
+/* iOS Home Screen app opened upright starts one status bar short (iOS 26 WebKit regression, bugs 301108/301994): a band as
+   tall as the top safe area stays black at the bottom and nothing can be drawn there, so sheets and the tab bar look cut
+   off (user, 2026-12-16). A root sized in vh (the full screen) makes iOS grow the app to the whole screen within a second;
+   no height, % or dvh leaves it short. Installed app only: in a Safari tab 100vh runs under the toolbars.
+   github.com/LivingSparks10/ios-pwa-status-bar-gap */
+@media (display-mode:standalone),(display-mode:fullscreen){html{height:100vh}body{min-height:100vh}}
