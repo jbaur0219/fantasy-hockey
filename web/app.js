@@ -1294,12 +1294,12 @@ function runTradeIn(){
   else{v='Little change for either side.';vc='gy';}
   var size=myAfter.length,note='';
   if(size>22)note='<div class="tl-note warn">You would have '+size+' players and need to drop '+(size-22)+'.</div>';
-  else if(size<22)note='<div class="tl-note">You would have '+(22-size)+' open roster spot'+(22-size===1?'':'s')+'.</div>';
+  else if(size<22)note='<div class="tl-note">You would have '+(22-size)+' open roster spot'+(22-size===1?'':'s')+(wkly()?'':(22-size===1?', counted':', the first counted')+' as a streaming spot worth about '+f(streamVal(),1)+' pts/wk')+'.</div>';
   out.innerHTML='<div class="tl-res">'+tlTile('You',b1,a1,d1)+tlTile(esc(t.name),b2,a2,d2)+'</div>'
     +(po?'<div class="tl-po"><span>In your playoffs</span>You '+delta(po[0])+' &middot; '+esc(t.name)+' '+delta(po[1])+' <span class="muted">pts/wk</span></div>':'')
     +'<div class="tl-verdict v-'+vc+'">'+esc(v)+'</div>'
     +'<div class="tl-sum"><div><span>You give</span>'+tlNames(give,mine)+'</div><div><span>You get</span>'+tlNames(get,theirs)+'</div></div>'+note
-    +'<details class="tl-how"><summary>How this is calculated</summary><div class="muted">Points per week over the rest of the season: each player\'s projected points per game times his team\'s games, using each team\'s best lineup (9 F, 5 D, 1 UTIL, 2 G). Goalies count only the share of games they are expected to start. A roster spot a trade opens is filled with a typical free agent, not the best one. '+(D.dyn?'In your '+D.dyn.kind+' league each player\'s next '+(D.dyn.kind==='keeper'?'season':'seasons')+' count too, from his age and draft pick: young players rise, players past 30 fade. ':'')+'It does not know what a manager actually needs, so treat it as a starting point.</div></details>';
+    +'<details class="tl-how"><summary>How this is calculated</summary><div class="muted">Points per week over the rest of the season: each player\'s projected points per game times his team\'s games, using each team\'s best lineup (9 F, 5 D, 1 UTIL, 2 G). Goalies count only the share of games they are expected to start. Bench skaters count too, for the 85% of their games that land in an open lineup spot. A roster spot a trade opens counts as a streaming spot: a typical free agent with a game, about 4 games a week, at the 70% of his projection streamers really score (about '+f(streamVal(),1)+' pts/wk). A second open spot holds a typical free agent. '+(D.dyn?'In your '+D.dyn.kind+' league each player\'s next '+(D.dyn.kind==='keeper'?'season':'seasons')+' count too, from his age and draft pick: young players rise, players past 30 fade. ':'')+'It does not know what a manager actually needs, so treat it as a starting point.</div></details>';
 }
 /* ---------- trading block + trade finder ---------- */
 var TF={id:null,q:'',team:'',mode:'p'};
@@ -1344,7 +1344,8 @@ function repFA(){
    Both sides of every comparison get the same first pickup, so a trade never gets credit for a pickup you could make
    anyway. Every extra spot a trade empties is filled at replacement level (repFA), so a 4-for-1 can't be backfilled
    with the four best free agents for free (user, 2026-12-07: Kaprizov + 3 starters for Vasilevskiy showed as -0.9).
-   No goalie is picked up while a team still has a goalie for each G spot: "I probably wouldnt pick up another goalie". */
+   No goalie is picked up while a team still has a goalie for each G spot: "I probably wouldnt pick up another goalie".
+   Then the whole roster counts, not just the best lineup (rosterExtra). */
 function lineupWithFA(ps,k){
   var cur=ps.slice(),best=lineup(cur),used={};
   for(var n=0;n<k;n++){
@@ -1353,7 +1354,38 @@ function lineupWithFA(ps,k){
     (n?repFA():topFA()).forEach(function(f){if(used[f.id]||(f.grp==='G'&&gN>=2))return;var v=lineup(cur.concat([f]));if(v>tv+0.01){tv=v;top=f;}});
     if(!top)break;used[top.id]=1;cur.push(top);best=tv;
   }
-  return best;
+  return best+rosterExtra(cur);
+}
+/* Daily leagues: bench skaters and an open roster spot score too (2-for-1 work, 2026-12-16). The best lineup alone
+   (lineup) gives a bench skater and an empty spot nothing, but with only ~half the league playing on a given night a
+   bench skater's games mostly land in an empty lineup spot, and an empty roster spot can be streamed: a free agent
+   with a game that night. Backtest on 7 past weeks of real points (12 teams of 13 F + 7 D drafted by ESPN ownership):
+   - skaters 16-20 on a roster got into the lineup for 90/87/80/81/78% of their games (BENCH_FIT 0.85);
+   - one open spot streamed with 1-2 adds a week filled 3.3-4.1 games and scored 3.0-3.3 real points a week (5.3-5.4
+     with 3+ adds), about 1.0 a game, while a typical free agent projects ~1.45: the one picked each night is the one
+     whose projection runs highest. So a streamed spot = STREAM_G games x a typical free agent's points a game x
+     STREAM_REAL (about 4 a week, the middle of 2 and 3 adds). Only one spot is streamed (the weekly add limit); any other open spot holds a typical free
+     agent on the bench. A roster over the limit drops its lowest bench skaters. Weekly-lineup leagues: no change,
+     a bench player doesn't play there. */
+var BENCH_FIT=0.85,STREAM_G=4,STREAM_REAL=0.7;
+function rosCap(){var R=D.rules||{},L=R.lineup;if(!L||R.bench==null)return 22;var n=0;for(var k in L)n+=+L[k]||0;return n+(+R.bench||0);}
+function lineupIds(players){
+  var a=players.filter(function(p){return p.slot!=='IR'&&!isInj(p);});
+  function by(g){return a.filter(function(p){return p.grp===g;}).sort(function(x,y){return val(y)-val(x);});}
+  var F=by('F'),Dd=by('D'),G=by('G'),used=F.slice(0,9).concat(Dd.slice(0,5)),rest=F.slice(9).concat(Dd.slice(5)).sort(function(x,y){return val(y)-val(x);});
+  if(rest.length)used.push(rest[0]);used=used.concat(G.slice(0,2));
+  var o={};used.forEach(function(p){o[p.id]=1;});return o;
+}
+function repPg(){var r=repFA().filter(function(f){return f.grp!=='G';});return r.length?r.reduce(function(a,f){return a+dynPg(f);},0)/r.length:0;}
+function streamVal(){return STREAM_G*repPg()*STREAM_REAL;}
+function rosterExtra(cur){
+  if(wkly())return 0;
+  var inL=lineupIds(cur),held=cur.filter(function(p){return p.slot!=='IR';}),open=rosCap()-held.length;
+  var bench=held.filter(function(p){return !inL[p.id]&&p.grp!=='G'&&!isInj(p);}).map(val).sort(function(a,b){return b-a;});
+  if(open<0)bench=bench.slice(0,Math.max(0,bench.length+open));   /* over the limit: the lowest bench skaters go */
+  var v=BENCH_FIT*bench.reduce(function(a,b){return a+b;},0);
+  if(open>0){var rl=(repLv('F')+repLv('D'))/2;v+=streamVal()+(open-1)*BENCH_FIT*rl;}
+  return v;
 }
 function swapEval(give,thTeam,get){
   var mine=D.mine,theirs=thTeam.players;
@@ -1463,7 +1495,7 @@ function luckLines(r){
   return L.map(function(x){return '<div class="lk-why"><b class="'+(x[1].good?'good':'')+'">'+x[1].w+':</b> '+esc(shortName(x[0].n))+' has '+esc(x[1].why)+'</div>';}).join('');
 }
 function sugRow(r){
-  var net=r.get.length-r.give.length,note=net>0?'You would need to drop '+net:(net<0?'Opens a roster spot':'');
+  var net=r.get.length-r.give.length,note=net>0?'You would need to drop '+net:(net<0?(wkly()?'Opens a roster spot':'Frees a streaming spot, worth +'+f(withROS(streamVal),1)):'');
   return '<div class="tf-card"><div class="tf-top"><span class="tf-kind">'+r.kind+'</span><span class="tf-tm">'+esc(r.team.name)+'</span>'+(r.blk?'<i class="tag">on block</i>':'')+(needHelp(r)?'<i class="tag tf-ndt">Helps your '+NEED_W[teamNeeds().weak]+'</i>':'')+'</div>'
     +'<div class="tf-cols"><div><div class="tf-lb">You give</div>'+tfSide(r.give,true)+'</div><div><div class="tf-lb">You get</div>'+tfSide(r.get,false)+'</div></div>'+luckLines(r)
     +'<div class="tf-bot"><div class="tf-nums"><div>You '+delta(r.d1)+' <span class="tf-sep">&middot;</span> Them '+delta(r.d2)+'</div>'
@@ -1500,7 +1532,7 @@ function finderRender(){
   if(S.tilt.length)t+='<div class="tfh">Better for you</div><div class="tf-sub">They may want a sweetener.</div>'+S.tilt.map(sugRow).join('');
   var how='';
   if(poOn())how+='<div class="muted" style="margin-top:8px">Until the trade deadline, a deal\'s playoff weeks count as much as its regular-season weeks: the playoff line is the change per playoff week.</div>';
-  t+='<details class="tl-how"><summary>How these are picked</summary>'+how+'<div class="muted">Includes 1-for-1, 2-for-1 and 1-for-2 deals, using the same estimate as the Trade lab below: points per week over the rest of the season, not just this week (a freed roster spot is filled with a typical free agent; a 2-for-1 must help you by at least 1 point a week). Players on a manager\'s block are ranked higher. A deal only shows if the other manager would plausibly say yes: the players they give up can\'t be worth clearly more than the ones they get, judged on the scoring they can see this season. Open in lab to tweak a deal.</div>'+LUCK_HOW+'</details>';
+  t+='<details class="tl-how"><summary>How these are picked</summary>'+how+'<div class="muted">Includes 1-for-1, 2-for-1 and 1-for-2 deals, using the same estimate as the Trade lab below: points per week over the rest of the season, not just this week (bench skaters count for most of their games, and a freed roster spot counts as a streaming spot; a 2-for-1 must help you by at least 1 point a week). Players on a manager\'s block are ranked higher. A deal only shows if the other manager would plausibly say yes: the players they give up can\'t be worth clearly more than the ones they get, judged on the scoring they can see this season. Open in lab to tweak a deal.</div>'+LUCK_HOW+'</details>';
   out.innerHTML=t;
 }
 /* ---------- trade finder by team: "pick a team, find the best trades that are fair but work out in my favor"
@@ -1628,7 +1660,7 @@ function tfTeamRender(){
   if(S.yes.length)h+='<div class="tfh">They\'d likely say yes</div><div class="tf-sub">Better for you, and it doesn\'t cost them.</div>'+S.yes.map(sugRow).join('');
   if(S.lean.length)h+='<div class="tfh">Leans your way</div><div class="tf-sub">Costs them a little, so they may want a small sweetener.</div>'+S.lean.map(sugRow).join('');
   if(S.near.length)h+='<div class="tfh">Closest to a fair deal</div><div class="tf-sub">Nothing with '+esc(t.name)+' clearly helps you'+(only?' at '+NEED_W[N.weak]:'')+' without hurting them, so these are the deals where the side that comes out worse loses the least.</div>'+S.near.map(sugRow).join('');
-  h+='<details class="tl-how"><summary>How these are picked</summary><div class="muted">Every 1-for-1, 2-for-1 and 1-for-2 between your roster and theirs, using the same estimate as the Trade lab: points per week over the rest of the season (a freed roster spot is filled with a typical free agent). A deal shows when it helps you by at least 0.5 a week (1.0 for an uneven deal), helps you more than them, and costs them no more than about 1 point a week. The best player in a deal is never one you give away for less, your core players are never thrown in as extras, and the players they give up can\'t be worth clearly more than the ones they get (judged on the scoring they can see this season, so nobody hands over two good players for one). Open in lab to tweak a deal.</div>'+LUCK_HOW+'</details>';
+  h+='<details class="tl-how"><summary>How these are picked</summary><div class="muted">Every 1-for-1, 2-for-1 and 1-for-2 between your roster and theirs, using the same estimate as the Trade lab: points per week over the rest of the season (bench skaters count for most of their games, and a freed roster spot counts as a streaming spot). A deal shows when it helps you by at least 0.5 a week (1.0 for an uneven deal), helps you more than them, and costs them no more than about 1 point a week. The best player in a deal is never one you give away for less, your core players are never thrown in as extras, and the players they give up can\'t be worth clearly more than the ones they get (judged on the scoring they can see this season, so nobody hands over two good players for one). Open in lab to tweak a deal.</div>'+LUCK_HOW+'</details>';
   out.innerHTML=h;
 }
 function tfMode(m){
