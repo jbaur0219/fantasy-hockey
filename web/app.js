@@ -5244,9 +5244,12 @@ function modal(p){
 
   /* headline + plain-English verdict */
   var d=(p.out!=null&&p.ppg!=null)?p.out-p.ppg:null,vc='pc-flat',vt='Producing about what we expect';
+  /* the season gap alone can mislead: when the last 15 days (4+ games) already sit at or past the projection,
+     say so instead of "likely to improve" / "may cool off" (user, 2026-12-16, Simashev 1.42 season, 2.00 lately, 1.79 projected) */
+  var rcOk=p.rec!=null&&(p.rgp==null||p.rgp>=4);
   if(p.gp!=null&&p.gp<6){vt='Small sample so far, early read';}
-  else if(d!=null&&d>=0.25){vc='pc-up';vt='▲ Underperforming his role, likely to improve';}
-  else if(d!=null&&d<=-0.25){vc='pc-down';vt='▼ Running hot, may cool off';}
+  else if(d!=null&&d>=0.25){if(rcOk&&p.rec>=p.out)vt='Slow start, back on track lately';else{vc='pc-up';vt='▲ Underperforming his role, likely to improve';}}
+  else if(d!=null&&d<=-0.25){if(rcOk&&p.rec<=p.out)vt='Hot start, cooled off lately';else{vc='pc-down';vt='▼ Running hot, may cool off';}}
   h+='<div class="pc-hero"><div class="pc-k">Projected '+unit+'</div><div class="pc-big">'+f(p.out)+'</div>'
     +'<div class="pc-sub">Averaging '+f(p.ppg)+' this season'+(p.rec!=null?' &middot; '+f(p.rec)+' over the last 15 days':'')+'</div>'
     +'<span class="pc-chip '+vc+'">'+vt+'</span></div>';
