@@ -837,6 +837,12 @@ def _main():
                   f"skipped {r['skipped']['n']} ({r['skipped']['pts']:+.1f} pts), {r['untracked']} logged before tracking")
     except Exception as e:                                  # the track record is an extra: never fail the build over it
         print(f"  track record skipped ({type(e).__name__}: {e})")
+    try:                                                    # Ryft's public track record (/record): players + points only
+        if NC.STATE["mode"] != "replay" and RC.STATE.get("rows"):
+            import trackrecord as TR
+            print(f"  public track record: {len(TR.write(RC.STATE['rows'], mp_now, now_ms))} weeks")
+    except Exception as e:                                  # an extra: never fail the build over it
+        print(f"  public track record skipped ({type(e).__name__}: {e})")
     try:                                                    # opponent scouting for the matchup sheet (display only)
         _sab, _sgm = D.schedule_maps(data["schedules"])
         _sc = SCT.build(league, site_data, site_data.get("sb"), _sgm, _sab, data["roster"].get("scoringPeriodId", 1),

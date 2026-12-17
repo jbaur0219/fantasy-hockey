@@ -2039,6 +2039,20 @@ def control_facts():
     }
 
 
+def public_record():
+    """Ryft's public track record (/record): every team's history/record.json merged (trackrecord.py). Those files hold
+    weeks, NHL player names and points only, never a team, league or manager, so this is safe to show signed out."""
+    import trackrecord as TR
+    files = [DATA / "history" / TR.FILE] + sorted(TEAMS.glob("*/state/history/" + TR.FILE))
+    key = tuple((str(f), f.stat().st_mtime_ns) for f in files if f.exists())
+    if PUBLIC_RECORD.get("key") != key:
+        PUBLIC_RECORD.update(key=key, data=TR.collect([f for f in files if f.exists()]))
+    return PUBLIC_RECORD["data"]
+
+
+PUBLIC_RECORD = {}
+
+
 UPTIME_HIT = {"last_at": None}                 # the outside uptime check's last visit to /health (memory only)
 
 
@@ -2204,7 +2218,7 @@ def league_teams(include_me=False):
 
 # Reachable without signing in even when AUTH=1: the sign-in page and its API, plus what iOS needs to put the app on the
 # home screen (manifest, icons, service worker). None of these carry league data.
-OPEN_PATHS = {"/health", "/login", "/join", "/api/login", "/api/signup", "/api/logout", "/api/me", "/manifest.webmanifest", "/sw.js",
+OPEN_PATHS = {"/health", "/record", "/api/record", "/login", "/join", "/api/login", "/api/signup", "/api/logout", "/api/me", "/manifest.webmanifest", "/sw.js",
               "/icon.svg", "/handoff"}
 # The iPhone app (native/): its screens are bundled in the app and served from this origin, and it signs in with a token
 # it keeps (Authorization: Bearer), never a cookie. Only these origins get CORS answers. Another app's web view can't
@@ -2661,6 +2675,16 @@ class Handler(BaseHTTPRequestHandler):
                 return self.json({"ok": False, "age_min": None if age is None else round(age),
                                   "error": "update loop stalled"}, 503)
             return self.json({"ok": True, "age_min": None if age is None else round(age)})
+        if path in ("/record", "/api/record"):      # Ryft's public track record: open to anyone, no sign-in
+            import trackrecord as TR
+            try:
+                S = public_record()
+            except Exception as e:
+                log(f"public track record failed: {type(e).__name__}: {e}")
+                S = TR.merge([])
+            if path == "/api/record":
+                return self.json(S)
+            return self.send(200, TR.page(S).encode(), "text/html; charset=utf-8", {"Cache-Control": "no-cache"})
         if path == "/connect/espn":                 # Connect ESPN (espn_link.py): works signed out with a connect token
             return self.send(200, ELM.CONNECT_PAGE.encode(), "text/html; charset=utf-8", {"Cache-Control": "no-store"})
         if path in ("/api/connect/espn", "/api/connect/espn/teams"):

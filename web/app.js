@@ -3771,6 +3771,8 @@ function uiRecord(){
     }
     h+='<div class="rd-note" style="padding:8px 2px 0">Result: what the player you add scores minus the player you drop, from that day on (for a move you made, only games in your lineup). Results keep counting until the week ends. Hockey is noisy, so judge it over a few weeks.</div>';
   }
+  /* Ryft's public track record (user, 2026-12-17, picked "C · Best pick each week"): every week for every team on Ryft */
+  h+='<div class="goto"><a class="chip-btn rec2-all" href="'+srvOrigin()+'/record">Ryft\u2019s track record</a></div>';
   uiPut('Track record',h,{v:'today',s:'main',c:0});
 }
 
