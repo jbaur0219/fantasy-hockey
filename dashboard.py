@@ -587,10 +587,9 @@ def _score_by_stat(side):
     return out
 
 
-def category_matchup(mine, opp_players, my_side, opp_side, periods, games, now_ms, standings, elapsed, over):
-    """A categories league's matchup: categories won so far, each category's projection and chance, the
-    projected category score and the chance to win the matchup (cats.py). Also leaves the weights the advice
-    uses in CAT_STATE."""
+def category_game(a_pl, b_pl, a_side, b_side, periods, games, now_ms, standings, elapsed, over):
+    """One head-to-head categories game seen from side a: (odds, summary, odds over the whole week). No side effects,
+    so League > Matchups can run it for every game (scoreboard.py)."""
     import cats as CT
     cats = L.cats()
     S_ = _slots()
@@ -600,30 +599,48 @@ def category_matchup(mine, opp_players, my_side, opp_side, periods, games, now_m
         return [i for i, spx in enumerate(periods) if games_on(games, tid, spx, now_ms)]
 
     sprob = lambda p: start_prob(p["_raw"], standings)
-    me, op = [_cat_rec(p) for p in mine], [_cat_rec(p) for p in opp_players]
+    me, op = [_cat_rec(p) for p in a_pl], [_cat_rec(p) for p in b_pl]
     nm = CT.norms(me + op, cats)
     rest_me = CT.team_week(me, dg, S_, cats, nm, sprob)
     rest_op = CT.team_week(op, dg, S_, cats, nm, sprob)
-    now_me, now_op = _score_by_stat(my_side), _score_by_stat(opp_side)
+    now_me, now_op = _score_by_stat(a_side), _score_by_stat(b_side)
     est = max(0, elapsed) * S_["G"] * CT.EST_START
     odds = CT.category_odds(cats, now_me, now_op, rest_me, rest_op, (est, est))
     if over:                                             # nothing left to play: each category is what it is now
         for o in odds:
             o["sd"] = 0.0
             o["p"] = 1.0 if o["p"] > 0.5 else 0.0 if o["p"] < 0.5 else 0.5
+    summ = CT.summary(odds, L.mode())
+    for r in summ["cats"]:
+        r["now_me"], r["now_opp"] = now_me.get(r["id"]), now_op.get(r["id"])
+    return odds, summ, (me, op, nm, sprob, S_)
+
+
+def cat_score(a_side, b_side):
+    """Categories won so far this week by each side, and tied, from ESPN's cumulativeScore (shown like ESPN: 6-4-2)."""
+    ca, cb = (a_side or {}).get("cumulativeScore") or {}, (b_side or {}).get("cumulativeScore") or {}
+    wa = float(ca.get("wins") or 0)
+    wb = float(cb.get("wins") or ca.get("losses") or 0)
+    return wa, wb, float(ca.get("ties") or cb.get("ties") or 0)
+
+
+def category_matchup(mine, opp_players, my_side, opp_side, periods, games, now_ms, standings, elapsed, over):
+    """A categories league's matchup: categories won so far, each category's projection and chance, the
+    projected category score and the chance to win the matchup (cats.py). Also leaves the weights the advice
+    uses in CAT_STATE."""
+    import cats as CT
+    cats = L.cats()
+    odds, summ, (me, op, nm, sprob, S_) = category_game(mine, opp_players, my_side, opp_side, periods, games, now_ms,
+                                                        standings, elapsed, over)
     allg = lambda p: [i for i, spx in enumerate(range(periods[0] - max(0, elapsed), periods[-1] + 1))
                       if games_on(games, p["_raw"]["team_id"], spx)] if periods else []
     full = CT.category_odds(cats, {}, {}, CT.team_week(me, allg, S_, cats, nm, sprob),
                             CT.team_week(op, allg, S_, cats, nm, sprob))
     odds0 = CT.neutral_odds(full)                        # an even week: values that look past this one
     CAT_STATE.update(odds0=odds0, w0=CT.weights(odds0, L.mode()))
-    summ = CT.summary(odds, L.mode())
-    for r in summ["cats"]:
-        r["now_me"], r["now_opp"] = now_me.get(r["id"]), now_op.get(r["id"])
     CAT_STATE.update(odds=odds, w=CT.weights(odds, L.mode()), norm=nm)
-    cs_me, cs_op = (my_side or {}).get("cumulativeScore") or {}, (opp_side or {}).get("cumulativeScore") or {}
-    won, lost = float(cs_me.get("wins") or 0), float(cs_op.get("wins") or cs_me.get("losses") or 0)
-    return {"me_now": won, "opp_now": lost, "proj_me": summ["proj_w"], "proj_opp": summ["proj_l"],
+    won, lost, tied = cat_score(my_side, opp_side)
+    return {"me_now": won, "opp_now": lost, "tied": tied, "proj_me": summ["proj_w"], "proj_opp": summ["proj_l"],
             "p_win": summ["p_win"] if not over else (1.0 if won > lost else 0.0 if lost > won else 0.5),
             "cats": summ}
 

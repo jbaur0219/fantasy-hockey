@@ -22,6 +22,7 @@ import math
 
 import analyze as A
 import dashboard as D
+import league as L
 
 
 def _r1(x):
@@ -189,6 +190,17 @@ def build(cfg, data, league, standings, now_ms):
 
     over = not left_periods or not D.games_remaining(games, left_periods, now_ms)   # no NHL games left: scores are final
     out, pt, pw, pwm, pwt = [], {}, {}, {}, {}
+    cat = L.mode() in ("each", "most") and bool(L.cats())
+
+    def cat_game(pa_, pb_, a, b):
+        """A categories game: categories won so far, projected category score, win chance and every category's
+        now / projected / chance, from side a (dashboard.category_game, the same model as Today's card)."""
+        _, summ, _ = D.category_game(pa_, pb_, a, b, left_periods, games, now_ms, standings, sp - start, over)
+        wa, wb, tie = D.cat_score(a, b)
+        p = summ["p_win"] if not over else (1.0 if wa > wb else 0.0 if wb > wa else 0.5)
+        rows = [[r["id"], r["now_me"], r["now_opp"], r["me"], r["opp"], r["p"]] for r in summ["cats"]]
+        return {"as": wa, "bs": wb, "t": tie, "ap": summ["proj_w"], "bp": summ["proj_l"], "pa": round(p, 3),
+                "c": rows, "ad": [None] * length, "bd": [None] * length}
     for m in cur:
         a, b = m["home"], m["away"]
         ta, tb = a.get("teamId"), b.get("teamId")
@@ -202,8 +214,17 @@ def build(cfg, data, league, standings, now_ms):
             by = side.get("pointsByScoringPeriod") or {}
             return [_r1(by.get(str(s))) if str(s) in by else None for s in range(start, end + 1)]
 
-        out.append({"a": ta, "b": tb, "as": _r1(sa), "bs": _r1(sb), "ap": _r1(sa + mu_a), "bp": _r1(sb + mu_b),
-                    "pa": round(pa, 3), "ad": daily(a), "bd": daily(b), "al": games_left(ta), "bl": games_left(tb)})
+        g = {"a": ta, "b": tb, "as": _r1(sa), "bs": _r1(sb), "ap": _r1(sa + mu_a), "bp": _r1(sb + mu_b),
+             "pa": round(pa, 3), "ad": daily(a), "bd": daily(b), "al": games_left(ta), "bl": games_left(tb)}
+        if cat:
+            try:
+                g.update(cat_game(rosters.get(ta, []), rosters.get(tb, []), a, b))
+            except Exception as e:                       # the tile keeps ESPN's category score without odds
+                print(f"  category odds for {ta} v {tb} skipped ({type(e).__name__}: {e})")
+                wa, wb, tie = D.cat_score(a, b)
+                g.update({"as": wa, "bs": wb, "t": tie, "ap": None, "bp": None, "pa": 0.5, "c": [],
+                          "ad": [None] * length, "bd": [None] * length})
+        out.append(g)
         for side in (a, b):
             pt.update(_player_pts(side, "rosterForCurrentScoringPeriod"))
             pw.update(_player_pts(side, "rosterForMatchupPeriod"))
@@ -216,6 +237,8 @@ def build(cfg, data, league, standings, now_ms):
         if g["b"] == me:
             out[i] = {"a": g["b"], "b": g["a"], "as": g["bs"], "bs": g["as"], "ap": g["bp"], "bp": g["ap"],
                       "pa": round(1 - g["pa"], 3), "ad": g["bd"], "bd": g["ad"], "al": g["bl"], "bl": g["al"]}
+            if "c" in g:
+                out[i].update(t=g.get("t"), c=[[r[0], r[2], r[1], r[4], r[3], round(1 - r[5], 3)] for r in g["c"]])
     out.sort(key=lambda g: (0 if me in (g["a"], g["b"]) else 1, abs(g["pa"] - 0.5)))    # yours first, then closest
     today = max(0, min(sp - start, length - 1))
     try:
@@ -244,5 +267,5 @@ def build(cfg, data, league, standings, now_ms):
     xe = {tid: [e for pid, e in es.items() if pid not in have.get(tid, set())] for tid, es in seen.items()}
     xe = {tid: es for tid, es in xe.items() if es}
     tn_sp = start if sp < start else sp           # ESPN's current day can lag past midnight into the new week
-    return {"mp": mp, "sp0": start, "dates": clock["dates"], "labels": clock["labels"], "today": today,
+    return {"cat": L.mode() if cat else None, "mp": mp, "sp0": start, "dates": clock["dates"], "labels": clock["labels"], "today": today,
             "games": out, "tn": tonight(data, tn_sp), "ws": week_games(games, abbr, start, end), "pt": pt, "pw": pw, "pwm": pwm, "pwt": pwt, "done": not left_periods, "over": over, "dp": dp, "fl": fl, "fa": fa, "fp": fp, "_xe": xe}

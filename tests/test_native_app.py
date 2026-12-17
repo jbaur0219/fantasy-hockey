@@ -202,8 +202,10 @@ class PublicLeague(unittest.TestCase):
             EL.public_league("4242", 2027, get=lambda *a, **k: Resp(401))
         self.assertIn("private", str(e.exception))
         cats = dict(LEAGUE, settings={"name": "C", "scoringSettings": {"scoringType": "H2H_CATEGORY"}})
-        self.assertEqual(EL.public_league("4242", 2027, get=lambda *a, **k: Resp(200, cats))[0]["why"],
-                         "categories league")
+        self.assertEqual(EL.public_league("4242", 2027, get=lambda *a, **k: Resp(200, cats))[0]["why"], "")
+        roto = dict(LEAGUE, settings={"name": "R", "scoringSettings": {"scoringType": "ROTO"}})
+        self.assertEqual(EL.public_league("4242", 2027, get=lambda *a, **k: Resp(200, roto))[0]["why"],
+                         "roto league")
 
     def test_a_public_build_needs_no_cookies(self):
         import analyze

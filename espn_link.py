@@ -116,10 +116,10 @@ def discover(s2, swid, get=None):
 
 
 def unsupported_why(scoring):
-    """Why a league's scoring isn't supported ("" when it is). The app only advises head-to-head points leagues."""
+    """Why a league's scoring isn't supported ("" when it is). Head-to-head points and head-to-head categories leagues
+    work (categories since 2026-12-17: cats.py, checked against the open-source ESPN reader's shapes); roto and
+    total-points leagues wait for their own check."""
     sc = str(scoring or "").upper()
-    if "CATEG" in sc:
-        return "categories league"
     if "ROTO" in sc:
         return "roto league"
     if sc.startswith("TOTAL"):

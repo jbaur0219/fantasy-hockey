@@ -3487,20 +3487,39 @@ function cBoard(M){
     return h;
   }
   var C=M.cats,pw=Math.round(M.p_win*100),me=D.me,op=M.opp_name||'Opponent',ph=pairHues(todayTeam(true),todayTeam(false,M)),h1=ph[0],h2=ph[1];
-  h+='<section class="sb" style="--h1:'+h1+';--h2:'+h2+'">'+top
+  var mi=muMine(),n=C.cats.length,pm=Math.round(C.proj_w),fin=M.over,tie=M.tied?' &middot; '+f(M.tied,0)+' tied':'';
+  if(fin)top='<div class="sb-top">'+(mp?'Week '+mp+' &middot; ':'')+'Final'+tie+'</div>';
+  else if(tie)top=top.replace('</div>',tie+'</div>');
+  h+='<section class="sb cb'+(mi>=0?' tap':'')+'" style="--h1:'+h1+';--h2:'+h2+'"'
+    +(mi>=0?' data-mu="'+mi+'" role="button" tabindex="0" aria-label="Open your matchup: '+esc(me)+' '+f(M.me_now,0)+' categories, '+esc(op)+' '+f(M.opp_now,0)+'"':'')+'>'+top
     +'<div class="sb-row">'
     +'<div class="sb-tm"><div class="mono" style="--h:'+h1+'">'+esc(initials(me))+muImg(todayTeam(true))+'</div><div class="sb-n">'+esc(me)+'</div><div class="sb-r">'+esc(D.rec)+'</div></div>'
     +'<div class="sb-sc"><span class="num'+(M.me_now>=M.opp_now?'':' dim')+'">'+f(M.me_now,0)+'</span><span class="sb-d"></span><span class="num'+(M.me_now>=M.opp_now?' dim':'')+'">'+f(M.opp_now,0)+'</span></div>'
     +'<div class="sb-tm"><div class="mono" style="--h:'+h2+'">'+esc(initials(op))+muImg(todayTeam(false,M))+'</div><div class="sb-n">'+esc(op)+'</div><div class="sb-r">'+esc(M.opp_rec||'')+'</div></div>'
     +'</div>'
-    +'<div class="wp"><div class="wp-h"><span>Win probability</span></div>'
+    +'<div class="wp"><div class="wp-h"><span>'+(fin?sbWpHead({over:1,pw:M.p_win}):'Win probability')+'</span></div>'
     +'<div class="wp-bar" data-pw="'+pw+'" style="'+wpVars(pw)+'"><i class="a"></i><i class="b"></i></div>'
     +'<div class="wp-l"><span><b>'+pw+'%</b></span><span><b>'+(100-pw)+'%</b></span></div></div>'
-    +'<div class="cb-g">'+C.cats.map(function(c){var k=C_CALL[c.c]||['',''];
-      return '<div class="cb-c '+c.c+'" aria-label="'+esc(c.n+': '+k[0])+'"><b>'+esc(c.l)+'</b><span>'+cVal(c.me,c.id)+'&ndash;'+cVal(c.opp,c.id)+'</span><i>'+k[0]+'</i></div>';}).join('')+'</div>'
-    +'<div class="sb-ft"><span>Projected categories</span><b>'+Math.round(C.proj_w)+'</b><span>&ndash;</span><b>'+Math.round(C.proj_l)+'</b></div>'
+    +cbLines(C.cats,fin)
+    +'<div class="sb-ft"><span>'+(fin?'Final categories':'Projected categories')+'</span><b>'+(fin?f(M.me_now,0):pm)+'</b><span>&ndash;</span><b>'+(fin?f(M.opp_now,0):n-pm)+'</b>'+(mi>=0?'<span class="sb-go" aria-hidden="true">'+SF.chev+'</span>':'')+'</div>'
     +'</section>';
   return h;
+}
+/* A categories matchup at a glance (2026-12-17): the categories split into the ones you have, the ones still in play
+   (closest first: these are what the moves chase) and the ones out of reach, as small label chips, instead of a grid of
+   every category. The full table, with both sides' numbers, is the matchup sheet's Categories tab. */
+function catCall(p){return p>=0.85?'safe':p>=0.65?'lean_me':p>0.35?'tossup':p>0.15?'lean_them':'lost';}
+function catGroups(rows){
+  var y=[],ip=[],out=[];
+  rows.forEach(function(r){(r.c==='safe'?y:r.c==='lost'?out:ip).push(r);});
+  ip.sort(function(a,b){return Math.abs(a.p-0.5)-Math.abs(b.p-0.5);});
+  return {yours:y,play:ip,gone:out};
+}
+function cbLines(rows,fin){
+  var G=catGroups(rows),k=fin?['Won','Tied','Lost']:['Yours','In play','Out of reach'];
+  function ln(t,cls,L){if(!L.length)return '';
+    return '<div class="cb-l"><span class="cb-k'+(cls?' '+cls:'')+'">'+t+'</span><span class="cb-v">'+L.map(function(r){return '<i'+(r.c==='lean_me'?' class="up"':r.c==='lean_them'?' class="dn"':'')+' title="'+esc(r.n)+'">'+esc(r.l)+'</i>';}).join('')+'</span></div>';}
+  return '<div class="cb-ls">'+(fin?ln(k[0],'good',G.yours)+ln(k[1],'',G.play):ln(k[1],'',G.play)+ln(k[0],'good',G.yours))+ln(k[2],'bad',G.gone)+'</div>';
 }
 function uiToday(){
   var C=D.clock,P=(typeof lkPlan==='function'&&D.gameplan)?lkPlan(D.gameplan):null,M=D.matchup,h='';
@@ -4793,7 +4812,7 @@ function cfgPage(k){
     h+=cfgSec('',cfgRow('ESPN','',{tag:'button',attr:' data-go="'+esc(C.espn||'/connect/espn')+'"',sub:'Sign in to ESPN once',go:1,ic:cfgIc('espn')})
       +(C.yahoo?cfgRow('Yahoo','',{tag:'button',attr:' data-go="'+esc(C.yahoo)+'"',sub:'Sign in with Yahoo',go:1,ic:cfgIc('yahoo')})
         :cfgRow('<span class="st-v">Yahoo</span>','<span class="st-v">Coming soon</span>',{ic:cfgIc('yahoo'),cls:'st-dim'})),
-      'Every hockey team you have there shows up. Head-to-head points leagues only for now.');
+      'Every hockey team you have there shows up. Head-to-head points and categories leagues for now.');
   }else if(k==='kind'){
     var R=lkRules(),cur=CFG.lk||(R.set?R.kind:'auto');
     h+='<div class="st-t">League type</div>';
@@ -6073,20 +6092,55 @@ function muTilesLive(){
   $$('.mu-tile[data-mu]').forEach(function(el){
     var i=+el.getAttribute('data-mu'),g=S.games[i];if(!g)return;g=muG(g,S);
     var s=el.querySelectorAll('.mu-s'),r=el.querySelectorAll('.mu-r');if(s.length!==2)return;
-    rlSet(s[0],f(g.as,1));rlSet(s[1],f(g.bs,1));
+    rlSet(s[0],muSc(g.as));rlSet(s[1],muSc(g.bs));
     if(r.length===2){r[0].classList.toggle('lead',g.as>g.bs);r[1].classList.toggle('lead',g.bs>g.as);}
     var w=muWin(g),bi=el.querySelector('.mu-bar i'),wl=el.querySelectorAll('.mu-wl span');
     if(bi&&bi.style.width!==w.a+'%')bi.style.width=w.a+'%';
     if(wl.length===3){[w.a+'%',muOver()?'Final':'Win chance',w.b+'%'].forEach(function(t,j){if(wl[j].textContent!==t)wl[j].textContent=t;});}
   });
 }
+/* categories leagues (scoreboard.py sb.cat): the score is categories won, a whole number; the projection is the projected
+   category score, rounded so both sides add up to the number of categories (5.6 - 6.4 reads 6 - 6, never 6 - 7) */
+function muSc(v){return D.sb&&D.sb.cat?f(v,0):f(v,1);}
+function muProj(g,side){
+  var S=D.sb;if(!(S&&S.cat))return f(side?g.bp:g.ap,0);
+  var M=D.matchup,rows=catRows(g),n=rows.length,pw=muMe(g)&&M&&M.cats?M.cats.proj_w:g.ap;
+  if(pw==null||!n)return null;var a=Math.round(pw);return String(side?n-a:a)+' cats';
+}
+/* every category of one matchup, seen from side a: yours come from Today's card (the same numbers), others from sb.c */
+function catRows(g){
+  var M=D.matchup,R={};((D.rules||{}).cats||[]).forEach(function(c){R[c.id]=c;});
+  if(muMe(g)&&M&&M.cats&&M.cats.cats)return M.cats.cats;
+  return (g.c||[]).map(function(r){var c=R[r[0]]||{l:r[0],n:r[0]};
+    return {id:r[0],l:c.l,n:c.n,rev:!!c.rev,now_me:r[1],now_opp:r[2],me:r[3],opp:r[4],p:r[5],c:catCall(r[5])};});
+}
+/* the matchup sheet's Categories tab: every category with both sides' numbers so far (big) and the projected final (small),
+   grouped like Today's card: in play first (closest first), then the ones you have, then the ones out of reach */
+function muCats(g,S){
+  var rows=catRows(g),fin=muOver(),G=catGroups(rows),mine=muMe(g),h='';
+  if(!rows.length)return '<div class="muted mu-note">The category odds could not be worked out this update. The score above is '+pfN()+'\'s.</div>';
+  function v(x,id){return x==null?'&ndash;':cVal(x,id);}
+  function row(r){
+    var k=C_CALL[r.c]||['',''],a=r.now_me,b=r.now_opp,la=a!=null&&b!=null&&a!==b&&((a>b)!==!!r.rev),lb=a!=null&&b!=null&&a!==b&&!la;
+    return '<div class="ct-r"><div class="ct-v'+(lb?' dim':'')+'"><b>'+v(a,r.id)+'</b>'+(fin?'':'<span>'+v(r.me,r.id)+'</span>')+'</div>'
+      +'<div class="ct-m"><b>'+esc(r.n)+'</b>'+(fin?'':'<span class="'+(k[1]||'')+'">'+k[0]+'</span>')+'</div>'
+      +'<div class="ct-v r'+(la?' dim':'')+'"><b>'+v(b,r.id)+'</b>'+(fin?'':'<span>'+v(r.opp,r.id)+'</span>')+'</div></div>';
+  }
+  function grp(t,L){return L.length?'<div class="mu-gh">'+t+'</div><div class="mu-ct ct">'+L.map(row).join('')+'</div>':'';}
+  var k=fin?['Won','Tied','Lost']:[mine?'Yours':'Leaning '+esc(muTeam(g.a).name),'In play',mine?'Out of reach':'Leaning '+esc(muTeam(g.b).name)];
+  h+=fin?grp(k[0],G.yours)+grp(k[1],G.play):grp(k[1],G.play)+grp(k[0],G.yours);
+  h+=grp(k[2],G.gone);
+  h+='<div class="muted mu-note">'+(fin?'Each category as it finished.':'Big numbers are this week so far; small ones are the projected final.'+(mine?' Your moves chase the categories in play.':''))+'</div>';
+  return h;
+}
+function muWk(g,S){return S&&S.cat?muCats(g,S):muWeek(g,S);}
 function muTile(g,i,S){
   g=muG(g,S);
   var A=muTeam(g.a),B=muTeam(g.b),w=muWin(g),lead=g.as===g.bs?0:(g.as>g.bs?1:-1),mine=muMe(g);
   function row(t,sc,pr,on,left){
-    return '<div class="mu-r'+(on?' lead':'')+'">'+muMono(t,'mu-mono')+'<div class="mu-n"><b>'+esc(t.name)+(t.me?' <i class="mu-you">You</i>':'')+'</b><span>'+esc(t.rec)+' &middot; '+left+' games left &middot; proj '+f(pr,0)+'</span></div><div class="mu-s">'+f(sc,1)+'</div></div>';}
+    return '<div class="mu-r'+(on?' lead':'')+'">'+muMono(t,'mu-mono')+'<div class="mu-n"><b>'+esc(t.name)+(t.me?' <i class="mu-you">You</i>':'')+'</b><span>'+esc(t.rec)+' &middot; '+left+' games left'+(pr==null?'':' &middot; proj '+pr)+'</span></div><div class="mu-s">'+muSc(sc)+'</div></div>';}
   return '<button type="button" class="mu-tile'+(mine?' mine':'')+'" data-mu="'+i+'">'
-    +row(A,g.as,g.ap,lead>0,g.al)+row(B,g.bs,g.bp,lead<0,g.bl)
+    +row(A,g.as,muProj(g,0),lead>0,g.al)+row(B,g.bs,muProj(g,1),lead<0,g.bl)
     +'<div class="mu-wp"><div class="mu-bar" style="--a:'+pairHues(A,B)[0]+';--b:'+pairHues(A,B)[1]+'"><i style="width:'+w.a+'%"></i><i></i></div>'
     +'<div class="mu-wl"><span>'+w.a+'%</span><span class="mu-wk">'+(muOver()?'Final':'Win chance')+'</span><span>'+w.b+'%</span></div></div></button>';
 }
@@ -6187,7 +6241,7 @@ function muGlLn(p,r){
   if(p.grp==='G'){var g=[(+r[6]||0)+' saves',(+r[5]||0)+' GA'];if(+r[4])g.push('win');if(+r[8])g.push('shutout');return g.join(', ');}
   var b=[];if(+r[4])b.push(r[4]+'G');if(+r[5])b.push(r[5]+'A');if(+r[6])b.push(r[6]+' SOG');return b.join(' ')||'No points';
 }
-function muCourt(rows,ph){return rows?'<div class="mu-ct"'+(ph?' style="--ha:'+ph[0]+';--hb:'+ph[1]+'"':'')+'>'+rows+'</div>':'';}
+function muCourt(rows,ph,cat){return rows?'<div class="mu-ct'+(cat?' cat':'')+'"'+(ph?' style="--ha:'+ph[0]+';--hb:'+ph[1]+'"':'')+'>'+rows+'</div>':'';}
 function muRow(ca,pa,pb,cb){return '<div class="mu-lr">'+ca+'<div class="mu-p a">'+pa+'</div><i class="mu-rl" aria-hidden="true"></i><div class="mu-p b">'+pb+'</div>'+cb+'</div>';}
 function muName(p,right){
   return '<span class="mu-nm">'+(right?muInj(p):muLogo(p.tm))+'<a class="pl" data-noav="1" data-id="'+p.id+'">'+esc(shortName(p.n))+'</a>'+(right?muLogo(p.tm):muInj(p))+'</span>';
@@ -6215,9 +6269,9 @@ function muGroup(label,A,B,S,k,ph){
   var h='';
   for(var i=0;i<n;i++){
     var a=A[i],b=B[i],sa=a?muStatus(a,S,k):null,sb=b?muStatus(b,S,k):null;
-    h+=muRow(muCell(a,S,false,k),a?muPts(a,sa,S,k):'',b?muPts(b,sb,S,k):'',muCell(b,S,true,k));
+    h+=muRow(muCell(a,S,false,k),a&&!S.cat?muPts(a,sa,S,k):'',b&&!S.cat?muPts(b,sb,S,k):'',muCell(b,S,true,k));
   }
-  return '<div class="mu-gh">'+label+'</div>'+muCourt(h,ph);
+  return '<div class="mu-gh">'+label+'</div>'+muCourt(h,ph,S.cat);
 }
 function muSlots(t,slot,S,k){
   return muPl(t,S).filter(function(p){return muSl(t,p,S,k)===slot;}).sort(function(x,y){
@@ -6238,8 +6292,8 @@ function muDayMenu(g,S,t,i){
   var pre=muPreDay(g,S);
   S.dates.forEach(function(d,k){
     var fut=k>t,a=fut?null:g.ad[k],b=fut?null:g.bd[k],tag=k===t?(S.done?'Last day':'Today'):'';
-    function sc(v,o){return '<span class="mu-ds'+(v!=null&&o!=null&&v>o?' w':'')+'">'+(v==null?'&ndash;':f(v,1))+'</span>';}
-    function pj(T){return '<span class="mu-ds pj">'+f(k===t?muPreSum(T,S).pj:muFutSum(T,S,k).pj,1)+'</span>';}
+    function sc(v,o){if(S.cat)return '<span class="mu-ds"></span>';return '<span class="mu-ds'+(v!=null&&o!=null&&v>o?' w':'')+'">'+(v==null?'&ndash;':f(v,1))+'</span>';}
+    function pj(T){if(S.cat)return '<span class="mu-ds pj"></span>';return '<span class="mu-ds pj">'+f(k===t?muPreSum(T,S).pj:muFutSum(T,S,k).pj,1)+'</span>';}
     if(k===t&&pre){h+='<button type="button" class="mu-dr'+(k===i?' sel':'')+'" data-mud="'+k+'" role="option" aria-selected="'+(k===i?'true':'false')+'">'
       +'<span class="mu-dn"><b>'+esc(dayShort(S.labels[k]))+'</b>'+(tag?'<i>'+tag+'</i>':'')+'</span>'+pj(A)+pj(B)+'<span class="mu-ck">'+(k===i?MU_CK:'')+'</span></button>';return;}
     h+='<button type="button" class="mu-dr'+(k===i?' sel':'')+(fut?' fut':'')+'" data-mud="'+k+'"'+(fut&&S.done?' disabled':'')+' role="option" aria-selected="'+(k===i?'true':'false')+'">'
@@ -6283,7 +6337,7 @@ function muPreSum(T,S){
   return {n:n,pj:pj};
 }
 function muG(g,S){
-  if(!S||S.done||!g||g._lv)return g;
+  if(!S||S.done||S.cat||!g||g._lv)return g;      /* categories: no live points count (the score is categories won) */
   var t=Math.min(S.today,S.dates.length-1),la,lb;
   try{la=muDayLive(muTeam(g.a),S);lb=muDayLive(muTeam(g.b),S);}catch(e){return g;}
   if(la==null&&lb==null)return g;
@@ -6292,6 +6346,8 @@ function muG(g,S){
   if(lb!=null){o.bs=Math.round(((g.bs||0)-(g.bd[t]||0)+lb)*10)/10;o.bd[t]=lb;}
   return o;
 }
+/* starters whose game today has started or finished (categories: the big number is how many play today) */
+function muDone(T,S){var n=0;muPl(T,S).forEach(function(p){if(['F','D','G','UTIL'].indexOf(muSl(T,p,S))<0)return;var st=muStatus(p,S);if(st.on&&!st.up&&!st.np)n++;});return n;}
 function muTonight(g,S){
   g=muG(g,S);
   var A=muTeam(g.a),B=muTeam(g.b),t=Math.min(S.today,S.dates.length-1),sh=muShown(S),i=sh==null?t:sh,past=sh!=null&&sh<t,fut=sh!=null&&sh>t,k=fut?i:null;
@@ -6304,6 +6360,8 @@ function muTonight(g,S){
   }
   var pill=sh!=null?esc(dayShort(S.labels[i])):(S.done?'Last day':'Today'),pre=sh==null&&muPreDay(g,S);
   function side(T,pts,id){
+    if(S.cat){var nn=fut?muFutSum(T,S,k).n:muPreSum(T,S).n+(pre?0:muDone(T,S));
+      return '<div><b>'+nn+'</b><span id="'+id+'">'+(fut||pre?'playing':(past?'':playing(T)))+'</span></div>';}
     if(pre){var ps=muPreSum(T,S);return '<div><b class="mu-pjb">'+f(ps.pj,1)+'</b><span id="'+id+'">'+ps.n+' playing &middot; proj</span></div>';}
     if(fut){var fs=muFutSum(T,S,k);return '<div><b class="mu-pjb">'+f(fs.pj,1)+'</b><span id="'+id+'">'+fs.n+' playing &middot; proj</span></div>';}
     return '<div><b>'+(pts==null?'0.0':f(pts,1))+'</b><span id="'+id+'">'+(past?'':playing(T))+'</span></div>';
@@ -6321,11 +6379,12 @@ function muTonight(g,S){
   if(bn||ir)h+='<details class="mu-bn"><summary>'+(bn&&ir?'Bench and IR':bn?'Bench':'Injured reserve')+'</summary>'+bn.replace('<div class="mu-gh">Bench</div>','')+(bn?ir:ir.replace('<div class="mu-gh">Injured reserve</div>',''))+'</details>';
   if(fut){
     var miss=[A,B].filter(function(T){return !muFutKnown(T,S,k);}).map(function(T){return esc(T.name);});
-    h+='<div class="muted mu-note">Each side\'s lineup for '+esc(dayShort(S.labels[i]))+' as set in '+pfN()+' right now. Gray numbers are projected points; goalie starts are not known yet, so every goalie with a game is counted.'
+    h+='<div class="muted mu-note">Each side\'s lineup for '+esc(dayShort(S.labels[i]))+' as set in '+pfN()+' right now.'+(S.cat?'':' Gray numbers are projected points; goalie starts are not known yet, so every goalie with a game is counted.')
       +(miss.length?' '+pfN()+'\'s lineup for that day could not be read for '+miss.join(' and ')+', so their current lineup is shown instead.':'')+'</div>';
     return h;
   }
   var live=S.pt&&Object.keys(S.pt).length;
+  if(S.cat)return h+'<div class="muted mu-note">Who plays today and their stat lines. The Categories tab has the score.</div>';
   h+='<div class="muted mu-note">'+(live?'Points are from the last update ('+esc(D.updated)+'). Gray numbers are projections for games that have not started. Tap a score to see how it was made.':'Gray numbers are projected points for tonight. Final points show in the day totals above and on the Week tab.')+'</div>';
   return h;
 }
@@ -6360,13 +6419,13 @@ function muPastFill(g,S,i){
       return '<div class="mu-c'+(x.bench?' off':'')+(right?' r':'')+'">'+muName(p,right)
         +'<span class="mu-g">'+esc(p.pos)+(x.r?' &middot; '+glOpp(x.r):'')+(tag?' &middot; <b class="mu-bt">'+tag+'</b>':'')+'</span>'+(x.r?'<span class="mu-sl">'+esc(muGlLn(p,x.r))+'</span>':'')+'</div>';
     }
-    function pts(x){return x?muNum(x.p.id,x.pts,'d'+i,x.bench?'mu-bpts':x.pts<0?'mu-neg':''):'';}
+    function pts(x){return x&&!S.cat?muNum(x.p.id,x.pts,'d'+i,x.bench?'mu-bpts':x.pts<0?'mu-neg':''):'';}
     var ph=pairHues(A,B);
     function block(label,la,lb,sub){
       var n=Math.max(la.length,lb.length);if(!n)return '';
       var r='';
       for(var k=0;k<n;k++)r+=muRow(cell(la[k],false),pts(la[k]),pts(lb[k]),cell(lb[k],true));
-      return '<div class="mu-gh">'+label+(sub?' <span class="mu-gs">'+sub+'</span>':'')+'</div>'+muCourt(r,ph);
+      return '<div class="mu-gh">'+label+(sub?' <span class="mu-gs">'+sub+'</span>':'')+'</div>'+muCourt(r,ph,S.cat);
     }
     var h='';
     [['F','Forwards'],['D','Defense'],['G','Goalies']].forEach(function(gr){
@@ -6376,10 +6435,10 @@ function muPastFill(g,S,i){
     var ba=pa.filter(function(x){return x.bench;}),bb=pb.filter(function(x){return x.bench;});
     h+=block('Bench',ba,bb,'did not count');
     if(!h)h='<div class="muted mu-note">Nobody on these two rosters had a game on '+esc(dayShort(S.labels[i]))+'.</div>';
-    var note=real?'Only players in a lineup spot that day count toward the score. Bench points are shown in gray and left out of the totals.'
+    var note=S.cat?(real?'Only players in a lineup spot that day count toward the categories.':'Each player\'s game log that day, on today\'s rosters.'):real?'Only players in a lineup spot that day count toward the score. Bench points are shown in gray and left out of the totals.'
       :pfN()+'\'s lineup for this day is not available, so this shows each player\'s game log on today\'s rosters. Anyone who sat on a bench that day is not marked, and the points can differ from the day totals above.';
     if(!d&&!real)note='Game logs are not available right now, so player points for this day cannot be shown. The team totals above are still right.';
-    skPut(el,h+'<div class="muted mu-note">'+note+' Tap a score to see how it was made.</div>');
+    skPut(el,h+'<div class="muted mu-note">'+note+(S.cat?'':' Tap a score to see how it was made.')+'</div>');
   }
   if(typeof glLoad==='function'){glLoad().then(go,function(){go(null);});}else go(null);
 }
@@ -6428,8 +6487,8 @@ function muLive(){
   var g=S.games[MU.open];if(!g)return;
   var sc=pg.querySelector('.sb-sc'),G=muG(g,S);
   var ss=sc?sc.querySelectorAll(':scope>span'):[];      /* the numbers change in place, so they roll up instead of jumping */
-  if(ss.length===2){rlSet(ss[0],f(G.as,1));rlSet(ss[1],f(G.bs,1));ss[0].className=G.as<G.bs?'dim':'';ss[1].className=G.bs<G.as?'dim':'';}
-  else if(sc)sc.innerHTML='<span class="'+(G.as<G.bs?'dim':'')+'">'+f(G.as,1)+'</span><i class="sb-d"></i><span class="'+(G.bs<G.as?'dim':'')+'">'+f(G.bs,1)+'</span>';
+  if(ss.length===2){rlSet(ss[0],muSc(G.as));rlSet(ss[1],muSc(G.bs));ss[0].className=G.as<G.bs?'dim':'';ss[1].className=G.bs<G.as?'dim':'';}
+  else if(sc)sc.innerHTML='<span class="'+(G.as<G.bs?'dim':'')+'">'+muSc(G.as)+'</span><i class="sb-d"></i><span class="'+(G.bs<G.as?'dim':'')+'">'+muSc(G.bs)+'</span>';
   /* the win bar follows too, so the last final turns it into the result without waiting for the next build */
   var w=muWin(G),wb=pg.querySelector('.mu-sb .wp-bar'),wl=pg.querySelectorAll('.mu-sb .wp-l span');
   if(wb&&wb.getAttribute('style')!==wpVars(w.a))wb.setAttribute('style',wpVars(w.a));
@@ -6438,9 +6497,9 @@ function muLive(){
 }
 function muBody(){
   var S=D.sb,g=S&&S.games[MU.open],b=document.getElementById('muBody');if(!g||!b)return;
-  b.innerHTML=MU.tab==='wk'?muWeek(g,S):muTonight(g,S);
+  b.innerHTML=MU.tab==='wk'?muWk(g,S):muTonight(g,S);
   var sg=document.getElementById('muSeg');if(sg){sg.classList.toggle('two',MU.tab==='wk');$$('button',sg).forEach(function(x){x.classList.toggle('on',x.getAttribute('data-mut')===MU.tab);});}
-  if(MU.tab==='wk')muTopFill(g,S);
+  if(MU.tab==='wk'){if(!S.cat)muTopFill(g,S);}
   else if(muShown(S)==null&&typeof glLoad==='function'&&!(GLG.d&&GLG.d.p))glLoad().then(function(){try{muLive();}catch(e){}},function(){});   /* finals' stat lines */
   else if(muShown(S)!=null&&muShown(S)<Math.min(S.today,S.dates.length-1))muPastFill(g,S,muShown(S));
 }
@@ -6539,11 +6598,11 @@ function muMine(){var S=D.sb,k=-1;if(S&&S.games)S.games.forEach(function(g,i){if
 /* one matchup: the scoreboard, the Tonight / Week switch and the two lineups. This is the part that slides. */
 function muPageHtml(i){
   var S=D.sb,g=muG(S.games[i],S),A=muTeam(g.a),B=muTeam(g.b),w=muWin(g);
-  function side(t,sc,pr){return '<div class="sb-tm tp-go" role="button" data-tp="'+t.id+'" aria-label="'+esc(t.name)+' team page">'+muMono(t)+'<div class="sb-n">'+esc(t.name)+'</div><div class="sb-r">'+esc(t.rec)+' &middot; proj '+f(pr,0)+'</div></div>';}
-  var ph=pairHues(A,B),h='<div class="sb mu-sb" style="--h1:'+ph[0]+';--h2:'+ph[1]+'"><div class="sb-row">'+side(A,g.as,g.ap)
-    +'<div class="sb-sc"><span class="'+(g.as<g.bs?'dim':'')+'">'+f(g.as,1)+'</span><i class="sb-d"></i><span class="'+(g.bs<g.as?'dim':'')+'">'+f(g.bs,1)+'</span></div>'+side(B,g.bs,g.bp)+'</div>'
+  function side(t,sc,pr){return '<div class="sb-tm tp-go" role="button" data-tp="'+t.id+'" aria-label="'+esc(t.name)+' team page">'+muMono(t)+'<div class="sb-n">'+esc(t.name)+'</div><div class="sb-r">'+esc(t.rec)+(pr==null?'':' &middot; proj '+pr)+'</div></div>';}
+  var ph=pairHues(A,B),h='<div class="sb mu-sb" style="--h1:'+ph[0]+';--h2:'+ph[1]+'"><div class="sb-row">'+side(A,g.as,muProj(g,0))
+    +'<div class="sb-sc"><span class="'+(g.as<g.bs?'dim':'')+'">'+muSc(g.as)+'</span><i class="sb-d"></i><span class="'+(g.bs<g.as?'dim':'')+'">'+muSc(g.bs)+'</span></div>'+side(B,g.bs,muProj(g,1))+'</div>'
     +'<div class="wp"><div class="wp-bar" style="'+wpVars(w.a)+'"><i class="a"></i><i class="b"></i></div><div class="wp-l"><span>'+w.a+'%</span><span>'+(muOver()?'Final':'Win chance')+'</span><span>'+w.b+'%</span></div></div></div>';
-  h+='<div class="pcseg mu-seg'+(MU.tab==='wk'?' two':'')+'" id="muSeg"><span class="th"></span><button type="button" data-mut="tn"'+(MU.tab==='tn'?' class="on"':'')+'>'+(S.done?'Lineups':'Tonight')+'</button><button type="button" data-mut="wk"'+(MU.tab==='wk'?' class="on"':'')+'>Week</button></div>';
+  h+='<div class="pcseg mu-seg'+(MU.tab==='wk'?' two':'')+'" id="muSeg"><span class="th"></span><button type="button" data-mut="tn"'+(MU.tab==='tn'?' class="on"':'')+'>'+(S.done?'Lineups':'Tonight')+'</button><button type="button" data-mut="wk"'+(MU.tab==='wk'?' class="on"':'')+'>'+(S.cat?'Categories':'Week')+'</button></div>';
   h+='<div class="mu-hh"><span>'+esc(A.name)+'</span><span>'+esc(B.name)+'</span></div><div id="muBody"></div>';
   return h;
 }
@@ -6591,7 +6650,7 @@ function muPlayer(id){var p=ALL[id];if(!p)return;shlPush('Matchup','Back to the 
 function muOpen(i){
   var S=D.sb,g=S&&S.games[i];if(!g)return;
   if(SH.open&&document.getElementById('muPage')&&!shlBox()){muGo(i);return;}          /* already on a matchup: page over to it */
-  MU.open=i;MU.day=null;MU.dd=false;MU.tab='tn';
+  MU.open=i;MU.day=null;MU.dd=false;MU.tab=D.sb&&D.sb.cat?'wk':'tn';   /* categories: the category table first */
   var h='<div class="mhead"><div class="pc-id"><b>Week '+esc(S.mp)+'</b><span class="muted">'+muDayTxt(S)+' &middot; <span id="muUpd">'+esc(muUpd())+'</span></span></div><button class="x" id="mx">&times;</button></div>';
   h+='<div class="mu-pgs" id="muDots" role="group" aria-label="Matchups"></div><div class="mu-pw"><div class="mu-page" id="muPage"></div></div>';
   var bx=sheetShow(h);
@@ -6622,7 +6681,7 @@ function muGhost(j){
   var pg=document.getElementById('muPage'),S=D.sb;if(!pg||!S||!S.games[j])return null;
   muGhostOff();
   var g=S.games[j],el=document.createElement('div');el.className='mu-page mu-ghost';el.setAttribute('aria-hidden','true');
-  el.innerHTML=(muPageHtml(j).replace('<div id="muBody"></div>','<div>'+(MU.tab==='wk'?muWeek(g,S):muTonight(g,S))+'</div>')).replace(/ id="/g,' data-gid="');
+  el.innerHTML=(muPageHtml(j).replace('<div id="muBody"></div>','<div>'+(MU.tab==='wk'?muWk(g,S):muTonight(g,S))+'</div>')).replace(/ id="/g,' data-gid="');
   pg.parentNode.appendChild(el);MSW.g=el;MSW.gj=j;
   return el;
 }

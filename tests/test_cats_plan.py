@@ -104,3 +104,43 @@ class Plan(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+class LeagueMatchups(unittest.TestCase):
+    """League > Matchups and the matchup sheet speak categories (2026-12-17): every game carries categories won so far,
+    the projected category score, the win chance and each category's numbers, and your game agrees with Today's card."""
+    def tearDown(self):
+        L.reset()
+        CT.reset()
+
+    def test_every_game_in_categories(self):
+        import analyze as A
+        import scoreboard as SBD
+        me, op = {13: 12, 14: 20, 31: 10, 32: 15}, {13: 4, 14: 8, 31: 45, 32: 30}
+        cfg, data, league = F.league_data("H2H_CATEGORY", me, op)
+        league["schedule"][0]["home"]["cumulativeScore"].update(wins=2, losses=2, ties=0)
+        league["schedule"][0]["away"]["cumulativeScore"].update(wins=2, losses=2, ties=0)
+        L.install(settings_from(league, "1"))
+        STR.install()
+        D.GAME_SPS.clear()
+        sd = SB.build_site_data(cfg, data, league, {}, F.now_ms())
+        get0 = A.espn_get
+
+        def offline(*a, **k):
+            raise RuntimeError("offline")
+        A.espn_get = offline
+        try:
+            sb = SBD.build(cfg, data, league, {}, F.now_ms())
+        finally:
+            A.espn_get = get0
+        self.assertEqual(sb["cat"], "each")
+        g = sb["games"][0]
+        self.assertEqual((g["a"], g["as"], g["bs"]), (1, 2.0, 2.0))
+        self.assertEqual(len(g["c"]), len(F.CATS))
+        self.assertAlmostEqual(g["pa"], sd["matchup"]["p_win"], delta=0.03)
+        self.assertAlmostEqual(g["ap"] + g["bp"], len(F.CATS), delta=0.11)
+        goals = next(r for r in g["c"] if r[0] == "13")
+        self.assertEqual(goals[1:3], [12.0, 4.0])
+        self.assertTrue(all(x is None for x in g["ad"]))
+        for o in sb["games"][1:]:
+            self.assertEqual(len(o["c"]), len(F.CATS))
