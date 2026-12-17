@@ -56,18 +56,37 @@ def _why_changed(m, mine_ids, fa_by_id, fresh_add_ids, fresh_drop_ids, small_key
         return None                                           # done, not a change
     fa = fa_by_id.get(a["id"])
     if fa is None:
-        return f"{a['n']} is no longer a free agent."
+        return "Another team has him now."
     if fa.get("inj") in A.BAD_INJURY:
-        return f"{a['n']} is now listed {fa['inj'].replace('_', ' ').lower()}."
+        return f"He's now listed {fa['inj'].replace('_', ' ').lower()}."
     if d["id"] not in mine_ids and not m.get("chain"):       # (a second stream drops a player you haven't added yet)
-        return f"{d['n']} is no longer on your roster."
+        return f"{d['n']} isn't on your roster anymore."
     if m.get("chain") and d["id"] not in mine_ids and d["id"] not in fresh_add_ids:
-        return f"The earlier stream of {d['n']} is no longer in the plan, so the swap after it goes too."
+        return f"The earlier add of {d['n']} left the plan."
     if a["id"] in fresh_add_ids:
-        return f"{a['n']} is still in the plan, now paired with a different drop or day."
+        return "Still in the plan, with a different drop or day."
     if (a["id"], d["id"]) in small_keys:
-        return "The gain shrank (new lines, injuries or goalie news), so it is no longer worth one of your moves."
-    return "Today's update found a better use of this move (fresh lines, goalie starts and next week's schedule)."
+        return "New lines or news shrank the gain below a move's worth."
+    return "A better use of this move came up."
+
+
+def _carry_changes(old, new, mine_ids, fresh, clock, now_ms):
+    """A dropped move stays listed, with its reason, until its day starts (user, 2026-12-17: an add Mittelstadt, drop
+    Moore move vanished between two updates ~20 minutes apart, and the one-update note explaining it was never seen).
+    It leaves earlier if the same add and drop come back into the plan or the add is already on your roster."""
+    back = {(m["add"]["id"], m["drop"]["id"]) for m in fresh["moves"]}
+    labels = clock["labels"]
+    out, seen = [], set()
+    for c in list(new) + list(old):
+        k = (c["add"]["id"], c["drop"]["id"])
+        if k in seen or k in back or c["add"]["id"] in mine_ids:
+            continue
+        idx = labels.index(c["day"]) if c.get("day") in labels else None
+        if idx is None or D.day_locked(clock, idx, now_ms):
+            continue
+        seen.add(k)
+        out.append(c)
+    return out
 
 
 def build(cfg, data, league, standings, now_ms, site_data, healthy=True):
@@ -105,7 +124,8 @@ def build(cfg, data, league, standings, now_ms, site_data, healthy=True):
         why = _why_changed(m, mine_ids, fa_by_id, fresh_adds, fresh_drops,
                            {(x["add"]["id"], x["drop"]["id"]) for x in fresh.get("small") or []})
         if why:
-            changes.append({"add": m["add"], "drop": m["drop"], "day": m["day"], "why": why})
+            changes.append({"add": m["add"], "drop": m["drop"], "day": m["day"], "why": why, "at": now_ms})
+    changes = _carry_changes(state.get("changes") or [], changes, mine_ids, fresh, clock, now_ms)
     # small moves left off the list: log each once, when its day has started (scored like any other move)
     planned = set(done) | set(missed) | {(m["add"]["id"], m["drop"]["id"]) for m in fresh["moves"]}
     small_logged = {tuple(k) for k in state.get("small_logged", [])}
@@ -157,7 +177,7 @@ def build(cfg, data, league, standings, now_ms, site_data, healthy=True):
             sm["base"] = RC.snap(m["add"]["id"], m["drop"]["id"], now_ms) or old_sbase.get(key)
             small.append(sm)
         _save({"mp": mp, "updated": now_ms, "moves": saved, "done": out["done"], "missed": out["missed"],
-               "small": small, "small_logged": sorted([list(k) for k in small_logged])})
+               "changes": changes, "small": small, "small_logged": sorted([list(k) for k in small_logged])})
         print(f"  weekly plan saved for matchup {mp}: {len(fresh['moves'])} moves, {len(done)} done, "
               f"{len(changes)} changed since the last build")
     else:
