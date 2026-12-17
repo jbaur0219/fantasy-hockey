@@ -1428,8 +1428,14 @@ function tlRead(t,give,get,mine,theirs,b1,a1,myAfter,kA,c1,c2,k,u){
   var wk=u==='pts/week'?' a week':' a week, with playoffs';
   /* what each player is worth to YOUR lineup, against a free agent in his spot: in, on your lineup after the deal; out, on
      today's. In a 1-for-1 the two lines add up to the deal's total exactly. */
-  var ins=R.map(function(p){return {p:p,d:a1-lineupWithFA(myAfter.filter(function(x){return x.id!==p.id;}),kA+1)};}),
-      outs=G.map(function(p){return {p:p,d:b1-lineupWithFA(mine.filter(function(x){return x.id!==p.id;}),2)};});
+  /* An even trade (1-for-1, 2-for-2) opens no roster spot, so measuring each player against an empty, streamed spot read
+     "Losing Carlsson frees a spot worth 3.9 a week more" when nothing is freed (user, 2026-12-17: "I just don't really
+     understand how he's only losing and I'm only gaining points"). There each player is measured against the other
+     side instead: what he adds to your roster as it is now (in) and what your lineup loses without him once the
+     players you get are in (out), so in a 1-for-1 the two lines still add up to the deal's total exactly. */
+  var even=G.length===R.length,mid=even?lineupWithFA(mine.concat(R),1):0;
+  var ins=R.map(function(p){return {p:p,d:even?mid-lineupWithFA(mine.concat(R.filter(function(x){return x.id!==p.id;})),1):a1-lineupWithFA(myAfter.filter(function(x){return x.id!==p.id;}),kA+1)};}),
+      outs=G.map(function(p){return {p:p,d:even?lineupWithFA(myAfter.concat([p]),1)-a1:b1-lineupWithFA(mine.filter(function(x){return x.id!==p.id;}),2)};});
   ins.sort(function(a,b){return b.d-a.d;});outs.sort(function(a,b){return b.d-a.d;});
   var gLeft=mine.filter(function(p){return p.grp==='G'&&give.indexOf(p.id)<0&&p.slot!=='IR'&&!isInj(p);}).concat(R.filter(function(p){return p.grp==='G';}));
   var A=[],B=[];
@@ -1543,6 +1549,12 @@ function rosterExtra(cur){
   var inL=lineupIds(cur),held=cur.filter(function(p){return p.slot!=='IR';}),open=rosCap()-held.length;
   var bench=held.filter(function(p){return !inL[p.id]&&p.grp!=='G'&&plays(p);}).map(val).sort(function(a,b){return b-a;});
   if(open<0)bench=bench.slice(0,Math.max(0,bench.length+open));   /* over the limit: the lowest bench skaters go */
+  /* A player in an IR slot who comes back (trade views count him from his return, availFrac) and isn't in the best
+     lineup still scores like any bench skater. Leaving him out counted him at full value in the lineup and zero one
+     place lower, so a trade that moved him up into the lineup was credited with points you already have (user,
+     2026-12-17: Carlsson for Heiskanen read +5.1 a week because Robert Thomas, back from IR, took Carlsson's spot;
+     about +1 without it). */
+  bench=bench.concat(cur.filter(function(p){return p.slot==='IR'&&!inL[p.id]&&p.grp!=='G'&&plays(p);}).map(val));
   var v=BENCH_FIT*bench.reduce(function(a,b){return a+b;},0);
   if(open>0){var rl=FA_REAL*(repLv('F')+repLv('D'))/2;v+=streamVal()+(open-1)*BENCH_FIT*rl;}
   return v;
