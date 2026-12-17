@@ -2160,7 +2160,7 @@ def onboard_page(connect):
             + "<div class=card><a class='row' href='" + connect.get("espn", "/connect/espn") + "'><span class=tile "
             "style='background:#d9241a'>E</span><div class='m'><div class='t'>ESPN</div><div class='s'>Sign in to ESPN "
             "once</div></div><span class='chev'></span></a>" + ya + "</div>"
-            "<p class=note>Head-to-head points leagues only for now, because every bit of advice is built on points.</p>")
+            "<p class=note>Head-to-head points and categories leagues for now. Roto leagues are next.</p>")
     js = ("document.getElementById('out').onclick=function(){fetch('/api/logout',{method:'POST',credentials:'same-origin',"
           "headers:{'Content-Type':'application/json'},body:'{}'}).then(function(){location.replace('/login');});};")
     return onboard.page("Add your team", body, "<button class=lk id=out type=button>Sign Out</button>", js,
@@ -2398,8 +2398,8 @@ class Handler(BaseHTTPRequestHandler):
         owned = {(t["league"], t["team"]): t for t in res["teams"]}
         want = [owned[k] for k in {(str(x.get("league")), str(x.get("team")))
                                    for x in (body.get("teams") or []) if isinstance(x, dict)} if k in owned]
-        if any(not ELM.supported(t) for t in want):         # only head-to-head points leagues, never half-advised
-            return self.json({"error": "Only head-to-head points leagues work for now. Leave the others unticked."}, 400)
+        if any(not ELM.supported(t) for t in want):         # head-to-head points / categories only, never half-advised
+            return self.json({"error": "Only head-to-head points and categories leagues work for now. Leave the others unticked."}, 400)
         if AUTHM.is_open_signup(AU.users().get(name)) and any(is_home(t) for t in want):
             # the operator's own league stays invite-only (Jack, 2026-12-09: no one else in his league until next season)
             return self.json({"error": "Teams in that league join by invite for now."}, 400)
@@ -2433,7 +2433,7 @@ class Handler(BaseHTTPRequestHandler):
         if not t:
             return self.json({"error": "Pick your team from the list."}, 400)
         if t["why"]:
-            return self.json({"error": "Only head-to-head points leagues work for now."}, 400)
+            return self.json({"error": "Only head-to-head points and categories leagues work for now."}, 400)
         if is_home(t) and AUTHM.is_open_signup(u):
             return self.json({"error": "Teams in that league join by invite for now."}, 400)
         ref = dict({k: t[k] for k in ("platform", "league", "season", "team", "league_name")}, name=t["team_name"],

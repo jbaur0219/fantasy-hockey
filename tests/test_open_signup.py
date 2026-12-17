@@ -58,8 +58,9 @@ class OpenAccounts(unittest.TestCase):
     def test_scoring_support(self):
         self.assertTrue(ELM.supported({"scoring": "H2H_POINTS"}))
         self.assertTrue(ELM.supported({"scoring": ""}))
-        for sc, why in (("H2H_CATEGORY", "categories league"), ("ROTO", "roto league"),
-                        ("TOTAL_POINTS", "total-points league")):
+        self.assertTrue(ELM.supported({"scoring": "H2H_CATEGORY"}))          # categories open since 2026-12-17
+        self.assertTrue(ELM.supported({"scoring": "H2H_MOST_CATEGORIES"}))
+        for sc, why in (("ROTO", "roto league"), ("TOTAL_POINTS", "total-points league")):
             self.assertEqual(ELM.unsupported_why(sc), why)
 
 
@@ -162,7 +163,7 @@ class OpenSignupServer(unittest.TestCase):
             self.set_open(False)
         home = {"platform": "espn", "league": self.S.HOME["league"], "season": "2027", "team": "5",
                 "team_name": "Mates", "league_name": "Home", "scoring": "H2H_POINTS", "why": ""}
-        cats = dict(home, league="777", why="categories league", scoring="H2H_CATEGORY")
+        cats = dict(home, league="777", why="roto league", scoring="ROTO")
         ok = dict(home, league="888", team_name="Mine")
         old = self.S.Handler.connect_teams
         self.S.Handler.connect_teams = lambda self_, name, cookies=None: {"teams": [home, cats, ok], "have": []}

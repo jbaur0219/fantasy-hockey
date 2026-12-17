@@ -2754,3 +2754,29 @@ html.nu-on .wrap:not(.nu-w){background:transparent!important}
 .nu-dim{position:fixed;inset:0;z-index:-2;background:#000;opacity:0;pointer-events:none}
 .nu-bd{position:fixed;inset:0;z-index:-1;pointer-events:none;background-color:var(--bg);background-image:var(--si-glow);background-repeat:no-repeat;
   box-shadow:-10px 0 30px rgba(0,0,0,.16);will-change:transform}
+
+/* Categories leagues (2026-12-17). Today's card: the categories as three short lines of label chips (in play first, then
+   yours, then out of reach) instead of a grid of every category. Matchup sheet: the Categories tab is one row per category,
+   both sides' numbers so far (big) over the projected final (small), the category and its call in the middle; the Tonight
+   tab drops the points columns (stat lines only). */
+.cb-ls{display:flex;flex-direction:column;gap:7px;margin-top:14px}
+.cb-l{display:grid;grid-template-columns:98px minmax(0,1fr);align-items:baseline;gap:8px}
+.cb-k{font:600 11px/1.2 var(--caps);letter-spacing:.06em;text-transform:uppercase;color:rgba(255,255,255,.6);padding-top:4px}
+.cb-k.good{color:#30d158}.cb-k.bad{color:#ff6961}
+.cb-v{display:flex;flex-wrap:wrap;gap:5px}
+.cb-v i{font-style:normal;font-size:13px;font-weight:600;color:#fff;padding:3px 8px;border-radius:8px;background:rgba(255,255,255,.1);white-space:nowrap;font-variant-numeric:tabular-nums}
+.cb-v i.up{box-shadow:inset 0 0 0 1px rgba(48,209,88,.55)}.cb-v i.dn{box-shadow:inset 0 0 0 1px rgba(255,159,10,.6)}
+.mu-ct.cat .mu-lr{grid-template-columns:minmax(0,1fr) 1px minmax(0,1fr)}
+.mu-ct.cat .mu-p{display:none}
+.mu-ct.ct{background:var(--fill4)}
+.ct-r{display:grid;grid-template-columns:72px minmax(0,1fr) 72px;align-items:center;padding:9px 12px}
+.ct-r+.ct-r{box-shadow:inset 0 .5px 0 var(--sep)}
+.ct-v{display:flex;flex-direction:column;align-items:flex-start;gap:1px;min-width:0}
+.ct-v.r{align-items:flex-end}
+.ct-v b{font:italic 800 19px/1.1 var(--score);font-variant-numeric:tabular-nums;color:var(--label);white-space:nowrap}
+.ct-v.dim b{color:var(--label3)}
+.ct-v span{font-size:12px;color:var(--label2);font-variant-numeric:tabular-nums;white-space:nowrap}
+.ct-m{display:flex;flex-direction:column;align-items:center;text-align:center;gap:1px;min-width:0}
+.ct-m b{font-size:15px;font-weight:600;letter-spacing:-.01em;color:var(--label)}
+.ct-m span{font-size:12px;color:var(--label2)}
+.ct-m span.good{color:var(--green)}.ct-m span.warn{color:var(--amber)}.ct-m span.bad{color:var(--red)}
