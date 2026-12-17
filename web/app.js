@@ -57,8 +57,14 @@ function injChip(p,cls){p=p||{};var q=(p.inj==null&&ALL[p.id])?ALL[p.id]:p,c=q.i
   return c?'<i class="'+(cls||'ij')+(c==='DAY_TO_DAY'?' dtd':'')+'">'+esc(injShort(c))+'</i>':'';}
 /* ESPN's expected return (p.ret "YYYY-MM-DD" or "season", injured players only). retDays: days from TODAY (New York)
    to the date; null when there is none. A date that has passed is stale, so it is shown nowhere but the player card. */
-function nyIso(ms){try{return new Intl.DateTimeFormat('en-CA',{timeZone:'America/New_York',year:'numeric',month:'2-digit',day:'2-digit'}).format(new Date(ms==null?Date.now():ms));}catch(e){return new Date().toISOString().slice(0,10);}}
-function isoMs(s){var a=String(s).split('-');return Date.UTC(+a[0],+a[1]-1,+a[2]);}
+/* today's Eastern date. Making an Intl formatter is slow (~60 us, more on a phone), and trade values ask for today once
+   per injured player per lineup tried, millions of times in the Trade finder (user, 2026-12-17: a team took ~20 s to
+   load after injured players started counting from their return, PR 144). So one formatter is kept, and today's date is
+   reused for a minute. */
+function nyIso(ms){try{var f=nyIso.f||(nyIso.f=new Intl.DateTimeFormat('en-CA',{timeZone:'America/New_York',year:'numeric',month:'2-digit',day:'2-digit'}));
+  if(ms!=null)return f.format(new Date(ms));var n=Date.now();if(nyIso.v&&n-nyIso.t<6e4&&n>=nyIso.t)return nyIso.v;nyIso.t=n;return nyIso.v=f.format(new Date(n));}
+  catch(e){return new Date().toISOString().slice(0,10);}}
+function isoMs(s){var c=isoMs.c||(isoMs.c={});if(c[s]!=null)return c[s];var a=String(s).split('-');return c[s]=Date.UTC(+a[0],+a[1]-1,+a[2]);}   /* remembered: trade values ask millions of times */
 function retDays(p){if(!p||!p.ret||p.ret==='season'||p.inj==='ACTIVE')return null;return Math.round((isoMs(p.ret)-isoMs(nyIso()))/864e5);}
 var RET_MO=['Jan','Feb','Mar','Apr','May','Jun','Jul','Aug','Sep','Oct','Nov','Dec'],RET_WD=['Sun','Mon','Tue','Wed','Thu','Fri','Sat'],RET_WDL=['Sunday','Monday','Tuesday','Wednesday','Thursday','Friday','Saturday'];
 /* "Back Sat" / "Back Dec 12" / "Out for the season"; '' when unknown or stale. long=true for the player card */

@@ -58,3 +58,21 @@ def test_week_views_still_drop_an_out_player():
     assert out_week < healthy
     (healthy_ros,) = run([team()], "ros")
     assert healthy - out_week == pytest.approx(healthy_ros - season, rel=0.01)   # week view: OUT counts nothing
+
+
+@pytest.mark.skipif(not shutil.which("node"), reason="node isn't installed")
+def test_injured_players_keep_the_trade_finder_fast():
+    """2026-12-17: a Trade finder team took ~20 s because every value of an injured player built a new date formatter
+    (nyIso). 300 lineups with three injured players took ~7 s before the fix; now well under one."""
+    js = _js(FNS, ["BAD", "VMODE", "BC", "BENCH_FIT", "RET_SLIP", "RET_GUESS", "FA_REAL"]) + """
+var I=JSON.parse(require('fs').readFileSync(0,'utf8'));var D={fas:I.fas,rules:I.rules,gros:{T:56},grosw:16};
+VMODE='ros';var t0=Date.now(),v=0;for(var i=0;i<300;i++){BC={};v+=lineupWithFA(I.r,2);}
+var a=nyIso(),b=new Intl.DateTimeFormat('en-CA',{timeZone:'America/New_York',year:'numeric',month:'2-digit',day:'2-digit'}).format(new Date());
+process.stdout.write(JSON.stringify({ms:Date.now()-t0,same:a===b,again:nyIso(Date.UTC(2026,0,1,12))}));"""
+    r = team()
+    for i in (3, 14, 20):
+        r[i].update(inj="OUT", ret=ny_in(10))
+    out = json.loads(subprocess.run(["node", "-e", js], input=json.dumps({"r": r, "fas": FAS, "rules": RULES}),
+                                    capture_output=True, text=True, check=True).stdout)
+    assert out["same"] and out["again"] == "2026-01-01"
+    assert out["ms"] < 1500
