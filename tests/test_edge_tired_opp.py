@@ -30,5 +30,31 @@ class TiredOpponent(unittest.TestCase):
         self.assertEqual(b["Tue"].get("ob"), 1)    # AAA played on day 11
 
 
+class PastDaysDropped(unittest.TestCase):
+    """ESPN's scoring period can still be yesterday's in the morning (user, 2026-12-17: Thursday showed Wednesday).
+    The rest-of-week window starts on today's Eastern date."""
+
+    def test_skips_yesterday(self):
+        from datetime import datetime
+        et = EDG.D.et_zone()
+        def ms(d, h):
+            return int(datetime(2026, 12, d, h, tzinfo=et).timestamp() * 1000)
+        def gm(h, a, d):
+            return [{"homeProTeamId": h, "awayProTeamId": a, "date": ms(d, 19)}]
+        sched = {"settings": {"proTeams": [
+            {"id": 1, "abbrev": "AAA", "proGamesByScoringPeriod": {"70": gm(1, 2, 16), "71": gm(1, 2, 17)}},
+            {"id": 2, "abbrev": "BBB", "proGamesByScoringPeriod": {"70": gm(1, 2, 16), "71": gm(1, 2, 17)}},
+        ]}}
+        data = {"schedules": sched, "roster": {"scoringPeriodId": 70}}
+        site = {"matchup": {"days_left": 5}, "fas": []}
+        with mock.patch.object(EDG.STR, "_mult", return_value=(1.0, "avg")):
+            out = EDG.build({}, data, {}, {}, ms(17, 10), site)
+        w = out[0]
+        self.assertEqual(w["dates"][0], "2026-12-17")
+        self.assertNotIn("Wed", w["days"])
+        self.assertEqual(len(w["days"]), 4)
+        self.assertEqual({r["tm"]: r["g"] for r in w["rows"]}, {"AAA": 1, "BBB": 1})
+
+
 if __name__ == "__main__":
     unittest.main()

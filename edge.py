@@ -8,6 +8,8 @@ before), and an edge score = sum over the games of the
 same opponent/home multiplier the planner uses (so 3 easy games beat 3 average ones, and 4 games beat 3).
 Never fails the build: any problem just skips the card.
 """
+from datetime import datetime
+
 import analyze as A
 import dashboard as D
 import streams as STR
@@ -49,7 +51,8 @@ def _window(data, standings, sp, ndays, fas, label, first_day):
                      "fa": [{"id": p["id"], "n": p["n"], "pos": p["pos"], "o": round(p["out"] or 0, 1),
                              "w": 1 if p.get("st") == "WAIVERS" else 0} for p in fa]})
     rows.sort(key=lambda r: (-r["edge"], r["tm"]))
-    return {"label": label, "first": first_day, "days": [l.split()[0] for l in clock["labels"]], "rows": rows}
+    return {"label": label, "first": first_day, "days": [l.split()[0] for l in clock["labels"]],
+            "dates": clock.get("dates", []), "rows": rows}
 
 
 def build(cfg, data, league, standings, now_ms, site_data):
@@ -58,8 +61,14 @@ def build(cfg, data, league, standings, now_ms, site_data):
         return None
     sp = data["roster"].get("scoringPeriodId", 1)
     left = max(1, min(int(m["days_left"]), D.MAX_DAYS))
+    # ESPN's scoring period can still be yesterday's (it rolls over late, user 2026-12-17: Thursday morning the grid
+    # still showed Wednesday). The rest of this week starts today: drop the days whose Eastern date has passed.
+    _, games = D.schedule_maps(data["schedules"])
+    today = datetime.fromtimestamp(now_ms / 1000, D.et_zone()).date().isoformat()
+    past = sum(1 for d in D.day_clock_games(games, sp, left, now_ms)["dates"] if d < today)
+    past = min(past, left - 1)
     out = []
-    w1 = _window(data, standings, sp, left, site_data["fas"], "Rest of this week", "")
+    w1 = _window(data, standings, sp + past, left - past, site_data["fas"], "Rest of this week", "")
     if w1:
         out.append(w1)
     w2 = _window(data, standings, sp + left, 7, site_data["fas"], "Next week", "")
