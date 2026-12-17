@@ -2780,3 +2780,5 @@ html.nu-on .wrap:not(.nu-w){background:transparent!important}
 .ct-m b{font-size:15px;font-weight:600;letter-spacing:-.01em;color:var(--label)}
 .ct-m span{font-size:12px;color:var(--label2)}
 .ct-m span.good{color:var(--green)}.ct-m span.warn{color:var(--amber)}.ct-m span.bad{color:var(--red)}
+/* Today > Track record: the link to Ryft's public track record page (/record, trackrecord.py) */
+.rec2-all{display:inline-flex;align-items:center;text-decoration:none;color:var(--tint)}
