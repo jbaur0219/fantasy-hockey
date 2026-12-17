@@ -37,10 +37,14 @@ function gU(v){var m=cMode(),k=(D.rules||{}).k;if(!m||!k)return {n:sgn(v,1),u:'p
 function gT(v){var g=gU(v);return g.n+' '+g.u;}
 function gH(v,sp){var g=gU(v);return g.n+'<small>'+(sp?' ':'')+g.u+'</small>';}
 var ALL={};
-D.mine.concat(D.fas).forEach(function(p){ALL[p.id]=p;});
-D.teams.forEach(function(t){t.players.forEach(function(p){if(!ALL[p.id])ALL[p.id]=p;});});
-/* players only on a later day's ESPN lineup (added after a lock): sb.xp, built by scoreboard.py */
-if(D.sb&&D.sb.xp)Object.keys(D.sb.xp).forEach(function(k){(D.sb.xp[k]||[]).forEach(function(p){if(!ALL[p.id])ALL[p.id]=p;});});
+function allBuild(){
+  ALL={};
+  D.mine.concat(D.fas).forEach(function(p){ALL[p.id]=p;});
+  D.teams.forEach(function(t){t.players.forEach(function(p){if(!ALL[p.id])ALL[p.id]=p;});});
+  /* players only on a later day's ESPN lineup (added after a lock): sb.xp, built by scoreboard.py */
+  if(D.sb&&D.sb.xp)Object.keys(D.sb.xp).forEach(function(k){(D.sb.xp[k]||[]).forEach(function(p){if(!ALL[p.id])ALL[p.id]=p;});});
+}
+allBuild();
 function plink(p){return '<a class="pl" data-id="'+p.id+'">'+esc(p.n)+'</a> <span class="muted">('+esc(p.pos)+', '+esc(p.tm)+')</span>';}
 function isInj(p){return BAD.indexOf(p.inj)>=0;}
 /* ESPN's status codes in plain words: injLabel = full ("Day-to-day"), injShort = for tight spots ("DTD") */
@@ -152,9 +156,10 @@ function chips(id,opts,cur,cb){
 
 /* ---------- columns ---------- */
 var worst={};
-['F','D','G'].forEach(function(g){
+function worstBuild(){['F','D','G'].forEach(function(g){
   var a=D.mine.filter(function(p){return p.grp===g&&p.slot!=='IR';});
-  worst[g]=a.length?Math.min.apply(null,a.map(function(p){return p.out;})):0;});
+  worst[g]=a.length?Math.min.apply(null,a.map(function(p){return p.out;})):0;});}
+worstBuild();
 function up(p){return p.out-worst[p.grp];}
 var cName={h:'Player',v:function(p){return p.n;},r:plink};
 var cPPG={h:'PPG',v:function(p){return p.ppg;},num:1,fmt:f};
@@ -1829,6 +1834,13 @@ function openInLab(give,get,tid){
   runTrade();
   var el=$('#tradeOut');if(el&&el.scrollIntoView)el.scrollIntoView({behavior:'smooth',block:'center'});
 }
+function tfPickOpts(){
+  var tp=$('#tfTeamPick'),v=tp.value;
+  tp.innerHTML='<option value="">Choose a team</option>'+D.teams.filter(function(x){return !x.me;}).map(function(x){return '<option value="'+x.id+'">'+esc(x.name)+'</option>';}).join('');
+  var NN=teamNeeds();
+  if(NN.weak)$$('option',tp).forEach(function(o){var r=o.value&&NN.g[NN.weak].rk[o.value];if(r&&r<=3)o.textContent+=' · deep at '+NEED_W[NN.weak];});
+  if(v)tp.value=v;
+}
 function tradeInit(){
   var sel=$('#tradeTeam');
   sel.innerHTML=D.teams.filter(function(t){return !t.me;}).map(function(t){return '<option value="'+t.id+'">'+esc(t.name)+'</option>';}).join('');
@@ -1853,10 +1865,7 @@ function tradeInit(){
   tradeTeam();
   blockRender();finderRender();
   $('#finderQ').addEventListener('input',function(){TF.q=this.value;finderRender();});
-  var tp=$('#tfTeamPick');
-  tp.innerHTML='<option value="">Choose a team</option>'+D.teams.filter(function(x){return !x.me;}).map(function(x){return '<option value="'+x.id+'">'+esc(x.name)+'</option>';}).join('');
-  var NN=teamNeeds();
-  if(NN.weak)$$('option',tp).forEach(function(o){var r=o.value&&NN.g[NN.weak].rk[o.value];if(r&&r<=3)o.textContent+=' · deep at '+NEED_W[NN.weak];});
+  var tp=$('#tfTeamPick');tfPickOpts();
   tp.addEventListener('change',tfTeamRender);
   $('#tfTeamOut').addEventListener('change',function(e){if(e.target&&e.target.id==='tfOnly'){TF.only=e.target.checked;tfTeamRender();}});
   $('#tfTeamOut').addEventListener('click',function(e){
@@ -2351,7 +2360,8 @@ var LK=(function(){
       try{if(typeof plannerRender==='function')plannerRender();}catch(e){}
     },30000);
   }
-  return {closed:closed,count:count,first:first,age:age,bar:bar,start:start};
+  function sync(){C=D.clock||null;}   /* new data swapped in without a reload (updSwap) */
+  return {closed:closed,count:count,first:first,age:age,bar:bar,start:start,sync:sync};
 })();
 function lkPlan(pl){
   pl=kpApply(pl);
@@ -6796,7 +6806,10 @@ document.addEventListener('click',function(e){
   if(MU.dd&&document.getElementById('muBody')&&!t.closest('.mu-dd')){MU.dd=false;muBody();}      /* a tap anywhere else closes the picker */
 });
 
-/* ---------- Auto-update: the open app reloads itself when new data or new app code is live ---------- */
+/* ---------- Auto-update: the open app takes in new data or new app code when it's live ----------
+   Since 2026-12-17 new data goes into the open page with no reload (updSwap, below updSheet), and new app code waits
+   for your next return to the app (UPD.cw), where its reload hides in the app coming back. The notes below are about
+   that reload. */
 /* The published app has window.FH_CODE (see site_builder.LOADER). It asks version.json every 15 s while open and whenever it
    comes back to the screen.
    - New data and new app code go in right away, even mid-task (user, 2026-12-16: "i am fine updating mid task i just was
@@ -6808,7 +6821,7 @@ document.addEventListener('click',function(e){
      cut off halfway left an empty shell with only the footer. The loader's watchdog (site_builder.LOADER) is the backstop.
    Before reloading it fetches what the new page needs (data.json, or the new app files), so the reload itself is instant,
    and it keeps your tab, scroll and open sections. */
-var UPD={t:0,busy:false,want:null,tm:null,vis:Date.now(),going:false,down:0,pc:null};
+var UPD={t:0,busy:false,want:null,cw:null,tm:null,vis:Date.now(),going:false,down:0,pc:null};   /* want = data to put in, cw = new app code waiting for your return */
 function updQuiet(){
   if(document.hidden)return false;   /* never reload in the background: iOS can freeze it halfway and leave an empty page (2026-11-28) */
   if(UPD.down||Date.now()-UPD.t<1500)return false;           /* a finger on the screen, or a scroll still gliding */
@@ -6817,11 +6830,10 @@ function updQuiet(){
   if(SH.closing_busy||(typeof TR!=='undefined'&&TR.open)||(typeof WM!=='undefined'&&WM.open))return false;
   return true;
 }
-function updPrep(){                                           /* fetch what the new page needs, so the reload shows it at once */
-  var w=UPD.want,keep=function(txt){if(txt){try{sessionStorage.setItem('fh_pre',txt);}catch(e){}}};
+function updPrep(w){                                          /* fetch what the new page needs, so the reload shows it at once */
+  w=w||UPD.want;var keep=function(txt){if(txt){try{sessionStorage.setItem('fh_pre',txt);}catch(e){}}};
   if(w.k==='data'&&UPD.txt){keep(UPD.txt);return Promise.resolve();}   /* the loader already brought it (FHFresh) */
   if(w.k==='data')return fetch('data.json?t='+Date.now(),{cache:'no-store'}).then(function(r){return r.ok?r.text():null;}).then(keep).catch(function(){});
-  var el=document.getElementById('data');keep(UPD.txt||(el&&el.textContent));
   var c=w.v.slice(1);
   if(NATIVE)return RYFT.live.fetch(c).catch(function(){});   /* the iPhone app keeps the newest app files itself (ryft.js) */
   /* the new page too, so the service worker's copy (what opens the app instantly) names the new app files */
@@ -6830,28 +6842,29 @@ function updPrep(){                                           /* fetch what the 
 function updApply(){
   if(!UPD.want||UPD.going)return;
   clearTimeout(UPD.tm);
-  if(!updQuiet()){UPD.tm=setTimeout(updApply,3000);return;}
+  if(!updQuiet()){UPD.tm=setTimeout(updApply,UPD.want.k==='data'?600:3000);return;}
+  if(UPD.want.k==='data'){updData();return;}
   UPD.going=true;
+  var pr=UPD.want.pre?Promise.resolve():updPrep();
   var done=false,go=function(){
     if(done)return;done=true;
-    if(!updQuiet()){UPD.going=false;try{sessionStorage.removeItem('fh_pre');}catch(e){}UPD.tm=setTimeout(updApply,3000);return;}   /* you touched it meanwhile */
+    if(!updQuiet()){UPD.going=false;try{sessionStorage.removeItem('fh_pre');}catch(e){}UPD.cw=UPD.want;UPD.want=null;return;}   /* you touched it meanwhile: wait for your next return */
     var snap={};try{snap=updSnap();}catch(e){}
+    try{var el=document.getElementById('data');sessionStorage.setItem('fh_pre',UPD.txt||UPD.raw||(el&&el.textContent));}catch(e){}   /* the newest data this page has */
     try{sessionStorage.setItem('fh_upd',JSON.stringify({k:UPD.want.k,v:UPD.want.v,y:window.pageYOffset||0,pw:updPw(),s:snap}));}catch(e){}
     location.reload();
   };
-  updPrep().then(go,go);setTimeout(go,6000);
+  pr.then(go,go);setTimeout(go,6000);
 }
 function updCheck(){
-  if(UPD.busy||UPD.want||!window.FH_CODE)return;            /* the one-file test page has nothing to check */
+  if(UPD.busy||UPD.going||!window.FH_CODE)return;            /* the one-file test page has nothing to check */
   UPD.busy=true;
   fetch('version.json?t='+Date.now(),{cache:'no-store'}).then(function(r){return r.ok?r.json():null;}).then(function(v){
     UPD.busy=false;if(!v)return;
     var tried=null;try{tried=sessionStorage.getItem('fh_tried');}catch(e){}
-    var w=null;
-    if(v.code&&v.code!==window.FH_CODE)w={k:'code',v:'c'+v.code};
-    else if(v.data&&D.v&&v.data>D.v)w={k:'data',v:'d'+v.data};
-    if(!w||w.v===tried)return;                                /* never loop on the same update */
-    UPD.want=w;updApply();
+    if(v.code&&v.code!==window.FH_CODE&&'c'+v.code!==tried&&!(UPD.cw&&UPD.cw.v==='c'+v.code)){   /* never loop on the same update */
+      UPD.cw={k:'code',v:'c'+v.code};updPrep(UPD.cw);}          /* fetched now, so the reload on your return is instant */
+    if(v.data&&D.v&&v.data>D.v&&!UPD.want){UPD.want={k:'data',v:'d'+v.data};updApply();}
   }).catch(function(){UPD.busy=false;});
 }
 /* Instant open (site_builder.LOADER): the app may have been drawn from the phone's last copy of the data. When the newest
@@ -6863,7 +6876,7 @@ function updFresh(txt){
   if(!j||(j.v&&D.v&&j.v===D.v))return;
   UPD.txt=txt;
   if(j.me!==D.me||j.league!==D.league){try{sessionStorage.setItem('fh_pre',txt);}catch(e){}location.reload();return;}
-  if(UPD.want&&(UPD.want.k==='code'||UPD.going))return;      /* a code update reloads anyway, and carries UPD.txt */
+  if(UPD.going)return;                                        /* a code reload is under way, and carries UPD.txt */
   UPD.want={k:'data',v:'d'+(j.v||Date.now())};UPD.vis=Date.now();updApply();
 }
 window.FHFresh=function(txt){setTimeout(function(){updFresh(txt);},0);};
@@ -6876,7 +6889,8 @@ function updForget(){
   }catch(e){return Promise.resolve();}
 }
 /* the Refresh and Keep buttons: their update was asked for, so put it in now (still keeping tab and scroll) */
-window.FHUpdateNow=function(){UPD.vis=Date.now();UPD.t=0;try{sessionStorage.removeItem('fh_tried');}catch(e){}UPD.want=null;UPD.busy=false;updCheck();};
+window.FHUpdateNow=function(){if(UPD.cw&&!UPD.going&&!UPD.want){UPD.want=UPD.cw;UPD.cw=null;updApply();return;}   /* you asked: new app code goes in too */
+  UPD.vis=Date.now();UPD.t=0;try{sessionStorage.removeItem('fh_tried');}catch(e){}UPD.want=null;UPD.busy=false;updCheck();};
 /* after a swap-in: "Up to date" plus the one thing that moved, your win chance, when it did (2026-12-16) */
 function updPw(){var b=document.querySelector('#s-today-main .sb .wp-bar[data-pw]');return b?+b.getAttribute('data-pw'):null;}   /* the number on Today's scoreboard, so it always matches */
 function updToast(s){
@@ -6888,13 +6902,20 @@ function updStart(){
   ['pointerdown','touchstart','keydown','scroll'].forEach(function(ev){document.addEventListener(ev,function(){UPD.t=Date.now();},{passive:true,capture:true});});
   document.addEventListener('pointerdown',function(){UPD.down=1;},{passive:true,capture:true});
   ['pointerup','pointercancel','touchend','touchcancel'].forEach(function(ev){document.addEventListener(ev,function(){UPD.down=0;UPD.t=Date.now();},{passive:true,capture:true});});
-  document.addEventListener('visibilitychange',function(){if(!document.hidden){UPD.vis=Date.now();UPD.down=0;updCheck();if(UPD.want&&!UPD.going){clearTimeout(UPD.tm);UPD.tm=setTimeout(updApply,1500);}}});
+  try{if('scrollRestoration' in history)history.scrollRestoration='manual';}catch(e){}   /* our own restore only: iOS's own one lands late and elsewhere */
+  document.addEventListener('visibilitychange',function(){
+    if(document.hidden){UPD.hid=Date.now();return;}
+    UPD.vis=Date.now();UPD.down=0;
+    if(UPD.cw&&!UPD.going&&!UPD.want){UPD.want=UPD.cw;UPD.want.pre=1;UPD.cw=null;clearTimeout(UPD.tm);updApply();return;}   /* you just came back: new app code goes in now, already fetched */
+    updCheck();if(UPD.want&&!UPD.going){clearTimeout(UPD.tm);UPD.tm=setTimeout(updApply,600);}
+  });
   setInterval(function(){if(!document.hidden)updCheck();},15000);
   setTimeout(updCheck,3000);
   var s=null;try{s=JSON.parse(sessionStorage.getItem('fh_upd')||'null');sessionStorage.removeItem('fh_upd');if(s)sessionStorage.setItem('fh_tried',s.v);}catch(e){}
   if(!s)return;
   if(s.s)bootSafe(function(){updRestore(s.s);},'updRestore');
-  if(s.y){window.scrollTo(0,s.y);requestAnimationFrame(function(){if(Math.abs((window.pageYOffset||0)-s.y)>2&&!SH.open)window.scrollTo(0,s.y);});}
+  if(s.y){var t0=UPD.t;window.scrollTo(0,s.y);
+    [16,120,300,600,1000].forEach(function(ms){setTimeout(function(){if(UPD.t===t0&&!SH.open&&Math.abs((window.pageYOffset||0)-s.y)>2)window.scrollTo(0,s.y);},ms);});}
   if(s.s&&s.s.sh)bootSafe(function(){updSheet(s.s.sh);},'updSheet');   /* after the page scroll: an open sheet holds the page still */
   updToast(s);
 }
@@ -6977,6 +6998,57 @@ function updSheet(sh){
     var bx=document.querySelector('#modal .box');if(bx&&sh.y)bx.scrollTop=sh.y;
     if(sh.top!=null&&ALL[sh.top]&&SH.open)modal(ALL[sh.top]);
   }finally{RM=rm;}
+}
+
+/* ---------- New data goes in place, with no reload (user, 2026-12-17: two updates in the Trade lab "brought me down to
+   the bottom of my screen and froze for like 20 seconds... make these updates seemless") ----------
+   A data update used to reload the whole app. Now the open page takes the new data in one step: every screen is redrawn
+   from it under you, your picks, fields, filters and open drop-downs are put back (updSnap / updRestore), the scroll stays
+   where it was and an open matchup sheet redraws in place. Nothing reloads, nothing flashes. New app code (rarer) still
+   needs a reload, so it waits for your next return to the app, where the reload hides in the app coming back.
+   If anything goes wrong while swapping, the old reload path takes over (it keeps your place too). */
+function updData(txt){
+  var w=UPD.want,go=function(t){
+    if(!t)return;
+    if(!updQuiet()){UPD.txt=t;clearTimeout(UPD.tm);UPD.tm=setTimeout(function(){updData(t);},600);return;}
+    var ok=false;try{ok=updSwap(t);}catch(e){(window.FH_ERRS=window.FH_ERRS||[]).push('updSwap: '+(e&&e.message||e));}
+    UPD.txt=null;
+    if(w&&w.k==='data'&&UPD.want===w)UPD.want=null;
+    if(!ok){try{sessionStorage.setItem('fh_pre',t);sessionStorage.setItem('fh_upd',JSON.stringify({k:'data',v:'d'+Date.now(),y:window.pageYOffset||0,s:updSnap()}));}catch(e){}location.reload();}
+  };
+  if(txt)return go(txt);
+  if(UPD.txt)return go(UPD.txt);
+  UPD.busy=true;
+  fetch('data.json?t='+Date.now(),{cache:'no-store'}).then(function(r){return r.ok?r.text():null;}).then(function(t){UPD.busy=false;if(t)go(t);else if(UPD.want===w)UPD.want=null;},function(){UPD.busy=false;if(UPD.want===w)UPD.want=null;});
+}
+function updSwap(txt){
+  var j=JSON.parse(txt);if(!j||!j.mine||!j.teams)return false;
+  if(D.v&&j.v&&j.v<=D.v)return true;                          /* already have it (or newer) */
+  if(j.me!==D.me||j.league!==D.league)return false;            /* another team: a clean start */
+  var y=window.pageYOffset||0,snap=updSnap(),pw=updPw(),pv=D.pool&&D.pool.v,gv=D.gl&&D.gl.v,sel=$('#tradeTeam'),tv=sel&&sel.value,tp=$('#tfTeamPick');
+  D=j;allBuild();worstBuild();UPD.raw=txt;
+  if(PS.pool&&pv===(D.pool&&D.pool.v))PS.pool.forEach(function(p){if(!ALL[p.id])ALL[p.id]=p;});else{PS.pool=null;PS.pp=null;}
+  if(gv!==(D.gl&&D.gl.v)){GLG.d=null;GLG.p=null;}
+  BC={};BCP={};BCR={};TFC={};NEEDC=null;WL_C=null;PS.ix=null;
+  LK.sync();
+  $('#title').textContent=D.me;
+  $('#sub').textContent=D.league+' \u00b7 record '+D.rec+' \u00b7 updated '+D.updated+LK.age();
+  if(sel){sel.innerHTML=D.teams.filter(function(t){return !t.me;}).map(function(t){return '<option value="'+t.id+'">'+esc(t.name)+'</option>';}).join('');if(tv)sel.value=tv;}
+  $('#giveList').innerHTML=listHtml(D.mine);
+  if(tp)bootSafe(tfPickOpts,'swap tfPickOpts');
+  [['overview',overview],['rosterRender',rosterRender],['faRender',faRender],['tradeTeam',tradeTeam],['blockRender',blockRender],['finderRender',finderRender],
+   ['leagueRender',leagueRender],['plannerRender',plannerRender],['gameplanRender',gameplanRender],['streamsRender',streamsRender],['rkvRender',rkvRender]]
+    .forEach(function(x){bootSafe(x[1],'swap '+x[0]);});
+  var tl=0;snap.f=(snap.f||[]).filter(function(x){            /* Trade lab picks go back quietly, then one redraw instead of one per pick */
+    if(!/^#(giveList|getList)\|/.test(x[0]))return true;var el=updFind(x[0]);if(el&&el.type==='checkbox'){el.checked=!!x[1];tl=1;}return false;});
+  if(tl)bootSafe(runTrade,'swap runTrade');
+  bootSafe(function(){updRestore(snap);},'swap updRestore');
+  bootSafe(uiLayout,'swap uiLayout');bootSafe(LK.bar,'swap lockbar');
+  if(PS.q)bootSafe(psRender,'swap psRender');
+  if(SH.open&&document.getElementById('muPage')&&D.sb&&D.sb.games&&D.sb.games[MU.open])bootSafe(muBody,'swap muBody');
+  if(Math.abs((window.pageYOffset||0)-y)>1)window.scrollTo(0,y);
+  updToast({k:'data',pw:pw});
+  return true;
 }
 
 /* ---------- Live repaint without rebuilding (2026-11-25) ----------

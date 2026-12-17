@@ -42,3 +42,24 @@ def test_a_sheet_put_back_with_no_motion_can_still_be_pulled_down():
     s = body("sheetOpen")
     assert s.index("sheetDrag(bx)") < s.index("if(RM)")
     assert "RM=true" in body("updSheet")
+
+
+def test_new_data_goes_in_place_without_a_reload():
+    """2026-12-17: two data updates in the Trade lab reloaded the app twice, jumped the scroll and froze it. New data is
+    now swapped into the open page (updSwap); only a failed swap falls back to a reload. Checked in a real browser: the
+    swapped page matches a fresh load of the same data on every tab and in the open matchup sheet."""
+    a = body("updApply")
+    assert "updData()" in a and a.index("updData()") < a.index("location.reload")
+    w = body("updSwap")
+    assert "location.reload" not in w
+    for need in ("allBuild()", "worstBuild()", "LK.sync()", "BC={}", "BCR={}", "TFC={}", "NEEDC=null", "updSnap()",
+                 "updRestore(snap)", "uiLayout", "window.scrollTo(0,y)"):
+        assert need in w, need
+    assert "location.reload" in body("updData")      # the fallback
+
+
+def test_new_app_code_waits_for_your_return():
+    c = body("updCheck")
+    assert "UPD.cw=" in c and "UPD.want={k:'data'" in c and "{k:'code'" not in c.split("UPD.cw=")[0]
+    assert "UPD.cw" in body("updStart") and "UPD.hid" in body("updStart")
+    assert "history.scrollRestoration='manual'" in body("updStart")
