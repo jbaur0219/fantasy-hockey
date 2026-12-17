@@ -73,13 +73,20 @@ def _get(url, params=None):
 NHL_PAGE = 100              # NHL.com now returns at most 100 rows per request (limit=-1 is ignored), so page through
 
 
+def nhl_params(season_id, start):
+    """The query in the exact shape NHL.com's own stats pages send. Since 2026-12-17 the API answers anything else with
+    400 "Unsupported request" (SEASON for "seasonId=X", CANONICAL_ORDER when gameTypeId isn't first): keep the
+    isAggregate/isGame flags, this key order, and gameTypeId before the seasonId range."""
+    return {"isAggregate": "false", "isGame": "false", "sort": '[{"property":"playerId","direction":"ASC"}]',
+            "start": start, "limit": NHL_PAGE,
+            "cayenneExp": f"gameTypeId=2 and seasonId<={season_id} and seasonId>={season_id}"}
+
+
 def nhl_report(report, season_id):
     """Every row of an NHL.com stats report, a page at a time (sorted by player id so pages never overlap)."""
     rows, start = [], 0
     while True:
-        r = _get(f"https://api.nhle.com/stats/rest/en/{report}",
-                 {"start": start, "limit": NHL_PAGE, "sort": '[{"property":"playerId","direction":"ASC"}]',
-                  "cayenneExp": f"seasonId={season_id} and gameTypeId=2"})
+        r = _get(f"https://api.nhle.com/stats/rest/en/{report}", nhl_params(season_id, start))
         if not r:
             break
         body = r.json()
