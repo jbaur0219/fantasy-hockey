@@ -19,7 +19,8 @@ res.later = muFutKnown(me, D.sb, 1);
 res.card = rdSlNow(me.players[0]);
 process.stdout.write(JSON.stringify(res));
 """
-    funcs = ["muDayMap", "muFutKnown", "muSl", "muPl", "rdMine", "lvLineup", "lvMe", "lvOpp", "rdT", "rdSl", "rdSlNow"]
+    funcs = ["muDayMap", "muFutKnown", "muSl", "muPl", "rdMine", "lvLineup", "lvMe", "lvOpp", "rdT", "rdSl", "rdSlNow",
+             "lvSlDay", "rdNow", "muEtd"]
     res = _js(funcs, [], "var D;" + body)
     assert res["me10"] == "F" and res["me11"] == "BN"     # the game page follows Roster's lineup
     assert res["sheet"] == "F"                            # so does the matchup sheet
@@ -39,7 +40,28 @@ var res = {game: lvMe().map(function(p){ return p.id + p.slot; })};
 ewSyncMe(); res.team = me.players.map(function(p){ return p.id; });
 process.stdout.write(JSON.stringify(res));
 """
-    funcs = ["muDayMap", "muSl", "muPl", "rdMine", "lvLineup", "lvMe", "ewSyncMe"]
+    funcs = ["muDayMap", "muSl", "muPl", "rdMine", "lvLineup", "lvMe", "ewSyncMe", "lvSlDay", "rdNow", "rdT", "muEtd"]
     res = _js(funcs, [], body)
     assert res["game"] == ["10D", "11BN"]
     assert res["team"] == [10, 11]
+
+
+def test_game_page_uses_the_games_own_day_when_the_update_is_stale():
+    """User, 2026-12-17: Fiala on the bench on the LAK at PIT game page but starting on Roster > Lineup Today. Updates had
+    stalled since 1 AM, so the update's "today" was still Wednesday (Fiala benched) while the game and Roster were Thursday."""
+    body = r"""
+var me = {id: 1, me: true, players: [{id: 10, n: 'Fiala', tm: 'LAK', slot: 'BN'}]};
+var now = Date.now(), d0 = muEtd(now - 864e5), d1 = muEtd(now);
+D = {teams: [me], mine: me.players, matchup: {opp_id: 2},
+     sb: {today: 0, dates: [d0, d1], fl: {'0': {'10': 'BN'}, '1': {'10': 'F'}}}};
+var LIVE = {ev: [{start: now}]};
+var res = {game: lvMe(lvSlDay({start: now}))[0].slot, slate: lvMe()[0].slot, card: rdSlNow(me.players[0]),
+           yday: lvMe(lvSlDay({start: now - 864e5}))[0].slot};
+process.stdout.write(JSON.stringify(res));
+"""
+    funcs = ["muDayMap", "muSl", "muPl", "rdMine", "lvLineup", "lvMe", "lvSlDay", "rdNow", "rdT", "muEtd", "rdSl", "rdSlNow"]
+    res = _js(funcs, [], "var D;" + body)
+    assert res["game"] == "F"      # tonight's game page: Thursday's lineup, like Roster's Today
+    assert res["slate"] == "F"     # Today's tiles follow the live slate's day too
+    assert res["card"] == "F"      # and the player card
+    assert res["yday"] == "BN"     # last night's game keeps last night's lineup

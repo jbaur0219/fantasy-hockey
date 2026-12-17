@@ -242,7 +242,7 @@ function rdOpenF(b,i,S,mine,took){
 }
 function rdSl(p,i,S){var d=S&&S.fl&&S.fl[String(i)];if(d)return d[String(p.id)]||'NA';return p.nx&&i<=rdT(S)?'NA':p.slot;}
 /* your player's spot today, from the same lineup Roster shows (the player card, search and audit say Bench from it) */
-function rdSlNow(p){var S=D.sb;if(!p||p.slot==='FA'||!S||!S.dates||!S.fl||!S.fl[String(rdT(S))])return p&&p.slot;var sl=rdSl(p,rdT(S),S);return sl==='NA'?p.slot:sl;}
+function rdSlNow(p){var S=D.sb,k=S&&S.dates?rdNow(S):0;if(!p||p.slot==='FA'||!S||!S.dates||!S.fl||!S.fl[String(k)])return p&&p.slot;var sl=rdSl(p,k,S);return sl==='NA'?p.slot:sl;}
 /* your players for the day views: the current roster plus anyone only on a later day's ESPN lineup (sb.xp, slot 'NA',
    so they show only on days whose ESPN lineup has them). 2026-12-01: adds made after Monday's lock were missing from Tuesday. */
 function rdMine(){
@@ -7139,12 +7139,22 @@ function lvStarters(list){return (list||[]).filter(function(p){return p.slot!=='
 /* a team's players with today's spots from that team's one lineup for today (muDayMap), like the matchup sheet. Not named lvDay:
    that is the date helper above, and a second function with the same name replaced it (2026-12-01: the scoreboard was
    asked for dates=undefined, so Tonight's game tiles and live points never loaded). */
-function lvLineup(t){
-  var S=D.sb;if(!t)return [];
-  if(!S||!S.dates||!muDayMap(t,S,Math.min(S.today,S.dates.length-1)))return t.players;
-  return muPl(t,S).map(function(p){var sl=muSl(t,p,S);return sl===p.slot?p:Object.assign({},p,{slot:sl});}).filter(function(p){return p.slot!=='NA';});
+/* the matchup day a live game belongs to: its own date in New York (the slate's when no game is given), the same day
+   Roster calls Today, never the last update's "today" (user, 2026-12-17: Fiala on the bench on the LAK at PIT game page
+   but starting on Roster > Lineup Today; updates had stalled since 1 AM, so the update's today was still Wednesday) */
+function lvSlDay(e){
+  var S=D.sb;if(!S||!S.dates)return null;
+  var ev=e||(typeof LIVE!=='undefined'&&LIVE&&LIVE.ev&&LIVE.ev[0]),d=ev&&ev.start?muEtd(ev.start):'',k=d?S.dates.indexOf(d):-1;
+  return k>=0?k:rdNow(S);
 }
-function lvOpp(){var M=D.matchup;if(!M)return [];var t=(D.teams||[]).filter(function(x){return x.id===M.opp_id;})[0];return t?lvLineup(t):[];}
+function lvLineup(t,k){
+  var S=D.sb;if(!t)return [];
+  if(!S||!S.dates)return t.players;
+  if(k==null)k=lvSlDay();
+  if(!muDayMap(t,S,k))return t.players;
+  return muPl(t,S).map(function(p){var sl=muSl(t,p,S,k);return sl===p.slot?p:Object.assign({},p,{slot:sl});}).filter(function(p){return p.slot!=='NA';});
+}
+function lvOpp(k){var M=D.matchup;if(!M)return [];var t=(D.teams||[]).filter(function(x){return x.id===M.opp_id;})[0];return t?lvLineup(t,k):[];}
 function lvW(id){var S=D.scoring||{};return +S[id]||0;}
 function lvBox(e,sm){
   lvPPFix(sm);
@@ -7303,7 +7313,7 @@ function lvSum(list){var s=0,n=0;lvStarters(list).forEach(function(p){var L=lvGe
    that game with their gray projection (or live points), and the opponent's starters in the same game. The header sums
    tonight for both sides. Tapping a tile opens the matchup sheet (both full lineups). Projections and "not playing" use
    the matchup sheet's own rules (muStatus, p.out) so the two screens always agree. */
-function lvMe(){var t=(D.teams||[]).filter(function(x){return x.me;})[0];return t?lvLineup(t):(D.mine||[]);}
+function lvMe(k){var t=(D.teams||[]).filter(function(x){return x.me;})[0];return t?lvLineup(t,k):(D.mine||[]);}
 function lvIn(list,e){var a=[e.h.ab,e.a.ab];return (list||[]).filter(function(p){return a.indexOf(lvAb(p.tm))>=0;});}
 function lvSt(p){var S=D.sb;if(!S||!S.tn)return {on:true,np:false};try{return muStatus(p,S);}catch(x){return {on:true,np:false};}}
 function lvOut(p){return p.inj==='OUT'||p.inj==='INJURY_RESERVE'||p.inj==='SUSPENSION'||(p.grp==='G'&&p.ns);}
@@ -7337,7 +7347,7 @@ function lvPts(p,e){
   return p.out!=null?'<span class="tn-pv pj">'+f(p.out,1)+'</span>':'';
 }
 function lvTile(e,mi){
-  var mine=lvIn(lvMe(),e),theirs=lvStarters(lvIn(lvOpp(),e)),pre=e.st==='pre',fin=e.st==='post';
+  var k=lvSlDay(e),mine=lvIn(lvMe(k),e),theirs=lvStarters(lvIn(lvOpp(k),e)),pre=e.st==='pre',fin=e.st==='post';
   var mt={};mine.forEach(function(p){mt[lvAb(p.tm)]=1;});
   mine.sort(function(a,b){return (lvPlays(b)-lvPlays(a))||((b.out||0)-(a.out||0));});
   var st=pre?etTime(e.start):(fin?'Final'+(/OT|SO/.test(e.det)?(/SO/.test(e.det)?'/SO':'/OT'):''):'<span class="sb-live"></span>'+esc(String(e.det||'Live').replace(/\s*-\s*/,' · ')));
@@ -7466,9 +7476,9 @@ function gmPaint(force){
   GM.pend=0;
   uiMorph(b,gmHtml(e));var sb=document.getElementById('gmSub');if(sb)sb.textContent=gmSub(e);
 }
-function gmMine(e){return lvIn(lvMe(),e);}
+function gmMine(e){return lvIn(lvMe(lvSlDay(e)),e);}
 function gmEspn(e){return e.st==='post'&&!!(D.sb&&D.sb.pt)&&lvBuiltAfter(e);}
-function gmTheirs(e){return lvStarters(lvIn(lvOpp(),e));}
+function gmTheirs(e){return lvStarters(lvIn(lvOpp(lvSlDay(e)),e));}
 function gmCounts(p){return lvPlays(p)&&!lvSt(p).np;}
 function gmPts(p,e){var L=lvGet(p.id);return e.st==='pre'?(gmCounts(p)?(p.out||0):0):(L&&p.slot!=='BN'&&p.slot!=='IR'?L.p:0);}
 function gmHero(e){
@@ -7516,7 +7526,7 @@ function gmStake(e){
 function gmOutlook(e){
   if(e.st!=='pre')return '';
   var rows='',df=D.df||{},by={};Object.keys(df).forEach(function(k){by[lvAb(k)]=df[k];});
-  var mineIds={},theirIds={};lvMe().forEach(function(p){mineIds[ALL[p.id]?p.id:p.id]=1;});lvOpp().forEach(function(p){theirIds[p.id]=1;});
+  var mineIds={},theirIds={};lvMe(lvSlDay(e)).forEach(function(p){mineIds[ALL[p.id]?p.id:p.id]=1;});lvOpp(lvSlDay(e)).forEach(function(p){theirIds[p.id]=1;});
   [e.a,e.h].forEach(function(t){
     var g=by[t.ab];if(!g)return;
     var nm=psNorm(g.name),p=null;Object.keys(ALL).some(function(id){var q=ALL[id];if(q&&q.grp==='G'&&psNorm(q.n)===nm){p=q;return true;}return false;});
@@ -7601,7 +7611,7 @@ function gmBd(p,L,e){
   return h+'</div></div>';
 }
 function gmPlayers(e){
-  var M=D.matchup,me=gmMine(e),th=lvIn(lvOpp(),e),pre=e.st==='pre',h='';
+  var M=D.matchup,me=gmMine(e),th=lvIn(lvOpp(lvSlDay(e)),e),pre=e.st==='pre',h='';
   var ord=function(L){return L.slice().sort(function(a,b){var x=(a.slot==='BN'||a.slot==='IR')-(b.slot==='BN'||b.slot==='IR');return x||(gmPts(b,e)-gmPts(a,e))||((b.out||0)-(a.out||0));});};
   function sec(title,L,key){
     if(!L.length)return '';
@@ -7640,7 +7650,7 @@ function gmGoals(e){
   var pl=(GM.sm.plays||[]).filter(function(p){return p.scoringPlay;});
   if(!pl.length)return '';
   var tm={};((GM.sm.header&&GM.sm.header.competitions&&GM.sm.header.competitions[0].competitors)||[]).forEach(function(c){if(c.team)tm[String(c.team.id)]=c.homeAway==='home'?e.h:e.a;});
-  var mine={},them={};lvStarters(lvMe()).forEach(function(p){mine[p.id]=1;});lvStarters(lvOpp()).forEach(function(p){them[p.id]=1;});
+  var mine={},them={};lvStarters(lvMe(lvSlDay(e))).forEach(function(p){mine[p.id]=1;});lvStarters(lvOpp(lvSlDay(e))).forEach(function(p){them[p.id]=1;});
   var wg=lvW('13'),wa=lvW('14');
   var rows=pl.slice().reverse().map(function(p){
     var t=tm[String(p.team&&p.team.id)]||null,pa=(p.participants||[]).filter(function(x){return !(x.type&&/goalie/i.test(x.type));})
