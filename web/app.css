@@ -2754,3 +2754,6 @@ html.nu-on .wrap:not(.nu-w){background:transparent!important}
 .nu-dim{position:fixed;inset:0;z-index:-2;background:#000;opacity:0;pointer-events:none}
 .nu-bd{position:fixed;inset:0;z-index:-1;pointer-events:none;background-color:var(--bg);background-image:var(--si-glow);background-repeat:no-repeat;
   box-shadow:-10px 0 30px rgba(0,0,0,.16);will-change:transform}
+
+/* Today > Track record: the link to Ryft's public track record page (/record, trackrecord.py) */
+.rec2-all{display:inline-flex;align-items:center;text-decoration:none;color:var(--tint)}
