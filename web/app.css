@@ -2782,3 +2782,31 @@ html.nu-on .wrap:not(.nu-w){background:transparent!important}
 .ct-m span.good{color:var(--green)}.ct-m span.warn{color:var(--amber)}.ct-m span.bad{color:var(--red)}
 /* Today > Track record: the link to Ryft's public track record page (/record, trackrecord.py) */
 .rec2-all{display:inline-flex;align-items:center;text-decoration:none;color:var(--tint)}
+
+/* ---------- Game log chart: swipe back through the season (2026-12-17, glcPages in app.js) ---------- */
+.glc-top{display:flex;align-items:center;gap:10px;min-height:38px;margin:0 6px 4px}
+.glc-say{display:flex;align-items:center;gap:10px;flex:1;min-width:0}
+.glc-big{font:italic 800 24px/1 var(--score);font-variant-numeric:tabular-nums;letter-spacing:-.01em;color:var(--label);min-width:44px}
+.glc-cap{font-size:12.5px;line-height:1.3;color:var(--label2)}
+.glc-cap b{font-weight:600;color:var(--label)}
+.glc-now{flex:none;display:inline-flex;align-items:center;gap:2px;height:28px;padding:0 9px 0 12px;border:0;border-radius:14px;
+  background:color-mix(in srgb,var(--tint) 13%,transparent);color:var(--tint);font:600 13px -apple-system,system-ui,sans-serif;
+  transition:transform .25s var(--spring),opacity .2s;animation:glcNow .35s var(--spring) both}
+.glc-now[hidden]{display:none}
+.glc-now:active{transform:scale(.94)}
+.glc-now svg{width:12px;height:12px}.glc-now svg .s{stroke:currentColor;stroke-width:3;fill:none;stroke-linecap:round;stroke-linejoin:round}
+@keyframes glcNow{from{opacity:0;transform:scale(.8)}}
+.glc-sc{display:flex;overflow-x:auto;overflow-y:hidden;scroll-snap-type:x mandatory;overscroll-behavior-x:contain;scrollbar-width:none;
+  -webkit-overflow-scrolling:touch;touch-action:pan-x pan-y}
+.glc-sc::-webkit-scrollbar{display:none}
+.glc-sc.glc-many.glc-l{-webkit-mask-image:linear-gradient(90deg,transparent,#000 14px);mask-image:linear-gradient(90deg,transparent,#000 14px)}
+.glc-sc.glc-many.glc-r{-webkit-mask-image:linear-gradient(90deg,#000 calc(100% - 14px),transparent);mask-image:linear-gradient(90deg,#000 calc(100% - 14px),transparent)}
+.glc-sc.glc-many.glc-l.glc-r{-webkit-mask-image:linear-gradient(90deg,transparent,#000 14px,#000 calc(100% - 14px),transparent);mask-image:linear-gradient(90deg,transparent,#000 14px,#000 calc(100% - 14px),transparent)}
+.glc-pg{flex:0 0 100%;position:relative;overflow:hidden;scroll-snap-align:start;scroll-snap-stop:always}
+.glc-pg:not(.glc-old0) .glc rect{animation:none}
+.glc-hit{position:absolute;top:0;bottom:0;width:10%;padding:0;margin:0;border:0;background:none;border-radius:8px;
+  -webkit-tap-highlight-color:transparent;-webkit-touch-callout:none;-webkit-user-select:none;user-select:none}
+.glc-sc.glc-scrub{touch-action:none}
+.glc [data-gb]{transition:opacity .2s ease}
+.glc-sel .glc [data-gb]:not(.on){opacity:.32}
+.glc [data-gb].on .glc-v{font-weight:800}

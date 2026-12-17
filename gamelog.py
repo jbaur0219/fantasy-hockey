@@ -23,6 +23,7 @@ import requests
 
 PERIODS = 40          # most recent scoring days asked for (ESPN may include last season's; those are dropped)
 KEEP = 15             # games kept per player
+SEASON_PERIODS = 220  # the whole season, for one player's full log (swiping back through his chart, on demand only)
 BATCH = 50
 # ESPN stat ids (per-game split, statSplitTypeId 5)
 SK = {"g": "13", "a": "14", "sog": "29", "hit": "31", "blk": "32", "ppp": "38", "toi": "26", "gp": "30"}
@@ -45,23 +46,25 @@ def _r1(x):
     return int(x) if x == int(x) else x
 
 
-def _variants(season, part):
+def _variants(season, part, periods=None):
     """Request formats to try, most specific first (ESPN does not document this view)."""
-    top = {"value": PERIODS, "additionalValue": [f"00{season}", f"10{season}"]}
+    periods = periods or PERIODS
+    top = {"value": periods, "additionalValue": [f"00{season}", f"10{season}"]}
     return [
         ("kona_playercard", {"players": {"filterIds": {"value": part}, "filterStatsForTopScoringPeriodIds": top}}),
         ("kona_playercard", {"players": {"filterIds": {"value": part},
-                                         "filterStatsForTopScoringPeriodIds": {"value": PERIODS, "additionalValue": [f"00{season}"]}}}),
+                                         "filterStatsForTopScoringPeriodIds": {"value": periods, "additionalValue": [f"00{season}"]}}}),
         ("kona_player_info", {"players": {"filterIds": {"value": part}, "limit": len(part),
                                           "filterStatsForTopScoringPeriodIds": top}}),
     ]
 
 
-def fetch(cfg, ids):
-    """Raw ESPN player records (with per-game stats) for these ESPN player ids. Never raises."""
+def fetch(cfg, ids, periods=None):
+    """Raw ESPN player records (with per-game stats) for these ESPN player ids. Never raises.
+    periods: how many recent scoring days to ask for (PERIODS when None; SEASON_PERIODS for a full season)."""
     season, league = cfg["season"], cfg.get("pool_league") or cfg["league"]   # a Yahoo team: through the ESPN pool league
     url = f"https://lm-api-reads.fantasy.espn.com/apis/v3/games/fhl/seasons/{season}/segments/0/leagues/{league}"
-    out = _fetch(cfg, ids, season, url)
+    out = _fetch(cfg, ids, season, url, periods)
     if cfg.get("pool_league"):                      # that league scores its own way: re-score in this team's league
         import league as L
         from platforms.yahoo import rescore
@@ -69,12 +72,12 @@ def fetch(cfg, ids):
     return out
 
 
-def _fetch(cfg, ids, season, url):
+def _fetch(cfg, ids, season, url, periods=None):
     out, fails, pick = [], 0, None
     ids = list(dict.fromkeys(int(i) for i in ids if i is not None))
     for k in range(0, len(ids), BATCH):
         part = ids[k:k + BATCH]
-        tries = _variants(season, part)
+        tries = _variants(season, part, periods)
         tries = [tries[pick]] if pick is not None else list(enumerate(tries))
         ok = False
         for item in tries:
@@ -120,7 +123,7 @@ def game_index(schedules):
     return gi, abbr, by_tp
 
 
-def parse_player(pl, gi, abbr, by_tp, season=None, now_ms=None, live=None):
+def parse_player(pl, gi, abbr, by_tp, season=None, now_ms=None, live=None, keep=KEEP):
     """Rows for one ESPN player record, newest first (only games he actually played this season).
     live = start times (ms) of games still being played: those rows are left out, because a build that runs during a
     game (the lock build at first puck) would otherwise save a half-played game as if it were final (2026-12-06:
@@ -159,7 +162,8 @@ def parse_player(pl, gi, abbr, by_tp, season=None, now_ms=None, live=None):
         if ex:
             row.append(ex)
         rows[gid or f"{date}"] = row
-    return sorted(rows.values(), key=lambda r: -r[0])[:KEEP]
+    out = sorted(rows.values(), key=lambda r: -r[0])
+    return out[:keep] if keep else out
 
 
 def next_games(schedules, now_ms):
@@ -260,18 +264,21 @@ def _schedules(cfg, now_s, get):
     return sched
 
 
-def on_demand(cfg, ids, now_s=None, get=None, fetch_players=None):
+def on_demand(cfg, ids, now_s=None, get=None, fetch_players=None, full=False):
     """{player id: rows} for these ids. A player ESPN didn't return is left out (the app says it couldn't load him,
-    never "no games"). Raises when ESPN gives nothing at all."""
+    never "no games"). Raises when ESPN gives nothing at all.
+    full: every game he played this season (one player only), for swiping back through the Game log chart (2026-12-17).
+    Cached apart from the short logs, so a full log never stands in for a recent one or the other way round."""
     now_s = time.time() if now_s is None else now_s
     if get is None:
         import analyze as A
         get = A.espn_get
-    ids = list(dict.fromkeys(int(i) for i in ids))[:OD_MAX]
+    ids = list(dict.fromkeys(int(i) for i in ids))[:1 if full else OD_MAX]
+    key = (lambda i: ("f", i)) if full else (lambda i: i)
     with _OD_LOCK:
         out, need = {}, []
         for i in ids:
-            c = _OD["rows"].get(i)
+            c = _OD["rows"].get(key(i))
             if c and now_s - c[0] < OD_TTL:
                 out[str(i)] = c[1]
             else:
@@ -280,15 +287,15 @@ def on_demand(cfg, ids, now_s=None, get=None, fetch_players=None):
             return out
         gi, abbr, by_tp = game_index(_schedules(cfg, now_s, get))
         live = _live_or_guess(gi, int(now_s * 1000))
-        raw = (fetch_players or fetch)(cfg, need) or []
+        raw = ((fetch_players or fetch)(cfg, need, SEASON_PERIODS) if full else (fetch_players or fetch)(cfg, need)) or []
         if not raw:
             raise RuntimeError("ESPN didn't return the player")
         for pl in raw:
             pid = pl.get("id")
             if pid is None or int(pid) not in need:
                 continue
-            rows = parse_player(pl, gi, abbr, by_tp, cfg.get("season"), int(now_s * 1000), live)
-            _OD["rows"][int(pid)] = (now_s, rows)
+            rows = parse_player(pl, gi, abbr, by_tp, cfg.get("season"), int(now_s * 1000), live, None if full else KEEP)
+            _OD["rows"][key(int(pid))] = (now_s, rows)
             out[str(pid)] = rows
         if len(_OD["rows"]) > 3000:                 # keep the cache small
             _OD["rows"] = dict(sorted(_OD["rows"].items(), key=lambda kv: -kv[1][0])[:1500])
