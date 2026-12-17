@@ -43,7 +43,7 @@ def solid_d(n, vals=None):
 
 class Bars(unittest.TestCase):
     def test_bar_values(self):
-        self.assertEqual((C.SHOW_NET, C.LATE_NET, C.LATE_DAYS, C.HOLD_SLACK), (1.0, 0.5, 3, 0.5))
+        self.assertEqual((C.SHOW_NET, C.LATE_NET, C.LATE_DAYS, C.HOLD_SLACK), (1.0, 0.5, 3, 1.0))
         self.assertEqual([C.show_bar(t, 7) for t in range(7)], [1.0, 1.0, 1.0, 1.0, 0.5, 0.5, 0.5])   # Mon..Sun
         self.assertEqual(C.show_bar(0, 1), 0.5)                    # one day left: the late bar
 

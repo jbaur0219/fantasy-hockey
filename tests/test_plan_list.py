@@ -83,6 +83,17 @@ class PlanList(unittest.TestCase):
         self.assertEqual([m["add"]["n"] for m in kept], ["Steady Add"])
         self.assertEqual(kept[0]["conf"], "lean")
 
+    def test_a_shown_move_stays_until_its_gain_about_halves(self):
+        # 2026-12-17 (Mittelstadt for Moore): a move on the plan wobbles under the bar between refreshes and stays;
+        # only once it falls under OPTIONAL_MIN (0.5) does it leave
+        roster = roster_with_weak([1.0, 1.0, 1.0, 1.0])
+        wobble = [(player(1, "Steady Add"), [1.15, 1.15, 1.15, 1.15])]       # about +0.6
+        self.assertEqual(self.run_plan(roster, wobble)["moves"], [])
+        self.assertEqual([m["add"]["n"] for m in self.run_plan(roster, wobble, prev=[(1, DAYS[0], 200)])["moves"]],
+                         ["Steady Add"])
+        faded = [(player(1, "Steady Add"), [1.05, 1.05, 1.05, 1.05])]       # about +0.2: really gone
+        self.assertEqual(self.run_plan(roster, faded, prev=[(1, DAYS[0], 200)])["moves"], [])
+
     def test_late_week_bar_is_lower(self):
         # +0.6 is too small on Monday, but in the last 3 days unused moves expire, so it makes the list
         roster = roster_with_weak([1.0, 1.0, 0.0, 0.0])
