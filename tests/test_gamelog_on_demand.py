@@ -49,3 +49,21 @@ def test_espn_silent_raises():
 def test_no_games_is_an_empty_list():
     out = GL.on_demand(CFG, [7], now_s=2000, get=lambda *a, **k: SCHED, fetch_players=lambda c, ids: [player(7, gp=0)])
     assert out == {"7": []}
+
+
+def test_full_season_asks_for_every_day_and_keeps_every_game():
+    """Swiping back through the Game log chart (2026-12-17): &full=1 gives one player's whole season, cached apart."""
+    seen = []
+
+    def many(c, ids, periods=None):
+        seen.append(periods)
+        pl = player(ids[0])
+        pl["stats"] = [dict(pl["stats"][0], externalId=str(900 + k)) for k in range(30)]
+        return [pl]
+    sched = {"settings": {"proTeams": [
+        {"id": t, "abbrev": ab, "proGamesByScoringPeriod": {str(60 + k): [{"id": 900 + k, "date": 1_000_000 + k, "homeProTeamId": 4, "awayProTeamId": 1}] for k in range(30)}}
+        for t, ab in ((4, "CHI"), (1, "BOS"))]}}
+    full = GL.on_demand(CFG, [3114, 99], now_s=2000, get=lambda *a, **k: sched, fetch_players=many, full=True)
+    assert list(full) == ["3114"] and len(full["3114"]) == 30 and seen == [GL.SEASON_PERIODS]
+    short = GL.on_demand(CFG, [3114], now_s=2000, get=lambda *a, **k: sched, fetch_players=many)
+    assert len(short["3114"]) == GL.KEEP and seen[-1] is None          # the short log is its own cache entry

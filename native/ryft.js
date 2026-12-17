@@ -85,6 +85,12 @@
     try { if (many) HAP.notification({ type: 'SUCCESS' }); else if (ms) HAP.impact({ style: ms >= 12 ? 'MEDIUM' : 'LIGHT' }); } catch (e) {}
     return true;
   };
+  /* the selection tick of an iOS picker, for each page or bar the finger crosses (the Game log chart, app.js glcTick) */
+  var tickOn = false;
+  function tick() {
+    if (!HAP) return;
+    try { if (!tickOn) { tickOn = true; HAP.selectionStart(); } HAP.selectionChanged(); } catch (e) {}
+  }
   navigator.setAppBadge = function (n) { return RN ? RN.setBadge({ count: Math.max(0, n | 0) }).catch(function () {}) : Promise.resolve(); };
   navigator.clearAppBadge = function () { return navigator.setAppBadge(0); };
 
@@ -134,7 +140,7 @@
   };
 
   window.RYFT = {
-    native: true, api: API, code: BUNDLE, push: push, live: live,
+    native: true, api: API, code: BUNDLE, push: push, live: live, tick: tick,
     srv: srv,
     dataGet: function () { return kvGet('data'); },
     signOut: function () { kvDel('data').catch(function () {}); return setTok(''); },

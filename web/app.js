@@ -5699,7 +5699,26 @@ function glLoad(){
     .then(function(j){GLG.d=(j&&j.p)?j:null;return GLG.d;});
   return GLG.p;
 }
-function glRows(id){return (GLG.d&&GLG.d.p&&GLG.d.p[String(id)])||[];}
+function glRows(id){
+  id=String(id);var b=(GLG.d&&GLG.d.p&&GLG.d.p[id])||[],F=GLG.f[id];if(!F||!F.length)return b;
+  var m=GLG.m[id];if(m&&m.b===b&&m.F===F)return m.r;
+  /* the build's recent games win (newer than the cached full season); the full season adds everything before them */
+  var have={};b.forEach(function(r){have[muEtd(r[0])]=1;});
+  var r=b.concat(F.filter(function(x){return !have[muEtd(x[0])];})).sort(function(x,y){return y[0]-x[0];});
+  GLG.m[id]={b:b,F:F,r:r};return r;
+}
+/* Every game he's played this season, fetched once per card per session when the Game log tab opens, so the chart can
+   swipe back past the build's last 15 (gamelog.py keeps those short so gamelog.json stays small). */
+GLG.f={};GLG.fx={};GLG.m={};
+function glFull(id,cb){
+  id=String(id);if(GLG.fx[id]||typeof fetch!=='function'||location.protocol==='file:')return;
+  GLG.fx[id]='w';
+  fetch('/api/gamelog?full=1&ids='+id,{credentials:'same-origin'}).then(function(r){return r.ok?r.json():null;}).catch(function(){return null;})
+    .then(function(j){var r=j&&j.p&&j.p[id];GLG.fx[id]=r?'y':'f';
+      if(r&&r.length>glRows(id).length){GLG.f[id]=r;if(cb)cb();}});
+}
+/* draw the pane and put its chart back on the page you were looking at */
+function glPut(g,html,morph){if(!g)return;if(morph)uiMorph(g,html);else g.innerHTML=html;glcMount(g);}
 /* A player the build didn't fetch (deep free agents from search) gets his log from the server on demand, once per
    session: GLG.x[id] = 'w' waiting, 'y' answered (rows may be empty = really no games), 'f' couldn't load. */
 GLG.x={};
@@ -5738,32 +5757,132 @@ function glDone(rows){return rows.filter(function(r){return !r.lv;});}
 function glLivePaint(){
   var g=document.getElementById('pcGl');if(!g||g.hidden)return;
   var p=ALL[g.getAttribute('data-id')];if(!p||!LIVE.pts[p.id])return;
-  uiMorph(g,glPane(p,!!g._all));
+  glPut(g,glPane(p,!!g._all),true);
 }
 function glAvg(rows,n){var r=rows.slice(0,n);if(!r.length)return null;return r.reduce(function(s,x){return s+x[3];},0)/r.length;}
 function glFmt(ms,o){try{return new Intl.DateTimeFormat('en-US',Object.assign({timeZone:'America/New_York'},o)).format(new Date(ms));}catch(e){return '';}}
 function glToi(s){if(!s)return '-';var m=Math.floor(s/60),x=s%60;return m+':'+(x<10?'0':'')+x;}
 function glOpp(r){return (r[2]?'':'@')+esc(r[1]);}
 function glPts(x){return (Math.round(x*10)/10).toFixed(1);}
-/* bar chart of fantasy points, oldest on the left; dashed line = what we project per game */
-function glChart(rows,proj,n){
-  var r=rows.slice(0,n||10).reverse();if(!r.length)return '';
-  var vals=r.map(function(x){return x[3];}),neg=Math.min.apply(null,vals)<0;
-  var W=330,H=neg?140:128,top=18,bot=neg?36:22,ch=H-top-bot,gap=6,bw=Math.min(26,(W-gap*(r.length-1))/r.length);
+/* ---------- Game log chart: swipe back through every game he played (2026-12-17, Jack: "scroll this tab to the left to see
+   more games played"; "build it the most intuitive and advanced you can. Maybe some haptics") ----------
+   Pages of 10 games side by side in a native scroller with paging snap, the way Apple Health pages a chart: it opens
+   on the latest 10, older games sit to the left, and dragging the chart to the right brings the 10 before them in.
+   Every page shares one scale, so a bar on an old page reads against the same projection line as today's.
+   The row on top shows that page's average and dates; tapping a bar shows that game there instead, and touch-and-hold
+   then sliding scrubs across the bars like Stocks. "Latest" (shown once you've swiped back) slides home.
+   Haptics: a tick at each page and each bar while scrubbing, in the iPhone app (RYFT.tick) and on Android. The iPhone
+   web app only allows a haptic from a real tap, so there it ticks on tapping a bar or Latest, never on a swipe. */
+var GLC={id:null,pg:0,sel:-1,cr:null,p:null,n:0};
+function glcPages(cr,proj,isG){
+  var N=10,pages=Math.max(1,Math.ceil(cr.length/N)),vals=cr.map(function(x){return x[3];}),neg=Math.min.apply(null,vals)<0;
+  var W=330,H=neg?140:128,top=18,bot=neg?36:22,ch=H-top-bot,sl=W/N,bw=Math.min(26,sl-6);
   var mx=Math.max.apply(null,vals.concat([(proj||0)*1.4,1])),mn=Math.min.apply(null,vals.concat([0]));
-  var span=mx-mn||1,y0=top+ch*(mx/span),sc=ch/span,x0=(W-(bw*r.length+gap*(r.length-1)))/2;
-  var s='<svg class="glc" viewBox="0 0 '+W+' '+H+'" role="img" aria-label="Fantasy points in his last '+r.length+' games">';
-  s+='<line x1="0" x2="'+W+'" y1="'+y0+'" y2="'+y0+'" class="glc-base"/>';
-  r.forEach(function(x,i){
-    var v=x[3],h=Math.max(2,Math.abs(v)*sc),X=x0+i*(bw+gap),Y=v>=0?y0-h:y0;
-    var c=x.lv?'live':(v<0?'neg':(proj!=null&&v>=proj?'hi':'lo'));
-    s+='<rect x="'+X+'" y="'+Y+'" width="'+bw+'" height="'+h+'" rx="'+Math.min(6,bw/3)+'" class="glc-'+c+'" style="animation-delay:'+(i*35)+'ms"/>';
-    s+='<text x="'+(X+bw/2)+'" y="'+(v>=0?Y-5:Y+h+11)+'" class="glc-v'+(x.lv?' glc-lv':'')+'">'+glPts(v)+'</text>';
-    s+='<text x="'+(X+bw/2)+'" y="'+(H-6)+'" class="glc-d'+(x.lv?' glc-lv':'')+'">'+(x.lv?'Live':esc(glFmt(x[0],{month:'numeric',day:'numeric'})))+'</text>';
-  });
-  if(proj!=null&&proj>0){var py=y0-proj*sc;s+='<line x1="0" x2="'+W+'" y1="'+py+'" y2="'+py+'" class="glc-proj"/>';}
-  return s+'</svg>';
+  var span=mx-mn||1,y0=top+ch*(mx/span),sc=ch/span,h='';
+  for(var k=pages-1;k>=0;k--){                                   /* oldest page first: the scroller opens at its right end */
+    var s='<svg class="glc" viewBox="0 0 '+W+' '+H+'" aria-hidden="true">';
+    s+='<line x1="0" x2="'+W+'" y1="'+y0+'" y2="'+y0+'" class="glc-base"/>';
+    var hits='';
+    for(var i=0;i<N;i++){
+      var gi=k*N+(N-1-i),x=cr[gi];if(!x)continue;              /* slot i, left to right = older to newer */
+      var v=x[3],bh=Math.max(2,Math.abs(v)*sc),X=i*sl+(sl-bw)/2,Y=v>=0?y0-bh:y0;
+      var c=x.lv?'live':(v<0?'neg':(proj!=null&&v>=proj?'hi':'lo'));
+      s+='<g data-gb="'+gi+'"><rect x="'+X+'" y="'+Y+'" width="'+bw+'" height="'+bh+'" rx="'+Math.min(6,bw/3)+'" class="glc-'+c+'"'+(k?'':' style="animation-delay:'+(i*35)+'ms"')+'/>';
+      s+='<text x="'+(X+bw/2)+'" y="'+(v>=0?Y-5:Y+bh+11)+'" class="glc-v'+(x.lv?' glc-lv':'')+'">'+glPts(v)+'</text>';
+      s+='<text x="'+(X+bw/2)+'" y="'+(H-6)+'" class="glc-d'+(x.lv?' glc-lv':'')+'">'+(x.lv?'Live':esc(glFmt(x[0],{month:'numeric',day:'numeric'})))+'</text></g>';
+      hits+='<button type="button" class="glc-hit" data-gi="'+gi+'" style="left:'+(i*10)+'%" aria-label="'+esc(glFmt(x[0],{month:'short',day:'numeric'}))+', '+glPts(v)+' points"></button>';
+    }
+    if(proj!=null&&proj>0){var py=y0-proj*sc;s+='<line x1="0" x2="'+W+'" y1="'+py+'" y2="'+py+'" class="glc-proj"/>';}
+    h+='<div class="glc-pg'+(k?'':' glc-old0')+'" data-pg="'+k+'">'+s+'</svg>'+hits+'</div>';
+  }
+  return '<div class="glc-sc'+(pages>1?' glc-many':'')+'" data-pages="'+pages+'">'+h+'</div>';
 }
+/* what the row on top says: a page's average and dates, or the game under your finger */
+function glcTopHtml(cr,pg,sel,isG){
+  if(sel>=0&&cr[sel]){
+    var r=cr[sel],ln;
+    if(isG)ln=(r[4]?'W':(r[8]?'SO':'L'))+' · '+r[6]+' SV'+(r[7]?' · '+f(r[6]/r[7],3).replace(/^0/,''):'');
+    else{ln=[];if(r[4])ln.push(r[4]+' G');if(r[5])ln.push(r[5]+' A');ln.push(r[6]+' SOG');if(r[7])ln.push(r[7]+' HIT');if(r[8])ln.push(r[8]+' BLK');ln=ln.join(' · ');}
+    return '<b class="glc-big">'+glPts(r[3])+'</b><span class="glc-cap"><b>'+(r.lv?'Live':esc(glFmt(r[0],{weekday:'short',month:'short',day:'numeric'})))+' '+glOpp(r)+'</b><br>'+esc(ln)+'</span>';
+  }
+  var a=cr.slice(pg*10,pg*10+10).filter(function(x){return !x.lv;});
+  if(!a.length)a=cr.slice(pg*10,pg*10+10);
+  var av=a.reduce(function(t,x){return t+x[3];},0)/(a.length||1),o=a[a.length-1],n=a[0];
+  var rng=o&&n?(o===n?glFmt(o[0],{month:'short',day:'numeric'}):glFmt(o[0],{month:'short',day:'numeric'})+' – '+glFmt(n[0],{month:'short',day:'numeric'})):'';
+  return '<b class="glc-big">'+glPts(av)+'</b><span class="glc-cap"><b>Average</b><br>'+esc(rng)+'</span>';
+}
+function glcHtml(cr,p,isG){
+  var pages=Math.max(1,Math.ceil(cr.length/10));if(GLC.pg>=pages)GLC.pg=pages-1;
+  GLC.cr=cr;GLC.p=p;GLC.g=isG;GLC.n=pages;if(GLC.sel>=cr.length)GLC.sel=-1;
+  return '<div class="glc-top"><div class="glc-say" aria-live="polite">'+glcTopHtml(cr,GLC.pg,GLC.sel,isG)+'</div>'
+    +'<button type="button" class="glc-now"'+(GLC.pg?'':' hidden')+' aria-label="Back to the latest games">Latest'+SF.chev+'</button></div>'
+    +glcPages(cr,p.out,isG);
+}
+/* after the pane is drawn: put the scroller on the page you were on (the latest unless you'd swiped back) */
+function glcMount(root){
+  var sc=root&&root.querySelector('.glc-sc');if(!sc)return;
+  var w=sc.clientWidth;if(!w)return;
+  if(sc._pg!=null){glcEdges(sc);glcSelPaint(sc);return;}   /* a live repaint kept this scroller: never yank it mid-swipe */
+  sc.scrollLeft=sc.lastElementChild.offsetLeft-GLC.pg*w;sc._pg=GLC.pg;
+  glcEdges(sc);glcSelPaint(sc);
+}
+function glcEdges(sc){sc.classList.toggle('glc-l',sc._pg<GLC.n-1);sc.classList.toggle('glc-r',sc._pg>0);}
+function glcSay(){var t=document.querySelector('#pcGl .glc-say');if(t&&GLC.cr)t.innerHTML=glcTopHtml(GLC.cr,GLC.pg,GLC.sel,GLC.g);}
+function glcSelPaint(sc){
+  sc=sc||document.querySelector('#pcGl .glc-sc');if(!sc)return;
+  sc.classList.toggle('glc-sel',GLC.sel>=0);
+  [].forEach.call(sc.querySelectorAll('[data-gb]'),function(g){g.classList.toggle('on',+g.getAttribute('data-gb')===GLC.sel);});
+}
+function glcPick(i){
+  if(i===GLC.sel)return;GLC.sel=i;glcSelPaint();glcSay();
+}
+/* a tick you can feel: the iPhone app has real haptics (ryft.js), Android has vibrate; the iPhone web app can't from a swipe */
+function glcTick(){
+  try{if(NATIVE&&window.RYFT&&RYFT.tick){RYFT.tick();return;}
+    if(!HAP.ios&&navigator.vibrate)navigator.vibrate(NATIVE?4:8);}catch(e){}
+}
+document.addEventListener('scroll',function(e){
+  var sc=e.target;if(!sc||!sc.classList||!sc.classList.contains('glc-sc'))return;
+  var w=sc.clientWidth||1,pg=Math.max(0,Math.min(GLC.n-1,Math.round((sc.lastElementChild.offsetLeft-sc.scrollLeft)/w)));
+  if(pg===sc._pg)return;
+  sc._pg=pg;GLC.pg=pg;if(GLC.sel>=0){GLC.sel=-1;glcSelPaint(sc);}
+  glcSay();glcEdges(sc);glcTick();
+  var b=document.querySelector('#pcGl .glc-now');if(b)b.hidden=!pg;
+},{passive:true,capture:true});
+/* tap a bar: that game on top (tap it again, or anywhere else on the chart, for the average). "Latest" slides home. */
+document.addEventListener('click',function(e){
+  var t=e.target;if(!t||!t.closest||!t.closest('#pcGl'))return;
+  if(t.closest('.glc-now')){var sc=document.querySelector('#pcGl .glc-sc');if(sc){GLC.sel=-1;glcSelPaint(sc);
+    var L=sc.lastElementChild.offsetLeft;try{sc.scrollTo({left:L,behavior:RM?'auto':'smooth'});}catch(x){sc.scrollLeft=L;}}return;}
+  var h=t.closest('.glc-hit');
+  if(h){var i=+h.getAttribute('data-gi');glcPick(i===GLC.sel?-1:i);return;}
+  if(t.closest('.glc-sc')&&GLC.sel>=0)glcPick(-1);
+});
+/* touch-and-hold, then slide: scrub across the bars on this page like Stocks (the swipe between pages is untouched:
+   moving before the hold lands is an ordinary swipe) */
+(function(){
+  var S=null;
+  function at(x){var pg=S.pg,r=pg.getBoundingClientRect(),i=Math.max(0,Math.min(9,Math.floor((x-r.left)/(r.width/10))));
+    var b=pg.querySelectorAll('.glc-hit'),best=-1,d=1e9;
+    [].forEach.call(b,function(h){var j=Math.round((parseFloat(h.style.left)||0)/10),dd=Math.abs(j-i);if(dd<d){d=dd;best=+h.getAttribute('data-gi');}});
+    return best;}
+  document.addEventListener('touchstart',function(e){
+    S=null;var t=e.target,h=t&&t.closest&&t.closest('#pcGl .glc-hit');if(!h||e.touches.length!==1)return;
+    var p=e.touches[0];S={x:p.clientX,y:p.clientY,pg:h.closest('.glc-pg'),on:false,sc:h.closest('.glc-sc')};
+    S.tm=setTimeout(function(){if(!S)return;S.on=true;S.sc.classList.add('glc-scrub');var i=at(S.x);if(i>=0&&i!==GLC.sel){glcPick(i);glcTick();}},280);
+  },{passive:true});
+  document.addEventListener('touchmove',function(e){
+    if(!S)return;var p=e.touches[0];
+    if(!S.on){if(Math.abs(p.clientX-S.x)>8||Math.abs(p.clientY-S.y)>8){clearTimeout(S.tm);S=null;}return;}
+    if(e.cancelable)e.preventDefault();e.stopPropagation();
+    var i=at(p.clientX);if(i>=0&&i!==GLC.sel){glcPick(i);glcTick();}
+  },{passive:false,capture:true});
+  function end(e){if(!S)return;clearTimeout(S.tm);if(S.on){S.sc.classList.remove('glc-scrub');if(e&&e.cancelable)e.preventDefault();S.sc._eat=Date.now();}S=null;}
+  document.addEventListener('touchend',end,{passive:false});document.addEventListener('touchcancel',end);
+  /* the click that ends a scrub must not toggle the bar back off */
+  document.addEventListener('click',function(e){var t=e.target,sc=t&&t.closest&&t.closest('#pcGl .glc-sc');
+    if(sc&&sc._eat&&Date.now()-sc._eat<400){sc._eat=0;e.stopPropagation();e.preventDefault();}},true);
+})();
 function glTable(p,rows,all){
   var isG=p.grp==='G',show=all?rows:rows.slice(0,5);
   var hd=isG?['Date','Opp','Pts','Res','GA','SV','SV%']:['Date','Opp','Pts','G','A','SOG','HIT','BLK','TOI'];
@@ -5806,8 +5925,9 @@ function glPane(p,all){
   h+='<div class="gl-say">'+say
     +' '+hot+' of his last '+n5+' '+(isG?'appearances':'games')+' were at or above it. Best: '+glPts(best[3])+' '+glOpp(best)+' on '+esc(glFmt(best[0],{month:'short',day:'numeric'}))+'.</div>';
   /* tonight's game is the rightmost bar while it's on, marked Live and kept out of the averages (user, 2026-12-11) */
-  var lv=all_[0]&&all_[0].lv?all_[0]:null,cr=lv?[lv].concat(rows.slice(0,9)):rows;
-  h+='<div class="pc-h">Fantasy points, last '+Math.min(10,cr.length)+' '+(isG?'appearances':'games')+'</div><div class="glc-w">'+glChart(cr,p.out,10)+'<div class="glc-lg"><span><i class="sw-hi"></i>At or above projection</span><span><i class="sw-pj"></i>Projected '+f(p.out,1)+'</span>'+(lv?'<span><i class="sw-lv"></i>Live</span>':'')+'</div></div>';
+  var lv=all_[0]&&all_[0].lv?all_[0]:null,cr=lv?[lv].concat(rows):rows;
+  if(GLC.id!==String(p.id)){GLC.id=String(p.id);GLC.pg=0;GLC.sel=-1;}
+  h+='<div class="pc-h">Fantasy points by '+(isG?'appearance':'game')+'</div><div class="glc-w">'+glcHtml(cr,p,isG)+'<div class="glc-lg"><span><i class="sw-hi"></i>At or above projection</span><span><i class="sw-pj"></i>Projected '+f(p.out,1)+'</span>'+(lv?'<span><i class="sw-lv"></i>Live</span>':'')+'</div></div>';
   h+='<div class="pc-h">Game log</div>'+glTable(p,all_,all);
   return h;
 }
@@ -5823,10 +5943,10 @@ function pcTabSet(t){
     var id=gl.getAttribute('data-id'),p=ALL[id];if(!p)return;
     if(GLG.x[id]==='f')delete GLG.x[id];            /* a failed try gets another go when the tab is opened again */
     var pr=glLoad();
-    var redraw=function(){var g=$('#pcGl');if(g&&g.getAttribute('data-id')===id&&!g.hidden)g.innerHTML=glPane(p,false);};
+    var redraw=function(){var g=$('#pcGl');if(g&&g.getAttribute('data-id')===id&&!g.hidden)glPut(g,glPane(p,!!g._all));};
     if(GLG.done&&!glHave(id))glNeed([id],redraw);
-    gl.innerHTML=glPane(p,false);
-    pr.then(function(){GLG.done=true;if(!glHave(id))glNeed([id],redraw);redraw();});
+    glPut(gl,glPane(p,false));
+    pr.then(function(){GLG.done=true;if(!glHave(id))glNeed([id],redraw);redraw();glFull(id,redraw);});
   }
 }
 
@@ -5973,7 +6093,7 @@ document.addEventListener('click',function(e){
   if(!$('#modal').contains(t))return;
   b=t.closest('[data-pct]');if(b){pcTabSet(b.getAttribute('data-pct'));return;}
   b=t.closest('[data-glall]');
-  if(b){var g=$('#pcGl'),p=ALL[b.getAttribute('data-glall')];if(g&&p){var all=!g._all;g._all=all;g.innerHTML=glPane(p,all);}return;}
+  if(b){var g=$('#pcGl'),p=ALL[b.getAttribute('data-glall')];if(g&&p){var all=!g._all;g._all=all;glPut(g,glPane(p,all));}return;}
   b=t.closest('[data-cmchg]');if(b){CMP.pick=b.getAttribute('data-cmchg')||null;cmpRender();return;}
   b=t.closest('[data-cmset]');if(b){var np=ALL[b.getAttribute('data-cmset')];if(np){if(CMP.pick==='a')CMP.a=np;else CMP.b=np;}CMP.pick=null;cmpRender();return;}
   b=t.closest('[data-cmflip]');if(b){var x=CMP.a;CMP.a=CMP.b;CMP.b=x;cmpRender(true);return;}
@@ -8125,10 +8245,10 @@ function nuDrop(){if(!NU)return;var n=NU;NU=null;if(n.c.parentNode)n.c.remove();
    invisible label over it, wired to a hidden switch: the tap lands on the label, the click still bubbles to the control
    (every handler here uses closest()), and the switch ticks. Android phones use navigator.vibrate instead (the ESPN
    flows already send their own success/error patterns there).
-   Key actions: checking off a To do item, "Do it in ESPN" and its confirm button, Keep, the Roster day strip and the
-   matchup day picker. Never a link (a label would swallow its navigation) and never a control that is a label already. */
+   Key actions: checking off a To do item, "Do it in ESPN" and its confirm button, Keep, the Roster day strip, the
+   matchup day picker, and tapping a Game log bar or its Latest button (glcTick covers the swipes where it can). Never a link (a label would swallow its navigation) and never a control that is a label already. */
 var HAP={ios:!NATIVE&&(/iPad|iPhone|iPod/.test(navigator.userAgent)||(navigator.platform==='MacIntel'&&navigator.maxTouchPoints>1)),
-  sel:'.tdc,button.ewb,button.ew-go,button.bf-ok,[data-keep],[data-rday],button.mu-dr,[data-acc],[data-icon],[data-lookm]',and:'[data-keep],[data-rday],button.mu-dr,[data-acc],[data-icon],[data-lookm]',q:0};
+  sel:'.tdc,button.ewb,button.ew-go,button.bf-ok,[data-keep],[data-rday],button.mu-dr,[data-acc],[data-icon],[data-lookm],button.glc-hit,button.glc-now',and:'[data-keep],[data-rday],button.mu-dr,[data-acc],[data-icon],[data-lookm],button.glc-hit,button.glc-now',q:0};
 function hapAdd(el){
   if(el.tagName==='A'||el.tagName==='LABEL'||el.closest('label'))return;
   var l=el.lastElementChild;if(l&&l.hasAttribute&&l.hasAttribute('data-hap'))return;

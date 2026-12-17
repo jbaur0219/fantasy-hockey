@@ -1714,16 +1714,17 @@ EW_RECENT = {}                                  # same change asked twice within
 EW_REPEAT_S = 120
 
 
-def gamelog_api(ids_q):
-    """GET /api/gamelog?ids=1,2: recent games for players the build didn't fetch (read-only, cached in gamelog.py)."""
-    ids = [int(x) for x in str(ids_q).split(",") if x.strip().isdigit()][:10]
+def gamelog_api(ids_q, full=False):
+    """GET /api/gamelog?ids=1,2: recent games for players the build didn't fetch (read-only, cached in gamelog.py).
+    &full=1 with one id: every game he played this season (the Game log chart swipes back through them)."""
+    ids = [int(x) for x in str(ids_q).split(",") if x.strip().isdigit()][:1 if full else 10]
     if not ids:
         return {"error": "no player"}, 400
     try:
         import analyze as A
         import gamelog as GL
         cfg = A.get_config()
-        return {"p": GL.on_demand(cfg, ids)}, 200
+        return {"p": GL.on_demand(cfg, ids, full=full)}, 200
     except SystemExit:
         return {"error": "The server's ESPN sign-in isn't working."}, 502
     except Exception as e:
@@ -2776,7 +2777,8 @@ class Handler(BaseHTTPRequestHandler):
         if path == "/api/alerts/prefs":
             return self.json(dict(alert_prefs(team), daily=daily_status(team)))
         if path == "/api/gamelog":
-            return self.json(*gamelog_api(parse_qs(urlparse(self.path).query).get("ids", [""])[0]))
+            q = parse_qs(urlparse(self.path).query)
+            return self.json(*gamelog_api(q.get("ids", [""])[0], q.get("full", [""])[0] == "1"))
         if path.startswith("/api/"):
             return self.json({"error": "not found"}, 404)
         root = live_dir(team)
