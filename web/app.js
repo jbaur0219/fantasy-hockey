@@ -2982,12 +2982,19 @@ function uiGamePlan(){
   }
   h+=gpBudget(P);
   var kh=keptHtml();if(kh)h+=kh;
-  if(ch.length){
-    h+='<div class="gp-day"><div class="gp-dh"><span>Changed since the last update</span></div><div class="grp">'+ch.map(function(c){
-      return '<div class="row"><span class="ric gy">'+SF.swap+'</span><div class="row-m"><div class="row-t">No longer: add '+esc(c.add.n)+', drop '+esc(c.drop.n)+'</div><div class="row-s">'+esc(c.why)+'</div></div></div>';}).join('')+'</div></div>';
-  }
+  var dr=gpDroppedRows(ch,fi,false);
+  if(dr)h+='<div class="gp-day"><div class="gp-dh"><span>Dropped from the plan</span></div><div class="grp">'+dr+'</div></div>';
   uiPut('This week\'s moves',h,{v:'moves',s:'plan',c:0});
   uiGamePlanDetails(P,WP,fi);
+}
+/* Moves the plan dropped, each with why and when (user, 2026-12-17: "the app suggested dropping ian moore for casey
+   mittelstadt... now its gone"). The server keeps each one until its day starts (weekplan._carry_changes), so the reason
+   is still there when you come back, not just for the one update that dropped it. Shown on Game plan and in Today's To do. */
+function gpDroppedRows(ch,fi,link){
+  var C=D.clock,onR={};(D.mine||[]).forEach(function(p){onR[p.id]=1;});
+  return (ch||[]).filter(function(c){var i=C&&C.labels?C.labels.indexOf(c.day):-1;return i>=fi&&!onR[c.add.id];}).map(function(c){
+    var tag=link?'button type="button" data-go="moves/plan"':'div',end=link?'button':'div';
+    return '<'+tag+' class="row gp-drop"><span class="ric gy">'+SF.swap+'</span><div class="row-m"><div class="row-t">No longer: '+esc(lastName(c.add.n))+' for '+esc(lastName(c.drop.n))+'</div><div class="row-s">'+esc(c.why)+(c.at?' &middot; '+esc(etTime(c.at)):'')+'</div></div>'+(link?'<span class="rchev">'+SF.chev+'</span>':'')+'</'+end+'>';}).join('');
 }
 function uiGamePlanDetails(P,WP,fi){
   var C=D.clock,h='',done=WP.done||[],missed=WP.missed||[];
@@ -3596,6 +3603,7 @@ function uiToday(){
     if(nw.length&&!nx)h+='<button type="button" class="row" data-go="moves/plan"><span class="ric">'+SF.swap+'</span><div class="row-m"><div class="row-t">Use this week\u2019s leftover moves for next week</div><div class="row-s">'
       +nw.map(function(m){return 'Add '+esc(m.add.n)+' for '+esc(m.drop.n);}).join(' &middot; ')+'</div></div><span class="rchev">'+SF.chev+'</span></button>';
   }
+  h+=gpDroppedRows((D.weekplan||{}).changes,fi,true);
   h+=ewWeekBtn({si:si});
   h+='</div>';
   var ft='';
