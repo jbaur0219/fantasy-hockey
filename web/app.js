@@ -5280,7 +5280,9 @@ function uiEdge(){
   h+='</div><div class="eg-in">Teams with the most games and easiest opponents first. Your players&rsquo; teams are in blue.</div>';
   /* a day with no games left for any team (today after puck drop) is an empty column: leave it out */
   var used={};w.rows.forEach(function(r){r.opps.forEach(function(o){used[o.d]=1;});});
-  var days=w.days.filter(function(d){return used[d];});if(!days.length)days=w.days;
+  /* a day that has already passed (Eastern date) never shows, even on data saved before midnight (user, 2026-12-17) */
+  var td=etToday(),gone={};(w.dates||[]).forEach(function(x,i){if(td&&x<td)gone[w.days[i]]=1;});
+  var days=w.days.filter(function(d){return used[d]&&!gone[d];});if(!days.length)days=w.days.filter(function(d){return !gone[d];});if(!days.length)days=w.days;
   var hd='<th>Team</th><th class="eg-gp">GP</th>';
   days.forEach(function(d){hd+='<th>'+esc(d)+'</th>';});
   hd+='<th>Best adds</th>';
