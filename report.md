@@ -1,36 +1,36 @@
-PROJECTION TRACKER  (2026-12-10 to 2026-12-15, 5 days)
+PROJECTION TRACKER  (2026-12-10 to 2026-12-16, 6 days)
 Off by = average miss in fantasy points per game (lower is better). Bias + = projected too high.
 Skaters count games they played; goalies count every game their team played (expected = per start x start chance).
 Compared with ESPN's projection and the player's season average on the same games.
 
 LAST 7 DAYS
-  All             1321 games  off by 1.20/game  bias +0.10  | ESPN 1.36  | season avg 1.22
-  Forwards         753 games  off by 1.10/game  bias +0.03  | ESPN 1.18  | season avg 1.12
-  Defense          372 games  off by 0.91/game  bias +0.18  | ESPN 1.07  | season avg 0.93
-  Goalies          196 games  off by 2.12/game  bias +0.22  | ESPN 2.53  | season avg 2.29
+  All             1445 games  off by 1.19/game  bias +0.09  | ESPN 1.35  | season avg 1.22
+  Forwards         822 games  off by 1.11/game  bias +0.02  | ESPN 1.19  | season avg 1.13
+  Defense          408 games  off by 0.90/game  bias +0.17  | ESPN 1.05  | season avg 0.92
+  Goalies          215 games  off by 2.06/game  bias +0.20  | ESPN 2.43  | season avg 2.23
 
 LAST 30 DAYS
-  All             1321 games  off by 1.20/game  bias +0.10  | ESPN 1.36  | season avg 1.22
-  Forwards         753 games  off by 1.10/game  bias +0.03  | ESPN 1.18  | season avg 1.12
-  Defense          372 games  off by 0.91/game  bias +0.18  | ESPN 1.07  | season avg 0.93
-  Goalies          196 games  off by 2.12/game  bias +0.22  | ESPN 2.53  | season avg 2.29
+  All             1445 games  off by 1.19/game  bias +0.09  | ESPN 1.35  | season avg 1.22
+  Forwards         822 games  off by 1.11/game  bias +0.02  | ESPN 1.19  | season avg 1.13
+  Defense          408 games  off by 0.90/game  bias +0.17  | ESPN 1.05  | season avg 0.92
+  Goalies          215 games  off by 2.06/game  bias +0.20  | ESPN 2.43  | season avg 2.23
 
 SEASON
-  All             1321 games  off by 1.20/game  bias +0.10  | ESPN 1.36  | season avg 1.22
-  Forwards         753 games  off by 1.10/game  bias +0.03  | ESPN 1.18  | season avg 1.12
-  Defense          372 games  off by 0.91/game  bias +0.18  | ESPN 1.07  | season avg 0.93
-  Goalies          196 games  off by 2.12/game  bias +0.22  | ESPN 2.53  | season avg 2.29
+  All             1445 games  off by 1.19/game  bias +0.09  | ESPN 1.35  | season avg 1.22
+  Forwards         822 games  off by 1.11/game  bias +0.02  | ESPN 1.19  | season avg 1.13
+  Defense          408 games  off by 0.90/game  bias +0.17  | ESPN 1.05  | season avg 0.92
+  Goalies          215 games  off by 2.06/game  bias +0.20  | ESPN 2.43  | season avg 2.23
 
 BY PROJECTION (skaters, last 30 days): does a 2-point projection score about 2?
-  0.0-1.0      17 games  projected 0.94  scored 1.02  (+0.09)
-  1.0-1.5     558 games  projected 1.29  scored 1.22  (-0.07)
-  1.5-2.0     403 games  projected 1.72  scored 1.59  (-0.13)
-  2.0-2.5     141 games  projected 2.18  scored 2.19  (+0.01)
-  2.5+          6 games  projected 2.68  scored 3.18  (+0.51)
+  0.0-1.0      18 games  projected 0.94  scored 1.18  (+0.24)
+  1.0-1.5     613 games  projected 1.29  scored 1.25  (-0.05)
+  1.5-2.0     440 games  projected 1.72  scored 1.57  (-0.15)
+  2.0-2.5     152 games  projected 2.18  scored 2.16  (-0.02)
+  2.5+          7 games  projected 2.66  scored 3.59  (+0.93)
 
-SKATERS WHO HAD A GAME BUT DIDN'T PLAY (last 30 days): 185 of 1310 (14.1%)
+SKATERS WHO HAD A GAME BUT DIDN'T PLAY (last 30 days): 206 of 1436 (14.3%)
 
-TEAM DAYS (last 30 days): 60 team-days  lineup projection off by 6.3 pts/day  bias +0.3
+TEAM DAYS (last 30 days): 72 team-days  lineup projection off by 5.8 pts/day  bias +0.5
 
 BIGGEST MISSES (last 7 days)
   2026-12-11  Joseph Woll              G  projected 0.4  scored 13.6
