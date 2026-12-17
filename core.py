@@ -54,7 +54,11 @@ LATE_DAYS = 3
 # docs/next-week-credit-2026-12-08.md.
 NEXT_W = 0.15
 NEXT_DAYS = 7
-HOLD_SLACK = 0.5          # a move already on the plan stays until it falls this far below the bar (no flip-flop)
+HOLD_SLACK = 1.0          # a move already on the plan stays until it falls this far below the bar (no flip-flop)
+# 1.0 since 2026-12-17 (was 0.5): add Mittelstadt, drop Moore (~+2, right at the 2.0 bar for a core D) showed at 11:20 and
+# was gone by the next refresh when Mittelstadt's projection settled back a little. User: "if it is genuinely a good move
+# then why would it not suggest it?" A shown move now stays until its gain about halves, or a fact changes (taken,
+# hurt, off the lines, kept, its day locks), and never below OPTIONAL_MIN.
 # Reading the matchup (user, 2026-11-27: "If I am up a lot and have a good chance to win, I don't need to pick up a
 # goalie and make a risky move like that"). When you are this likely to win already, a goalie add has to do one of two
 # things: raise your win chance by SAFE_DP, or be a clear long-term upgrade (LT_EDGE more points than the goalie you
