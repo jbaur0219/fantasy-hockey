@@ -196,12 +196,12 @@ def record_pulse(site_data, now_ms, path=None):
 
 def matchup_update(site_data, now_ms, pulse=None):
     """The daily matchup update (user, 2026-12-13, on ESPN's "Daily Matchup Update" with the score plus the league's top
-    performers: "isn't very helpful"; then "condense the info"). Only YOUR matchup, in three short lines with the morning
-    push's to-do between them:
-      title   : "Up 113.1–91.8 · 74% to win": the score and the chance, short enough for one Lock Screen line
-      night   : "Last night 35.0–12.0 (61% → 74%) · Thompson 15.0, Hellebuyck 12.4": who won the night, how it moved
-                the chance, and your two best (their best too, only when he beat yours)
-      outlook : "Games left 18–14 · projected 168–141"
+    performers: "isn't very helpful"; then "condense the info"; 2026-12-18: "Super hard to look at"). Only YOUR
+    matchup, each piece one Lock Screen line:
+      title   : "Up 113.1–91.8 · 74% to win": the score and the chance
+      night   : "Won last night 35.0–12.0 · Thompson 15.0": who won the night and your best (their best instead when
+                you lost it)
+      outlook : "Games left 18–14 · projected 168–141" (kept for the plain update; the push leaves it to the app)
     None when there is no head-to-head points matchup to talk about (categories, total points, no matchup, dead days)."""
     m, sb = site_data.get("matchup"), site_data.get("sb") or {}
     if not m or m.get("solo") or m.get("over") or L.cats() or m.get("opp_id") is None:
@@ -211,14 +211,8 @@ def matchup_update(site_data, now_ms, pulse=None):
     me, them = float(m["me_now"]), float(m["opp_now"])
     pct = round(float(m["p_win"]) * 100)
     y = int(sb.get("today") or 0) - 1                   # last night, as a day of this matchup (-1: the week starts today)
-    was = ""
-    if y >= 0 and pulse and pulse.get("mp") == sb.get("mp"):
-        yday = (datetime.fromtimestamp(now_ms / 1000, D.et_zone()).date() - timedelta(days=1)).isoformat()
-        base = (pulse.get("days") or {}).get(yday)
-        if base is not None and abs(float(m["p_win"]) - base) >= PULSE_MIN_MOVE:
-            was = f" ({round(base * 100)}% \u2192 {pct}%)"
     # the title is what the Lock Screen shows on one line, so it stops at the win chance (user, 2026-12-18: "80% to
-    # win (w..." was cut off); where it was before last night rides on the night line instead: "(72% \u2192 80%)"
+    # win (was 75%)" wrapped onto a second line)
     if y < 0:
         title = f"New week vs {m.get('opp_name') or 'your opponent'} \u00b7 {pct}% to win"
     elif me == them:
@@ -230,15 +224,16 @@ def matchup_update(site_data, now_ms, pulse=None):
         ad, bd = (g or {}).get("ad") or [], (g or {}).get("bd") or []
         a = ad[y] if y < len(ad) else None
         b = bd[y] if y < len(bd) else None
-        bits = [f"Last night {_pts(a)}\u2013{_pts(b)}{was}"] if a is not None and b is not None else []
+        bits = ([f"{'Won' if a > b else 'Lost' if b > a else 'Tied'} last night {_pts(max(a, b))}\u2013{_pts(min(a, b))}"]
+                if a is not None and b is not None else [])
         day = (sb.get("dp") or {}).get(str(y)) or {}
         count = lambda tid: sorted([r for r in day.get(str(tid), []) if r[1] not in ("BN", "IR") and (r[2] or 0) > 0],
                                    key=lambda r: -r[2])
         best, theirs = count(me_id)[:2], count(m["opp_id"])[:1]
-        if best:
-            bits.append(", ".join(f"{_last(r[3])} {_pts(r[2])}" for r in best))
-        if theirs and (not best or theirs[0][2] > best[0][2]):
+        if theirs and a is not None and b is not None and b > a:     # you lost the night: who beat you
             bits.append(f"their {_last(theirs[0][3])} {_pts(theirs[0][2])}")
+        elif best:                                # your best one
+            bits.append(f"{_last(best[0][3])} {_pts(best[0][2])}")
         night = " \u00b7 ".join(bits) or None
     out = []
     if g and g.get("al") is not None and g.get("bl") is not None:
@@ -246,6 +241,62 @@ def matchup_update(site_data, now_ms, pulse=None):
     if m.get("proj_me") is not None and m.get("proj_opp") is not None:
         out.append(f"projected {float(m['proj_me']):.0f}\u2013{float(m['proj_opp']):.0f}")
     return {"title": title, "night": night, "outlook": out}
+
+
+def _short_time(t):
+    """'1:00 PM' -> '1 PM', '7:30 PM' stays."""
+    return t.replace(":00", "") if t else t
+
+
+def _act_line(today, claims, nxt, by, safe, gp=None):
+    """The update's first line, what to do, short enough for one Lock Screen line: "Add Hartman for Simashev by 1 PM
+    (+2.1)", "3 moves by 7 PM (+4.0): add Fiala, Hill + 1". A quiet day says what it means for you, not a stock line
+    (user, 2026-12-18: "less robotic and more situational"): out of moves, safely ahead, holding the last move."""
+    when = f" by {by}" if by else ""
+    gp = gp or {}
+    ml = gp.get("moves_left")
+    capped = ml is not None and not gp.get("unlimited")
+    if today:
+        gain = sum(float(x.get("gain") or 0) for x in today)
+        g = f" (+{gain:.1f})" if gain > 0 else ""
+        if len(today) == 1:
+            x = today[0]
+            s = (f"Move {_last(x['drop']['n'])} to IR, add {_last(x['add']['n'])}{when}{g}" if x.get("ir")
+                 else f"Last move: add {_last(x['add']['n'])} for {_last(x['drop']['n'])}{when}" if capped and ml == 1
+                 else f"Add {_last(x['add']['n'])} for {_last(x['drop']['n'])}{when}{g}")
+        else:
+            names = [_last(x["add"]["n"]) for x in today]
+            s = (f"{len(today)} moves{when}{g}: add " + (" and ".join(names) if len(names) == 2
+                                                           else f"{names[0]}, {names[1]} + {len(names) - 2}"))
+        if safe and any("optional" in (x.get("ahead") or "") for x in today):
+            s += ", optional"
+        return s
+    if claims:
+        return f"Claim {_last(claims[0]['add']['n'])} today"
+    if capped and ml == 0:
+        return f"All {gp['limit']} moves in. It's down to who plays" if gp.get("limit") else \
+            "All moves in. It's down to who plays"
+    if safe:
+        return "Nothing to do. You're safely ahead"
+    if nxt:
+        return f"Nothing today. Next: add {_last(nxt['add']['n'])} {nxt['day'].split()[0]}"
+    if capped and ml == 1:
+        return "Nothing today. Saving your last move"
+    return "Nothing today. No pickup beats your lineup"
+
+
+def _fix_line(text, by):
+    """A lineup problem in a few words: "Bench Hill by 1 PM, Hart is in net", "Start Borgen over D'Astous by 7 PM"."""
+    import re
+    when = f" by {by}" if by else ""
+    m = re.match(r"(.+?) is not starting today \((.+?) is in net\)\.(?: Swap in (.+?), who)?", text or "")
+    if m:
+        return (f"Start {_last(m.group(3))} over {_last(m.group(1))}{when}, {_last(m.group(2))} is in net" if m.group(3)
+                else f"Bench {_last(m.group(1))}{when}, {_last(m.group(2))} is in net")
+    m = re.match(r"Start (.+?) \(has a game today\) in place of (.+?) \(no game\)", text or "")
+    if m:
+        return f"Start {_last(m.group(1))} over {_last(m.group(2))}{when}, {_last(m.group(2))} has no game"
+    return text
 
 
 def _left(gp):
@@ -362,23 +413,22 @@ def notify_texts(site_data, now_ms, pulse=None):
     if mu:                                        # one push a day: the matchup, with today's to-do in the middle
         safe = float(m["p_win"]) >= C.SAFE_WIN and int(m.get("days_left", 99)) <= C.SAFE_DAYS   # ease off late, as the plan does
         nxt = None if today else next((x for x in moves if first_open is None or x.get("t", 0) > first_open), None)
-        todo = _todo_line(today, claims, nxt, dl if is_today else None, safe, gp)
-        if fixes:                                 # the lineup fix rides in the update, never a push of its own before it
-            fx = " ".join(fixes[:2])
-            todo = (todo + " " + fx if today else
-                    f"Today{' before ' + dl if dl else ''}: {fx}" + "".join(f" Claim {_last(x['add']['n'])} today."
-                                                                         for x in claims[:1]))
+        # Glanceable, like the best Lock Screen alerts (user, 2026-12-18, on the 7-line version: "This looks awful.
+        # Super hard to look at"): the title is the score, then at most three short lines that each fit one line on
+        # an iPhone: what to do (moves, then a lineup fix), then last night. Games left, projections, moves left and
+        # the brief stay in the app, one tap away.
+        by = _short_time(dl) if is_today else None
+        act = _act_line(today, claims, nxt, by, safe, gp) if today or claims or not fixes else None  # a fix is the to-do
+        acts = [act] + [_fix_line(t, by) for t in fixes[:1]]
         if h.get("level") == "bad":
-            todo += " Warning: " + " ".join(h.get("items", [])[:1])
-        out = list(mu["outlook"])
-        if gp.get("moves_left") is not None and not gp.get("unlimited"):
-            out.append(_left(gp))
-        body = [mu["night"], todo, " \u00b7 ".join(out)]
+            acts.append("Ryft's data is stale. Check before you move.")
+        body = [a for a in acts if a][:2] + [mu["night"]]
         morning = {"title": mu["title"], "body": "\n".join(x for x in body if x), "url": "./?open=matchup", "tag": "fh-daily"}
-    bl = BR.push_line(site_data.get("brief"))
-    if bl:                                        # Your brief's line (2026-12-16): the push and Today's brief are one note,
-        morning["body"] += ("\n" if mu else " ") + bl  # and tapping it opens Today, where the brief sits under the score
-        morning["url"] = "./"
+    else:
+        bl = BR.push_line(site_data.get("brief"))
+        if bl:                                    # Your brief's line (2026-12-16), only in the plain update
+            morning["body"] += " " + bl
+            morning["url"] = "./"
     nowd = datetime.fromtimestamp(now_ms / 1000, D.et_zone()).strftime("%Y-%m-%d")
     morning["badge"] = len(today) + len(claims) if is_today else 0   # Home Screen icon count (pwa.py service worker)
     morning["day"] = nowd                         # the server sends it at 11 AM that day (server.daily_tick)
@@ -472,7 +522,12 @@ def lineup_items(site_data, now_ms):
     today = datetime.fromtimestamp(now_ms / 1000, D.et_zone()).strftime("%Y-%m-%d")
     if not (clock and clock.get("dates") and clock["dates"][0] == today and not D.day_locked(clock, 0, now_ms)):
         return []
-    return [{"key": a["t"], "text": a["t"]} for a in site_data.get("alerts") or [] if a.get("k") == "warn"]
+    import re
+    # a goalie who isn't starting with no one to swap in costs nothing where he sits (user, 2026-12-18: "does it even
+    # matter if i bench hill. hes not taking up another spot"), so it's no push and no line in the update
+    idle = re.compile(r"^.+ is not starting today \(.+ is in net\)\.$")
+    return [{"key": a["t"], "text": a["t"], "short": _fix_line(a["t"], None)}
+            for a in site_data.get("alerts") or [] if a.get("k") == "warn" and not idle.match(a.get("t") or "")]
 
 
 def extra_alerts(site_data, now_ms):

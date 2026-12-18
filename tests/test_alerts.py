@@ -226,10 +226,10 @@ class ExtraServerTests(unittest.TestCase):
         self.run_state(lineup=a)
         self.run_state(lineup=a)
         self.assertEqual(len(self.sent), 1)
-        self.assertIn("Fix one. Fix it in ESPN before 7:00 PM.", self.sent[0][1])
+        self.assertEqual(self.sent[0][:2], ("Fix your lineup by 7 PM", "Fix one."))
         self.run_state(lineup={**a, "items": a["items"] + [{"key": "k2", "text": "Fix two."}]})
         self.assertEqual(len(self.sent), 2)
-        self.assertIn("Fix two. Fix it in ESPN", self.sent[1][1])
+        self.assertEqual(self.sent[1][1], "Fix two.")
         self.assertNotIn("Fix one", self.sent[1][1])
 
     def test_nothing_that_can_wait_goes_out_before_the_daily_update(self):
@@ -290,3 +290,16 @@ class OnePerPhone(unittest.TestCase):
         friend = {"endpoint": "https://web.push.apple.com/f", "user": "sam"}
         self.assertEqual(S.one_per_phone([web, old, app, chrome, friend]), [app, chrome, friend])
         self.assertEqual(S.one_per_phone([web, old]), [web, old])                   # no app: web alerts as before
+
+    def test_linking_the_app_forgets_that_persons_web_app(self):
+        import importlib, os, shutil, tempfile
+        tmp = tempfile.mkdtemp()
+        self.addCleanup(shutil.rmtree, tmp, True)
+        os.environ["DATA_DIR"] = tmp
+        import server
+        S = importlib.reload(server)
+        S.welcome = lambda ep: None
+        S.add_sub({"endpoint": "https://web.push.apple.com/abc", "keys": {"p256dh": "x", "auth": "y"}}, "jack")
+        S.add_sub({"endpoint": "https://web.push.apple.com/sam", "keys": {"p256dh": "x", "auth": "y"}}, "sam")
+        S.add_sub({"apns": "ab" * 32}, "jack")
+        self.assertEqual(sorted(x["endpoint"] for x in S.load_subs()), ["apns:" + "ab" * 32, "https://web.push.apple.com/sam"])

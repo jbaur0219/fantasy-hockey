@@ -115,9 +115,8 @@ class PromoAlertTests(unittest.TestCase):
         self.assertEqual(len(self.sent), 1)
         t, b, tag = self.sent[0]
         self.assertEqual(t, "Jiri Kulich moves up")
-        self.assertEqual(b, "Jiri Kulich (BUF, C) is now on the second line and first power-play unit, up from the third "
-                            "line. He's a free agent in your league, rostered in 12% of leagues, 3 games in the next 7 "
-                            "days. Worth a look?")
+        self.assertEqual(b, "Now on the second line and first power-play unit, up from the third line. Free agent (BUF C), "
+                            "12% rostered, 3 games in 7 days.")
         self.assertNotIn(" add ", b.lower())                          # discovery, not an order
         self.S.promo_alert(self.st(False, "third line"), seen)          # back down, then up again within 3 weeks
         self.S.promo_alert(self.st(True, "second line"), seen)
@@ -132,14 +131,14 @@ class PromoAlertTests(unittest.TestCase):
         seen = {}
         self.S.promo_alert(st(False, "top pair", 2, "top pair and second power-play unit"), seen)
         self.S.promo_alert(st(True, "top pair", 1, "top pair and first power-play unit"), seen)
-        self.assertTrue(self.sent[0][1].startswith("Sam Rinzel (CHI, D) moves up from the second to the first "
-                                                   "power-play unit and stays on the top pair. He's a free agent"))
+        self.assertEqual(self.sent[0][1], "Now on the first power-play unit, still on the top pair. Free agent (CHI D), "
+                                          "21% rostered, 3 games in 7 days.")
         mv = self.S.promo_move
         x = {"role": "second line and first power-play unit", "tier": "second line", "pp": 1}
         self.assertEqual(mv([False, "third line", "third line", 0], x),
-                         "moves up from the third line to the second line and first power-play unit")
+                         "Now on the second line and first power-play unit, up from the third line")
         self.assertEqual(mv([False, "third line and first power-play unit", "third line", 1], x),
-                         "moves up from the third line to the second line and stays on the first power-play unit")
+                         "Now on the second line, up from the third line, still on the first power-play unit")
 
     def test_waits_for_the_daily_update(self):
         seen = {}
