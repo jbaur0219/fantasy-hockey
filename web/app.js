@@ -6140,24 +6140,33 @@ function glcTop(vals,proj){
   var cap=Math.max(pos[Math.floor(.85*(pos.length-1))]*1.2,(proj||0)*1.15,1);
   return hi>cap*1.15?cap:full;
 }
-/* a bar that ran past the scale: it pokes 4px over the top and a slanted gap near its top says "taller than drawn" */
+/* The chart's scale. Up to the cap (glcTop) it is plain linear and fills 80% of the height; games past the cap share
+   the top 20%, still in order and to scale among themselves (user, 2026-12-18, on clipped bars: "8 and 6 and 5 all
+   look the exact same"), so an 8.8 stands taller than a 6.8 and a 5.9, while 2s, 3s and 4s keep the room. A slanted
+   break where each such bar crosses the cap says the top part is squeezed. */
+function glcScale(vals,proj,top,ch){
+  var mx=glcTop(vals,proj),hi=Math.max.apply(null,vals.concat([0])),mn=Math.min.apply(null,vals.concat([0]));
+  var band=hi>mx?Math.round(ch*.2):0,cn=ch-band,sc=cn/((mx-mn)||1),y0=top+band+mx*sc,yc=top+band;
+  return {y0:y0,sc:sc,yc:band?yc:null,mx:mx,
+    h:function(v){if(v<=mx||!band)return Math.max(2,Math.abs(v)*sc);return (y0-yc)+band*(v-mx)/((hi-mx)||1);}};
+}
+/* a bar that ran past the cap: a slanted gap where it crosses the cap line */
 var GLB=0;
-function glcBrk(X,Y,bw){var id='glb'+(++GLB),b=Y+11;
+function glcBrk(X,yc,bw){var id='glb'+(++GLB),b=yc+3;
   return {id:id,d:'<mask id="'+id+'" maskUnits="userSpaceOnUse"><rect x="'+(X-2)+'" y="0" width="'+(bw+4)+'" height="400" fill="#fff"/>'
     +'<path d="M'+(X-2)+' '+(b+4)+'L'+(X+bw+2)+' '+(b-3)+'v3L'+(X-2)+' '+(b+7)+'z" fill="#000"/></mask>'};}
 function glcPages(cr,proj,isG){
   var N=10,pages=Math.max(1,Math.ceil(cr.length/N)),vals=cr.map(function(x){return x[3];}),neg=Math.min.apply(null,vals)<0;
   var W=330,H=neg?164:150,top=18,bot=neg?36:22,ch=H-top-bot,sl=W/N,bw=Math.min(26,sl-6);
-  var mx=glcTop(vals,proj),mn=Math.min.apply(null,vals.concat([0]));
-  var span=mx-mn||1,y0=top+ch*(mx/span),sc=ch/span,h='';
+  var G=glcScale(vals,proj,top,ch),mx=G.mx,y0=G.y0,sc=G.sc,h='';
   for(var k=pages-1;k>=0;k--){                                   /* oldest page first: the scroller opens at its right end */
     var s='<svg class="glc" viewBox="0 0 '+W+' '+H+'" aria-hidden="true">';
     s+='<line x1="0" x2="'+W+'" y1="'+y0+'" y2="'+y0+'" class="glc-base"/>';
     var hits='',lab='';                                          /* lab: holes in the projection line behind each number */
     for(var i=0;i<N;i++){
       var gi=k*N+(N-1-i),x=cr[gi];if(!x)continue;              /* slot i, left to right = older to newer */
-      var v=x[3],cut=v>mx,bh=cut?(y0-top)+4:Math.max(2,Math.abs(v)*sc),X=i*sl+(sl-bw)/2,Y=v>=0?y0-bh:y0;
-      var c=x.lv?'live':(v<0?'neg':(proj!=null&&v>=proj?'hi':'lo')),bk=cut?glcBrk(X,Y,bw):null;
+      var v=x[3],cut=v>mx,bh=G.h(v),X=i*sl+(sl-bw)/2,Y=v>=0?y0-bh:y0;
+      var c=x.lv?'live':(v<0?'neg':(proj!=null&&v>=proj?'hi':'lo')),bk=cut?glcBrk(X,G.yc,bw):null;
       s+='<g data-gb="'+gi+'"'+(cut?' class="glc-cut"':'')+'>'+(bk?bk.d:'')+'<rect x="'+X+'" y="'+Y+'" width="'+bw+'" height="'+bh+'" rx="'+Math.min(6,bw/3)+'" class="glc-'+c+'"'+(bk?' mask="url(#'+bk.id+')"':'')+(k?'':' style="animation-delay:'+(i*35)+'ms"')+'/>';
       var ty=v>=0?Y-5:Y+bh+11,tw=glPts(v).length*5.6+6;
       s+='<text x="'+(X+bw/2)+'" y="'+ty+'" class="glc-v'+(x.lv?' glc-lv':'')+'">'+glPts(v)+'</text>';
@@ -6583,10 +6592,10 @@ function cmpForm(a,b){
   var ra=glRows(a.id).slice(0,8).reverse(),rb=glRows(b.id).slice(0,8).reverse();
   if(!ra.length&&!rb.length)return '';
   var n=Math.max(ra.length,rb.length),W=330,H=118,top=14,bot=18,ch=H-top-bot;
-  var all=ra.concat(rb).map(function(r){return r[3];}),mx=glcTop(all,0),mn=Math.min.apply(null,all.concat([0])),span=mx-mn||1,y0=top+ch*mx/span,sc=ch/span;
+  var all=ra.concat(rb).map(function(r){return r[3];}),G=glcScale(all,0,top,ch),mx=G.mx,y0=G.y0;
   var slot=(W-8)/n,bw=Math.min(14,(slot-6)/2);
   var s='<svg class="glc" viewBox="0 0 '+W+' '+H+'" role="img" aria-label="Last games side by side"><line x1="0" x2="'+W+'" y1="'+y0+'" y2="'+y0+'" class="glc-base"/>';
-  function bars(rr,off,cls){rr.forEach(function(r,i){var j=i+(n-rr.length),v=r[3],cut=v>mx,h=cut?(y0-top)+4:Math.max(2,Math.abs(v)*sc),X=4+j*slot+slot/2+off,Y=v>=0?y0-h:y0,bk=cut?glcBrk(X,Y,bw):null;
+  function bars(rr,off,cls){rr.forEach(function(r,i){var j=i+(n-rr.length),v=r[3],cut=v>mx,h=G.h(v),X=4+j*slot+slot/2+off,Y=v>=0?y0-h:y0,bk=cut?glcBrk(X,G.yc,bw):null;
     if(bk)s+=bk.d+'<text x="'+(X+bw/2)+'" y="'+(Y-4)+'" class="glc-v">'+glPts(v)+'</text>';
     s+='<rect x="'+X+'" y="'+Y+'" width="'+bw+'" height="'+h+'" rx="'+Math.min(5,bw/3)+'" class="'+cls+'"'+(bk?' mask="url(#'+bk.id+')"':'')+' style="animation-delay:'+(j*30)+'ms"><title>'+glPts(v)+' '+(r[2]?'vs ':'@ ')+esc(r[1])+'</title></rect>';});}
   bars(ra,-bw-1,'cmc-a');bars(rb,1,'cmc-b');
