@@ -1365,6 +1365,17 @@ function tlNames(ids,list){
   return n.length?esc(n.join(', ')):'<span class="muted">nobody yet</span>';
 }
 function runTrade(){withROS(runTradeIn);}
+/* Picking a player never moves the list under your finger (user, 2026-12-18: "when selecting a player, it moves the page
+   abruptly slightly every time"). The result card above the lists grows or shrinks with each pick (the empty state, the
+   read's lines, the roster note) and iPhone Safari has no scroll anchoring, so the row you tapped slid by 40-300 px.
+   Re-anchor on the tapped row: whatever changes above it, it stays exactly where your finger left it. */
+function tlPick(e){
+  var row=e&&e.target&&e.target.closest?e.target.closest('.tl-row'):null,y0=row?row.getBoundingClientRect().top:0;
+  runTrade();
+  if(!row||!row.isConnected)return;
+  var dy=row.getBoundingClientRect().top-y0;
+  if(Math.abs(dy)>=0.5)window.scrollBy(0,dy);
+}
 function runTradeIn(){
   var t=theTeam(),out=$('#tradeOut');
   var give=checked('#giveList'),get=checked('#getList');
@@ -1966,7 +1977,7 @@ function tradeInit(){
   sel.innerHTML=D.teams.filter(function(t){return !t.me;}).map(function(t){return '<option value="'+t.id+'">'+esc(t.name)+'</option>';}).join('');
   $('#giveList').innerHTML=listHtml(D.mine);
   sel.addEventListener('change',tradeTeam);
-  $('#giveList').addEventListener('change',runTrade);$('#getList').addEventListener('change',runTrade);
+  $('#giveList').addEventListener('change',tlPick);$('#getList').addEventListener('change',tlPick);
   var rs=$('#tlReset');
   if(rs)rs.addEventListener('click',function(){
     $$('#giveList input:checked,#getList input:checked').forEach(function(c){c.checked=false;});
@@ -2099,6 +2110,14 @@ function ltLines(m){return (!m.ir&&m.lt&&m.lt.lines)||[];}
    change the call, and one quiet line for the runner-up, long-term cost and how rostered he is. Everything else (the
    old summary, games, role, ice time) is one tap further, under More reasons. */
 function lastN(n){return String(n||'').split(' ').pop();}
+/* what would change Ryft's mind about a move: the add hurt, a real long-term cost, or the drop due back soon */
+function mvRisk(m){
+  var add=ALL[m.add.id]||m.add,last=lastN(m.drop.n),rd=retDays(ALL[m.drop.id]||m.drop),inj=add.inj&&add.inj!=='ACTIVE';
+  if(inj)return 'He’s listed '+injLabel(add.inj).toLowerCase()+'. If he’s ruled out, skip this one.';
+  if(m.lt&&!m.ir&&m.lt.v==='real')return 'It costs about '+f(m.lt.pts,1)+' later on. If you care more about the coming weeks than this one, keep '+last+'.';
+  if(rd!=null&&rd>0&&!m.ir)return last+' is due back '+rrRet(ALL[m.drop.id]||m.drop)+'. If that date holds and you have room, think twice about dropping him.';
+  return '';
+}
 function mvRead(m){
   var A=(m.why_add||[]).slice(),Dr=(m.why_drop||[]).slice(),why=[],risk='',add=ALL[m.add.id]||m.add,last=lastN(m.drop.n);
   var fill=A.filter(function(x){return /^Fills an empty|lineup spot you already fill/.test(x);})[0],
@@ -2107,10 +2126,7 @@ function mvRead(m){
   /* "Alex Ovechkin is on the second line and first power play for WSH (F2-PP1)." -> "On the second line and ..." */
   if(role)why.push(['g','Why '+lastN(m.add.n),role.replace(/^.*? is on the /,'On the ').replace(/\s*\([^)]*\)\.?$/,'.')]);
   if(Dr[0])why.push(['n',m.ir?'Why IR':'Why drop '+last,Dr[0]]);
-  var rd=retDays(ALL[m.drop.id]||m.drop),inj=add.inj&&add.inj!=='ACTIVE';
-  if(inj)risk='He’s listed '+injLabel(add.inj).toLowerCase()+'. If he’s ruled out, skip this one.';
-  else if(m.lt&&!m.ir&&m.lt.v==='real')risk='It costs about '+f(m.lt.pts,1)+' later on. If you care more about the coming weeks than this one, keep '+last+'.';
-  else if(rd!=null&&rd>0&&!m.ir)risk=last+' is due back '+rrRet(ALL[m.drop.id]||m.drop)+'. If that date holds and you have room, think twice about dropping him.';
+  risk=mvRisk(m);
   var g=m.gain||0,conf=cMode()?'':(m.close?'Close call':(g>=3?'Clear call':(g>=1.5?'Fairly sure':'Close call')));
   /* the quiet footer: runner-up, long-term cost, next week, how rostered he is */
   var ft=[],c=m.close;
@@ -3343,6 +3359,9 @@ function glBuild(){
   var rb=document.getElementById('rfbtn');
   var sb0=document.createElement('button');sb0.type='button';sb0.id='stbtn';sb0.className='gbtn glass';sb0.innerHTML=SF.person;sb0.setAttribute('aria-label','Settings');
   sb0.addEventListener('click',function(){cfgOpen();});nb.querySelector('.gn-side').appendChild(sb0);
+  /* Ask Ryft: the assistant's mark, beside refresh on every screen */
+  var ak=document.createElement('button');ak.type='button';ak.id='akbtn';ak.className='gbtn glass';ak.setAttribute('aria-label','Ask Ryft');
+  ak.innerHTML='<span class="rr-ic">'+RR_IC+'</span>';nb.querySelector('.gn-r').appendChild(ak);
   if(rb){rb.className='gbtn glass';rb.removeAttribute('style');rb.innerHTML=SF.refresh;rb.setAttribute('aria-label','Refresh data');nb.querySelector('.gn-r').appendChild(rb);}
   /* tab bar: capsule + detached search button (iOS 26) */
   var old=document.getElementById('bnav');if(old)old.parentNode.removeChild(old);
@@ -5497,6 +5516,348 @@ function bfSeen(){return BFS.d===bfToday();}
 function bfNew(){if(!bfSeen())return 0;return bfItems().filter(function(x){return x.imp&&BFS.s.indexOf(bfSig(x))<0;}).length;}
 var BF={open:false};
 function bfShown(){return bfItems().length&&(BF.open||!bfSeen());}
+/* ---------- Ask Ryft (user, 2026-12-18: "do all 3"; picked "A: Ask sheet"). Tap Ryft's mark in the nav bar: a sheet opens
+   with one line on your week, then you tap a question and Ryft answers in a card: a verdict, the reasons, what would change
+   its mind, three numbers and a button to act. Follow-ups sit under each answer and "A player..." asks about anyone.
+   Every answer is written from numbers the page already has (game plan, matchup, brief, free agents, Trade finder, luck),
+   never by an AI, so a question costs nothing. Scout gets the same questions as facts only: no verdict, no "add him". */
+var AK={log:[],v:null,pq:''};
+var AK_NW=['no','one','two','three','four','five','six','seven'];
+function akSc(){return lvNow()==='scout';}
+function akN(x){return x==null||isNaN(x)?'-':String(Math.round(x*10)/10);}
+function akPl(p){return '<a class="pl ak-pl" data-noav="1" data-tpl="'+p.id+'">'+esc(p.n)+'</a>';}
+function akPlan(){return (typeof lkPlan==='function'&&D.gameplan)?lkPlan(D.gameplan):null;}
+function akWk(){
+  var R=ryNow(),N=null;try{N=(D.matchup&&!D.matchup.cats&&!D.matchup.solo)?muNowMine():null;}catch(e){}
+  var S=D.sb,mi=-1,g=null;try{mi=S&&S.games?muMine():-1;g=mi>=0?muG(S.games[mi],S):null;}catch(e){}
+  return {R:R,N:N,me:N?N.me:null,op:N?N.opp:null,pm:N?N.pm:null,po:N?N.po:null,pw:R.pw,nl:R.nl,al:g?g.al:null,bl:g?g.bl:null,gi:mi,opp:R.opp||(D.matchup&&D.matchup.opp_name)||'them'};
+}
+/* the opening line: the moment, in one or two short sentences (same reading as mvSit / ryNow) */
+function akOpener(){
+  var W=akWk(),R=W.R,sc=akSc(),M=D.matchup;
+  if(!M||M.solo||D.gameplan&&D.gameplan.no_matchup)return '<b>No matchup this week.</b> '+(sc?'The numbers are below.':'Ask me about your roster or next week.');
+  if(R.over){var S=mvSit(R.P);return '<b>'+esc(S?S.t:'This week is done')+'.</b> '+(sc?'The numbers are below.':'Ask me about your roster or next week.');}
+  var nT=W.nl===1?'one night left':(AK_NW[W.nl]||W.nl)+' nights left',a;
+  if(W.me!=null&&W.op!=null){var d=W.me-W.op;
+    a=d>=0.05?'You lead by '+akN(d)+' with '+nT+'.':d<=-0.05?'You trail by '+akN(-d)+' with '+nT+'.':'It\u2019s dead even with '+nT+'.';}
+  else a=W.pw!=null?'You\u2019re '+Math.round(W.pw*100)+'% to win with '+nT+'.':'This week, '+nT+'.';
+  if(sc)return '<b>'+a+'</b> Here are the numbers. Every call is yours.';
+  var b=W.pw==null?'Ask me anything below.':R.ml===0?'Your moves are all in, so it\u2019s on the lineup now.'
+    :W.pw>=0.85?'This roster should carry it home.':W.pw>=0.6?'It comes down to who plays.':W.pw>0.4?'It\u2019s a coin flip, so every call counts.':'You need a swing, so let\u2019s find one.';
+  return '<b>'+a+'</b> '+b;
+}
+/* ---------- the questions. q = Coach/Autopilot wording, qs = Scout wording (null: not asked on Scout) ---------- */
+var AKQ=[
+  {id:'add',q:'Who should I add?',qs:'Who\u2019s free with games left?'},
+  {id:'week',q:'How\u2019s my week looking?',qs:'How\u2019s my week looking?'},
+  {id:'hot',q:'Who\u2019s heating up?',qs:'Who\u2019s heating up?'},
+  {id:'goalie',q:'Who\u2019s in net tonight?',qs:'Who\u2019s in net tonight?'},
+  {id:'luck',q:'Sell high on anyone?',qs:'Any luck runs on my roster?'},
+  {id:'trade',q:'Who should I trade for?',qs:null},
+  {id:'thin',q:'Where\u2019s my team thin?',qs:'Where\u2019s my team thin?'},
+  {id:'ap',q:'What did Autopilot do today?',qs:null,auto:1}
+];
+function akQs(){var sc=akSc(),au=lvNow()==='auto';
+  return AKQ.filter(function(x){return (sc?x.qs:x.q)&&(!x.auto||au);}).map(function(x){return {id:x.id,q:sc?x.qs:x.q};});}
+function akQ(id){var o=akQs().filter(function(x){return x.id===id;})[0];return o?o.q:'';}
+/* ---------- answers: {v, cls, pill, note, why:[[tone,b,t]], risk, rows:[[name,sub,num]], rh, strip:[[n,label]], acts:[[label,attr,primary]], fu:[ids]} ---------- */
+function akAdd(){
+  var P=akPlan(),sc=akSc(),C=D.clock||{};
+  if(sc){
+    var L=(D.fas||[]).filter(function(p){return p.grp!=='G'&&!isInj(p)&&(p.gl||0)>0&&p.rec!=null&&(p.rgp||0)>=3;})
+      .sort(function(a,b){return b.rec-a.rec;}).slice(0,4);
+    var R=ryNow();
+    return {cls:'fact',note:'<b>Free agents with games left this week</b>, by points a game over the last 15 days in your league\u2019s scoring.',
+      rh:['Player','Pts/gm'],rows:L.map(function(p){return [akPl(p),[p.pos,p.tm,p.rl,(p.gl===1?'1 game':p.gl+' games')+' left'].filter(Boolean).map(esc).join(' \u00b7 '),f(p.rec,1)];}),
+      strip:[[R.ml!=null?R.ml:'\u221e','Moves left'],[R.nl,'Nights left'],[R.pw!=null?Math.round(R.pw*100)+'%':'-','Win chance']],fu:['hot','week']};
+  }
+  if(!P)return {v:'No plan yet',cls:'even',note:'Your game plan hasn\u2019t been built yet. Pull to refresh in a minute.'};
+  var ml=P.unlimited?null:P.moves_left;
+  if(!P.moves.length||ml===0){
+    var S=mvSit(P)||gpQuiet();
+    return {v:S.t,cls:'even',note:esc(S.s),strip:akSitStrip(P),fu:['hot','week']};
+  }
+  var m=P.moves[0],last=lastN(m.drop.n),g=m.gain||0,A=(m.why_add||[]),Dr=(m.why_drop||[]);
+  var when=(C.dates&&C.dates[m.t]===etToday())?'today':(tdDayWord(m.t)||dayShort(m.day)).replace(/^Tomorrow$/,'tomorrow');
+  var fill=A.filter(function(x){return /^Fills an empty|lineup spot you already fill/.test(x);})[0],
+      role=A.filter(function(x){return / is on the /.test(x);})[0],
+      lead=A.filter(function(x){return x!==fill&&x!==role&&!/left this week:|^Role change|^Ice time is /.test(x);})[0],why=[];
+  var gs=gpShort(m);
+  if(gs)why.push(['g',gs.charAt(0).toUpperCase()+gs.slice(1)+'.','']);
+  if(role)why.push(['g',role.replace(/^.*? is on the /,'On the ').replace(/\s*\([^)]*\)\.?$/,'.'),lead||'']);
+  else if(lead)why.push(['g',lead,'']);
+  if(Dr[0])why.push(['n',m.ir?'Why IR':'Why '+last,Dr[0]]);
+  var pa=P.matchup&&P.matchup.p_win_after,conf=cMode()?'':(m.close?'Close call':(g>=3?'Clear call':(g>=1.5?'Fairly sure':'Close call')));
+  var acts=[['See the move','data-akgo="moves/plan"',1]];
+  if(m.close&&m.close.id)acts.push(['Why not '+m.close.n+'?','data-akq="close"']);
+  var nm=P.moves.length>1?P.moves.length+' moves in your plan':'';
+  return {v:'Add '+m.add.n,cls:'good',pill:'<span class="rr-g good">'+gT(g)+' this week</span>',conf:conf,
+    sub:(m.ir?last+' to IR':'for '+last)+', '+when+(nm?' \u00b7 first of '+nm:''),why:why,risk:mvRisk(m),
+    strip:[[pa!=null?Math.round(pa*100)+'%':gT(g),pa!=null?'Win chance':'This week'],[m.ga!=null?m.ga+'\u2013'+(m.gd||0):'-','Games left'],[ml!=null?ml:'\u221e','Moves left']],
+    acts:acts,fu:['week','hot'],m:m};
+}
+function akSitStrip(P){var R=ryNow();return [[R.pw!=null?Math.round(R.pw*100)+'%':'-','Win chance'],[R.nl,'Nights left'],[R.ml!=null?R.ml:'\u221e','Moves left']];}
+function akClose(){
+  var P=akPlan(),m=P&&P.moves[0],c=m&&m.close;if(!c)return akAdd();
+  var q=ALL[c.id]||{id:c.id,n:c.n},a=ALL[m.add.id]||m.add;
+  var gap=c.gap!=null?(c.gap<0.05?'Dead even this week':f(c.gap,1)+' behind this week'):'';
+  return {v:lastN(m.add.n)+', by a nose',cls:'even',sub:gap,
+    note:esc(lastN(m.add.n))+' edges '+akPl(q)+esc(c.txt||'.'),
+    rh:['Last 15 days','Pts/gm'],rows:[[akPl(a),[a.pos,a.tm,a.rl].filter(Boolean).map(esc).join(' \u00b7 '),f(a.rec,1)],[akPl(q),[q.pos,q.tm,q.rl].filter(Boolean).map(esc).join(' \u00b7 '),f(q.rec,1)]],
+    acts:[['Compare them','data-akcmp="'+a.id+','+q.id+'"',1]],fu:['add','hot']};
+}
+function akWeek(){
+  var W=akWk(),R=W.R,sc=akSc(),M=D.matchup||{},pc=W.pw!=null?Math.round(W.pw*100):null;
+  if(!M||M.solo||(D.gameplan&&D.gameplan.no_matchup))return {v:'No matchup this week',cls:'even',note:'Nothing counts this week, so it\u2019s a good time to look ahead.',fu:['hot']};
+  var strip=[];
+  if(W.me!=null)strip.push([akN(W.me)+'\u2013'+akN(W.op),'Score now']);
+  if(!R.over&&W.pm!=null)strip.push([Math.round(W.pm)+'\u2013'+Math.round(W.po),'Projected']);
+  if(!R.over&&W.al!=null)strip.push([W.al+'\u2013'+W.bl,'Games left']);
+  if(pc!=null&&strip.length<3)strip.unshift([pc+'%','Win chance']);
+  var acts=W.gi>=0?[['Open the matchup','data-akmu="'+W.gi+'"',1]]:[];
+  if(R.over){var S=mvSit(R.P);return {v:S?S.t:'Week done',cls:W.me>W.op?'good':'even',note:S?esc(S.s):'',strip:strip,acts:acts,fu:['hot','thin']};}
+  var bw=sc?null:((D.brief&&D.brief.items)||[]).filter(function(x){return x.k==='week';})[0],why=[],risk='';
+  if(W.al!=null&&!bw){var gd=W.al-W.bl;
+    why.push(['g',gd>0?'You have '+gd+' more game'+(gd===1?'':'s')+' left than '+W.opp:gd<0?W.opp+' has '+(-gd)+' more game'+(gd===-1?'':'s')+' left':'Even on games left',W.al+' to '+W.bl+' over '+(W.nl===1?'the last night':'the last '+(AK_NW[W.nl]||W.nl)+' nights')+'.']);}
+  if(W.pm!=null){var pd=W.pm-W.po;why.push([pd>=0?'g':'n','Projected to finish '+(pd>=0?'ahead':'behind')+' by '+akN(Math.abs(pd)),'Your lineup\u2019s math for every game left, '+Math.round(W.pm)+' to '+Math.round(W.po)+'.']);}
+  if(sc)return {v:pc!=null?pc+'% to win':'This week',cls:'fact',why:why.map(function(x){return ['n',x[1],x[2]];}),strip:strip,acts:acts,fu:['add','goalie']};
+  var v=pc==null?'This week':pc>=85?'You\u2019re in control':pc>=60?'Leaning your way':pc>40?'Coin flip':pc>15?'Uphill, not over':'Long shot';
+  if(bw)why.unshift(['g',bw.b,bw.t]);
+  if(W.al!=null&&W.al<W.bl&&pc!=null&&pc<95)risk=W.opp+' has more games left, so one big night from them could flip it.';
+  else if(pc!=null&&pc<50)risk='A goalie win or a multi-point night tonight would swing this fast.';
+  return {v:v,cls:pc>=60?'good':pc>40?'even':'bad',pill:pc!=null?'<span class="rr-g'+(pc>=60?' good':pc<=40?' bad':'')+'">'+pc+'% to win</span>':'',
+    why:why.slice(0,3),risk:risk,strip:strip,acts:acts,fu:R.ml===0?['goalie','hot']:['add','goalie']};
+}
+function akHot(){
+  var sc=akSc(),L=(D.fas||[]).filter(function(p){return p.grp!=='G'&&!isInj(p)&&p.rec!=null&&(p.rgp||0)>=3&&p.ppg!=null&&p.rec>p.ppg;})
+    .sort(function(a,b){return b.rec-a.rec;}).slice(0,4);
+  if(!L.length)return {v:sc?'':'Nobody yet',cls:sc?'fact':'even',note:'No free agent is scoring clearly above his season pace right now.',fu:['add']};
+  var look=((D.brief&&D.brief.items)||[]).filter(function(x){return x.k==='look'&&x.id;})[0],lp=look&&ALL[look.id];
+  var rows=L.map(function(p){var s=[p.pos,p.tm,p.rl].filter(Boolean).map(esc);
+    if(p.tr!=null&&p.tr>=1)s.push('<span class="ak-up">ice time +'+f(p.tr,1)+'</span>');else if(p.g7!=null)s.push(p.g7+' games next 7');
+    return [akPl(p),s.join(' \u00b7 '),f(p.rec,1)+'<small>'+f(p.ppg,1)+'</small>'];});
+  var o={cls:sc?'fact':'good',rh:['Last 15 days','Pts/gm \u00b7 season'],rows:rows,fu:sc?['add','luck']:['add','luck']};
+  if(sc){o.note='<b>Free agents scoring above their season pace</b>, last 15 days in your league\u2019s scoring.';return o;}
+  if(lp){o.v='Worth a look: '+lastName(lp.n);o.note=esc(look.t);}
+  else{o.v=lastName(L[0].n)+' is hottest';o.note='Free agents scoring above their season pace. Hot runs cool off, so role and ice time matter more than the last week.';}
+  return o;
+}
+function akGoalie(){
+  var C=D.clock||{},fi=LK.first(),day=C.labels&&C.labels[fi],rows=[];
+  (D.goalies||[]).forEach(function(g){(g.rows||[]).forEach(function(r){if(r.day===day)rows.push({g:g.p,r:r});});});
+  rows.sort(function(a,b){return (b.r.sp||0)-(a.r.sp||0);});
+  var tw=C.dates&&C.dates[fi]===etToday()?'tonight':'on '+dayShort(day||'');
+  if(!rows.length)return {v:akSc()?'':'Your goalies are off '+tw,cls:akSc()?'fact':'even',note:akSc()?'<b>None of your goalies play '+tw+'.</b> Your skaters carry the night.':'Your skaters carry the night.',fu:['week','add']};
+  var on=rows.filter(function(x){return x.r.sure&&(x.r.sp||0)>0;});
+  return {v:akSc()?'':(on.length?(on.length===1?lastName(on[0].g.n)+' is confirmed':on.length+' confirmed starts'):'Nothing confirmed yet'),cls:akSc()?'fact':on.length?'good':'even',
+    note:akSc()?'<b>Your goalies '+tw+'</b>, with the chance each starts.':'Your goalies '+tw+'. Starts are usually confirmed the morning of the game.',
+    rh:['Goalie','Start'],rows:rows.map(function(x){var r=x.r,sp=Math.round((r.sp||0)*100);
+      return [akPl(x.g),(r.home?'vs ':'@ ')+esc(r.opp)+(r.time?' \u00b7 '+esc(r.time):'')+(r.p!=null?' \u00b7 '+Math.round(r.p*100)+'% to win':''),r.started?'Live':r.sure?(sp>0?'Yes':'No'):sp+'%'];}),
+    fu:['week','add']};
+}
+function akLuck(){
+  var sc=akSc(),L=[];(D.mine||[]).forEach(function(p){var t=luckTag(p,true);if(t)L.push([p,t]);});
+  L.sort(function(a,b){return (b[1].w==='Sell high')-(a[1].w==='Sell high');});
+  var rows=L.map(function(x){return [akPl(x[0]),'<span class="'+(x[1].good?'ak-up':'ak-dn')+'">'+esc(x[1].w)+'</span> \u00b7 '+esc(x[1].why),''];});
+  if(!L.length)return {v:sc?'':'Nobody to sell high',cls:sc?'fact':'even',note:'No one on your roster is scoring far above or below his chances (12+ games, 4+ goals of luck either way).',fu:['trade','hot'].filter(function(x){return !sc||x!=='trade';})};
+  var hot=L.filter(function(x){return x[1].w==='Sell high';})[0];
+  var o={cls:sc?'fact':'good',rows:rows,rh:['Player','Luck run'],fu:sc?['thin','hot']:['trade','thin']};
+  if(sc){o.note='<b>Players running well above or below their chances</b>: goals vs expected goals, and linemates\u2019 finishing with him on the ice.';return o;}
+  if(hot){o.v='Sell high: '+lastName(hot[0].n);o.note='His scoring is running ahead of his chances, so another manager may pay for the hot streak. Ask while it lasts.';
+    o.acts=[['Find a trade for him','data-aktf="'+hot[0].id+'"',1]];}
+  else{o.v='Hold, don\u2019t sell low';o.cls='even';o.note='Nobody is running hot, and the cold ones should pick up. Selling now would sell them short.';}
+  return o;
+}
+function akTrade(){
+  var best=null;
+  try{(D.teams||[]).forEach(function(t){if(t.me)return;var S=teamDeals(t),r=(S&&S.good||[])[0];
+    S&&S.good&&S.good.forEach(function(x){var k=x.sc+(x.c2>=0?0.4:0);if(!best||k>best.k)best={r:x,k:k};});});}catch(e){}
+  if(!best)return {v:'No deal worth it yet',cls:'even',note:'No trade clearly helps you without costing the other team too much. Rosters change every week, so I keep checking.',acts:[['Open the Trade lab','data-akgo="league/trade"',1]],fu:['luck','thin']};
+  var r=best.r,gn=r.get.map(function(p){return lastName(p.n);}).join(' and '),why=[];
+  why.push(['g','You get '+r.get.map(function(p){return p.n;}).join(' + '),r.get.map(function(p){return [p.pos,p.tm,p.rl&&rlTxt(p.rl)].filter(Boolean).join(' \u00b7 ');}).join('; ')]);
+  why.push(['n','You give '+r.give.map(function(p){return p.n;}).join(' + '),r.give.map(function(p){return [p.pos,p.tm,p.rl&&rlTxt(p.rl)].filter(Boolean).join(' \u00b7 ');}).join('; ')]);
+  if(needHelp(r))why.push(['g','Helps your '+NEED_W[teamNeeds().weak],'Your thinnest group in the league.']);
+  var risk='',gS=+((D.rules&&D.rules.lineup&&D.rules.lineup.G)||2),gIds=r.give.map(function(p){return p.id;});
+  if(r.give.some(function(p){return p.grp==='G';})&&(D.mine||[]).filter(function(p){return p.grp==='G'&&okP(p)&&gIds.indexOf(p.id)<0;}).length+r.get.filter(function(p){return p.grp==='G';}).length<gS)
+    risk='It leaves you one goalie short, so you\u2019d need to pick one up. If you\u2019d rather not stream goalies, skip it.';
+  r.get.forEach(function(p){var t=luckTag(p,false);if(t&&!t.good&&!risk)risk=lastName(p.n)+' has '+t.why;});
+  if(!risk&&r.c2<0)risk='It costs them about '+f(-r.c2,1)+' a week, so they may want a small sweetener.';
+  return {v:'Ask for '+gn,cls:'good',pill:'<span class="rr-g good">'+sgn(r.c1,1)+' pts a week</span>',sub:'from '+r.team.name+(r.c2>=0?' \u00b7 they\u2019d likely say yes':' \u00b7 leans your way'),
+    why:why,risk:risk,strip:[[sgn(r.c1,1),'You, a week'],[sgn(r.c2,1),'Them, a week'],[r.kind,'Deal']],
+    acts:[['Open in Trade lab','data-aklab="'+r.give.map(function(p){return p.id;}).join('+')+','+r.get.map(function(p){return p.id;}).join('+')+','+r.team.id+'"',1]],fu:['luck','thin']};
+}
+function akThin(){
+  var N=null;try{N=teamNeeds();}catch(e){}
+  if(!N)return {v:'',cls:'fact',note:'Couldn\u2019t rank the lineups right now.'};
+  var me=null;(D.teams||[]).forEach(function(t){if(t.me)me=t;});var n=(D.teams||[]).length,G=[['F','Forwards'],['D','Defense'],['G','Goalies']],rows=[];
+  G.forEach(function(x){var g=N.g[x[0]],rk=g&&me&&g.rk?g.rk[me.id]:null;rows.push([esc(x[1]),'Top '+NEED_N[x[0]]+' healthy, rest-of-season points a week',rk?cfgOrd(rk)+'<small>of '+n+'</small>':'-']);});
+  var sc=akSc(),o={cls:sc?'fact':'good',rh:['Group','League rank'],rows:rows,fu:sc?['luck','hot']:['trade','hot']};
+  if(sc){o.note='<b>Where your lineup ranks</b> in your league, group by group.';return o;}
+  if(N.weak){o.v={F:'Forwards are',D:'Defense is',G:'Goalies are'}[N.weak]+' thinnest';o.cls='even';o.note='That\u2019s where a trade helps most. The Trade finder can show only deals that make it better.';o.acts=[['Find deals that fix it','data-akgo="league/trade"',1]];}
+  else{o.v='No real hole';o.note='Every group ranks in the top half of your league, so trade for value, not need.';}
+  return o;
+}
+function akAp(){
+  var T=(CFG.ap&&CFG.ap.today)||[];
+  if(!T.length)return {v:'Nothing yet today',cls:'even',note:'Autopilot sets your lineup before each night\u2019s first game. What it does shows up here and on Today.',fu:['goalie','week']};
+  return {v:T.length===1?'One change today':T.length+' changes today',cls:'good',note:'You can still change any of it in '+pfN()+' until puck drop.',
+    rh:['Change','Time'],rows:T.slice().reverse().map(function(r){return [esc(r.what),'Set in '+pfN(),esc(lvApTime(r.at))];}),fu:['goalie','week']};
+}
+/* a player: who he is to you (yours, a free agent, someone else's) and the facts, with a call on Coach/Autopilot */
+function akPlayer(id){
+  var p=ALL[id];if(!p)return {v:'',cls:'fact',note:'Couldn\u2019t find that player.'};
+  var own=ownerTeam(p.id),mine=!!(own&&own.me),fa=!own,P=akPlan(),sc=akSc(),why=[],risk='',v='',cls='even',note='',acts=[];
+  var drop=P&&P.moves.filter(function(m){return m.drop&&m.drop.id===p.id;})[0],add=P&&P.moves.filter(function(m){return m.add&&m.add.id===p.id;})[0];
+  var lk=luckOf(p),inj=p.inj&&p.inj!=='ACTIVE';
+  if(p.rl&&p.grp!=='G')why.push(['n',(ltRole(p)||rlTxt(p.rl)).replace(/^./,function(c){return c.toUpperCase();})+(p.tm?' for '+p.tm:''),'']);
+  if(p.grp==='G'&&p.svp!=null)why.push(['n',f(p.svp,3).replace(/^0/,'')+' save % \u00b7 '+f(p.gaa,2)+' GAA',(p.sp!=null?Math.round(p.sp*100)+'% of starts expected':'')]);
+  if(p.toi5!=null&&p.tr!=null&&p.grp!=='G')why.push([p.tr>=1?'g':p.tr<=-1?'o':'n','Ice time '+f(p.toi5,1)+' min a night','Last 5 games, '+(Math.abs(p.tr)<0.3?'right at':sgn(p.tr,1)+' min vs')+' his season average.']);
+  if(lk)why.push([lk.hot?'o':'g',lk.hot?'Running hot':'Running cold',lk.why]);
+  if(inj)why.push(['o',injLabel(p.inj),retDays(p)!=null?'Due back in about '+retDays(p)+' day'+(retDays(p)===1?'':'s')+'.':'']);
+  var strip=[[f(p.rec,1),'Pts/gm, 15 days'],[f(p.ppg,1),'Season'],[p.g7!=null?p.g7:'-','Games next 7']];
+  if(!sc){
+    if(mine){
+      if(drop){v='Next to go';cls='bad';note='He\u2019s the drop in your plan, for '+akPl(ALL[drop.add.id]||drop.add)+', '+((tdDayWord(drop.t)||dayShort(drop.day)).replace(/^Tomorrow$/,'tomorrow'))+'.';
+        if(drop.why_drop&&drop.why_drop[0])why.unshift(['n','Why him',drop.why_drop[0]]);acts.push(['See the move','data-akgo="moves/plan"',1]);}
+      else if(inj){v='Hold for now';note='Injured players keep their value. Unless you need the spot this week, wait for news.';}
+      else if(lk&&lk.hot){v='Sell high';cls='good';note='He\u2019s scoring above his chances. Another manager may pay for the streak.';acts.push(['Find a trade for him','data-aktf="'+p.id+'"',1]);}
+      else if(lk){v='Hold, he\u2019s due';cls='good';note='His chances are better than his points. Selling now would sell low.';}
+      else if(p.tr!=null&&p.tr<=-1.5){v='Watch his minutes';note='His ice time is sliding. If it keeps going, he\u2019s a drop candidate.';}
+      else if(p.rec!=null&&p.ppg!=null&&p.rec>=p.ppg+0.4){v='Riding a hot run';cls='good';note='Keep him in your lineup while it lasts.';}
+      else{v='Keep him rolling';cls='good';note='Nothing in his role, minutes or luck says to move him.';}
+    }else if(fa){
+      var low=(D.mine||[]).filter(function(q){return q.grp===p.grp&&okP(q)&&q.out!=null;}).sort(function(a,b){return a.out-b.out;})[0];
+      var look=((D.brief&&D.brief.items)||[]).some(function(x){return x.k==='look'&&x.id===p.id;});
+      if(add){v='Add him '+((D.clock.dates[add.t]===etToday())?'today':(tdDayWord(add.t)||dayShort(add.day)).replace(/^Tomorrow$/,'tomorrow'));cls='good';
+        note='He\u2019s in your plan, for '+esc(lastN(add.drop.n))+'. '+gT(add.gain)+' this week.';acts.push(['See the move','data-akgo="moves/plan"',1]);}
+      else if(inj){v='Not while he\u2019s hurt';note='Check back once he\u2019s cleared.';}
+      else if(look||(low&&p.out!=null&&p.out>low.out+0.15&&(p.tr||0)>=0)){v='Worth a look';cls='good';
+        note=low?'He projects above '+akPl(low)+', your lowest '+(p.grp==='D'?'D':p.grp==='G'?'goalie':'forward')+' ('+f(p.out,1)+' to '+f(low.out,1)+' a game). Your call.':'Your call.';}
+      else{v='Not over who you have';note=low?'Your lowest '+(p.grp==='D'?'D':p.grp==='G'?'goalie':'forward')+', '+akPl(low)+', projects '+f(low.out,1)+' a game to his '+f(p.out,1)+'.':'';}
+    }else{
+      var t=luckTag(p,false);
+      if(t&&t.good){v='Buy low';cls='good';note='His chances are better than his points, so '+esc(own.name)+' may undervalue him.';}
+      else if(t){v='Running hot';note='His points are ahead of his chances. Paying for the streak is risky.';}
+      else{v='On '+own.name;note='Here\u2019s where he stands. See what a deal for him would take.';}
+      acts.push(['Find a trade for him','data-aktf="'+p.id+'"',1]);
+    }
+  }
+  if(sc)note='<b>'+esc(fa?'Free agent':mine?'On your team':'On '+own.name)+'</b> \u00b7 '+esc([p.pos,p.tm].filter(Boolean).join(' \u00b7 '))+(p.own!=null?' \u00b7 '+f(p.own,0)+'% rostered':'');
+  acts.push(['Player card','data-tpl="'+p.id+'"',!acts.length]);
+  return {v:sc?p.n:v,cls:sc?'fact pl':cls,sub:sc?'':p.n+' \u00b7 '+[p.pos,p.tm].join(' \u00b7 ')+(fa?' \u00b7 free agent':mine?'':' \u00b7 '+own.name),note:note,why:why,risk:risk,strip:strip,acts:acts,fu:['pick']};
+}
+function akAnswer(id){
+  try{
+    if(/^p:/.test(id))return akPlayer(+id.slice(2));
+    return ({add:akAdd,close:akClose,week:akWeek,hot:akHot,goalie:akGoalie,luck:akLuck,trade:akTrade,thin:akThin,ap:akAp}[id]||akWeek)();
+  }catch(e){if(window.console)console.warn('ask',id,e);return {v:'',cls:'fact',note:'I couldn\u2019t work that one out from today\u2019s numbers. Try again after the next update.'};}
+}
+function akAsked(id){if(/^p:/.test(id)){var p=ALL[+id.slice(2)];return p?(akSc()?'Tell me about '+lastName(p.n):'What\u2019s your read on '+lastName(p.n)+'?'):'';}
+  if(id==='close'){var P=akPlan(),m=P&&P.moves[0];return m&&m.close?'Why not '+m.close.n+'?':'';}
+  return akQ(id);}
+/* ---------- drawing ---------- */
+function akCard(a){
+  var h='<div class="ak-a rr-'+(a.cls||'even').split(' ')[0]+(/\bpl\b/.test(a.cls||'')?' ak-apl':'')+'"><div class="rr-h"><span class="rr-ic">'+RR_IC+'</span><span>Ryft</span>'+(a.conf?'<em>'+esc(a.conf)+'</em>':'')+'</div>';
+  if(a.v)h+='<div class="rr-v">'+esc(a.v)+'</div>';
+  if(a.pill||a.sub)h+='<div class="ak-pl1">'+(a.pill||'')+(a.sub?'<span>'+esc(a.sub)+'</span>':'')+'</div>';
+  if(a.note)h+='<p class="ak-n">'+a.note+'</p>';
+  if(a.why&&a.why.length){h+='<div class="ak-w">';a.why.forEach(function(w){h+='<div class="rr-l"><i class="rr-d '+(w[0]||'g')+'"></i><div><b>'+esc(w[1])+'</b>'+(w[2]?'<span>'+esc(w[2])+'</span>':'')+'</div></div>';});
+    if(a.risk)h+='<div class="rr-l rr-r"><i class="rr-d o"></i><div><b>What would change my mind</b><span>'+esc(a.risk)+'</span></div></div>';h+='</div>';}
+  else if(a.risk)h+='<div class="ak-w"><div class="rr-l rr-r"><i class="rr-d o"></i><div><b>What would change my mind</b><span>'+esc(a.risk)+'</span></div></div></div>';
+  if(a.rows&&a.rows.length){h+='<div class="ak-t">'+(a.rh?'<div class="ak-th"><span>'+esc(a.rh[0])+'</span><span>'+esc(a.rh[1])+'</span></div>':'');
+    a.rows.forEach(function(r){h+='<div class="ak-tr"><div><b>'+r[0]+'</b>'+(r[1]?'<span>'+r[1]+'</span>':'')+'</div>'+(r[2]!==''?'<em>'+r[2]+'</em>':'')+'</div>';});h+='</div>';}
+  if(a.strip&&a.strip.length)h+='<div class="ak-s">'+a.strip.map(function(s){return '<div><b'+(String(s[0]).length>7?' class="sm"':'')+'>'+esc(String(s[0]))+'</b><span>'+esc(s[1])+'</span></div>';}).join('')+'</div>';
+  if(a.acts&&a.acts.length)h+='<div class="ak-ac">'+a.acts.map(function(x){return '<button type="button" class="'+(x[2]?'ak-b1':'ak-b2')+'" '+x[1]+'>'+esc(x[0])+'</button>';}).join('')+'</div>';
+  return h+'<div class="ak-ft">'+(akSc()?'Facts only \u00b7 ':'From your league\u2019s numbers \u00b7 ')+'updated '+esc(String(D.updated||'').replace(/^.*?,\s*/,''))+'</div></div>';
+}
+function akFu(ids,asked){
+  var seen={};asked.forEach(function(x){seen[x]=1;});
+  var o=(ids||[]).filter(function(x){return x==='pick'||(!seen[x]&&akAsked(x));}).slice(0,2);
+  if(!o.length)return '';
+  return '<div class="ak-fu">'+o.map(function(x){return x==='pick'?'<button type="button" class="ak-c ak-cpk" data-akpick="1">'+SF.players+'Another player</button>':'<button type="button" class="ak-c" data-akq="'+x+'">'+esc(akAsked(x))+'</button>';}).join('')+'</div>';
+}
+function akTurn(e,i,asked){
+  return '<div class="ak-turn" data-i="'+i+'"><div class="ak-u"><span>'+esc(e.q)+'</span></div>'+akCard(e.a)+akFu(e.a.fu,asked)+'</div>';
+}
+function akChips(){
+  var qs=akQs(),asked=AK.log.map(function(e){return e.id;});
+  return '<button type="button" class="ak-c ak-cpk" data-akpick="1">'+SF.players+'A player\u2026</button>'
+    +qs.filter(function(x){return asked.slice(-1)[0]!==x.id;}).map(function(x){return '<button type="button" class="ak-c" data-akq="'+x.id+'">'+esc(x.q)+'</button>';}).join('');
+}
+function akStart(){
+  /* before the first question: the questions as one tidy list, so the sheet never opens on an empty chat */
+  var IC={add:SF.plus,week:SF.chart,hot:SF.up,goalie:SF.clock,luck:SF.goals,trade:SF.swap,thin:SF.roster,ap:SF.check};
+  return '<div class="ak-st"><div class="grp">'+akQs().map(function(x){return '<button type="button" class="row" data-akq="'+x.id+'"><span class="ric">'+(IC[x.id]||SF.chev)+'</span><div class="row-m"><div class="row-t">'+esc(x.q)+'</div></div><span class="rchev">'+SF.chev+'</span></button>';}).join('')
+    +'<button type="button" class="row" data-akpick="1"><span class="ric">'+SF.person+'</span><div class="row-m"><div class="row-t">Ask about a player</div></div><span class="rchev">'+SF.chev+'</span></button></div></div>';
+}
+function akHtml(){
+  var sc=akSc(),asked=[],log='';
+  AK.log.forEach(function(e,i){log+=akTurn(e,i,asked.slice());asked.push(e.id);});
+  return '<div class="mhead ak-hd"><span class="rr-ic ak-orb">'+RR_IC+'</span><div class="pc-id"><b>Ask Ryft</b><span class="muted">'+(sc?'Facts only. Every call is yours':'Your assistant')+'</span></div><button class="x" id="mx">&times;</button></div>'
+    +'<div class="ak"><p class="ak-op">'+akOpener()+'</p><div class="ak-log">'+log+'</div>'+(AK.log.length?'':akStart())+'<div class="ak-pk" hidden></div></div>'
+    +'<div class="ak-tray'+(AK.log.length?'':' off')+'"><div class="ak-cs">'+akChips()+'</div></div>';
+}
+function akOpen(){
+  if(AK.v!==D.v){AK.log=[];AK.v=D.v;}
+  var bx=sheetShow(akHtml());if(!bx)return;
+  bx.classList.add('ak-box');
+  if(typeof hap==='function')hap('sel');
+  if(AK.log.length)requestAnimationFrame(function(){var t=bx.querySelector('.ak-turn:last-child');if(t)bx.scrollTop=Math.max(0,t.offsetTop-akTop(bx));});
+}
+/* how far down the sticky header reaches, so a new question lands just under it */
+function akTop(bx){var h=bx.querySelector('.ak-hd'),g=bx.querySelector('.grab');return (h?h.offsetHeight:90)+(g?g.offsetHeight:0)+20-18;}
+function akBox(){return document.querySelector('#modal.open .ak-box');}
+function akAsk(id){
+  var bx=akBox();if(!bx)return;
+  var q=akAsked(id);if(!q)return;
+  var a=akAnswer(id),asked=AK.log.map(function(e){return e.id;}),i=AK.log.length;
+  AK.log.push({id:id,q:q,a:a});
+  var lg=bx.querySelector('.ak-log'),st=bx.querySelector('.ak-st'),pk=bx.querySelector('.ak-pk'),tr=bx.querySelector('.ak-tray');
+  if(st)st.remove();if(pk){pk.hidden=true;pk.innerHTML='';}
+  /* the follow-ups under the last answer step aside; the new turn takes their place */
+  [].forEach.call(lg.querySelectorAll('.ak-fu'),function(x){x.remove();});
+  var w=document.createElement('div');w.innerHTML=akTurn({q:q,a:a},i,asked);var t=w.firstChild;
+  if(!RM)t.classList.add('ak-in');
+  lg.appendChild(t);
+  if(tr){tr.classList.remove('off');tr.querySelector('.ak-cs').innerHTML=akChips();tr.querySelector('.ak-cs').scrollLeft=0;}
+  if(typeof hap==='function')hap('sel');
+  var y=Math.max(0,t.offsetTop-akTop(bx));
+  try{bx.scrollTo({top:y,behavior:RM?'auto':'smooth'});}catch(e){bx.scrollTop=y;}
+}
+/* "A player...": your roster first, then type any name */
+function akPickHtml(){
+  var q=AK.pq.trim().toLowerCase(),L;
+  if(q.length>=2)L=Object.keys(ALL).map(function(k){return ALL[k];}).filter(function(p){return p&&p.n&&p.n.toLowerCase().indexOf(q)>=0;})
+    .sort(function(a,b){var ao=ownerTeam(a.id),bo=ownerTeam(b.id);return ((bo&&bo.me)?1:0)-((ao&&ao.me)?1:0)||(b.own||0)-(a.own||0);}).slice(0,6);
+  else L=(D.mine||[]).slice().sort(function(a,b){return (b.out||0)-(a.out||0);});
+  return '<div class="ak-pkr"><div class="ak-pin">'+SF.players+'<input type="search" id="akPq" placeholder="Any player" autocomplete="off" autocapitalize="words" value="'+esc(AK.pq)+'"></div>'
+    +'<div class="ak-pkh">'+(q.length>=2?'Players':'Your team')+'</div><div class="ak-pks">'
+    +L.map(function(p){var o=ownerTeam(p.id);return '<button type="button" class="ak-c ak-cp" data-akp="'+p.id+'">'+esc(q.length>=2?p.n:lastName(p.n))+(q.length>=2?'<small>'+esc([p.pos,p.tm,o?(o.me?'yours':''):'FA'].filter(Boolean).join(' \u00b7 '))+'</small>':'')+'</button>';}).join('')
+    +(L.length?'':'<span class="ak-none">No player by that name</span>')+'</div></div>';
+}
+function akPick(){
+  var bx=akBox();if(!bx)return;var pk=bx.querySelector('.ak-pk');if(!pk)return;
+  AK.pq='';pk.innerHTML=akPickHtml();pk.hidden=false;
+  if(!RM){pk.classList.remove('ak-in');void pk.offsetWidth;pk.classList.add('ak-in');}
+  var y=Math.max(0,pk.offsetTop-akTop(bx));try{bx.scrollTo({top:y,behavior:RM?'auto':'smooth'});}catch(e){bx.scrollTop=y;}
+}
+function akGo(fn){sheetCloseNow();fn();}
+document.addEventListener('input',function(e){var t=e.target;if(!t||t.id!=='akPq')return;AK.pq=t.value;
+  var pk=t.closest('.ak-pk');if(!pk)return;var w=document.createElement('div');w.innerHTML=akPickHtml();
+  var a=pk.querySelector('.ak-pks'),b=w.querySelector('.ak-pks'),h=pk.querySelector('.ak-pkh');if(a&&b)a.innerHTML=b.innerHTML;if(h)h.textContent=w.querySelector('.ak-pkh').textContent;});
+document.addEventListener('click',function(e){var t=e.target;if(!t||!t.closest)return;
+  if(t.closest('#akbtn')){akOpen();return;}
+  if(!t.closest('.ak-box'))return;
+  var b=t.closest('[data-akq]');if(b){akAsk(b.getAttribute('data-akq'));return;}
+  if(t.closest('[data-akpick]')){akPick();return;}
+  b=t.closest('[data-akp]');if(b){var inp=document.getElementById('akPq');if(inp)inp.blur();akAsk('p:'+b.getAttribute('data-akp'));return;}
+  b=t.closest('[data-akgo]');if(b){var g=b.getAttribute('data-akgo');akGo(function(){showTab(g);});return;}
+  b=t.closest('[data-akmu]');if(b){var gi=+b.getAttribute('data-akmu');shOver(function(){muOpen(gi);});return;}
+  b=t.closest('[data-akcmp]');if(b){var ids=b.getAttribute('data-akcmp').split(',');if(ALL[ids[0]]&&ALL[ids[1]])cmpOpen(ALL[ids[0]],ALL[ids[1]]);return;}
+  b=t.closest('[data-aklab]');if(b){var pr=b.getAttribute('data-aklab').split(',');akGo(function(){showTab('league/trade');setTimeout(function(){openInLab(pr[0].split('+').map(Number),pr[1].split('+').map(Number),+pr[2]);},60);});return;}
+  b=t.closest('[data-aktf]');if(b){var id=+b.getAttribute('data-aktf');akGo(function(){showTab('league/trade');setTimeout(function(){
+    if(TF.mode==='t')tfMode('p');TF.id=id;TF.q='';var qi=$('#finderQ');if(qi)qi.value='';finderRender();var c=$('#finderOut');if(c&&c.scrollIntoView)c.scrollIntoView({behavior:'smooth',block:'start'});},60);});return;}
+});
 function bfHtml(){
   var I=bfItems();if(!I.length||!bfShown())return '';
   var at=D.brief.at?'As of '+etTime(D.brief.at):'';
