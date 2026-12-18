@@ -15,6 +15,9 @@ None when nothing specific stands out; the caller keeps its plain role line then
 
 Facts come from the game logs (gamelog.py: every played game with ice time) and the current lines (roles.py).
 Nothing here changes which player is dropped; it only says why.
+
+The add side gets the same treatment (user, 2026-12-18, "sure" to giving Why add the same): add_story(p) leads with a
+teammate going out and him moving up, his ice time climbing, or a hot run.
 """
 from datetime import datetime
 
@@ -151,3 +154,57 @@ def story(p):
         return f"He has cooled off: {rec:.2f} pts a game over the last 15 days, against {ppg:.2f} on the season."
     return None
 
+
+
+BAD = ("OUT", "INJURY_RESERVE", "SUSPENSION")
+
+
+def went_out(p):
+    """The teammate in his position who most recently went out hurt (still out, last game within RECENT_MS):
+    (name, last game ms) or None."""
+    now = STATE["now"]
+    best = None
+    for tid, w in STATE["who"].items():
+        if tid == str(p.get("id")) or w[1] != p.get("tm") or w[2] != p.get("grp") or len(w) < 5 or w[3] not in BAD:
+            continue
+        rows = STATE["logs"].get(tid) or []
+        if rows and now and now - rows[0][0] <= RECENT_MS and (best is None or rows[0][0] > best[1]):
+            best = (w[0], rows[0][0])
+    return best
+
+
+def add_story(p):
+    """The most specific reason to add this skater, or None. Never says "is on the" or ends in brackets: the move card
+    (app.js mvRead) rewrites the plain role line by those patterns."""
+    if p.get("grp") not in ("F", "D"):
+        return None
+    me, rows = _last(p.get("n")), STATE["logs"].get(str(p.get("id"))) or []
+    ev, pp = p.get("ev"), p.get("ppu") or 0
+    role = " and ".join(([R.TIER[ev]] if ev in R.TIER else []) + ([f"PP{pp}"] if pp else [])) or None
+    the = (" the " if ev in R.TIER else " ") + (role or "")
+    out = went_out(p)
+    if out and role:
+        n, at = out
+        since, before = [r for r in rows if r[0] > at], [r for r in rows if r[0] <= at][:5]
+        a, b = _toi(since), _toi(before)
+        if a is not None and b is not None and a - b >= TOI_FALL:
+            return (f"{_last(n)} went out {_day(at)} and {me} moved up to{the}. "
+                    f"{a:.1f} min a night since, up from {b:.1f}.")
+        if not since and R.is_top(p.get("grp"), ev, pp):
+            return f"With {_last(n)} out since {_day(at)}, {me} has moved onto{the}."
+    if len(rows) >= 5:
+        a, b = _toi(rows[:3]), _toi(rows[3:8])
+        if a is not None and b is not None and a - b >= TREND_FALL:
+            return f"His ice time is climbing: {a:.1f} min a night over his last 3 games, up from {b:.1f}."
+    if p.get("tr") is not None and p["tr"] >= TREND_FALL and p.get("toi5") is not None:
+        return f"His ice time is climbing: {p['toi5']:.1f} min a night over his last 5 games, {p['tr']:+.1f} on his season."
+    try:
+        import league as L
+        cats = L.cats()
+    except Exception:
+        cats = False
+    rec, ppg = p.get("rec"), p.get("ppg")
+    if (not cats and rec is not None and ppg is not None and (p.get("rgp") or 0) >= 4
+            and rec >= ppg + COLD_GAP):
+        return f"He's heating up: {rec:.2f} pts a game over the last 15 days, against {ppg:.2f} on the season."
+    return None

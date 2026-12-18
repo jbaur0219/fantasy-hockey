@@ -468,6 +468,11 @@ def _fill(entries, x, y, t, ndays):
 def _why_add(x, entries, y, t, ndays, days, game, standings):
     p = x["p"]
     games = sum(1 for i in range(t, ndays) if x["v"][i] > 0)
+    try:                                       # the specific story first (dropwhy.add_story, user 2026-12-18)
+        import dropwhy as DW
+        story = DW.add_story(p)
+    except Exception:
+        story = None
     if p["grp"] == "G":
         out = [f"{p['n']} ({p['tm']}) starts about {int(round((p.get('sp') or 0) * 100))}% of his team's games."]
     else:
@@ -477,6 +482,8 @@ def _why_add(x, entries, y, t, ndays, days, game, standings):
     out.append(f"{games} game{'s' if games != 1 else ''} left this week: {_opps(p, t, ndays, days, game, standings)}.")
     if p.get("tr") is not None and p.get("toi5") is not None:
         out.append(f"Ice time is {p['toi5']:.1f} min over his last 5 games ({p['tr']:+.1f} vs his season average).")
+    if story:
+        out.insert(0, story)
     play, fill = _fill(entries, x, y, t, ndays)
     if fill:
         out.append(f"Fills an empty {x['grp']} lineup slot on {fill} of the {play} days he plays.")
