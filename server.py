@@ -2518,7 +2518,7 @@ def league_teams(include_me=False):
 
 # Reachable without signing in even when AUTH=1: the sign-in page and its API, plus what iOS needs to put the app on the
 # home screen (manifest, icons, service worker). None of these carry league data.
-OPEN_PATHS = {"/health", "/record", "/api/record", "/login", "/join", "/api/login", "/api/signup", "/api/logout", "/api/me", "/manifest.webmanifest", "/sw.js",
+OPEN_PATHS = {"/health", "/record", "/api/record", "/privacy", "/login", "/join", "/api/login", "/api/signup", "/api/logout", "/api/me", "/manifest.webmanifest", "/sw.js",
               "/icon.svg", "/handoff"}
 # The iPhone app (native/): its screens are bundled in the app and served from this origin, and it signs in with a token
 # it keeps (Authorization: Bearer), never a cookie. Only these origins get CORS answers. Another app's web view can't
@@ -3004,6 +3004,9 @@ class Handler(BaseHTTPRequestHandler):
             if path == "/api/record":
                 return self.json(S)
             return self.send(200, TR.page(S).encode(), "text/html; charset=utf-8", {"Cache-Control": "no-cache"})
+        if path == "/privacy":                      # privacy policy (privacy.py): public, App Store Connect links it
+            import privacy
+            return self.send(200, privacy.page().encode(), "text/html; charset=utf-8", {"Cache-Control": "no-cache"})
         if path == "/connect/espn":                 # Connect ESPN (espn_link.py): works signed out with a connect token
             return self.send(200, ELM.CONNECT_PAGE.encode(), "text/html; charset=utf-8", {"Cache-Control": "no-store"})
         if path in ("/api/connect/espn", "/api/connect/espn/teams"):
