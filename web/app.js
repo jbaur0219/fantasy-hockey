@@ -4249,45 +4249,116 @@ function trInto(e,cap){   /* bring a page element up to just under the nav bar, 
   if(r.top>=96&&r.top+h<=vh-250)return;
   window.scrollTo({top:Math.max(0,(window.pageYOffset||0)+r.top-108),behavior:RM?'auto':'smooth'});
 }
+/* Ryft's voice (user, 2026-12-18: "make the tutorial a whole personal ryft thing"): Coach and Autopilot hear what Ryft
+   does for them ("I watch this all week"); Scout, for diehards who make every call, hears where the numbers are. */
+function trL(sc,co){return function(e){var v=hlLevel()==='scout'?sc:co;return typeof v==='function'?v(e):v;};}
 function trSteps(){
   var pf=pfN();
   var mvKey=function(e){var k=e&&e.getAttribute('data-exp'),x=k&&document.getElementById('x-'+k);return x;};
+  var mt=function(e){return e.hasAttribute('data-mu');};
   return [
     {hero:'hi'},
+    {hero:'lvl'},
+    {hero:'brief',need:function(){var a=cfgAlerts();return a==='On'||a==='Off';}},
     {el:function(){return trQ('#s-today-main section.sb');},pre:trTop,cap:300,
-     tap:function(e){return e.hasAttribute('data-mu');},
-     t:'Your matchup, live',s:function(e){return e.hasAttribute('data-mu')?'Win odds move with every goal. Tap it.':'It moves with every goal, all week.';},
+     tap:mt,
+     t:trL('Your matchup, in full','I watch this all week'),
+     s:trL(function(e){return mt(e)?'Every player’s points by day, live. Tap it.':'Every player’s points by day, live.';},
+           function(e){return mt(e)?'Your odds move with every goal. Tap it.':'Your odds move with every goal.';}),
      done:trSheet},
     {need:trSheet,el:function(){return trQ('#modal .box');},free:1,pos:'bottom',pad:0,
      t:'Every player, every day',s:'Swipe down to close.',done:trSheetGone,next:function(){closeModal();}},
     {el:function(){return trQ('#tdSec')||trQ('#s-today-main [data-ut="Today"] .sec');},cap:280,
      pre:function(e){if(UI.view!=='today')showTab('today');trInto(e,280);},
-     t:'Your daily to-do',s:'Everything worth doing before puck drop. Check it off as you go.'},
+     t:trL('Your daily to-do','Your list for today'),
+     s:trL('Everything worth a look before puck drop. Check it off as you go.','Everything I’d do before puck drop. Check it off as you go.')},
     {el:function(){return trQ('#bn-moves');},pre:trTop,pad:3,tap:1,
-     t:'Your game plan',s:'Tap Moves.',done:function(){return UI.view==='moves';}},
+     t:trL('Your pickups','Who I’d add'),s:'Tap Moves.',done:function(){return UI.view==='moves';}},
     {el:function(){return trQ('#s-moves-plan .gpr');},pre:function(e){trInto(e);},tap:1,row:1,plus:mvKey,
-     t:'The best pickups, ranked',s:'Who to add, who to drop. Tap one to see why.',
-     then:{t:'That’s the why',s:'Make the move in '+pf+', then check it off.'}},
+     t:trL('Pickups, ranked by points','Ranked, with my reasons'),s:trL('Tap one for the numbers behind it.','Tap one to see why.'),
+     then:{t:trL('The numbers behind it','That’s my why'),s:trL('Make it in '+pf+' if you agree.','Make the move in '+pf+', then check it off.')}},
     {need:function(){return !trQ('#s-moves-plan .gpr');},el:function(){return trQ('#s-moves-plan [data-ut="This week\'s moves"]');},cap:260,
      pre:function(e){if(UI.view!=='moves')showTab('moves/plan');trInto(e,260);},
-     t:'The best pickups, ranked',s:'Your moves land here the moment they’re worth it.'},
+     t:trL('Your pickups','Who I’d add'),s:trL('Pickups land here the moment they’re worth it.','My moves land here the moment they’re worth it.')},
     {el:function(){return trQ('#bn-league');},pre:trTop,pad:3,tap:1,
-     t:'Trades that work',s:'Tap League.',done:function(){return UI.view==='league';}},
+     t:trL('Trades, by the numbers','Deals I’d take'),s:'Tap League.',done:function(){return UI.view==='league';}},
     {need:function(){return UI.view!=='league'||UI.sub.league!=='trade';},el:function(){return trQ('#snav [data-go="league/trade"]');},pre:trTop,pad:2,tap:1,
-     t:'Trades that work',s:'Now tap Trade lab.',done:function(){return UI.view==='league'&&UI.sub.league==='trade';}},
+     t:trL('Trades, by the numbers','Deals I’d take'),s:'Now tap Trade lab.',done:function(){return UI.view==='league'&&UI.sub.league==='trade';}},
     {el:function(){return trQ('#s-league-trade [data-ut="Trade finder"]');},cap:300,pre:function(e){trInto(e,300);},
-     t:'Deals they’ll say yes to',s:'Trades that help you and that they’d actually accept.'},
+     t:trL('Every deal that fits','Deals they’ll say yes to'),s:trL('What each trade does to both teams’ points.','Only ones that help you and they’d actually accept.')},
     {el:function(){return trQ('#bn-players');},pad:3,
      t:'Find anyone',s:'Every free agent and ranking, one tap away.'},
     {hero:'end'}
   ];
+}
+var TR_HRS=[8,9,11,12];
+function trHasBrief(){var a=cfgAlerts();return a==='On'||a==='Off';}
+function trEndLine(){
+  var l=hlLevel(),pr=CFG.apr,hr=(cfgAlerts()==='On'||TR.al)&&pr&&pr.hour!=null?' Your brief comes at '+pzHour(pr.hour)+'.':'';
+  return (l==='scout'?'Scout mode. Every number is yours to dig into, and every call is yours.'
+    :l==='auto'?'Autopilot is on. I’ll set your lineup each day; adds and drops wait for you.'
+    :'Coach mode. I’ll flag anything worth a move. You make the calls.')+hr;
+}
+/* Help levels (user, 2026-12-17/18: Scout for diehards who want every stat and chart and no advice, Coach = the app as it
+   is, Autopilot = Coach + the daily lineup switch). Picked in the welcome tour and in Settings > Your assistant; kept on
+   the phone (fh_lvl). Autopilot's own switch on the server stays the truth for 'auto'. */
+function hlOpts(){return [
+  ['scout','Scout','All the stats and charts. You make every call.','#5e5ce6',SF_LV.scout],
+  ['coach','Coach','I tell you what I’d do, and why.','var(--grad)',SF_LV.coach],
+  ['auto','Autopilot','Coach, plus I set your lineup every day.','#34c759',SF_LV.auto]];}
+var SF_LV={
+  scout:'<svg viewBox="0 0 24 24"><path d="M4 19V11M10 19V5M16 19v-6M22 19H2"/></svg>',
+  coach:'<svg viewBox="0 0 24 24"><path d="M12 3l2.6 5.6 6 .7-4.5 4.1 1.2 6L12 16.4 6.7 19.4l1.2-6L3.4 9.3l6-.7z"/></svg>',
+  auto:'<svg viewBox="0 0 24 24"><path d="M5 12a7 7 0 0 1 12-5l2 2M19 12a7 7 0 0 1-12 5l-2-2M19 4v5h-5M5 20v-5h5"/></svg>'};
+function hlLevel(){
+  var v='';try{v=localStorage.getItem('fh_lvl')||'';}catch(e){}
+  if(CFG.ap){if(CFG.ap.on)return 'auto';if(v==='auto')return 'coach';}
+  return v==='scout'||v==='auto'?v:'coach';
+}
+function hlName(l){return {scout:'Scout',coach:'Coach',auto:'Autopilot'}[l||hlLevel()];}
+function hlApCan(){return !!(CFG.ap&&CFG.ap.can);}
+function hlApLoad(){if(CFG.ap)return;
+  fetch('/api/autopilot',{cache:'no-store',credentials:'same-origin'}).then(function(r){return r.ok?r.json():null;}).then(function(j){if(j)CFG.ap=j;}).catch(function(){});
+  if(!CFG.apr)fetch('/api/alerts/prefs',{cache:'no-store',credentials:'same-origin'}).then(function(r){return r.ok?r.json():null;}).then(function(j){if(j)CFG.apr=j;}).catch(function(){});}
+function hlSet(l,cb){
+  var was=hlLevel();try{localStorage.setItem('fh_lvl',l);}catch(e){}
+  var want=l==='auto';
+  if(!CFG.ap||(!!CFG.ap.on===want)||(want&&!CFG.ap.can)){if(cb)cb(true);return;}
+  fetch('/api/autopilot',{method:'POST',credentials:'same-origin',headers:{'Content-Type':'application/json'},body:JSON.stringify({on:want})})
+    .then(function(r){return r.json().catch(function(){return {ok:false,error:'The server didn’t answer properly.'};});})
+    .then(function(j){if(j&&j.ok)CFG.ap=j;else try{localStorage.setItem('fh_lvl',was);}catch(e){}if(cb)cb(!!(j&&j.ok),j&&j.error);})
+    .catch(function(){try{localStorage.setItem('fh_lvl',was);}catch(e){}if(cb)cb(false,'No connection.');});
+}
+function hlHour(h){
+  if(h==null||(CFG.apr&&CFG.apr.hour===h))return;
+  CFG.apr=Object.assign({},CFG.apr||{},{hour:h});
+  fetch('/api/alerts/prefs',{method:'POST',credentials:'same-origin',headers:{'Content-Type':'application/json'},body:JSON.stringify({hour:h})})
+    .then(function(r){return r.json();}).then(function(j){if(j&&j.ok)CFG.apr={promo:j.promo,hour:j.hour};}).catch(function(){});
+}
+/* Turn on alerts from a tap (the tour's brief step). On iPhone Safari the permission prompt only shows from a real tap,
+   so it is asked first, before anything waits on the network. Resolves true once this phone gets alerts. */
+function alertsAsk(){
+  if(NATIVE)return RYFT.push.ask().then(function(ok){if(ok){appBox('');try{RYFT.push.link();}catch(e){}}return !!ok;}).catch(function(){return false;});
+  if(!(('serviceWorker' in navigator)&&('PushManager' in window)&&('Notification' in window)))return Promise.resolve(false);
+  return Notification.requestPermission().then(function(p){
+    if(p!=='granted')return false;
+    var ready=Promise.race([navigator.serviceWorker.ready,new Promise(function(r,j){setTimeout(function(){j(new Error('no service worker'));},8000);})]);
+    return ready.then(function(reg){return appServerKey().then(function(k){
+      return reg.pushManager.getSubscription().then(function(sub){
+        return sub||reg.pushManager.subscribe({userVisibleOnly:true,applicationServerKey:appB64(k||APPKEY)});
+      }).then(function(sub){
+        if(!k)return true;
+        return fetch('api/subscribe',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(sub)}).then(function(){return true;});
+      });
+    });}).then(function(ok){appBox('');return ok;});
+  }).catch(function(){return false;});
 }
 var TR_ARW='<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 12h13M13 6l6 6-6 6"/></svg>';
 function trV(x,e){return typeof x==='function'?x(e):x;}
 function tourShow(){
   if(TR.open||!document.body)return;
   if(trSheet()&&typeof sheetCloseNow==='function')sheetCloseNow();
-  TR.open=true;TR.i=-1;TR.st=null;TR.e=null;TR.busy=0;TR.steps=trSteps();TR.tok++;
+  TR.open=true;TR.i=-1;TR.lv=null;TR.hr=null;TR.al=0;hlApLoad();TR.st=null;TR.e=null;TR.busy=0;TR.steps=trSteps();TR.tok++;
   TR.ctx=null;TR.cur=null;TR.key=null;TR.a=null;TR.t0=0;TR.tipY=null;TR.tipKey=0;TR.tipK=-1;TR.tpk=TR.rk=TR.blk=null;TR.ringOn=TR.up=null;TR.pg=0;TR.radE=null;
   if(UI.view!=='today')showTab('today');window.scrollTo(0,0);
   var el=document.createElement('div');el.id='tour';el.className='tq';el.setAttribute('role','dialog');el.setAttribute('aria-modal','true');el.setAttribute('aria-label','Quick tour');
@@ -4331,23 +4402,38 @@ function trTip(s,e,again){
   var root=document.getElementById('tour');if(!root)return;
   var tip=root.querySelector('.tq-tip'),h='',tap=!s.hero&&!!trV(s.tap,e)&&!again;
   TR.tap=tap;
+  var dots=function(k){return '<div class="tq-dots">'+[0,1,2].filter(function(j){return j!==2||trHasBrief();}).map(function(j){return '<i'+(j===k?' class="on"':'')+'></i>';}).join('')+'</div>';};
   if(s.hero==='hi'){
-    var me={};try{me=todayTeam(true)||{};}catch(_){}var hu=teamHue(me);
-    h='<div class="tq-hero"><div class="tq-badge" style="--h:'+hu+'"><div class="mono" style="--h:'+hu+'">'+esc(initials(D.me))+muImg(me)+'</div></div>'
-      +'<div class="tq-ht">Let’s win your week</div><div class="tq-hs">A 30-second tour of '+esc(D.me||'your team')+'. Tap along.</div>'
-      +'<button type="button" class="tq-go" data-tq="next">Show me'+TR_ARW+'</button><button type="button" class="tq-lnk" data-tq="skip">Not now</button></div>';
+    var fn=pzFirst(pzName());
+    h='<div class="tq-hero">'+dots(0)+'<div class="tq-mark"><img src="'+apIconSrc(AP.icon)+'" alt=""></div>'
+      +'<div class="tq-ht">'+(fn?'Hi '+esc(fn)+'. ':'')+'I’m Ryft.</div><div class="tq-hs">I run the numbers on '+esc(D.me||'your team')+' every day. First, how do you like to play?</div>'
+      +'<button type="button" class="tq-go" data-tq="next">Let’s set me up'+TR_ARW+'</button><button type="button" class="tq-lnk" data-tq="skip">Not now</button></div>';
+  }else if(s.hero==='lvl'){
+    if(!TR.lv)TR.lv=hlLevel();
+    h='<div class="tq-hero">'+dots(1)+'<div class="tq-ht sm">How much should I help?</div><div class="tq-hs">Change it anytime in Settings.</div>'
+      +'<div class="tq-opts">'+hlOpts().map(function(o){var off=o[0]==='auto'&&!hlApCan();
+        return '<button type="button" class="tq-opt'+(TR.lv===o[0]?' on':'')+'" data-tqlv="'+o[0]+'"'+(off?' disabled':'')+'><span class="tq-oic" style="background:'+o[3]+'">'+o[4]+'</span>'
+          +'<span class="tq-om"><b>'+o[1]+'</b><span>'+esc(off&&CFG.ap&&CFG.ap.why?CFG.ap.why:o[2])+'</span></span><span class="tq-rd"></span></button>';}).join('')+'</div>'
+      +'<button type="button" class="tq-go" data-tq="lvl">Next'+TR_ARW+'</button></div>';
+  }else if(s.hero==='brief'){
+    var on=cfgAlerts()==='On';if(TR.hr==null)TR.hr=(CFG.apr&&CFG.apr.hour)||11;
+    h='<div class="tq-hero">'+dots(2)+'<div class="tq-mark sm"><img src="'+apIconSrc(AP.icon)+'" alt=""></div><div class="tq-ht sm">When should I brief you?</div>'
+      +'<div class="tq-hs">One short note a day, plus anything urgent, like a goalie scratch.</div>'
+      +'<div class="tq-chips">'+TR_HRS.map(function(x){return '<button type="button" class="tq-chip'+(TR.hr===x?' on':'')+'" data-tqhr="'+x+'">'+esc(pzHour(x))+'</button>';}).join('')+'</div>'
+      +'<button type="button" class="tq-go" data-tq="brief">'+(on?'Next':'Turn on alerts')+TR_ARW+'</button>'
+      +(on?'':'<button type="button" class="tq-lnk" data-tq="noal">No alerts</button>')+'<div class="tq-ft" id="tqAl"></div></div>';
   }else if(s.hero==='end'){
     var tm={};try{tm=todayTeam(true)||{};}catch(_){}var a=teamHue(tm),b=(a+150)%360,cf='';
     if(!RM)for(var k=0;k<24;k++){var an=Math.PI*(1.06+.88*(k/23))+(Math.random()-.5)*.18,d=80+Math.random()*90;   /* an upward fan */
       cf+='<i style="--x:'+Math.round(Math.cos(an)*d*1.25)+'px;--y:'+Math.round(Math.sin(an)*d)+'px;--r:'+Math.round(Math.random()*540-270)+'deg;--c:hsl('+(k%2?a:b)+' 85% 58%);--dl:'+(Math.random()*.08).toFixed(2)+'s"></i>';}
     h='<div class="tq-hero"><div class="tq-done"><div class="tq-cf">'+cf+'</div><svg viewBox="0 0 52 52"><circle cx="26" cy="26" r="24"/><path d="M15 27l7.5 7.5L38 19"/></svg></div>'
-      +'<div class="tq-ht">You’re ready</div><div class="tq-hs">Check Today each day.<br>We’ll do the math.</div>'
-      +'<button type="button" class="tq-go" data-tq="done">Let’s go'+TR_ARW+'</button><div class="tq-ft">Replay it anytime in Settings.</div></div>';
+      +'<div class="tq-ht">I’ve got your back</div><div class="tq-hs">'+esc(trEndLine())+'</div>'
+      +'<button type="button" class="tq-go" data-tq="done">Let’s go'+TR_ARW+'</button><div class="tq-ft">Change any of this in Settings.</div></div>';
   }else{
-    var t=again?s.then.t:trV(s.t,e),sub=again?s.then.s:trV(s.s,e);
+    var t=again?trV(s.then.t,e):trV(s.t,e),sub=again?trV(s.then.s,e):trV(s.s,e);
     /* the bar is drawn at the last step's fill and then grows, so it visibly moves on every step */
     h='<div class="tq-bar"><i style="transform:scaleX('+TR.pg.toFixed(3)+')"></i></div>'
-      +'<div class="tq-t">'+esc(t)+'</div><div class="tq-s">'+esc(sub)+'</div>'
+      +'<div class="tq-who"><img src="'+apIconSrc(AP.icon)+'" alt="">Ryft</div><div class="tq-t">'+esc(t)+'</div><div class="tq-s">'+esc(sub)+'</div>'
       +'<div class="tq-f"><button type="button" class="tq-lnk" data-tq="skip">Skip</button>'
       +(tap?'<span class="tq-hint"><i></i>Tap to try</span>':'<button type="button" class="tq-nx" data-tq="next">Next</button>')+'</div>';
   }
@@ -4470,9 +4556,23 @@ function trFrame(){
 }
 function trLoop(){if(!TR.open)return;TR.raf=requestAnimationFrame(trLoop);trFrame();}
 function trTipClick(e){
+  var lv=e.target.closest('[data-tqlv]');
+  if(lv){if(lv.disabled)return;TR.lv=lv.getAttribute('data-tqlv');glcTick();
+    $$('#tour .tq-opt').forEach(function(o){o.classList.toggle('on',o===lv);});return;}
+  var hc=e.target.closest('[data-tqhr]');
+  if(hc){TR.hr=+hc.getAttribute('data-tqhr');glcTick();$$('#tour .tq-chip').forEach(function(o){o.classList.toggle('on',o===hc);});return;}
   var b=e.target.closest('[data-tq]');if(!b)return;
   var k=b.getAttribute('data-tq'),s=TR.st;
   if(k==='skip'){tourClose();return;}
+  if(k==='lvl'){if(TR.busy)return;TR.busy=1;hlSet(TR.lv||'coach');trGo(TR.i+1);return;}
+  if(k==='noal'){if(TR.busy)return;TR.busy=1;trGo(TR.i+1);return;}
+  if(k==='brief'){if(TR.busy)return;TR.busy=1;var hr=TR.hr,ft=document.getElementById('tqAl');
+    var go=function(){hlHour(hr);var tk=TR.tok,i=TR.i;setTimeout(function(){if(TR.open&&TR.tok===tk&&TR.i===i)trGo(i+1);},RM?0:260);};
+    if(cfgAlerts()==='On'){go();return;}
+    alertsAsk().then(function(ok){if(!TR.open)return;if(ok){TR.al=1;go();return;}
+      TR.busy=0;if(ft)ft.textContent=cfgAlerts()==='Blocked'?'Alerts are blocked. Turn them on in iPhone Settings, Notifications, Ryft.':'Alerts didn’t turn on. You can try again in Settings.';
+      var b=document.querySelector('#tour [data-tq="brief"]');if(b)b.innerHTML='Next'+TR_ARW;});
+    return;}
   if(k==='done'){if(UI.view!=='today')showTab('today');trTop();tourClose();return;}
   if(k==='next'){if(TR.busy)return;
     if(s&&s.next){TR.busy=1;s.next();trWait(s,TR.i);return;}
@@ -4634,15 +4734,22 @@ function cfgHtml(){
     +cfgRow('App icon','<span class="st-v">'+esc((ALT_ICONS.filter(function(i){return i[0]===AP.icon;})[0]||ALT_ICONS[0])[1])+'</span><img class="st-aic" src="'+apIconSrc(AP.icon)+'" alt="">',{tag:'button',attr:' data-set="icon"',go:1,ic:cfgIc('appicon')})
     +'<div class="row st-r st-hi st-look">'+cfgIc('moon')+'<div class="row-m"><div class="row-t">Look</div></div>'+apLookSeg()+'</div>'
     +'<label class="row st-r st-hi">'+cfgIc('photo')+'<div class="row-m"><div class="row-t">Player photos</div></div><input type="checkbox" id="phSw"'+(UI.photos?' checked':'')+'></label>');
-  var ap=CFG.ap;
+  /* Your assistant (user, 2026-12-18: the personal assistant theme through the whole app): how Ryft helps, in one group */
+  var ap=CFG.ap,apRow='',apFoot='';
   if(ap){
     var lr=ap.last,lt='';
     if(lr){var at=String(lr.at||''),d0=at.slice(0,10),tm=at.slice(11,16),hh=+tm.slice(0,2);
       lt=(d0===etToday()?'Today':esc(d0.slice(5).replace('-','/')))+' '+((hh%12)||12)+tm.slice(2)+(hh<12?' AM':' PM')+': '+esc(lr.ok?(lr.what||'Lineup set'):'ESPN didn’t take it ('+(lr.error||'no reason given')+')')+'.';}
-    h+=cfgSec('','<label class="row st-r st-hi">'+cfgIc('auto')+'<div class="row-m"><div class="row-t">Autopilot</div></div><input type="checkbox" id="apSw"'+(ap.on?' checked':'')+(ap.can?'':' disabled')+'></label>',
-      (ap.can?'Sets today’s lineup before the first game: players who play start, players who don’t sit. Adds and drops always wait for you.':esc(ap.why))
-      +(lt?'<br><span id="apLast">Last: '+lt+'</span>':'')+'<span id="apMsg"></span>');
+    apRow='<label class="row st-r st-hi">'+cfgIc('auto')+'<div class="row-m"><div class="row-t">Autopilot</div></div><input type="checkbox" id="apSw"'+(ap.on?' checked':'')+(ap.can?'':' disabled')+'></label>';
+    apFoot=(ap.can?'Sets today’s lineup before the first game: players who play start, players who don’t sit. Adds and drops always wait for you.':esc(ap.why))
+      +(lt?'<br><span id="apLast">Last: '+lt+'</span>':'')+'<span id="apMsg"></span>';
   }
+  var rv=pzRivalTeam();
+  h+=cfgSec('Your assistant',cfgRow('Help level','<span class="st-v">'+esc(hlName())+'</span>',{tag:'button',attr:' data-set="lvl"',go:1,ic:cfgIc('tour')})
+    +apRow
+    +((D.teams||[]).length>2?cfgRow('Rival','<span class="st-v">'+esc(rv?rv.name:'None')+'</span>',{tag:'button',attr:' data-set="rival"',go:1,ic:cfgIc('rival')}):'')
+    +cfgRow('Take the tour','',{tag:'button',attr:' data-set="tour"',go:1,ic:cfgIc('book')}),
+    apFoot);
   /* Ryft Control (user, 2026-12-16): the owner's at-a-glance status page, a full page at /admin/control */
   if(u&&u.operator)h+=cfgSec('',cfgRow('Ryft Control','',{tag:'button',attr:' data-go="/admin/control" data-ret="main"',go:1,ic:cfgIc('pulse','#0b0d0e'),sub:'App status and connected services'}));
   if(u&&u.operator){var SU=u.signups||{};
@@ -4660,13 +4767,10 @@ function cfgHtml(){
     +(al==='On'?cfgRow('<span class="st-blue">Send a test alert</span>','<span class="st-v" id="stTest"></span>',{tag:'button',attr:' data-set="test"',cls:'st-ind'}):''),
     al==='Blocked'?'Turn them back on in iPhone Settings, Notifications, Ryft.':(al==='Off'?'Turn them on from the card on Today.':(al==='Not set up'?'Add the app to your Home Screen (Share, Add to Home Screen) and open it from there to get alerts.'
       :(pr?(pr.daily&&pr.daily.state==='missed'?'<span class="st-red">Today’s update didn’t go out: '+esc(pr.daily.why||'unknown')+'.</span> ':'')+'Line promotions: one alert when a good free agent moves up to a top-six line or the first power-play unit, so you can take a look. At most one a day.'+(CFG.prErr?' <span class="st-red">'+esc(CFG.prErr)+'</span>':''):''))));
-  var rv=pzRivalTeam();
-  h+=cfgSec('League',cfgRow('League type','<span class="st-v">'+esc(lkName(lkNow()))+'</span>',{tag:'button',attr:' data-set="kind"',go:1,ic:cfgIc('hour')})
-    +((D.teams||[]).length>2?cfgRow('Rival','<span class="st-v">'+esc(rv?rv.name:'None')+'</span>',{tag:'button',attr:' data-set="rival"',go:1,ic:cfgIc('rival')}):''),
+  h+=cfgSec('League',cfgRow('League type','<span class="st-v">'+esc(lkName(lkNow()))+'</span>',{tag:'button',attr:' data-set="kind"',go:1,ic:cfgIc('hour')}),
     lkNow()==='redraft'?'':'The app also looks at the next seasons for this league.');
   var lv=cfgHealth();
-  h+=cfgSec('Help',cfgRow('Take the tour','',{tag:'button',attr:' data-set="tour"',go:1,ic:cfgIc('tour')})
-    +cfgRow('What the terms mean','',{tag:'button',attr:' data-set="terms"',go:1,ic:cfgIc('book')})
+  h+=cfgSec('Help',cfgRow('What the terms mean','',{tag:'button',attr:' data-set="terms"',go:1,ic:cfgIc('book')})
     +cfgRow('Data health','<span class="st-v">'+(lv[0]==='good'?'All good':lv[0]==='warn'?'Some missing':'Missing')+'</span>',{tag:'button',attr:' data-set="health"',go:1,ic:cfgIc('pulse')}));
   if(u)h+=cfgSec('',cfgRow('Sign Out','',{tag:'button',attr:' data-set="out"',cls:'st-out'}));
   /* Delete Account (App Store rule 5.1.1: an app with accounts lets you delete yours in the app). Never the owner's. */
@@ -4900,6 +5004,12 @@ function cfgPage(k){
     h+='<div class="st-t">Daily update</div>';
     h+=cfgSec('',PZ_HOURS.map(function(x){return cfgRow(esc(pzHour(x))+(x===11?' <span class="st-v">(default)</span>':''),hr===x?CFG_OK:'',{tag:'button',attr:' data-dh="'+x+'"'});}).join(''),
       CFG.dhErr?'<span class="st-red">'+esc(CFG.dhErr)+'</span>':'Your score, last night and today’s moves, once a day at this time (Eastern). On days the first game starts earlier, it comes 90 minutes before puck drop.');
+  }else if(k==='lvl'){
+    var cl=hlLevel();
+    h+='<div class="st-t">Help level</div>';
+    h+=cfgSec('',hlOpts().map(function(o){var off=o[0]==='auto'&&CFG.ap&&!CFG.ap.can;
+      return cfgRow(esc(o[1]),cl===o[0]?CFG_OK:'',{tag:'button',attr:' data-lv="'+o[0]+'"'+(off?' disabled':''),sub:esc(off&&CFG.ap.why?CFG.ap.why:o[2])});}).join(''),
+      CFG.lvErr?'<span class="st-red">'+esc(CFG.lvErr)+'</span>':'How much Ryft helps on this phone. Scout is for managers who want every number and make every call; Autopilot also sets your ESPN lineup each day.');
   }else if(k==='rival'){
     var me=apMe(),cur=pzRival();
     h+='<div class="st-t">Rival</div>';
@@ -5184,7 +5294,7 @@ function cfgWire(){
     fetch('/api/autopilot',{method:'POST',credentials:'same-origin',headers:{'Content-Type':'application/json'},body:JSON.stringify({on:on})})
       .then(function(r){return r.json().catch(function(){return {ok:false,error:'The server didn’t answer properly.'};});})
       .then(function(j){ap.disabled=false;
-        if(j&&j.ok){CFG.ap=j;if(m)m.textContent=on?' Autopilot is on.':'';}
+        if(j&&j.ok){CFG.ap=j;try{localStorage.setItem('fh_lvl',on?'auto':'coach');}catch(e){}if(m)m.textContent=on?' Autopilot is on.':'';cfgRepaint();}
         else{ap.checked=!on;if(m)m.textContent=' '+((j&&j.error)||'Couldn’t change it.');}})
       .catch(function(){ap.disabled=false;ap.checked=!on;if(m)m.textContent=' No connection.';});
   });}
@@ -5245,6 +5355,8 @@ document.addEventListener('click',function(e){
         CFG.sw=null;CFG.swErr=(j&&j.error)||'Couldn’t switch.';cfgRepaint();})
       .catch(function(){CFG.sw=null;CFG.swErr='No connection.';cfgRepaint();});
     return;}
+  var lvb=e.target&&e.target.closest&&e.target.closest('#modal [data-lv]');
+  if(lvb){if(lvb.disabled)return;CFG.lvErr='';hlSet(lvb.getAttribute('data-lv'),function(ok,err){if(!ok)CFG.lvErr=err||'Couldn’t change it.';pzPaint('lvl');cfgRepaint();});pzPaint('lvl');cfgRepaint();return;}
   var rvb=e.target&&e.target.closest&&e.target.closest('#modal [data-rv]');
   if(rvb){var rid=rvb.getAttribute('data-rv');pzRivalSet(rid===''?null:+rid);pzPaint('rival');uiToday();return;}
   var dh=e.target&&e.target.closest&&e.target.closest('#modal [data-dh]');
@@ -5267,6 +5379,7 @@ document.addEventListener('click',function(e){
   if(k==='acc'){cfgGo('acc');return;}
   if(k==='dhour'){CFG.dhErr='';cfgGo('dhour');return;}
   if(k==='rival'){cfgGo('rival');return;}
+  if(k==='lvl'){CFG.lvErr='';cfgGo('lvl');return;}
   if(k==='icon'){CFG.icMsg='';cfgGo('icon');return;}
   if(k==='nhl'){cfgGo('nhl');return;}
   if(k==='lookback'){if(shlBox()){shlPop('r');return;}cfgShow(cfgPage('acc'),'l');return;}
@@ -8385,7 +8498,7 @@ function nuDrop(){if(!NU)return;var n=NU;NU=null;if(n.c.parentNode)n.c.remove();
    Key actions: checking off a To do item, "Do it in ESPN" and its confirm button, Keep, the Roster day strip, the
    matchup day picker, and tapping a Game log bar or its Latest button (glcTick covers the swipes where it can). Never a link (a label would swallow its navigation) and never a control that is a label already. */
 var HAP={ios:!NATIVE&&(/iPad|iPhone|iPod/.test(navigator.userAgent)||(navigator.platform==='MacIntel'&&navigator.maxTouchPoints>1)),
-  sel:'.tdc,button.ewb,button.ew-go,button.bf-ok,[data-keep],[data-rday],button.mu-dr,[data-acc],[data-icon],[data-lookm],button.glc-hit,button.glc-now',and:'[data-keep],[data-rday],button.mu-dr,[data-acc],[data-icon],[data-lookm],button.glc-hit,button.glc-now',q:0};
+  sel:'.tdc,button.tq-opt,button.tq-chip,button.ewb,button.ew-go,button.bf-ok,[data-keep],[data-rday],button.mu-dr,[data-acc],[data-icon],[data-lookm],button.glc-hit,button.glc-now',and:'[data-keep],[data-rday],button.mu-dr,[data-acc],[data-icon],[data-lookm],button.glc-hit,button.glc-now',q:0};
 function hapAdd(el){
   if(el.tagName==='A'||el.tagName==='LABEL'||el.closest('label'))return;
   var l=el.lastElementChild;if(l&&l.hasAttribute&&l.hasAttribute('data-hap'))return;
