@@ -1365,6 +1365,17 @@ function tlNames(ids,list){
   return n.length?esc(n.join(', ')):'<span class="muted">nobody yet</span>';
 }
 function runTrade(){withROS(runTradeIn);}
+/* Picking a player never moves the list under your finger (user, 2026-12-18: "when selecting a player, it moves the page
+   abruptly slightly every time"). The result card above the lists grows or shrinks with each pick (the empty state, the
+   read's lines, the roster note) and iPhone Safari has no scroll anchoring, so the row you tapped slid by 40-300 px.
+   Re-anchor on the tapped row: whatever changes above it, it stays exactly where your finger left it. */
+function tlPick(e){
+  var row=e&&e.target&&e.target.closest?e.target.closest('.tl-row'):null,y0=row?row.getBoundingClientRect().top:0;
+  runTrade();
+  if(!row||!row.isConnected)return;
+  var dy=row.getBoundingClientRect().top-y0;
+  if(Math.abs(dy)>=0.5)window.scrollBy(0,dy);
+}
 function runTradeIn(){
   var t=theTeam(),out=$('#tradeOut');
   var give=checked('#giveList'),get=checked('#getList');
@@ -1868,7 +1879,7 @@ function tradeInit(){
   sel.innerHTML=D.teams.filter(function(t){return !t.me;}).map(function(t){return '<option value="'+t.id+'">'+esc(t.name)+'</option>';}).join('');
   $('#giveList').innerHTML=listHtml(D.mine);
   sel.addEventListener('change',tradeTeam);
-  $('#giveList').addEventListener('change',runTrade);$('#getList').addEventListener('change',runTrade);
+  $('#giveList').addEventListener('change',tlPick);$('#getList').addEventListener('change',tlPick);
   var rs=$('#tlReset');
   if(rs)rs.addEventListener('click',function(){
     $$('#giveList input:checked,#getList input:checked').forEach(function(c){c.checked=false;});
