@@ -2712,6 +2712,13 @@ html.op-play #v-today .sb:before{content:'';position:absolute;inset:0;z-index:-1
 .pz-hi b .bf-re{display:inline-flex;align-items:center;gap:5px;vertical-align:3px;margin-left:8px;border:0;padding:4px 10px 4px 6px;
   border-radius:99px;font:600 13px var(--caps);color:var(--tint);background:color-mix(in srgb,var(--tint) 12%,transparent)}
 .bf-re svg{width:14px;height:14px;padding:3px;border-radius:5px;fill:#fff;background:var(--grad);box-sizing:border-box}
+/* something new and important since Got it (a player of yours due back): a quiet dot on the capsule, never the card
+   popping back open (user, 2026-12-18: closed it "like 20 times tonight and it keeps opening") */
+.bf-re{position:relative}
+.bf-re.new:after{content:"";position:absolute;top:-1px;right:-1px;width:8px;height:8px;border-radius:50%;background:var(--tint);
+  box-shadow:0 0 0 2px var(--bg,#f2f2f7);animation:bfDot .5s cubic-bezier(.2,.8,.2,1) both}
+@keyframes bfDot{from{transform:scale(0)}to{transform:scale(1)}}
+@media (prefers-reduced-motion:reduce){.bf-re.new:after{animation:none}}
 
 /* injury status chip in player rows (injChip): one tinted capsule after "C · CHI", red = can't play, amber = DTD */
 .ij{display:inline-block;vertical-align:1px;margin-left:6px;font-style:normal;font-size:10.5px;font-weight:700;letter-spacing:.03em;line-height:15px;padding:0 5px;border-radius:5px;white-space:nowrap;color:var(--red);background:color-mix(in srgb,var(--red) 15%,transparent)}

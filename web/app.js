@@ -5143,12 +5143,14 @@ function pzLine(){
    every other tab keeps "team · record" */
 function pzHead(){var el=document.querySelector('#lhead .lh-sub');if(!el)return;
   var html=UI.view==='today'?(function(){var sh=bfShown(),n=pzFirst(pzName()),l=sh&&bfHas('week')?'':pzLine();
-    var re=bfItems().length&&!sh?' <button type="button" class="bf-re" data-bfre="1">'+RR_IC+'Brief</button>':'';
+    var nw=!sh&&bfNew(),re=bfItems().length&&!sh?' <button type="button" class="bf-re'+(nw?' new':'')+'" data-bfre="1"'
+      +(nw?' aria-label="Brief, '+nw+' new"':'')+'>'+RR_IC+'Brief</button>':'';
     return '<span class="pz-hi"><b>'+esc(pzHello()+(n?', '+n:''))+re+'</b>'+(l?'<span>'+esc(l)+'</span>':'')+'</span>';})():esc(D.me)+' &middot; '+esc(D.rec);
   if(el.innerHTML!==html)el.innerHTML=html;}
 var PZ_ME=0;
 function pzSync(){if(PZ_ME)return;PZ_ME=1;
   fetch('/api/me',{cache:'no-store',credentials:'same-origin'}).then(function(r){return r.ok?r.json():null;}).then(function(j){
+    if(j&&j.user&&j.user.brief&&bfMerge(j.user.brief)&&UI.view==='today'){if(!bfShown())document.querySelectorAll('.bf').forEach(bfFold);pzHead();}
     var n=j&&j.user&&j.user.name;if(!n||n===pzName())return;
     try{localStorage.setItem('fh_name',n);}catch(e){}
     pzHead();
@@ -5168,10 +5170,32 @@ function pzRank(t){var P=D.playoffs||{},sd=P.seeds||{},T=(D.teams||[]).slice();i
 function bfItems(){var B=D.brief;return (B&&B.items)||[];}
 function bfHas(k){return bfItems().some(function(x){return x.k===k;});}
 /* read once (user, 2026-12-16: "I don't really need the brief to stay there. More of a read it once then ok I got it"):
-   "Got it" folds the card away until a brief with something new (a new day, a different free agent or roster note);
-   a small "Brief" capsule after the greeting brings it back. Remembered per phone. */
-function bfKey(){var B=D.brief;if(!B||!B.items)return '';return nyIso(B.at)+'|'+B.items.map(function(x){return x.k+(x.id||'');}).join(',');}
-function bfSeen(){try{return localStorage.getItem('fh_brief_seen')===bfKey();}catch(e){return false;}}
+   "Got it" folds the card away for the rest of the day (Eastern). It used to come back whenever the brief's lines
+   changed, and the free agent pick and the roster note change with almost every update, so it kept reopening (user,
+   2026-12-18: "i have closed the brief like 20 times tonight and it keeps opening"). Now nothing reopens it before
+   tomorrow; a line that is genuinely new and matters (one of your players due back, imp) only puts a small dot on
+   the "Brief" capsule after the greeting. What you've seen is kept on the phone and on your account (/api/brief/seen),
+   so the web app and the iPhone app agree, and the iPhone app keeps it even if iOS clears the page's storage. */
+function bfSig(x){return x.k+':'+(x.id||'')+(x.imp?'!':'');}
+function bfToday(){return nyIso();}
+function bfLoad(){var o=null;
+  try{o=JSON.parse(localStorage.getItem('fh_brief_seen2')||'null');}catch(e){}
+  if(!o){try{var v=localStorage.getItem('fh_brief_seen')||'',m=/^(\d{4}-\d\d-\d\d)\|(.*)$/.exec(v);   /* the old key (PR 150) */
+    if(m)o={d:m[1],s:m[2]?m[2].split(',').map(function(k){var r=/^(week|look|news)(.*)$/.exec(k);return r?r[1]+':'+r[2]:k;}):[]};}catch(e){}}
+  return o&&typeof o.d==='string'&&Array.isArray(o.s)?o:{d:'',s:[]};}
+var BFS=bfLoad();
+function bfMerge(o){   /* a newer day wins; the same day keeps everything either side has seen */
+  if(!o||typeof o.d!=='string'||!Array.isArray(o.s)||o.d<BFS.d)return false;
+  var s=o.d===BFS.d?BFS.s.slice():[],ch=o.d!==BFS.d;
+  o.s.forEach(function(k){if(typeof k==='string'&&s.indexOf(k)<0){s.push(k);ch=true;}});
+  if(ch){BFS={d:o.d,s:s};try{localStorage.setItem('fh_brief_seen2',JSON.stringify(BFS));}catch(e){}}
+  return ch;}
+function bfMark(){   /* everything in today's brief counts as seen, here and on the account */
+  var t=bfToday(),o={d:t,s:bfItems().map(bfSig)};bfMerge(o);
+  try{fetch('/api/brief/seen',{method:'POST',credentials:'same-origin',headers:{'Content-Type':'application/json'},
+    body:JSON.stringify({d:BFS.d,s:BFS.s})}).catch(function(){});}catch(e){}}
+function bfSeen(){return BFS.d===bfToday();}
+function bfNew(){if(!bfSeen())return 0;return bfItems().filter(function(x){return x.imp&&BFS.s.indexOf(bfSig(x))<0;}).length;}
 var BF={open:false};
 function bfShown(){return bfItems().length&&(BF.open||!bfSeen());}
 function bfHtml(){
@@ -5189,17 +5213,19 @@ function bfHtml(){
   return h+'</div></div>';
 }
 function bfDismiss(btn){
-  try{localStorage.setItem('fh_brief_seen',bfKey());}catch(e){}
+  bfMark();
   BF.open=false;
   var sec=btn.closest('.bf');pzHead();
-  if(!sec)return;
+  if(sec)bfFold(sec);
+}
+function bfFold(sec){
   var h=sec.offsetHeight,cs=getComputedStyle(sec),mb=parseFloat(cs.marginBottom)||0;
   sec.style.overflow='hidden';
   var a=sec.animate([{height:h+'px',marginBottom:mb+'px',opacity:1,transform:'scale(1)'},{height:'0px',marginBottom:'0px',opacity:0,transform:'scale(.97)'}],
     {duration:matchMedia('(prefers-reduced-motion: reduce)').matches?1:380,easing:'cubic-bezier(.32,.72,0,1)',fill:'forwards'});
   a.onfinish=function(){sec.remove();};
 }
-function bfReopen(){BF.open=true;if(UI.view==='today')uiToday();var s=document.querySelector('.bf');if(s){s.animate([{opacity:0,transform:'translateY(-8px)'},{opacity:1,transform:'none'}],{duration:320,easing:'cubic-bezier(.32,.72,0,1)'});}}
+function bfReopen(){BF.open=true;if(bfSeen())bfMark();if(UI.view==='today')uiToday();var s=document.querySelector('.bf');if(s){s.animate([{opacity:0,transform:'translateY(-8px)'},{opacity:1,transform:'none'}],{duration:320,easing:'cubic-bezier(.32,.72,0,1)'});}}
 document.addEventListener('click',function(e){var t=e.target;if(!t||!t.closest)return;
   var b=t.closest('[data-bfok]');if(b){bfDismiss(b);return;}
   if(t.closest('[data-bfre]'))bfReopen();});

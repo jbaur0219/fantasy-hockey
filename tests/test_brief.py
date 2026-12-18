@@ -37,6 +37,6 @@ def test_player_due_back_beats_luck():
           {"id": 2, "n": "Mattias Ekholm", "grp": "D", "inj": "ACTIVE", "gp": 20, "gx": 2.0, "ogx": 10.0, "g": 3,
            "ixg": 1.0}]
     news = [x for x in BR.brief(_sd(mine=me), NOW)["items"] if x["k"] == "news"][0]
-    assert news["b"].startswith("Thomas is due back")
+    assert news["b"].startswith("Thomas is due back") and news["imp"] is True
     news = [x for x in BR.brief(_sd(mine=me[1:]), NOW)["items"] if x["k"] == "news"][0]
-    assert "running hot" in news["b"]
+    assert "running hot" in news["b"] and not news.get("imp")
