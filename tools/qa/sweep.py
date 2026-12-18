@@ -58,7 +58,7 @@ def sweep(name):
     page.write_text(site_builder.render_site(d), encoding="utf-8")
     hits, errs = {}, []
     with sync_playwright() as pw:
-        b = pw.chromium.launch()
+        b = pw.chromium.launch(executable_path="/opt/pw-browsers/chromium")
         ctx = b.new_context(viewport={"width": 390, "height": 844}, device_scale_factor=1, is_mobile=True, has_touch=True)
         ctx.route(lambda u: not u.startswith("file:"), lambda r: r.fulfill(status=200, content_type="image/png", body=PNG)
                   if r.request.resource_type == "image" else r.fulfill(status=200, body='{"events":[]}', content_type="application/json"))

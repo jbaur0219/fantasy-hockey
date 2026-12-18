@@ -3595,14 +3595,14 @@ function lvDone(){
 /* Scout: your points night by night against your opponent's (played nights solid, the rest projected and faded) */
 function lvNights(){
   var S=D.sb,mi=muMine();if(!S||!S.games||mi<0||S.cat)return '';
-  var g=muG(S.games[mi],S),A=muTeam(g.a),B=muTeam(g.b),ph=pairHues(A,B),t=rdT(S),V=[],mx=1;
+  var g=muG(S.games[mi],S),A=muTeam(g.a),B=muTeam(g.b),ph=pairHues(A,B),t=rdT(S),V=[],mx=1,et=S.dates.indexOf(etToday());
   S.dates.forEach(function(d,i){
     var fut=i>t||(i===t&&g.ad[i]==null&&g.bd[i]==null),a,b;
     if(fut){a=muFutSum(A,S,i).pj;b=muFutSum(B,S,i).pj;}else{a=g.ad[i]||0;b=g.bd[i]||0;}
     V.push([a,b,fut]);mx=Math.max(mx,a,b);});
-  var h='<div class="sec lv-pn"><div class="sec-h"><span>Points by night</span><span class="sec-r">'+g.al+' games left &middot; '+g.bl+'</span></div><div class="grp"><div class="lv-pc">';
+  var h='<div class="sec lv-pn"><div class="sec-h"><span>Points by night</span><span class="sec-r">'+g.al+' vs '+g.bl+' games left</span></div><div class="grp"><div class="lv-pc">';
   V.forEach(function(v,i){
-    h+='<div class="lv-d'+(v[2]?' fut':'')+(i===t&&!S.done?' t':'')+'"><div class="lv-b"><i style="height:'+(v[0]/mx*100).toFixed(1)+'%;--h:'+ph[0]+'"></i><i style="height:'+(v[1]/mx*100).toFixed(1)+'%;--h:'+ph[1]+'"></i></div>'
+    h+='<div class="lv-d'+(v[2]?' fut':'')+(i===(et>=0?et:t)&&!S.done?' t':'')+'"><div class="lv-b"><i style="height:'+(v[0]/mx*100).toFixed(1)+'%;--h:'+ph[0]+'"></i><i style="height:'+(v[1]/mx*100).toFixed(1)+'%;--h:'+ph[1]+'"></i></div>'
       +'<span>'+esc(String(S.labels[i]||'').split(' ')[0].slice(0,3))+'</span></div>';});
   h+='</div><div class="lv-lg"><span><i style="--h:'+ph[0]+'"></i>'+esc(A.name)+'</span><span><i style="--h:'+ph[1]+'"></i>'+esc(B.name)+'</span><span class="lv-f">Faded = projected</span></div></div></div>';
   return h;
@@ -3616,7 +3616,7 @@ function lvTonight(fi,si,S,isToday){
     var off=act.filter(function(p){return p.grp!=='G'&&!rdPlays(p,si,S);});
     if(off.length)h+='<div class="row"><span class="ric wn">'+SF.clock+'</span><div class="row-m"><div class="row-t">No game: '+off.slice(0,4).map(function(p){return '<a class="pl" data-noav="1" data-id="'+p.id+'">'+esc(lastName(p.n))+'</a>';}).join(', ')+(off.length>4?' and '+(off.length-4)+' more':'')+'</div><div class="row-s">In your lineup with no game '+(isToday?'tonight':'that day')+'</div></div></div>';
   }
-  (D.alerts||[]).filter(function(a){return /injur|out\b|day-to-day/i.test(a.t);}).forEach(function(a){
+  (D.alerts||[]).filter(function(a){return /injur|\bout\b|day-to-day/i.test(a.t);}).forEach(function(a){
     h+='<div class="row"><span class="ric '+(a.k==='bad'?'bd':'wn')+'">'+SF.warn+'</span><div class="row-m"><div class="row-s" style="color:var(--label)">'+esc(a.t)+'</div></div></div>';});
   var gl=[];(D.goalies||[]).forEach(function(g){(g.rows||[]).forEach(function(r){if(r.day===C.labels[fi])gl.push({g:g.p,r:r});});});
   gl.sort(function(a,b){return (b.r.sp||0)-(a.r.sp||0);});
@@ -4772,6 +4772,7 @@ var CFG_IC={
   bell:['#ff3b30',CFG_G('<path d="M12 3.5a5.5 5.5 0 0 0-5.5 5.5v3.8L5 16h14l-1.5-3.2V9A5.5 5.5 0 0 0 12 3.5z" fill="currentColor" stroke="none"/><path d="M10 18.5a2 2 0 0 0 4 0" />')],
   photo:['#007aff',CFG_G('<rect x="3.5" y="5" width="17" height="14" rx="2.5"/><circle cx="9" cy="10" r="1.6" fill="currentColor"/><path d="M4 17l5-4.5 3.5 3 3-2.5 4.5 4"/>')],
   tour:['#007aff',CFG_G('<path d="M12 3.5l2.2 5.3 5.8.5-4.4 3.8 1.4 5.6L12 15.6l-5 3.1 1.4-5.6L4 9.3l5.8-.5z"/>')],
+  play:['#30b0c7',CFG_G('<circle cx="12" cy="12" r="8.5"/><path d="M10.2 8.6l5 3.4-5 3.4z" fill="currentColor" stroke="none"/>')],
   book:['#8e8e93',CFG_G('<path d="M12 6.5C10 5 7 4.5 4 5v13.5c3-.5 6 0 8 1.5 2-1.5 5-2 8-1.5V5c-3-.5-6 0-8 1.5zM12 6.5V20"/>')],
   hour:['#ff9500',CFG_G('<path d="M7 3.5h10M7 20.5h10M8 3.5c0 4.5 8 4.5 8 8.5s-8 4-8 8.5M16 3.5c0 4.5-8 4.5-8 8.5"/>')],
   up:['#34c759',CFG_G('<path d="M12 19V5M6 11l6-6 6 6"/>')],
@@ -4837,14 +4838,14 @@ function cfgHtml(){
     if(lr){var at=String(lr.at||''),d0=at.slice(0,10),tm=at.slice(11,16),hh=+tm.slice(0,2);
       lt=(d0===etToday()?'Today':esc(d0.slice(5).replace('-','/')))+' '+((hh%12)||12)+tm.slice(2)+(hh<12?' AM':' PM')+': '+esc(lr.ok?(lr.what||'Lineup set'):'ESPN didn’t take it ('+(lr.error||'no reason given')+')')+'.';}
     apRow='<label class="row st-r st-hi">'+cfgIc('auto')+'<div class="row-m"><div class="row-t">Autopilot</div></div><input type="checkbox" id="apSw"'+(ap.on?' checked':'')+(ap.can?'':' disabled')+'></label>';
-    apFoot=(ap.can?'Sets today’s lineup before the first game: players who play start, players who don’t sit. Adds and drops always wait for you.':esc(ap.why))
+    apFoot=(ap.can?'Autopilot sets today’s lineup before the first game: players who play start, players who don’t sit. Adds and drops always wait for you.':esc(ap.why))
       +(lt?'<br><span id="apLast">Last: '+lt+'</span>':'')+'<span id="apMsg"></span>';
   }
   var rv=pzRivalTeam();
   h+=cfgSec('Your assistant',cfgRow('Help level','<span class="st-v">'+esc(hlName())+'</span>',{tag:'button',attr:' data-set="lvl"',go:1,ic:cfgIc('tour')})
     +apRow
     +((D.teams||[]).length>2?cfgRow('Rival','<span class="st-v">'+esc(rv?rv.name:'None')+'</span>',{tag:'button',attr:' data-set="rival"',go:1,ic:cfgIc('rival')}):'')
-    +cfgRow('Take the tour','',{tag:'button',attr:' data-set="tour"',go:1,ic:cfgIc('book')}),
+    +cfgRow('Take the tour','',{tag:'button',attr:' data-set="tour"',go:1,ic:cfgIc('play')}),
     apFoot);
   /* Ryft Control (user, 2026-12-16): the owner's at-a-glance status page, a full page at /admin/control */
   if(u&&u.operator)h+=cfgSec('',cfgRow('Ryft Control','',{tag:'button',attr:' data-go="/admin/control" data-ret="main"',go:1,ic:cfgIc('pulse','#0b0d0e'),sub:'App status and connected services'}));
@@ -6139,39 +6140,42 @@ var GLC={id:null,pg:0,sel:-1,cr:null,p:null,n:0};
    line gap and the projection line with it. */
 var GLB=0;
 function glcWinTop(cr,off,proj){var v=cr.slice(off,off+10).map(function(x){return x[3];});return Math.max.apply(null,v.concat([(proj||0)*1.4,1]));}
+/* the window's scale and baseline: its tallest game (or 1.4x the projection) reaches the top and, when it has a negative
+   game (a goalie's bad night), its worst one reaches the floor, so a bar never runs into the dates below (2026-12-18 sweep:
+   a -6 night under a stretched scale ran off the bottom of the chart with its number cut off) */
+function glcWin(cr,off,proj,G){var hi=glcWinTop(cr,off,proj),lo=Math.min.apply(null,cr.slice(off,off+10).map(function(x){return x[3];}).concat([0])),sp=hi-lo||1;
+  return {s:G.ch/sp,y:G.top+G.ch*hi/sp};}
 function glcFit(sc,off){
-  var G=sc&&sc._g;if(!G)return;var k1=G.mx/glcWinTop(GLC.cr,off,G.proj),k0=sc._k||1;
-  if(Math.abs(k1-k0)<1e-6)return;sc._k=k1;
+  var G=sc&&sc._g;if(!G)return;var w1=glcWin(GLC.cr,off,G.proj,G),w0=sc._w||w1;
+  if(sc._w&&Math.abs(w1.s-w0.s)<1e-6&&Math.abs(w1.y-w0.y)<1e-6)return;sc._w=w1;
   var els=sc._els||(sc._els=[].slice.call(sc.querySelectorAll('[data-v]')));
   cancelAnimationFrame(sc._raf);
-  if(RM){glcPaintK(els,G,k1);return;}
+  if(RM){glcPaintK(els,w1);return;}
   var t0=0,D=380;
   (function step(t){if(!t0)t0=t;var u=Math.min(1,(t-t0)/D),e=1-Math.pow(1-u,3);
-    glcPaintK(els,G,k0+(k1-k0)*e);if(u<1)sc._raf=requestAnimationFrame(step);})(0);
+    glcPaintK(els,{s:w0.s+(w1.s-w0.s)*e,y:w0.y+(w1.y-w0.y)*e});if(u<1)sc._raf=requestAnimationFrame(step);})(0);
 }
-/* lay out every bar, number, line gap and the projection line at stretch k (geometry, never a CSS scale, so the
-   rounded tops keep their shape) */
-function glcPaintK(els,G,k){
-  for(var i=0;i<els.length;i++){var e=els[i],v=+e.getAttribute('data-v'),w=e.getAttribute('data-w'),bh=Math.max(2,Math.abs(v)*G.sc*k),Y=v>=0?G.y0-bh:G.y0;
-    if(w==='b'){e.setAttribute('y',Y);e.setAttribute('height',bh);}
-    else if(w==='t')e.setAttribute('y',v>=0?Y-5:Y+bh+11);
-    else if(w==='m')e.setAttribute('y',(v>=0?Y-5:Y+bh+11)-10);
-    else{var py=G.y0-v*G.sc*k;e.setAttribute('y1',py);e.setAttribute('y2',py);}}
+/* lay out every bar, number, line gap, the baseline and the projection line at window w (geometry, never a CSS scale, so
+   the rounded tops keep their shape) */
+function glcPaintK(els,w){
+  for(var i=0;i<els.length;i++){var e=els[i],v=+e.getAttribute('data-v'),k=e.getAttribute('data-w'),bh=Math.max(2,Math.abs(v)*w.s),Y=v>=0?w.y-bh:w.y;
+    if(k==='b'){e.setAttribute('y',Y);e.setAttribute('height',bh);}
+    else if(k==='t')e.setAttribute('y',v>=0?Y-5:Y+bh+11);
+    else if(k==='m')e.setAttribute('y',(v>=0?Y-5:Y+bh+11)-10);
+    else{var py=w.y-v*w.s;e.setAttribute('y1',py);e.setAttribute('y2',py);}}
 }
 function glcPages(cr,proj,isG){
   var N=10,pages=Math.max(1,Math.ceil(cr.length/N)),vals=cr.map(function(x){return x[3];}),neg=Math.min.apply(null,vals)<0;
   var W=330,H=neg?140:128,top=18,bot=neg?36:22,ch=H-top-bot,sl=W/N,bw=Math.min(26,sl-6);
-  var mx=Math.max.apply(null,vals.concat([(proj||0)*1.4,1])),mn=Math.min.apply(null,vals.concat([0]));
-  var span=mx-mn||1,y0=top+ch*(mx/span),sc=ch/span,h='';
-  var k=mx/glcWinTop(cr,GLC.pg,proj);
+  var G={top:top,ch:ch,proj:proj},w=glcWin(cr,GLC.pg,proj,G),y0=w.y,sc=w.s,h='';
   for(var p=pages-1;p>=0;p--){                                   /* oldest block first: the scroller opens at its right end */
     var m=Math.min(N,cr.length-p*N),Wk=m*sl;                     /* the oldest block holds only its m games: no empty slots */
     var s='<svg class="glc" viewBox="0 0 '+Wk+' '+H+'" aria-hidden="true">';
-    s+='<line x1="0" x2="'+Wk+'" y1="'+y0+'" y2="'+y0+'" class="glc-base"/>';
+    s+='<line x1="0" x2="'+Wk+'" y1="'+y0+'" y2="'+y0+'" class="glc-base" data-v="0" data-w="z"/>';
     var hits='',lab='';                                          /* lab: gaps in the projection line behind each number */
     for(var i=0;i<m;i++){
       var gi=p*N+(m-1-i),x=cr[gi];if(!x)continue;              /* slot i, left to right = older to newer */
-      var v=x[3],bh=Math.max(2,Math.abs(v)*sc*k),X=i*sl+(sl-bw)/2,Y=v>=0?y0-bh:y0;
+      var v=x[3],bh=Math.max(2,Math.abs(v)*sc),X=i*sl+(sl-bw)/2,Y=v>=0?y0-bh:y0;
       var c=x.lv?'live':(v<0?'neg':(proj!=null&&v>=proj?'hi':'lo'));
       s+='<g data-gb="'+gi+'"><rect data-v="'+v+'" data-w="b" x="'+X+'" y="'+Y+'" width="'+bw+'" height="'+bh+'" rx="'+Math.min(6,bw/3)+'" class="glc-'+c+'"'+(p?'':' style="animation-delay:'+(i*35)+'ms"')+'/>';
       var ty=v>=0?Y-5:Y+bh+11,tw=glPts(v).length*5.6+6;
@@ -6180,12 +6184,12 @@ function glcPages(cr,proj,isG){
       s+='<text x="'+(X+bw/2)+'" y="'+(H-6)+'" class="glc-d'+(x.lv?' glc-lv':'')+'">'+(x.lv?'Live':esc(glFmt(x[0],{month:'numeric',day:'numeric'})))+'</text></g>';
       hits+='<button type="button" class="glc-hit" data-gi="'+gi+'" style="left:'+(i*100/m)+'%;width:'+(100/m)+'%" aria-label="'+esc(glFmt(x[0],{month:'short',day:'numeric'}))+', '+glPts(v)+' points"></button>';
     }
-    if(proj!=null&&proj>0){var py=y0-proj*sc*k,pm='glp'+(++GLB);
+    if(proj!=null&&proj>0){var py=y0-proj*sc,pm='glp'+(++GLB);
       s+='<mask id="'+pm+'" maskUnits="userSpaceOnUse"><rect y="-400" width="'+Wk+'" height="'+(H+800)+'" fill="#fff"/>'+lab+'</mask>'
         +'<line x1="0" x2="'+Wk+'" y1="'+py+'" y2="'+py+'" class="glc-proj" mask="url(#'+pm+')" data-v="'+proj+'" data-w="p"/>';}
     h+='<div class="glc-pg'+(p?'':' glc-old0')+'" data-pg="'+p+'" style="flex-basis:'+(m*10)+'%">'+s+'</svg>'+hits+'</div>';
   }
-  GLC.g0={mx:mx,proj:proj,k:k,y0:y0,sc:sc};
+  GLC.g0={G:G,w:w};
   return '<div class="glc-sc'+(pages>1?' glc-many':'')+'" data-pages="'+pages+'">'+h+'</div>';
 }
 /* what the row on top says: a page's average and dates, or the game under your finger */
@@ -6212,7 +6216,7 @@ function glcHtml(cr,p,isG){
 /* after the pane is drawn: put the scroller where you were (the latest unless you'd scrolled back) */
 function glcMount(root){
   var sc=root&&root.querySelector('.glc-sc');if(!sc)return;
-  if(!sc._g&&GLC.g0){sc._g=GLC.g0;sc._k=GLC.g0.k;}
+  if(!sc._g&&GLC.g0){sc._g=GLC.g0.G;sc._w=GLC.g0.w;}
   var w=sc.clientWidth;if(!w)return;
   if(sc._pg!=null){glcEdges(sc);glcSelPaint(sc);return;}   /* a live repaint kept this scroller: never yank it mid-swipe */
   sc.scrollLeft=sc.scrollWidth-w-GLC.pg*w/10;sc._pg=GLC.pg;
@@ -6449,7 +6453,7 @@ function dsSplits(p,rows){
     S.push(['Vs worst 10 D',rows.filter(function(r){var k=dsRank(r[1]);return k!=null&&k>nT-10;})]);}
   var sv=function(a){var s=0,t=0;a.forEach(function(r){s+=r[6];t+=r[7];});return t?svTxt(s/t):'-';};
   var h='<div class="pc-h">Splits &middot; '+rows.length+' games</div><table class="ds-sp'+(isG?' g':'')+'"><thead><tr><th></th><th>GP</th><th>Pts</th>'+(isG?'<th>SV%</th><th>Wins</th>':'<th>SOG</th><th>TOI</th>')+'</tr></thead><tbody>';
-  S.forEach(function(s){var a=s[1],e=!a.length;
+  S.forEach(function(s){var a=s[1],e=!a.length;if(e&&s[0]!=='Season')return;   /* no games vs that group: no row of dashes */
     h+='<tr'+(s[0]==='Season'?' class="ds-sea"':'')+'><td>'+s[0]+'</td><td>'+a.length+'</td><td><b>'+(e?'-':f(dsAvg(a,function(r){return r[3];}),1))+'</b></td>'
       +(isG?'<td>'+sv(a)+'</td><td>'+a.filter(function(r){return r[4];}).length+'</td>'
            :'<td>'+(e?'-':f(dsAvg(a,function(r){return r[6];}),1))+'</td><td>'+(e?'-':glToi(Math.round(dsAvg(a,function(r){return r[9];}))))+'</td>')+'</tr>';});
