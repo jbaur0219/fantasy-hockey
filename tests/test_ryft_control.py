@@ -136,6 +136,17 @@ class ServerTests(unittest.TestCase):
         finally:
             srv.shutdown()
 
+    def test_iphone_app_loads_it_from_the_server(self):
+        """In the iPhone app /admin/control is not a page of the app (it lives at capacitor://localhost), so going there
+        drew a black screen that froze (user, 2026-12-18). The app fetches it from the server with its token instead
+        and shows it over Settings; the frame's Back hands control back to the app."""
+        from pathlib import Path
+        js = (Path(__file__).resolve().parents[1] / "web" / "app.js").read_text(encoding="utf-8")
+        self.assertIn("if(go&&NATIVE&&/^\\/admin\\//.test(go.getAttribute('data-go'))){natPage(", js)
+        self.assertIn("RYFT.srv(RYFT.api+p", js)
+        self.assertIn("window.pnBack=function(){try{parent.natPageClose(", js)
+        self.assertIn("env(safe-area-inset-top)", C.page(self.S.control_facts()))   # the frame swaps it for a number
+
 
 if __name__ == "__main__":
     unittest.main()

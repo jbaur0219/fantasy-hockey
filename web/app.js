@@ -4770,6 +4770,44 @@ function apName(){
   if(AP.acc==='nhl'){var t=NHL_ACC.filter(function(x){return x[0]===AP.nhl;})[0];if(t)return t[1].split(' ').slice(-1)[0];}
   var a=AP_ACC.filter(function(x){return x[0]===AP.acc;})[0];return a?a[1]:'Ice';
 }
+/* The server's own full pages (Ryft Control) in the iPhone app (user, 2026-12-18: "the app turns black and just freezes
+   everytime i open ryft control"). The app's screens live at capacitor://localhost, so going to /admin/control there
+   opened the app's launcher in a folder it can't load from, and it drew nothing. In the app the page comes from the
+   server with the account's token instead, and shows in a frame that slides over Settings like a pushed iOS page:
+   Back (or a swipe from the left edge) slides it away and Settings is right there, where you left it. The web app
+   still opens the page itself. */
+function natPage(p){
+  if(natPage.busy||document.getElementById('natpg'))return;natPage.busy=1;
+  RYFT.srv(RYFT.api+p,{cache:'no-store'}).then(function(r){if(!r.ok)throw new Error('HTTP '+r.status);return r.text();})
+    .then(function(h){natPage.busy=0;natPageShow(h);})
+    .catch(function(){natPage.busy=0;kpToast('Couldn\u2019t open it',{ic:'warn',sub:'Check your connection and try again'});});
+}
+function natPageShow(h){
+  /* a frame has no notch of its own: hand it the screen's safe areas as numbers */
+  var pr=document.createElement('div');pr.style.cssText='position:fixed;visibility:hidden;padding-top:env(safe-area-inset-top);padding-bottom:env(safe-area-inset-bottom)';
+  document.body.appendChild(pr);var cs=getComputedStyle(pr),st=cs.paddingTop||'0px',sb=cs.paddingBottom||'0px';pr.remove();
+  h=h.replace(/env\(safe-area-inset-top\)/g,st).replace(/env\(safe-area-inset-bottom\)/g,sb)
+    .replace('<head>','<head><script>window.RYFT={native:true};window.pnBack=function(){try{parent.natPageClose(document.body);}catch(e){}return true;};<\/script>');
+  var f=document.createElement('iframe');f.id='natpg';f.setAttribute('title','Ryft Control');
+  var dk=document.documentElement.classList.contains('dk')||(!document.documentElement.classList.contains('lt')&&matchMedia('(prefers-color-scheme: dark)').matches);
+  f.style.cssText='position:fixed;left:0;top:0;width:100%;height:100%;border:0;z-index:2147483000;background:'+(dk?'#000':'#f2f2f7')
+    +';transform:translateX(100%);box-shadow:-8px 0 24px rgba(0,0,0,.18);transition:transform .38s cubic-bezier(.2,.8,.2,1)';
+  f.srcdoc=h;document.body.appendChild(f);
+  var rm=matchMedia('(prefers-reduced-motion: reduce)').matches;
+  f.onload=function(){f.onload=null;if(rm)f.style.transition='none';requestAnimationFrame(function(){f.style.transform='translateX(0)';});};
+  try{navigator.vibrate&&navigator.vibrate(8);}catch(e){}
+}
+/* Back from the frame. From a swipe, the page inside has already followed the finger: the frame takes over from there
+   so the page keeps moving right and never jumps back first. */
+window.natPageClose=function(b){
+  var f=document.getElementById('natpg');if(!f||f._out)return;f._out=1;
+  var dx=0;try{var m=/translateX\(([-\d.]+)px\)/.exec(b.style.transform||'');dx=m?+m[1]:0;
+    if(dx)Promise.resolve().then(function(){b.style.transition='none';b.style.transform='';});}catch(e){}
+  f.style.transition='none';f.style.transform='translateX('+dx+'px)';f.getBoundingClientRect();
+  var rm=matchMedia('(prefers-reduced-motion: reduce)').matches;
+  f.style.transition=rm?'none':'transform .3s cubic-bezier(.4,0,.6,1)';f.style.transform='translateX(100%)';
+  setTimeout(function(){f.remove();},rm?0:320);
+};
 function srvOrigin(){return NATIVE?RYFT.api:location.origin;}   /* links people open elsewhere point at the server */
 function apLink(){return srvOrigin()+(NATIVE?'/':location.pathname)+'?look='+[AP.acc,AP.nhl,AP.icon,AP.look].map(encodeURIComponent).join('.');}
 var AP_CHECK='<svg viewBox="0 0 28 28"><path class="s" d="M7 14.6l4.6 4.6L21.2 9.2"/></svg>';
@@ -5192,6 +5230,7 @@ document.addEventListener('click',function(e){
       .catch(function(){CFG.ref={err:'No connection.'};refRepaint();});
     return;}
   var go=e.target&&e.target.closest&&e.target.closest('#modal [data-go]');
+  if(go&&NATIVE&&/^\/admin\//.test(go.getAttribute('data-go'))){natPage(go.getAttribute('data-go'));return;}
   if(go){try{var gx=document.querySelector('#modal .box');sessionStorage.setItem('fh_ret',String(Date.now()));sessionStorage.setItem('fh_ret_k',go.getAttribute('data-ret')||'add');
       sessionStorage.setItem('fh_ret_y',String(gx?Math.round((gx._shl?gx._shl.L:gx).scrollTop):0));
       sessionStorage.setItem('fh_ret_me',JSON.stringify({me:CFG.me,auth:CFG.auth,connect:CFG.connect||null,ap:CFG.ap||null,apr:CFG.apr||null,users:CFG.users||null}));
