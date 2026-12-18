@@ -136,28 +136,37 @@ struct LockView: View {
                 center.frame(maxWidth: .infinity)
                 side(color: a.their, name: a.on, score: s.op, tonight: s.to, lead: s.op > s.me, leading: false)
             }
-            WinBar(pw: s.pw, my: a.my, their: a.their).padding(.top, 12)
-            footer.padding(.top, 8)
+            WinBar(pw: s.pw, my: a.my, their: a.their, height: 3).padding(.top, 10)
         }
         .padding(.horizontal, 18)
-        .padding(.top, 14)
+        .padding(.top, 12)
         .padding(.bottom, 13)
         .foregroundStyle(.white)
     }
 
+    /// The middle: Ryft and the game status over your win chance; on a goal, GOAL over the scorer.
     @ViewBuilder var center: some View {
-        VStack(spacing: 5) {
+        VStack(spacing: 4) {
             if let g = s.goal {
                 Text("GOAL").font(.system(size: 15, weight: .black).italic()).tracking(1.6)
                 Text("\(g.n) \(RL.signed(g.p))").font(.system(size: 11, weight: .semibold))
                     .foregroundStyle(accent).lineLimit(1).minimumScaleFactor(0.8)
             } else {
-                Image("RyftMark").resizable().scaledToFit().frame(width: 17, height: 17)
-                    .clipShape(RoundedRectangle(cornerRadius: 4.5, style: .continuous))
-                HStack(spacing: 4) {
+                HStack(spacing: 5) {
+                    Image("RyftMark").resizable().scaledToFit().frame(width: 13, height: 13)
+                        .clipShape(RoundedRectangle(cornerRadius: 3.5, style: .continuous))
                     if s.live > 0 && !s.isFinal { LiveDot(size: 4.5) }
                     Text(s.status.uppercased()).font(RL.caps(9, .semibold)).tracking(1.1)
                         .foregroundStyle(.white.opacity(0.6)).lineLimit(1).minimumScaleFactor(0.8)
+                }
+                if s.st == "week" {
+                    Text(s.winLabel).font(.system(size: 12, weight: .semibold)).foregroundStyle(accent)
+                } else {
+                    HStack(alignment: .firstTextBaseline, spacing: 3) {
+                        Text("\(s.pw)%").font(RL.score(14)).foregroundStyle(accent)
+                            .contentTransition(.numericText(value: Double(s.pw)))
+                        Text(s.winLabel).font(.system(size: 11, weight: .medium)).foregroundStyle(.white.opacity(0.5))
+                    }
                 }
             }
         }
@@ -165,7 +174,7 @@ struct LockView: View {
 
     func side(color: Color, name: String, score: Double, tonight: Double?, lead: Bool, leading: Bool) -> some View {
         VStack(alignment: leading ? .leading : .trailing, spacing: 3) {
-            Text(RL.pts(score)).font(RL.score(38))
+            Text(RL.pts(score)).font(RL.score(34))
                 .foregroundStyle(lead ? .white : .white.opacity(0.55))
                 .contentTransition(.numericText(value: score))
                 .shadow(color: leading && s.goal != nil ? .white.opacity(0.6) : .clear, radius: 12)
@@ -184,21 +193,6 @@ struct LockView: View {
             }
         }
         .fixedSize()
-    }
-
-    var footer: some View {
-        HStack(spacing: 4) {
-            if s.st == "week" {
-                Text(s.winLabel).font(.system(size: 12, weight: .semibold)).foregroundStyle(accent)
-            } else {
-                Text("\(s.pw)%").font(RL.score(12)).foregroundStyle(accent)
-                    .contentTransition(.numericText(value: Double(s.pw)))
-                Text(s.winLabel).font(.system(size: 12, weight: .medium)).foregroundStyle(.white.opacity(0.5))
-            }
-            Spacer(minLength: 10)
-            Text(s.playersLine).font(.system(size: 11, weight: .medium)).monospacedDigit()
-                .foregroundStyle(.white.opacity(0.5)).lineLimit(1).truncationMode(.tail)
-        }
     }
 }
 
