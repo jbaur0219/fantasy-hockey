@@ -2393,9 +2393,11 @@ label.hap input{position:absolute;width:1px;height:1px;margin:0;opacity:0;pointe
 #modal .mhead{background-image:radial-gradient(90% 360px at 50% -20px,var(--si-glw),transparent 72%),
   radial-gradient(55% 260px at 92% -20px,var(--si-glw2),transparent 70%);background-repeat:no-repeat}
 /* a card pushed on top (player from a game or matchup, shlPush) is its own scrolling surface with its own glow; its header
-   sits under the 42 px Back row (user, 2026-12-16: a dark band at the top of a player opened from a game) */
-#modal .gm-bk+.mhead{background-image:radial-gradient(90% 360px at 50% -62px,var(--si-glw),transparent 72%),
-  radial-gradient(55% 260px at 92% -62px,var(--si-glw2),transparent 70%)}
+   sits under the 42 px Back row (user, 2026-12-16: a dark band at the top of a player opened from a game). The header is
+   sticky, so it rests 62 px down but pins 20 px down once the Back row scrolls away: --hy (shlHy in app.js) follows where
+   it really sits, so its glow never bands against the layer's (user, 2026-12-18: a hard edge under the pinned header). */
+#modal .gm-bk+.mhead{background-image:radial-gradient(90% 360px at 50% calc(0px - var(--hy,62px)),var(--si-glw),transparent 72%),
+  radial-gradient(55% 260px at 92% calc(0px - var(--hy,62px)),var(--si-glw2),transparent 70%)}
 /* 2. card edges (only cards that have a fill; the four section wrappers drawn without one are left alone) */
 .grp,.rd-days,.rd-sum,.mu-tile,.cin:not(.card[data-ut="Today"] .cin):not(.card[data-ut="This week's moves"] .cin):not(.card[data-ut="Matchups"] .cin):not(.card[data-ut="My roster"] .cin){
   box-shadow:inset 0 0 0 1px var(--si-ring),var(--si-lift)}
@@ -2868,14 +2870,16 @@ html.nu-on .wrap:not(.nu-w){background:transparent!important}
 /* Player card in its team's colors (pcTeamLook in app.js; user, 2026-12-17). The surface holding a team-colored header gets
    the team glow + a faint team logo in place of the ice glow. The logo is a background layer under a card-colored veil, so
    it stays faint and, like the glow, sits still at the top while the card scrolls; the grab strip and the sticky header
-   repeat every layer at their own rest offsets (header 20 px down in the sheet, 62 px in a pushed layer) so nothing bands. */
+   repeat every layer at their own rest offsets (header 20 px down in the sheet, --hy in a pushed layer) so nothing bands.
+   A pushed layer's own grab strip wears the team look too (user, 2026-12-18: "get rid of this blue bar", the ice-blue
+   strip over the handle of a player opened from the Matchup). */
 #modal .box:has(>.mhead.pc-tmh),#modal .shl:has(>.mhead.pc-tmh),#modal .shl:has(>.gm-bk+.mhead.pc-tmh){
   --tg1:color-mix(in srgb,var(--tc) 34%,transparent);--tg2:color-mix(in srgb,var(--tc2) 16%,transparent);
   --tvl:color-mix(in srgb,var(--card) 88%,transparent)}
 @media (prefers-color-scheme:dark){#modal .box:has(>.mhead.pc-tmh),#modal .shl:has(>.mhead.pc-tmh){
   --tg1:color-mix(in srgb,var(--tc) 62%,transparent);--tg2:color-mix(in srgb,var(--tc2) 30%,transparent);
   --tvl:color-mix(in srgb,var(--card) 80%,transparent)}}
-#modal .box:has(>.mhead.pc-tmh),#modal .box:has(>.mhead.pc-tmh)>.grab,#modal .shl:has(>.mhead.pc-tmh){
+#modal .box:has(>.mhead.pc-tmh),#modal .box:has(>.mhead.pc-tmh)>.grab,#modal .shl:has(>.mhead.pc-tmh),#modal .shl:has(>.mhead.pc-tmh)>.grab{
   background-image:radial-gradient(120% 400px at 78% -60px,var(--tg1),transparent 72%),radial-gradient(70% 300px at -5% -20px,var(--tg2),transparent 70%),
     linear-gradient(var(--tvl),var(--tvl)),var(--tlg,none);
   background-size:auto,auto,290px 290px,290px 290px;background-position:0 0,0 0,right -70px top -40px,right -70px top -40px;background-repeat:no-repeat}
@@ -2884,9 +2888,9 @@ html.nu-on .wrap:not(.nu-w){background:transparent!important}
     linear-gradient(var(--tvl),var(--tvl)),var(--tlg,none);
   background-size:auto,auto,290px 290px,290px 290px;background-position:0 0,0 0,right -70px top -60px,right -70px top -60px;background-repeat:no-repeat}
 #modal .shl>.mhead.pc-tmh,#modal .gm-bk+.mhead.pc-tmh{
-  background-image:radial-gradient(120% 400px at 78% -122px,var(--tg1),transparent 72%),radial-gradient(70% 300px at -5% -82px,var(--tg2),transparent 70%),
+  background-image:radial-gradient(120% 400px at 78% calc(-60px - var(--hy,62px)),var(--tg1),transparent 72%),radial-gradient(70% 300px at -5% calc(-20px - var(--hy,62px)),var(--tg2),transparent 70%),
     linear-gradient(var(--tvl),var(--tvl)),var(--tlg,none);
-  background-size:auto,auto,290px 290px,290px 290px;background-position:0 0,0 0,right -70px top -102px,right -70px top -102px;background-repeat:no-repeat}
+  background-size:auto,auto,290px 290px,290px 290px;background-position:0 0,0 0,right -70px top calc(-40px - var(--hy,62px)),right -70px top calc(-40px - var(--hy,62px));background-repeat:no-repeat}
 #modal .mhead.pc-tmh .av{box-shadow:0 0 0 3px var(--tc),0 6px 18px color-mix(in srgb,var(--tc) 40%,transparent)}
 /* Help levels on Today (2026-12-18): Scout's Points by night chart and free-agent numbers */
 .lv-pc{display:flex;align-items:flex-end;gap:6px;height:112px;padding:14px 14px 0}
