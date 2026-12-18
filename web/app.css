@@ -2984,3 +2984,20 @@ html.nu-on .wrap:not(.nu-w){background:transparent!important}
 .ds-rkp.hi{background:var(--tint);color:#fff}
 .ds-rkp.lo{box-shadow:0 0 0 1.5px var(--label3),0 2px 6px rgba(0,0,0,.1);color:var(--label2)}
 @media (prefers-color-scheme:dark){.ds-rkp{background:#2c2c2e}}
+/* Ryft's note for the moment (2026-12-18, Jack: "personalized tailored responses for all sorts of situations... that
+   premium feel"): out of moves, holding the last one, nothing worth it, week won. The Ryft's read family: soft glow from
+   the signature color, the assistant mark, a bold line, one or two first-person sentences, a few quiet facts. */
+.rn{position:relative;overflow:hidden;margin-top:12px;border-radius:26px;padding:15px 18px 16px;background:var(--card)}
+.rn:before{content:'';position:absolute;inset:0;pointer-events:none;background:radial-gradient(130% 90% at 0% 0%,color-mix(in srgb,var(--tint) 14%,transparent),transparent 60%)}
+.rn>*{position:relative}
+.rn-t{display:block;margin:9px 0 0;font-size:21px;line-height:26px;font-weight:700;letter-spacing:-.02em;color:var(--label)}
+.rn-out .rn-t,.rn-won .rn-t,.rn-season .rn-t{width:max-content;max-width:100%;padding-right:3px;font:italic 800 24px/29px var(--score);letter-spacing:-.01em;
+  background:var(--grad);-webkit-background-clip:text;background-clip:text;color:transparent}
+.rn-s{margin:5px 0 0;font-size:15px;line-height:21px;color:var(--label2)}
+.rn-c{display:flex;flex-wrap:wrap;gap:6px;margin-top:12px}
+.rn-c i{font-style:normal;font-size:13px;line-height:18px;font-weight:600;padding:4px 10px;border-radius:99px;background:var(--fill3);color:var(--label2);
+  font-variant-numeric:tabular-nums;white-space:nowrap}
+.rn-c i:first-child{background:color-mix(in srgb,var(--tint) 13%,transparent);color:var(--tint)}
+.rn.rn-sm{margin:10px 0 4px;padding:12px 15px 13px;border-radius:20px;background:var(--fill4)}
+.rn-sm .rn-t{margin-top:7px;font:600 16px/21px -apple-system,system-ui,sans-serif;letter-spacing:-.01em;background:none;color:var(--label);width:auto}
+.rn-sm .rn-s{font-size:14px;line-height:19px}
