@@ -3557,11 +3557,84 @@ function cbLines(rows,fin){
     return '<div class="cb-l"><span class="cb-k'+(cls?' '+cls:'')+'">'+t+'</span><span class="cb-v">'+L.map(function(r){return '<i'+(r.c==='lean_me'?' class="up"':r.c==='lean_them'?' class="dn"':'')+' title="'+esc(r.n)+'">'+esc(r.l)+'</i>';}).join('')+'</span></div>';}
   return '<div class="cb-ls">'+(fin?ln(k[0],'good',G.yours)+ln(k[1],'',G.play):ln(k[1],'',G.play)+ln(k[0],'good',G.yours))+ln(k[2],'bad',G.gone)+'</div>';
 }
+/* ---------- Help levels on Today (2026-12-18; user: Scout is for "the diehards that dont want ryft to do everything for
+   them that includes more charts and detailed info, and then for the other two tiers the accomodating features").
+   The level is saved by the welcome's picker (localStorage fh_lvl, read with hlLevel()). Coach is today's app.
+   Scout: no To do, no brief, no "Start here": the same facts as charts and rows, and every call is yours.
+   Autopilot (only while the Autopilot switch is really on): lineup changes are a "Done for you" receipt, To do holds only
+   the adds, drops and claims that need your OK. ---------- */
+function lvNow(){
+  try{if(typeof hlLevel==='function'){var a=hlLevel();if(a==='scout'||a==='auto'||a==='coach')return a;}
+    var v=localStorage.getItem('fh_lvl');return v==='scout'||v==='auto'?v:'coach';}catch(e){return 'coach';}
+}
+/* Autopilot level: its switch and what it did today come from the server; read once a load, then Today repaints */
+function lvAuto(){
+  if(lvNow()!=='auto')return false;
+  if(!UI._apF&&typeof fetch==='function'){UI._apF=1;
+    fetch('/api/autopilot',{cache:'no-store',credentials:'same-origin'}).then(function(r){return r.ok?r.json():null;}).then(function(j){
+      if(!j||JSON.stringify(j)===JSON.stringify(CFG.ap))return;CFG.ap=j;try{uiToday();}catch(e){}}).catch(function(){});}
+  return !!(CFG.ap&&CFG.ap.on);
+}
+function lvApTime(at){var tm=String(at||'').slice(11,16),hh=+tm.slice(0,2);return tm?((hh%12)||12)+tm.slice(2)+(hh<12?' AM':' PM'):'';}
+function lvDone(){
+  var T=(CFG.ap&&CFG.ap.today)||[];if(!T.length)return '';
+  var h='<div class="sec lv-done"><div class="sec-h"><span>Done for you</span><span class="sec-r">Autopilot</span></div><div class="grp">';
+  T.slice().reverse().forEach(function(r){
+    h+='<div class="row"><span class="ric ok">'+SF.check+'</span><div class="row-m"><div class="row-t">'+esc(r.what)+'</div><div class="row-s">Set in '+pfN()+' at '+esc(lvApTime(r.at))+'</div></div></div>';});
+  return h+'</div><div class="sec-f">You can still change it in '+pfN()+' until puck drop.</div></div>';
+}
+/* Scout: your points night by night against your opponent's (played nights solid, the rest projected and faded) */
+function lvNights(){
+  var S=D.sb,mi=muMine();if(!S||!S.games||mi<0||S.cat)return '';
+  var g=muG(S.games[mi],S),A=muTeam(g.a),B=muTeam(g.b),ph=pairHues(A,B),t=rdT(S),V=[],mx=1;
+  S.dates.forEach(function(d,i){
+    var fut=i>t||(i===t&&g.ad[i]==null&&g.bd[i]==null),a,b;
+    if(fut){a=muFutSum(A,S,i).pj;b=muFutSum(B,S,i).pj;}else{a=g.ad[i]||0;b=g.bd[i]||0;}
+    V.push([a,b,fut]);mx=Math.max(mx,a,b);});
+  var h='<div class="sec lv-pn"><div class="sec-h"><span>Points by night</span><span class="sec-r">'+g.al+' games left &middot; '+g.bl+'</span></div><div class="grp"><div class="lv-pc">';
+  V.forEach(function(v,i){
+    h+='<div class="lv-d'+(v[2]?' fut':'')+(i===t&&!S.done?' t':'')+'"><div class="lv-b"><i style="height:'+(v[0]/mx*100).toFixed(1)+'%;--h:'+ph[0]+'"></i><i style="height:'+(v[1]/mx*100).toFixed(1)+'%;--h:'+ph[1]+'"></i></div>'
+      +'<span>'+esc(String(S.labels[i]||'').split(' ')[0].slice(0,3))+'</span></div>';});
+  h+='</div><div class="lv-lg"><span><i style="--h:'+ph[0]+'"></i>'+esc(A.name)+'</span><span><i style="--h:'+ph[1]+'"></i>'+esc(B.name)+'</span><span class="lv-f">Faded = projected</span></div></div></div>';
+  return h;
+}
+/* Scout: tonight's facts. Who plays, who doesn't, goalie starts and injuries, with no Start / Bench calls */
+function lvTonight(fi,si,S,isToday){
+  var C=D.clock,h='<div class="sec"><div class="sec-h"><span>'+(isToday?'Tonight':esc(dayShort(C.labels[fi])))+'</span></div><div class="grp">';
+  if(si>=0&&S){
+    var L=rdLineup(),tot=L.F+L.D+L.UTIL+L.G,act=(D.mine||[]).filter(rdAct(si,S)),on=act.filter(function(p){return rdPlays(p,si,S);});
+    h+='<button type="button" class="row" data-go="roster/team"><span class="ric gy">'+SF.roster+'</span><div class="row-m"><div class="row-t">'+on.length+' of '+tot+' spots have a game</div><div class="row-s">Your '+pfN()+' lineup as it stands</div></div><span class="rchev">'+SF.chev+'</span></button>';
+    var off=act.filter(function(p){return p.grp!=='G'&&!rdPlays(p,si,S);});
+    if(off.length)h+='<div class="row"><span class="ric wn">'+SF.clock+'</span><div class="row-m"><div class="row-t">No game: '+off.slice(0,4).map(function(p){return '<a class="pl" data-noav="1" data-id="'+p.id+'">'+esc(lastName(p.n))+'</a>';}).join(', ')+(off.length>4?' and '+(off.length-4)+' more':'')+'</div><div class="row-s">In your lineup with no game '+(isToday?'tonight':'that day')+'</div></div></div>';
+  }
+  (D.alerts||[]).filter(function(a){return /injur|out\b|day-to-day/i.test(a.t);}).forEach(function(a){
+    h+='<div class="row"><span class="ric '+(a.k==='bad'?'bd':'wn')+'">'+SF.warn+'</span><div class="row-m"><div class="row-s" style="color:var(--label)">'+esc(a.t)+'</div></div></div>';});
+  var gl=[];(D.goalies||[]).forEach(function(g){(g.rows||[]).forEach(function(r){if(r.day===C.labels[fi])gl.push({g:g.p,r:r});});});
+  gl.sort(function(a,b){return (b.r.sp||0)-(a.r.sp||0);});
+  gl.forEach(function(x){var r=x.r,sp=Math.round((r.sp||0)*100);
+    var bd=r.started?['optional','Game started']:(r.sure?(sp>0?['start','Confirmed']:['risky','Not starting']):['optional',sp+'% to start']);
+    h+='<div class="row">'+glAv(x.g)+'<div class="row-m"><div class="row-t"><a class="pl" data-noav="1" data-id="'+x.g.id+'">'+esc(x.g.n)+'</a></div><div class="row-s">'+(r.home?'vs ':'@ ')+esc(r.opp)+(r.p!=null?' &middot; '+Math.round(r.p*100)+'% to win':'')+'</div></div><span class="badge b-'+bd[0]+'">'+esc(bd[1])+'</span></div>';});
+  if(isToday&&!gl.length)h+='<div class="row"><span class="ric gy">'+SF.clock+'</span><div class="row-m"><div class="row-s">None of your goalies play</div></div></div>';
+  return h+'</div><div class="sec-f">Facts only. Every call is yours &middot; updated '+esc(String(D.updated||'').replace(/^.*?,\s*/,''))+'</div></div>';
+}
+/* Scout: free agents scoring more lately than over the season, with the numbers (last 15 days vs season, role, games) */
+function lvHot(){
+  var L=(D.fas||[]).filter(function(p){return p.grp!=='G'&&!isInj(p)&&p.rec!=null&&(p.rgp||0)>=3&&p.ppg!=null&&p.rec>p.ppg;})
+    .sort(function(a,b){return b.rec-a.rec;}).slice(0,3);
+  if(!L.length)return '';
+  var h='<div class="sec"><div class="sec-h"><span>Free agents heating up</span><span class="sec-r">Pts a game</span></div><div class="grp">';
+  L.forEach(function(p){
+    var sub=[esc(p.pos)+' &middot; '+esc(p.tm)];if(p.rl)sub.push(esc(p.rl));if(p.g7!=null)sub.push(p.g7+' games next 7 days');
+    if(p.own!=null)sub.push(f(p.own,0)+'% owned'+(p.own_chg>=1?' <span class="lv-up">&#9650;'+f(p.own_chg,0)+'</span>':''));
+    h+='<div class="row">'+glAv(p)+'<div class="row-m"><div class="row-t"><a class="pl" data-noav="1" data-id="'+p.id+'">'+esc(p.n)+'</a></div><div class="row-s">'+sub.join(' &middot; ')+'</div></div>'
+      +'<div class="lv-n"><b>'+f(p.rec,1)+'</b><span>'+f(p.ppg,1)+' season</span></div></div>';});
+  return h+'</div><div class="sec-f">Last 15 days, your league&rsquo;s scoring</div></div>';
+}
 function uiToday(){
   var C=D.clock,P=(typeof lkPlan==='function'&&D.gameplan)?lkPlan(D.gameplan):null,M=D.matchup,h='';
   if(!C)return;
   var fi=LK.first(),n=C.labels.length,isToday=fi<n&&C.dates[fi]===etToday();
-  var age=C.built?(Date.now()-C.built)/3600000:0,H=D.health||{};
+  var age=C.built?(Date.now()-C.built)/3600000:0,H=D.health||{},LV=lvNow(),AU=lvAuto();
   pzHead();pzSync();
   /* scoreboard */
   if(M&&(M.cats||M.solo)){h+=cBoard(M);}
@@ -3591,7 +3664,7 @@ function uiToday(){
     :((H.level&&H.level!=='ok'&&H.items&&H.items.length)?H.items[0]+(H.level==='bad'?' Double-check a move before you make it until it is back.':''):'');
   if(fi>=n){
     h+='<div class="sec"><div class="grp"><div class="row"><span class="ric ok">'+SF.check+'</span><div class="row-m"><div class="row-t">You\'re set for this week</div><div class="row-s">Every game day has started. Next week\'s plan shows up after the next update.</div></div></div></div></div>';
-    h=h.slice(0,nxAt)+bfHtml()+h.slice(nxAt);
+    h=h.slice(0,nxAt)+(LV==='scout'?'':bfHtml())+h.slice(nxAt);
     h+=pzRivalHtml();uiPut('Today',h,{v:'today',s:'main',c:0});glCount(document.getElementById('s-today-main'));appBadge(0);return;
   }
   var lk=C.lock[fi],S=D.sb,si=S&&S.dates?S.dates.indexOf(C.dates[fi]):-1,dk=C.dates[fi];
@@ -3603,8 +3676,16 @@ function uiToday(){
   var dropT={};all.forEach(function(m){dropT[m.drop.id]=1;});
   var fx=si>=0?tdFixes(si,S).filter(function(x){return !dropT[x.b.id];}):[];
   UI.exp=UI.exp||{};
+  if(LV==='scout'){
+    if(warn)h+='<div class="sec"><div class="grp"><div class="row"><span class="ric wn">'+SF.warn+'</span><div class="row-m"><div class="row-t">Check the data</div><div class="row-s">'+esc(warn)+'</div></div></div></div></div>';
+    h+=lvNights()+lvTonight(fi,si,S,isToday)+lvHot()+pzRivalHtml();
+    uiPut('Today',h,{v:'today',s:'main',c:0});glCount(document.getElementById('s-today-main'));appBadge(0);return;
+  }
+  /* Autopilot: the lineup changes are Autopilot's job, so To do keeps only what needs your OK */
+  var apFx=AU?fx:[];if(AU)fx=[];
   /* To do (2026-11-27): everything to do before the first puck drop, one checklist: waiver claims, moves, lineup changes */
-  h+='<div class="sec" id="tdSec"'+(isToday?' data-today="1"':'')+'><div class="sec-h"><span>To do</span>'+(lk?'<span class="sec-r">'+SF.clock+(isToday?'':esc(tdDayWord(fi))+', ')+(isToday?'Before ':'before ')+etTime(lk)+'</span>':'')+'</div><div class="grp">';
+  if(AU)h+=lvDone();
+  h+='<div class="sec" id="tdSec"'+(isToday?' data-today="1"':'')+'><div class="sec-h"><span>'+(AU?'Needs your OK':'To do')+'</span>'+(lk?'<span class="sec-r">'+SF.clock+(isToday?'':esc(tdDayWord(fi))+', ')+(isToday?'Before ':'before ')+etTime(lk)+'</span>':'')+'</div><div class="grp">';
   if(warn)h+='<div class="row"><span class="ric wn">'+SF.warn+'</span><div class="row-m"><div class="row-t">Check the data</div><div class="row-s">'+esc(warn)+'</div></div></div>';
   h+=gpPendingRows(P);
   if(all.length||cl.length||fx.length){
@@ -3622,8 +3703,10 @@ function uiToday(){
     if(nw.length&&!nx)h+='<button type="button" class="row" data-go="moves/plan"><span class="ric">'+SF.swap+'</span><div class="row-m"><div class="row-t">Use this week\u2019s leftover moves for next week</div><div class="row-s">'
       +nw.map(function(m){return 'Add '+esc(m.add.n)+' for '+esc(m.drop.n);}).join(' &middot; ')+'</div></div><span class="rchev">'+SF.chev+'</span></button>';
   }
+  if(apFx.length)h+='<div class="row"><span class="ric gy">'+SF.clock+'</span><div class="row-m"><div class="row-t">Autopilot has '+apFx.length+' lineup change'+(apFx.length===1?'':'s')+'</div><div class="row-s">'
+    +esc(apFx.map(function(x){return 'Start '+lastName(x.b.n);}).join(', '))+(lk?' &middot; set before '+etTime(lk):'')+'</div></div></div>';
   h+=gpDroppedRows((D.weekplan||{}).changes,fi,true);
-  h+=ewWeekBtn({si:si});
+  if(!AU)h+=ewWeekBtn({si:si});
   h+='</div>';
   var ft='';
   if(P&&P.moves_left!=null&&!P.unlimited){
