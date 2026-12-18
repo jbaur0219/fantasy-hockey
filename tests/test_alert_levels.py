@@ -28,8 +28,8 @@ class BuildTexts(unittest.TestCase):
     def test_coach_is_unchanged_and_carries_the_other_levels(self):
         now, s = site(moves=[mv()])
         m = morning(s, now)
-        self.assertIn("add Kartye, drop Nazar", m["body"])
-        self.assertIn(FIX, m["body"])
+        self.assertIn("Add Kartye for Nazar", m["body"])
+        self.assertIn("Start Borgen over Hintz", m["body"])
         self.assertEqual(set(m["lv"]), {"scout", "auto"})
 
     def test_scout_hears_facts_and_no_pick(self):
@@ -38,23 +38,24 @@ class BuildTexts(unittest.TestCase):
         self.assertEqual(sc["title"], "Up 113.1\u201391.8 \u00b7 74% to win")
         self.assertNotIn("Kartye", sc["body"])
         self.assertNotIn("Start Borgen", sc["body"])
-        self.assertIn("\nHintz is in your lineup with no game today; Borgen, on your bench, has one.\n", sc["body"])
-        self.assertIn("Last night 35.0\u201312.0", sc["body"])
-        self.assertIn("4 moves left", sc["body"])
+        self.assertEqual(sc["body"].split("\n")[0], "Hintz has no game today; Borgen, on your bench, does")
+        self.assertIn("last night 35.0\u201312.0", sc["body"])
 
     def test_autopilot_asks_only_for_the_moves_and_leaves_the_fix_to_itself(self):
         now, s = site(moves=[mv()])
         au = morning(s, now)["lv"]["auto"]
-        self.assertIn("Needs your OK before 7:00 PM: add Kartye, drop Nazar (+2.1).", au["body"])
+        self.assertEqual(au["body"].split("\n")[0], "Needs your OK: add Kartye for Nazar by 7 PM (+2.1)")
         self.assertNotIn("Start Borgen", au["body"])
-        self.assertEqual(au["fix"], [FIX])
+        self.assertEqual(au["fix"], ["Start Borgen over Hintz by 7 PM, Hintz has no game"])
         now, s = site()                                    # no move: the fix line goes, nothing dangles
         au = morning(s, now)["lv"]["auto"]
         self.assertNotIn("Borgen", au["body"])
         self.assertNotRegex(au["body"], r"Today[^\n]*:\s*(\n|$)")
 
     def test_lineup_fact(self):
-        self.assertEqual(B.lineup_fact(FIX), "Hintz is in your lineup with no game today; Borgen, on your bench, has one.")
+        self.assertEqual(B.lineup_fact(FIX), "Hintz has no game today; Borgen, on your bench, does")
+        self.assertEqual(B.lineup_fact("Connor Hellebuyck is not starting today (Eric Comrie is in net). Swap in Adin Hill, who is listed to start."),
+                         "Hellebuyck isn't starting today; Comrie is in net")
         self.assertEqual(B.lineup_fact("Something else."), "Something else.")
 
     def test_injury_push_for_scout_has_no_pickup(self):
@@ -113,7 +114,7 @@ class ServerSends(unittest.TestCase):
         got = self.sent[-1]
         self.assertNotIn("lv", got)
         self.assertNotIn("Kartye", got["body"])
-        self.assertIn("Hintz is in your lineup", got["body"])
+        self.assertIn("Hintz has no game today", got["body"])
         self.assertEqual(got["tag"], "fh-daily")
 
     def test_autopilot_update_carries_its_receipt(self):
@@ -126,7 +127,7 @@ class ServerSends(unittest.TestCase):
         self.assertNotIn(FIX, self.sent[-1]["body"])
 
     def test_autopilot_that_could_not_fix_says_so(self):
-        self.assertEqual(self.S.auto_receipt(None, [FIX], self.at), "Still to fix in ESPN: " + FIX)
+        self.assertEqual(self.S.auto_receipt(None, [FIX], self.at), "Still to fix: " + FIX)
 
     def test_scout_gets_no_move_reminder(self):
         self.prefs(lvl="scout")
@@ -146,8 +147,8 @@ class ServerSends(unittest.TestCase):
         with mock.patch.object(self.S, "alerts_open", lambda team=None, now=None: True):
             self.prefs(lvl="scout")
             self.S.extra_alerts_for(work)
-            self.assertEqual(self.alerts[-1][:2], ("Lineup check", "Hintz is in your lineup with no game today; Borgen, "
-                                                                   "on your bench, has one. Lineups lock at 7:00 PM."))
+            self.assertEqual(self.alerts[-1][:2], ("Lineup check", "Hintz has no game today; Borgen, on your bench, "
+                                                                   "does. Lineups lock at 7 PM."))
             (self.tmp / "alerts_seen.json").unlink()
             self.S.autopilot_save({"on": True, "runs": []})
             with mock.patch.object(self.S, "ESPN_WRITES", True):

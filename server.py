@@ -404,6 +404,9 @@ def add_sub(sub, user=None):
         old = {s.get("endpoint"): s for s in load_subs()}
         welcomed = bool(old.get(sub["endpoint"], {}).get("welcome_ok"))   # only a push that went through counts
         subs = [s for s in old.values() if s.get("endpoint") != sub["endpoint"]]
+        if native and user:                      # the iPhone app replaces this person's Home Screen web app alerts,
+            subs = [s for s in subs if s.get("user") != user or s.get("apns")      # which iPhone labels "from Ryft"
+                    or not str(s.get("endpoint", "")).startswith(APPLE_WEB_PUSH)]   # (user, 2026-12-18)
         row = {"endpoint": sub["endpoint"], "keys": {k: str(v)[:200] for k, v in sub["keys"].items()
                                                      if k in ("p256dh", "auth")}, "welcome_ok": welcomed}
         if native:
@@ -719,28 +722,28 @@ TIERS = ("top line", "second line", "third line", "fourth line", "top pair", "se
 
 
 def promo_move(old, x):
-    """What changed, said once (user, 2026-12-18: "is now on the top pair and first power-play unit, up from the top
-    pair and second power-play unit" read like nothing moved). Names only the step up and what stayed:
-    "moves up to the first power-play unit and stays on the top pair", "moves up from the third line to the second
-    line and first power-play unit". old: the last build's [top, role, tier, power-play unit]."""
+    """What changed, said once and short (user, 2026-12-18: "is now on the top pair and first power-play unit, up from
+    the top pair and second power-play unit" read like nothing moved): "Now on the first power-play unit, still on the
+    top pair", "Now on the second line and first power-play unit, up from the third line". old: the last build's
+    [top, role, tier, power-play unit]."""
     otier, opp = (old[2], old[3]) if len(old) >= 4 else (None, None)
     tier, pp = x.get("tier"), x.get("pp")
     if len(old) < 4 or (tier is None and pp is None):            # roles saved before tiers were kept
         was = old[1] if len(old) > 1 else None
-        return f"is now on the {x['role']}" + (f", up from the {was}" if was and was not in ("no line role", x["role"])
-                                               else "")
+        return f"Now on the {x['role']}" + (f", up from the {was}" if was and was not in ("no line role", x["role"])
+                                            else "")
     rank = lambda t: TIERS.index(t) if t in TIERS else 99
     line_up = bool(tier) and rank(tier) < rank(otier)
     pp_up = pp == 1 and opp != 1
-    if line_up and pp_up:
-        return f"moves up {'from the ' + otier + ' ' if otier else ''}to the {tier} and first power-play unit"
-    if pp_up:
-        stay = f" and stays on the {tier}" if tier and tier == otier else (f", on the {tier}" if tier else "")
-        return f"moves up {'from the second ' if opp == 2 else ''}to the first power-play unit{stay}"
     if line_up:
-        return (f"moves up {'from the ' + otier + ' ' if otier else ''}to the {tier}"
-                + (" and stays on the first power-play unit" if pp == 1 else ""))
-    return f"is now on the {x['role']}"
+        return (f"Now on the {tier}{' and first power-play unit' if pp_up else ''}"
+                + (f", up from the {otier}" if otier else "") + (", still on the first power-play unit"
+                                                                  if pp == 1 and not pp_up else ""))
+    if pp_up:
+        return "Now on the first power-play unit" + (f", still on the {tier}" if tier else "")
+    return f"Now on the {x['role']}"
+
+
 PROMO_AGAIN_DAYS = 21        # the same player is never pushed twice within three weeks
 ALERT_PREFS = "alert_prefs.json"
 
@@ -791,7 +794,7 @@ def auto_receipt(team=None, fix=None, now=None):
     if done:
         return "Done for you: " + "; ".join(done[-2:]) + "."
     if fix:
-        return "Still to fix in ESPN: " + " ".join(fix)
+        return "Still to fix: " + "; ".join(fix)
     return None
 
 
@@ -822,13 +825,12 @@ def promo_alert(pr, seen, team=None, quiet=False):
               and x.get("ok") and not x.get("plan") and pid not in sent]
         if up:
             pid, x = max(up, key=lambda kv: kv[1].get("out") or 0)
-            facts = ["He's a free agent in your league"]
+            facts = [f"Free agent ({x['tm']} {x['pos']})"]     # two short lines (user, 2026-12-18: "hard to look at")
             if x.get("own") is not None:
-                facts.append(f"rostered in {x['own']:.0f}% of leagues")
+                facts.append(f"{x['own']:.0f}% rostered")
             if x.get("g7"):
-                facts.append(f"{x['g7']} game{'s' if x['g7'] != 1 else ''} in the next 7 days")
-            alert(f"{x['n']} moves up", f"{x['n']} ({x['tm']}, {x['pos']}) {promo_move(base[pid], x)}. "
-                  + ", ".join(facts) + ". Worth a look?", "fh-promo", team)
+                facts.append(f"{x['g7']} game{'s' if x['g7'] != 1 else ''} in 7 days")
+            alert(f"{x['n']} moves up", f"{promo_move(base[pid], x)}. " + ", ".join(facts) + ".", "fh-promo", team)
             sent[pid] = today
             seen["promo_day"] = today
     seen["roles"] = {pid: [bool(x.get("top")), x.get("role"), x.get("tier"), x.get("pp")] for pid, x in fa.items()}
@@ -913,7 +915,7 @@ def daily_send(team, now=None):
         rc = auto_receipt(team, rec["p"]["lv"]["auto"].get("fix"), now)
         if rc:                                    # right under last night, where the lineup line sits for Coach
             ln = pl["body"].split("\n")
-            ln.insert(1 if len(ln) > 1 else len(ln), rc)
+            ln.insert(max(len(ln) - 1, 0), rc)         # just above last night
             pl["body"] = "\n".join(ln)
     write_atomic(f, json.dumps(pl))
     notify(f, team)
@@ -1003,12 +1005,13 @@ def extra_alerts_for(work, team=None):
             keys = set(old.get("keys", [])) if old.get("date") == today else set()
             new = [i for i in lu["items"] if i["key"] not in keys]
             if new and lvl == "scout":                            # the fact, no pick (build.lineup_fact)
-                dl = f" Lineups lock at {lu['deadline']}." if lu.get("deadline") else ""
-                alert("Lineup check", " ".join(i.get("fact") or i["text"] for i in new[:2]) + dl, "fh-lineup", team)
+                dl = str(lu.get("deadline") or "").replace(":00", "")
+                alert("Lineup check", ". ".join(i.get("fact") or i["text"].rstrip(".") for i in new[:2]) + "."
+                      + (f" Lineups lock at {dl}." if dl else ""), "fh-lineup", team)
             elif new and lvl != "auto":                           # Autopilot makes these itself and sends a receipt
-                dl = f" Fix it in ESPN before {lu['deadline']}." if lu.get("deadline") else ""
-                alert("Fix your lineup", " ".join(i["text"] for i in new[:2]) + dl, "fh-lineup",
-                      team)
+                dl = str(lu.get("deadline") or "").replace(":00", "")
+                alert("Fix your lineup" + (f" by {dl}" if dl else ""),       # short, like the daily update (2026-12-18)
+                      ". ".join(i.get("short") or i["text"].rstrip(".") for i in new[:2]) + ".", "fh-lineup", team)
             seen["lineup"] = {"date": today, "keys": sorted(keys | {i["key"] for i in lu["items"]})}
         sw = st.get("swing")
         if sw:

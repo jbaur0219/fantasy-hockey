@@ -46,78 +46,87 @@ class MatchupUpdate(unittest.TestCase):
         with mock.patch.object(D, "day_locked", return_value=False):
             return B.notify_texts(s, now, pulse)[0]
 
-    def test_three_short_lines(self):
+    def test_glanceable_two_lines(self):
+        # user, 2026-12-18, on the 7-line version: "This looks awful. Super hard to look at"
         now, s = site(moves=[mv()])
         m = self.morning(now, s, {"mp": 10, "days": {"2026-12-16": 0.61}})
-        # one Lock Screen line (user, 2026-12-18: "80% to win (w..." was cut off): the move rides on the night line
         self.assertEqual(m["title"], "Up 113.1\u201391.8 \u00b7 74% to win")
         self.assertEqual(m["body"].split("\n"), [
-            "Last night 35.0\u201312.0 (61% \u2192 74%) \u00b7 Thompson 15.0, Hellebuyck 12.4",
-            "Today before 7:00 PM: add Kartye, drop Nazar (+2.1).",
-            "Games left 18\u201314 \u00b7 projected 168\u2013141 \u00b7 4 moves left"])
+            "Add Kartye for Nazar by 7 PM (+2.1)",
+            "Won last night 35.0\u201312.0 \u00b7 Thompson 15.0"])
+        for line in [m["title"]] + m["body"].split("\n"):
+            self.assertLessEqual(len(line), 42, line)       # each one Lock Screen line
         self.assertEqual(m["url"], "./?open=matchup")       # tapping opens your matchup
         self.assertEqual(m["tag"], "fh-daily")              # replaces the morning alert: still one push a day
         self.assertEqual(m["day"], "2026-12-17")            # the server sends it at 11 AM that day
         self.assertTrue(m["lock"])
 
     def test_lineup_fix_rides_in_the_update(self):
-        # user, 2026-12-18: "Fix your lineup" came at 9:20 on its own; it belongs in the update
+        # user, 2026-12-18: "Fix your lineup" came at 9:20 on its own; it belongs in the update, said short
         now, s = site(moves=[mv()])
+        t = "Adin Hill is not starting today (Carter Hart is in net). Swap in Jake Oettinger, who is listed to start."
+        s["alerts"] = [{"k": "warn", "t": t}]
+        m = self.morning(now, s)
+        self.assertEqual(m["body"].split("\n"), ["Add Kartye for Nazar by 7 PM (+2.1)",
+                                                 "Start Oettinger over Hill by 7 PM, Hart is in net",
+                                                 "Won last night 35.0\u201312.0 \u00b7 Thompson 15.0"])
+        self.assertEqual(m["fix"], [t])
+        # no goalie to swap in: benching him gains nothing (user, 2026-12-18), so it isn't mentioned
         s["alerts"] = [{"k": "warn", "t": "Adin Hill is not starting today (Carter Hart is in net)."}]
         m = self.morning(now, s)
-        self.assertIn("Today before 7:00 PM: add Kartye, drop Nazar (+2.1). Adin Hill is not starting today "
-                      "(Carter Hart is in net).", m["body"])
-        self.assertEqual(m["fix"], ["Adin Hill is not starting today (Carter Hart is in net)."])
+        self.assertNotIn("Hill", m["body"])
+        self.assertNotIn("fix", m)
+        self.assertIsNone(B.extra_alerts(s, now)["lineup"])
         now, s = site()
-        s["alerts"] = [{"k": "warn", "t": "Start A (has a game today) in place of B (no game)."}]
-        self.assertIn("\nToday before 7:00 PM: Start A (has a game today) in place of B (no game).\n",
-                      self.morning(now, s)["body"])
+        s["alerts"] = [{"k": "warn", "t": "Start Ryan Borgen (has a game today) in place of Ty D'Astous (no game)."}]
+        self.assertEqual(self.morning(now, s)["body"].split("\n")[0], "Start Borgen over D'Astous by 7 PM, D'Astous has no game")
+        s["alerts"] = [{"k": "warn", "t": "Adin Hill is not starting today (Carter Hart is in net). Swap in Jake Oettinger, "
+                                          "who is listed to start."}]
+        self.assertEqual(self.morning(now, s)["body"].split("\n")[0], "Start Oettinger over Hill by 7 PM, Hart is in net")
 
     def test_only_counting_players(self):
         now, s = site()
         body = self.morning(now, s)["body"]
         self.assertNotIn("Bench Guy", body)                 # bench points don't count
-        self.assertNotIn("Kucherov", body)                  # their best was below yours: not news
+        self.assertNotIn("Kucherov", body)                  # you won the night: your best, not theirs
+        for word in ("Games left", "projected", "moves left"):
+            self.assertNotIn(word, body)                    # the rest is one tap away
 
-    def test_their_star_when_he_beat_yours(self):
+    def test_their_star_when_you_lost_the_night(self):
         now, s = site(theirs=[[9, "F", 18.5, "Nikita Kucherov", "RW", "TBL"]])
-        self.assertIn("\u00b7 their Kucherov 18.5", self.morning(now, s)["body"])
-
-    def test_win_chance_movement(self):
-        now, s = site()
-        self.assertNotIn("was", self.morning(now, s, {"mp": 10, "days": {"2026-12-16": 0.73}})["title"])  # not news
-        self.assertNotIn("was", self.morning(now, s, {"mp": 9, "days": {"2026-12-16": 0.30}})["title"])   # last week
+        s["sb"]["games"][0]["bd"][2] = 40.0                 # they won last night 40.0-35.0
+        body = self.morning(now, s)["body"]
+        self.assertIn("Lost last night", body)
+        self.assertIn("\u00b7 their Kucherov 18.5", body)
 
     def test_several_moves_one_line(self):
         now, s = site(moves=[mv(), mv("Connor Brown", "Zach Benson", 1.6)])
-        self.assertIn("Today before 7:00 PM: add Kartye, drop Nazar; add Brown, drop Benson (+3.7).",
-                      self.morning(now, s)["body"])
+        self.assertEqual(self.morning(now, s)["body"].split("\n")[0], "2 moves by 7 PM (+3.7): add Kartye and Brown")
+        now, s = site(moves=[mv(), mv("Connor Brown", "Zach Benson", 1.6), mv("Jake Walman", "X Y", 1.0)])
+        self.assertEqual(self.morning(now, s)["body"].split("\n")[0], "3 moves by 7 PM (+4.7): add Kartye, Brown + 1")
 
     def test_ease_off_when_safely_ahead_late(self):
         now, s = site(p=0.93, days_left=3)
-        self.assertIn("Today: nothing to do, you're safely ahead.", self.morning(now, s)["body"])
+        self.assertEqual(self.morning(now, s)["body"].split("\n")[0], "Nothing to do. You're safely ahead")
         now, s = site(p=0.93, days_left=3, moves=[mv(ahead="You're 93% to win already, so this one is optional.")])
-        self.assertIn("Optional, you're safely ahead.", self.morning(now, s)["body"])
+        self.assertIn("(+2.1), optional", self.morning(now, s)["body"])
         now, s = site(p=0.93, days_left=5)                   # early in the week 93% isn't safe
-        self.assertIn("Today: nothing to do.", self.morning(now, s)["body"])
-        self.assertNotIn("safely", self.morning(now, s)["body"])
+        self.assertEqual(self.morning(now, s)["body"].split("\n")[0], "Nothing today. No pickup beats your lineup")
 
     def test_quiet_day_reads_the_moment(self):
         # user, 2026-12-18: used his last move and the app still talked like nothing happened. The push reads it.
         now, s = site()
         s["gameplan"].update(moves_left=0, limit=7)
         body = self.morning(now, s)["body"]
-        self.assertIn("All 7 moves are in, so it's down to who plays.", body)
-        self.assertIn("all 7 moves used", body)
+        self.assertIn("All 7 moves in. It's down to who plays", body)
         self.assertNotIn("0 moves left", body)
         now, s = site()
         s["gameplan"].update(moves_left=1, limit=7)
         body = self.morning(now, s)["body"]
-        self.assertIn("holding your last move", body)
-        self.assertIn("last move left", body)
+        self.assertIn("Nothing today. Saving your last move", body)
         now, s = site(moves=[mv()])
         s["gameplan"].update(moves_left=1, limit=7)
-        self.assertIn("That's your last move this week.", self.morning(now, s)["body"])
+        self.assertIn("Last move: add Kartye for Nazar by 7 PM", self.morning(now, s)["body"])
 
     def test_trailing_and_monday(self):
         now, s = site(me=80.0, them=95.5, p=0.31)
