@@ -17,6 +17,7 @@ enum RL {
                      saturation: sv, brightness: v)
     }
     static let ice = Color(red: 0.29, green: 0.64, blue: 1.0)          // #4aa3ff
+    static let ice2 = Color(red: 0.078, green: 0.39, blue: 1.0)        // #1463ff
     static let up = Color(red: 0.19, green: 0.82, blue: 0.35)          // iOS green, dark
     static let ink = Color(red: 0.035, green: 0.047, blue: 0.075)      // the panel behind it all
     static let live = Color(red: 1.0, green: 0.27, blue: 0.23)
@@ -61,19 +62,20 @@ struct TeamDot: View {
     var body: some View { Circle().fill(color).frame(width: size, height: size) }
 }
 
-/// The win bar: one thin line, your color up to your win chance, theirs after it.
+/// The win bar: your color (from Ryft's ice blue) up to your win chance, glowing; theirs after it.
 struct WinBar: View {
     let pw: Int
     let my: Color
     let their: Color
-    var height: CGFloat = 3
+    var height: CGFloat = 4
     var body: some View {
         GeometryReader { g in
             let w = g.size.width - 2
             let a = max(height, min(w - height, w * CGFloat(pw) / 100))
             HStack(spacing: 2) {
-                Capsule().fill(my).frame(width: a)
-                Capsule().fill(their.opacity(0.55))
+                Capsule().fill(LinearGradient(colors: [RL.ice2, my], startPoint: .leading, endPoint: .trailing))
+                    .frame(width: a).shadow(color: my.opacity(0.85), radius: 5)
+                Capsule().fill(their.opacity(0.6))
             }
         }
         .frame(height: height)
@@ -86,18 +88,22 @@ struct LiveDot: View {
     var body: some View { Circle().fill(RL.live).frame(width: size, height: size) }
 }
 
-/// Ryft's glow: a soft wash of your color from the top left, a fainter one of theirs from the right.
+/// Ryft's broadcast glow: your team color from the left, theirs from the right, an ice-blue trail along the top.
+/// A goal floods your side.
 struct Glow: View {
     let my: Color
     let their: Color
     var goal = false
     var body: some View {
-        ZStack {
+        ZStack(alignment: .top) {
             RL.ink
-            RadialGradient(colors: [my.opacity(goal ? 0.42 : 0.2), .clear], center: .init(x: 0, y: 0),
-                           startRadius: 0, endRadius: 240)
-            RadialGradient(colors: [their.opacity(0.12), .clear], center: .init(x: 1, y: 0),
-                           startRadius: 0, endRadius: 200)
+            RadialGradient(colors: [my.opacity(goal ? 0.85 : 0.5), .clear], center: .init(x: 0, y: 0.1),
+                           startRadius: 0, endRadius: goal ? 330 : 230)
+            RadialGradient(colors: [their.opacity(goal ? 0.14 : 0.24), .clear], center: .init(x: 1, y: 0.1),
+                           startRadius: 0, endRadius: 210)
+            LinearGradient(colors: [RL.ice2, RL.ice, RL.ice.opacity(0)], startPoint: .leading, endPoint: .trailing)
+                .frame(height: 2)
+                .mask(LinearGradient(colors: [.white, .white, .clear], startPoint: .leading, endPoint: .trailing))
         }
     }
 }
@@ -115,73 +121,83 @@ private extension RyftMatchAttributes.ContentState {
 
 // MARK: - Lock Screen
 
+/// One slim row, like a broadcast score bug: your score and tonight's points on the left, theirs on the right,
+/// Ryft and the game status (or the goal) in the middle; then the glowing win bar and one quiet line.
 struct LockView: View {
     let a: RyftMatchAttributes
     let s: RyftMatchAttributes.ContentState
+    /// Your accent text; white while a goal floods your side with your color.
+    var accent: Color { s.goal != nil ? .white : a.myText }
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 0) {
-            header.frame(height: 14)
-            scores.padding(.top, 10)
-            WinBar(pw: s.pw, my: a.my, their: a.their).padding(.top, 14)
+        VStack(spacing: 0) {
+            HStack(alignment: .center, spacing: 8) {
+                side(color: a.my, name: a.mn, score: s.me, tonight: s.tm, lead: s.me >= s.op, leading: true)
+                center.frame(maxWidth: .infinity)
+                side(color: a.their, name: a.on, score: s.op, tonight: s.to, lead: s.op > s.me, leading: false)
+            }
+            WinBar(pw: s.pw, my: a.my, their: a.their).padding(.top, 12)
             footer.padding(.top, 8)
         }
         .padding(.horizontal, 18)
-        .padding(.vertical, 15)
+        .padding(.top, 14)
+        .padding(.bottom, 13)
         .foregroundStyle(.white)
     }
 
-    @ViewBuilder var header: some View {
-        HStack(spacing: 6) {
+    @ViewBuilder var center: some View {
+        VStack(spacing: 5) {
             if let g = s.goal {
-                Text("GOAL").font(.system(size: 11, weight: .heavy).italic()).tracking(1.4).foregroundStyle(a.myText)
-                Text(g.n).font(.system(size: 12, weight: .semibold))
-                Text(RL.signed(g.p)).font(RL.score(12)).foregroundStyle(a.myText)
-                Spacer(minLength: 4)
+                Text("GOAL").font(.system(size: 15, weight: .black).italic()).tracking(1.6)
+                Text("\(g.n) \(RL.signed(g.p))").font(.system(size: 11, weight: .semibold))
+                    .foregroundStyle(accent).lineLimit(1).minimumScaleFactor(0.8)
             } else {
-                Text("RYFT").font(RL.caps(10, .bold)).tracking(2).foregroundStyle(.white.opacity(0.8))
-                Spacer(minLength: 4)
-                if s.live > 0 && !s.isFinal { LiveDot() }
-                Text(s.status.uppercased()).font(RL.caps(10, .medium)).tracking(1.2)
-                    .foregroundStyle(.white.opacity(0.5)).lineLimit(1)
+                Image("RyftMark").resizable().scaledToFit().frame(width: 17, height: 17)
+                    .clipShape(RoundedRectangle(cornerRadius: 4.5, style: .continuous))
+                HStack(spacing: 4) {
+                    if s.live > 0 && !s.isFinal { LiveDot(size: 4.5) }
+                    Text(s.status.uppercased()).font(RL.caps(9, .semibold)).tracking(1.1)
+                        .foregroundStyle(.white.opacity(0.6)).lineLimit(1).minimumScaleFactor(0.8)
+                }
             }
         }
     }
 
-    var scores: some View {
-        HStack(alignment: .lastTextBaseline) {
-            side(name: a.mn, color: a.my, score: s.me, lead: s.me >= s.op, leading: true)
-            Spacer(minLength: 12)
-            side(name: a.on, color: a.their, score: s.op, lead: s.op > s.me, leading: false)
-        }
-    }
-
-    func side(name: String, color: Color, score: Double, lead: Bool, leading: Bool) -> some View {
+    func side(color: Color, name: String, score: Double, tonight: Double?, lead: Bool, leading: Bool) -> some View {
         VStack(alignment: leading ? .leading : .trailing, spacing: 3) {
-            Text(RL.pts(score)).font(RL.score(40))
-                .foregroundStyle(lead ? .white : .white.opacity(0.5))
+            Text(RL.pts(score)).font(RL.score(38))
+                .foregroundStyle(lead ? .white : .white.opacity(0.55))
                 .contentTransition(.numericText(value: score))
+                .shadow(color: leading && s.goal != nil ? .white.opacity(0.6) : .clear, radius: 12)
                 .lineLimit(1).minimumScaleFactor(0.7)
-            HStack(spacing: 6) {
-                if leading { TeamDot(color: color) }
-                Text(name).font(.system(size: 12, weight: .medium)).foregroundStyle(.white.opacity(0.55)).lineLimit(1)
-                if !leading { TeamDot(color: color) }
+            HStack(spacing: 5) {
+                if leading { TeamDot(color: color, size: 6) }
+                if s.st == "pre" {
+                    Text(name).font(.system(size: 11, weight: .medium)).foregroundStyle(.white.opacity(0.55)).lineLimit(1)
+                } else {
+                    Text(RL.signed(tonight ?? 0)).font(RL.score(12))
+                        .foregroundStyle(leading ? accent : .white.opacity(0.75))
+                        .contentTransition(.numericText(value: tonight ?? 0))
+                    Text("tonight").font(.system(size: 11, weight: .medium)).foregroundStyle(.white.opacity(0.45))
+                }
+                if !leading { TeamDot(color: color, size: 6) }
             }
         }
+        .fixedSize()
     }
 
     var footer: some View {
         HStack(spacing: 4) {
             if s.st == "week" {
-                Text(s.winLabel).font(.system(size: 12, weight: .semibold)).foregroundStyle(a.myText)
+                Text(s.winLabel).font(.system(size: 12, weight: .semibold)).foregroundStyle(accent)
             } else {
-                Text("\(s.pw)%").font(RL.score(12)).foregroundStyle(a.myText)
+                Text("\(s.pw)%").font(RL.score(12)).foregroundStyle(accent)
                     .contentTransition(.numericText(value: Double(s.pw)))
-                Text(s.winLabel).font(.system(size: 12, weight: .medium)).foregroundStyle(.white.opacity(0.45))
+                Text(s.winLabel).font(.system(size: 12, weight: .medium)).foregroundStyle(.white.opacity(0.5))
             }
             Spacer(minLength: 10)
             Text(s.playersLine).font(.system(size: 11, weight: .medium)).monospacedDigit()
-                .foregroundStyle(.white.opacity(0.45)).lineLimit(1).truncationMode(.tail)
+                .foregroundStyle(.white.opacity(0.5)).lineLimit(1).truncationMode(.tail)
         }
     }
 }
@@ -205,7 +221,7 @@ struct RyftLiveActivity: Widget {
                             .foregroundStyle(s.me >= s.op ? .white : .white.opacity(0.5))
                         HStack(spacing: 5) {
                             TeamDot(color: a.my, size: 6)
-                            Text(a.mi).font(RL.caps(10, .semibold)).tracking(1).foregroundStyle(.white.opacity(0.5))
+                            Text(s.st == "pre" ? a.mi : RL.signed(s.tm ?? 0)).font(RL.score(11)).foregroundStyle(a.myText)
                         }
                     }
                     .padding(.leading, 6)
@@ -215,7 +231,7 @@ struct RyftLiveActivity: Widget {
                         Text(RL.pts(s.op)).font(RL.score(28)).contentTransition(.numericText(value: s.op))
                             .foregroundStyle(s.op > s.me ? .white : .white.opacity(0.5))
                         HStack(spacing: 5) {
-                            Text(a.oi).font(RL.caps(10, .semibold)).tracking(1).foregroundStyle(.white.opacity(0.5))
+                            Text(s.st == "pre" ? a.oi : RL.signed(s.to ?? 0)).font(RL.score(11)).foregroundStyle(.white.opacity(0.7))
                             TeamDot(color: a.their, size: 6)
                         }
                     }
@@ -237,7 +253,7 @@ struct RyftLiveActivity: Widget {
                 }
                 DynamicIslandExpandedRegion(.bottom) {
                     VStack(spacing: 7) {
-                        WinBar(pw: s.pw, my: a.my, their: a.their)
+                        WinBar(pw: s.pw, my: a.my, their: a.their, height: 3)
                         HStack(spacing: 4) {
                             Text("\(s.pw)%").font(RL.score(11)).foregroundStyle(a.myText)
                             Text(s.winLabel).font(.system(size: 11, weight: .medium)).foregroundStyle(.white.opacity(0.45))
