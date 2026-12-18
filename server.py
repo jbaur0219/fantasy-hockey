@@ -1643,6 +1643,10 @@ def backup_tick():
     return res
 
 
+import liveact  # noqa: E402
+LIVEACT = liveact.Live(DATA, lambda team: _live_data(team), lambda *a: _live_send(*a), lambda u: _live_get(u),
+                       log=lambda m: log(m))
+
 WORKERS = {}                                  # name -> (thread, target): watched by watchdog()
 
 
@@ -1675,6 +1679,32 @@ def watchdog(now=None):
 
 def loop_stalled(now=None):
     return "loop" in WORKERS and (time.time() if now is None else now) - ST["tick_at"] > LOOP_STALL_S
+
+
+def _live_data(team):
+    live = live_dir(team)
+    return read_json(live / "data.json") if live else None
+
+
+def _live_get(url):
+    return json.loads(_get(url))
+
+
+def _live_send(token, env, body, priority):
+    import apns
+    return apns.send_live(token, env, body, priority)
+
+
+def live_loop():
+    """The live matchup on iPhone Lock Screens (liveact.py): a pass about every 30 s. It only reads ESPN inside a
+    night's window and only for accounts whose phone sent a Live Activity token, so it costs nothing otherwise."""
+    time.sleep(30)
+    while True:
+        try:
+            LIVEACT.tick()
+        except Exception as e:
+            log(f"live activity pass failed: {type(e).__name__}: {e}")
+        time.sleep(30)
 
 
 def watchdog_loop():
@@ -2514,7 +2544,7 @@ class Handler(BaseHTTPRequestHandler):
                          "/api/team/remove", "/api/connect/yahoo/teams", "/api/connect/espn", "/api/connect/espn/teams",
                          "/api/connect/espn/forget", "/api/signups", "/api/client-error", "/api/league-kind",
                          "/api/connect/espn/public", "/api/connect/espn/public/teams", "/api/handoff",
-                         "/api/account/delete", "/api/brief/seen"):
+                         "/api/account/delete", "/api/brief/seen", "/api/live/token"):
             return self.json({"error": "not found"}, 404)
         try:
             n = int(self.headers.get("Content-Length") or 0)
@@ -2668,6 +2698,10 @@ class Handler(BaseHTTPRequestHandler):
             return self.json(dict(autopilot_info(me, team), ok=True))
         if AUTH_ON and not me:
             return self.json({"error": "sign in"}, 401)
+        if route == "/api/live/token":                      # iPhone app: Live Activity push tokens (liveact.py)
+            ok = LIVEACT.save_token(me and me["name"], self.team(me), str(body.get("kind") or ""),
+                                    body.get("token"), str(body.get("env") or ""), body.get("id"))
+            return self.json({"ok": ok}, 200 if ok else 400)
         if route == "/api/league-kind":                     # Settings > League type (keeper / dynasty), this team only
             team = self.team(me)
             kind = str(body.get("kind") or "auto").lower()
@@ -2899,6 +2933,7 @@ def main():
     start_worker("hot", hot_loop)
     start_worker("loop", loop)
     start_worker("teams", team_loop)
+    start_worker("live", live_loop)
     threading.Thread(target=watchdog_loop, daemon=True, name="watchdog").start()
     log(f"serving on port {PORT}; data in {DATA}; alerts {'on' if SEND_ALERTS else 'OFF'}; "
         f"error reports {'on' if MON.init() else 'off'}")

@@ -20,7 +20,38 @@
 		A1F0000000000000000000B1 /* RyftBridgeViewController.swift in Sources */ = {isa = PBXBuildFile; fileRef = A1F0000000000000000000F1 /* RyftBridgeViewController.swift */; };
 		A1F0000000000000000000B2 /* RyftNativePlugin.swift in Sources */ = {isa = PBXBuildFile; fileRef = A1F0000000000000000000F2 /* RyftNativePlugin.swift */; };
 		A1F0000000000000000000B3 /* ESPNSignInViewController.swift in Sources */ = {isa = PBXBuildFile; fileRef = A1F0000000000000000000F3 /* ESPNSignInViewController.swift */; };
+		B7E100000000000000000001 /* RyftMatchAttributes.swift in Sources */ = {isa = PBXBuildFile; fileRef = B7E100000000000000000014 /* RyftMatchAttributes.swift */; };
+		B7E100000000000000000002 /* RyftMatchAttributes.swift in Sources */ = {isa = PBXBuildFile; fileRef = B7E100000000000000000014 /* RyftMatchAttributes.swift */; };
+		B7E100000000000000000003 /* RyftLiveActivity.swift in Sources */ = {isa = PBXBuildFile; fileRef = B7E100000000000000000015 /* RyftLiveActivity.swift */; };
+		B7E100000000000000000004 /* RyftLiveBundle.swift in Sources */ = {isa = PBXBuildFile; fileRef = B7E100000000000000000016 /* RyftLiveBundle.swift */; };
+		B7E100000000000000000005 /* Assets.xcassets in Resources */ = {isa = PBXBuildFile; fileRef = B7E100000000000000000017 /* Assets.xcassets */; };
+		B7E100000000000000000006 /* RyftLiveTokens.swift in Sources */ = {isa = PBXBuildFile; fileRef = B7E100000000000000000019 /* RyftLiveTokens.swift */; };
+		B7E100000000000000000007 /* RyftLive.appex in Embed Foundation Extensions */ = {isa = PBXBuildFile; fileRef = B7E10000000000000000001A /* RyftLive.appex */; settings = {ATTRIBUTES = (RemoveHeadersOnCopy, ); }; };
 /* End PBXBuildFile section */
+
+/* Begin PBXContainerItemProxy section */
+		B7E100000000000000000038 /* PBXContainerItemProxy */ = {
+			isa = PBXContainerItemProxy;
+			containerPortal = 504EC2FC1FED79650016851F /* Project object */;
+			proxyType = 1;
+			remoteGlobalIDString = B7E100000000000000000032;
+			remoteInfo = RyftLive;
+		};
+/* End PBXContainerItemProxy section */
+
+/* Begin PBXCopyFilesBuildPhase section */
+		B7E100000000000000000036 /* Embed Foundation Extensions */ = {
+			isa = PBXCopyFilesBuildPhase;
+			buildActionMask = 2147483647;
+			dstPath = "";
+			dstSubfolderSpec = 13;
+			files = (
+				B7E100000000000000000007 /* RyftLive.appex in Embed Foundation Extensions */,
+			);
+			name = "Embed Foundation Extensions";
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+/* End PBXCopyFilesBuildPhase section */
 
 /* Begin PBXFileReference section */
 		2FAD9762203C412B000D30F8 /* config.xml */ = {isa = PBXFileReference; lastKnownFileType = text.xml; path = config.xml; sourceTree = "<group>"; };
@@ -38,6 +69,13 @@
 		A1F0000000000000000000F2 /* RyftNativePlugin.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = RyftNativePlugin.swift; sourceTree = "<group>"; };
 		A1F0000000000000000000F3 /* ESPNSignInViewController.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ESPNSignInViewController.swift; sourceTree = "<group>"; };
 		A1F0000000000000000000F4 /* App.entitlements */ = {isa = PBXFileReference; lastKnownFileType = text.plist.entitlements; path = App.entitlements; sourceTree = "<group>"; };
+		B7E100000000000000000014 /* RyftMatchAttributes.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = RyftMatchAttributes.swift; sourceTree = "<group>"; };
+		B7E100000000000000000015 /* RyftLiveActivity.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = RyftLiveActivity.swift; sourceTree = "<group>"; };
+		B7E100000000000000000016 /* RyftLiveBundle.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = RyftLiveBundle.swift; sourceTree = "<group>"; };
+		B7E100000000000000000017 /* Assets.xcassets */ = {isa = PBXFileReference; lastKnownFileType = folder.assetcatalog; path = Assets.xcassets; sourceTree = "<group>"; };
+		B7E100000000000000000018 /* Info.plist */ = {isa = PBXFileReference; lastKnownFileType = text.plist.xml; path = Info.plist; sourceTree = "<group>"; };
+		B7E100000000000000000019 /* RyftLiveTokens.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = RyftLiveTokens.swift; sourceTree = "<group>"; };
+		B7E10000000000000000001A /* RyftLive.appex */ = {isa = PBXFileReference; explicitFileType = "wrapper.app-extension"; includeInIndex = 0; path = RyftLive.appex; sourceTree = BUILT_PRODUCTS_DIR; };
 /* End PBXFileReference section */
 
 /* Begin PBXFrameworksBuildPhase section */
@@ -49,6 +87,13 @@
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};
+		B7E100000000000000000034 /* Frameworks */ = {
+			isa = PBXFrameworksBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
 /* End PBXFrameworksBuildPhase section */
 
 /* Begin PBXGroup section */
@@ -56,6 +101,8 @@
 			isa = PBXGroup;
 			children = (
 				504EC3061FED79650016851F /* App */,
+				B7E100000000000000000028 /* Shared */,
+				B7E100000000000000000029 /* RyftLive */,
 				504EC3051FED79650016851F /* Products */,
 			);
 			sourceTree = "<group>";
@@ -64,6 +111,7 @@
 			isa = PBXGroup;
 			children = (
 				504EC3041FED79650016851F /* App.app */,
+				B7E10000000000000000001A /* RyftLive.appex */,
 			);
 			name = Products;
 			sourceTree = "<group>";
@@ -79,6 +127,7 @@
 				A1F0000000000000000000F1 /* RyftBridgeViewController.swift */,
 				A1F0000000000000000000F2 /* RyftNativePlugin.swift */,
 				A1F0000000000000000000F3 /* ESPNSignInViewController.swift */,
+				B7E100000000000000000019 /* RyftLiveTokens.swift */,
 				A1F0000000000000000000F4 /* App.entitlements */,
 				504EC30E1FED79650016851F /* Assets.xcassets */,
 				504EC3101FED79650016851F /* LaunchScreen.storyboard */,
@@ -87,6 +136,25 @@
 				50B271D01FEDC1A000F3C39B /* public */,
 			);
 			path = App;
+			sourceTree = "<group>";
+		};
+		B7E100000000000000000028 /* Shared */ = {
+			isa = PBXGroup;
+			children = (
+				B7E100000000000000000014 /* RyftMatchAttributes.swift */,
+			);
+			path = Shared;
+			sourceTree = "<group>";
+		};
+		B7E100000000000000000029 /* RyftLive */ = {
+			isa = PBXGroup;
+			children = (
+				B7E100000000000000000016 /* RyftLiveBundle.swift */,
+				B7E100000000000000000015 /* RyftLiveActivity.swift */,
+				B7E100000000000000000017 /* Assets.xcassets */,
+				B7E100000000000000000018 /* Info.plist */,
+			);
+			path = RyftLive;
 			sourceTree = "<group>";
 		};
 /* End PBXGroup section */
@@ -99,10 +167,12 @@
 				504EC3001FED79650016851F /* Sources */,
 				504EC3011FED79650016851F /* Frameworks */,
 				504EC3021FED79650016851F /* Resources */,
+				B7E100000000000000000036 /* Embed Foundation Extensions */,
 			);
 			buildRules = (
 			);
 			dependencies = (
+				B7E100000000000000000037 /* PBXTargetDependency */,
 			);
 			name = App;
 			packageProductDependencies = (
@@ -111,6 +181,23 @@
 			productName = App;
 			productReference = 504EC3041FED79650016851F /* App.app */;
 			productType = "com.apple.product-type.application";
+		};
+		B7E100000000000000000032 /* RyftLive */ = {
+			isa = PBXNativeTarget;
+			buildConfigurationList = B7E10000000000000000003C /* Build configuration list for PBXNativeTarget "RyftLive" */;
+			buildPhases = (
+				B7E100000000000000000033 /* Sources */,
+				B7E100000000000000000034 /* Frameworks */,
+				B7E100000000000000000035 /* Resources */,
+			);
+			buildRules = (
+			);
+			dependencies = (
+			);
+			name = RyftLive;
+			productName = RyftLive;
+			productReference = B7E10000000000000000001A /* RyftLive.appex */;
+			productType = "com.apple.product-type.app-extension";
 		};
 /* End PBXNativeTarget section */
 
@@ -124,6 +211,10 @@
 					504EC3031FED79650016851F = {
 						CreatedOnToolsVersion = 9.2;
 						LastSwiftMigration = 1100;
+						ProvisioningStyle = Automatic;
+					};
+					B7E100000000000000000032 = {
+						CreatedOnToolsVersion = 26.0;
 						ProvisioningStyle = Automatic;
 					};
 				};
@@ -145,6 +236,7 @@
 			projectRoot = "";
 			targets = (
 				504EC3031FED79650016851F /* App */,
+				B7E100000000000000000032 /* RyftLive */,
 			);
 		};
 /* End PBXProject section */
@@ -162,6 +254,14 @@
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};
+		B7E100000000000000000035 /* Resources */ = {
+			isa = PBXResourcesBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+				B7E100000000000000000005 /* Assets.xcassets in Resources */,
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
 /* End PBXResourcesBuildPhase section */
 
 /* Begin PBXSourcesBuildPhase section */
@@ -176,10 +276,30 @@
 				A1F0000000000000000000B1 /* RyftBridgeViewController.swift in Sources */,
 				A1F0000000000000000000B2 /* RyftNativePlugin.swift in Sources */,
 				A1F0000000000000000000B3 /* ESPNSignInViewController.swift in Sources */,
+				B7E100000000000000000006 /* RyftLiveTokens.swift in Sources */,
+				B7E100000000000000000001 /* RyftMatchAttributes.swift in Sources */,
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+		B7E100000000000000000033 /* Sources */ = {
+			isa = PBXSourcesBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+				B7E100000000000000000004 /* RyftLiveBundle.swift in Sources */,
+				B7E100000000000000000003 /* RyftLiveActivity.swift in Sources */,
+				B7E100000000000000000002 /* RyftMatchAttributes.swift in Sources */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};
 /* End PBXSourcesBuildPhase section */
+
+/* Begin PBXTargetDependency section */
+		B7E100000000000000000037 /* PBXTargetDependency */ = {
+			isa = PBXTargetDependency;
+			target = B7E100000000000000000032 /* RyftLive */;
+			targetProxy = B7E100000000000000000038 /* PBXContainerItemProxy */;
+		};
+/* End PBXTargetDependency section */
 
 /* Begin PBXVariantGroup section */
 		504EC3101FED79650016851F /* LaunchScreen.storyboard */ = {
@@ -309,7 +429,7 @@
 				ASSETCATALOG_COMPILER_INCLUDE_ALL_APPICON_ASSETS = NO;
 				CODE_SIGN_ENTITLEMENTS = App/App.entitlements;
 				CODE_SIGN_STYLE = Automatic;
-				CURRENT_PROJECT_VERSION = 2;
+				CURRENT_PROJECT_VERSION = 6;
 				INFOPLIST_FILE = App/Info.plist;
 				IPHONEOS_DEPLOYMENT_TARGET = 16.0;
 				LD_RUNPATH_SEARCH_PATHS = (
@@ -334,7 +454,7 @@
 				ASSETCATALOG_COMPILER_INCLUDE_ALL_APPICON_ASSETS = NO;
 				CODE_SIGN_ENTITLEMENTS = App/App.entitlements;
 				CODE_SIGN_STYLE = Automatic;
-				CURRENT_PROJECT_VERSION = 2;
+				CURRENT_PROJECT_VERSION = 6;
 				INFOPLIST_FILE = App/Info.plist;
 				IPHONEOS_DEPLOYMENT_TARGET = 16.0;
 				LD_RUNPATH_SEARCH_PATHS = (
@@ -345,6 +465,56 @@
 				PRODUCT_BUNDLE_IDENTIFIER = app.ryft.ios;
 				PRODUCT_NAME = "$(TARGET_NAME)";
 				SWIFT_ACTIVE_COMPILATION_CONDITIONS = "";
+				SWIFT_VERSION = 5.0;
+				TARGETED_DEVICE_FAMILY = 1;
+			};
+			name = Release;
+		};
+		B7E10000000000000000003D /* Debug */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				ASSETCATALOG_COMPILER_GLOBAL_ACCENT_COLOR_NAME = "";
+				CODE_SIGN_STYLE = Automatic;
+				CURRENT_PROJECT_VERSION = 6;
+				GENERATE_INFOPLIST_FILE = NO;
+				INFOPLIST_FILE = RyftLive/Info.plist;
+				IPHONEOS_DEPLOYMENT_TARGET = 17.0;
+				LD_RUNPATH_SEARCH_PATHS = (
+					"$(inherited)",
+					"@executable_path/Frameworks",
+					"@executable_path/../../Frameworks",
+				);
+				MARKETING_VERSION = 1.0;
+				PRODUCT_BUNDLE_IDENTIFIER = app.ryft.ios.RyftLive;
+				PRODUCT_NAME = "$(TARGET_NAME)";
+				SKIP_INSTALL = YES;
+				SWIFT_ACTIVE_COMPILATION_CONDITIONS = DEBUG;
+				SWIFT_EMIT_LOC_STRINGS = YES;
+				SWIFT_VERSION = 5.0;
+				TARGETED_DEVICE_FAMILY = 1;
+			};
+			name = Debug;
+		};
+		B7E10000000000000000003E /* Release */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				ASSETCATALOG_COMPILER_GLOBAL_ACCENT_COLOR_NAME = "";
+				CODE_SIGN_STYLE = Automatic;
+				CURRENT_PROJECT_VERSION = 6;
+				GENERATE_INFOPLIST_FILE = NO;
+				INFOPLIST_FILE = RyftLive/Info.plist;
+				IPHONEOS_DEPLOYMENT_TARGET = 17.0;
+				LD_RUNPATH_SEARCH_PATHS = (
+					"$(inherited)",
+					"@executable_path/Frameworks",
+					"@executable_path/../../Frameworks",
+				);
+				MARKETING_VERSION = 1.0;
+				PRODUCT_BUNDLE_IDENTIFIER = app.ryft.ios.RyftLive;
+				PRODUCT_NAME = "$(TARGET_NAME)";
+				SKIP_INSTALL = YES;
+				SWIFT_ACTIVE_COMPILATION_CONDITIONS = "";
+				SWIFT_EMIT_LOC_STRINGS = YES;
 				SWIFT_VERSION = 5.0;
 				TARGETED_DEVICE_FAMILY = 1;
 			};
@@ -367,6 +537,15 @@
 			buildConfigurations = (
 				504EC3171FED79650016851F /* Debug */,
 				504EC3181FED79650016851F /* Release */,
+			);
+			defaultConfigurationIsVisible = 0;
+			defaultConfigurationName = Release;
+		};
+		B7E10000000000000000003C /* Build configuration list for PBXNativeTarget "RyftLive" */ = {
+			isa = XCConfigurationList;
+			buildConfigurations = (
+				B7E10000000000000000003D /* Debug */,
+				B7E10000000000000000003E /* Release */,
 			);
 			defaultConfigurationIsVisible = 0;
 			defaultConfigurationName = Release;

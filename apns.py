@@ -122,3 +122,35 @@ def send(subs, payload, client=None):
         if own:
             client.close()
     return out
+
+
+def send_live(token, env, body, priority=10, client=None):
+    """One Live Activity push (start, update or end) to one activity or push-to-start token (liveact.py).
+    Answers {ok, code, detail, dead}; never raises."""
+    if not configured():
+        return {"ok": False, "code": None, "detail": "Apple push isn't set up on the server (APNS_KEY)"}
+    try:
+        import httpx
+        own = client is None
+        client = client or httpx.Client(http2=True, timeout=15)
+    except Exception as e:
+        return {"ok": False, "code": None, "detail": f"{type(e).__name__}: {e}"[:160]}
+    try:
+        hdr = {"authorization": f"bearer {_jwt()}", "apns-topic": topic() + ".push-type.liveactivity",
+               "apns-push-type": "liveactivity", "apns-priority": str(priority),
+               "apns-expiration": str(int(time.time()) + 3600)}
+        r = client.post(f"{HOSTS.get(env, HOSTS['production'])}/3/device/{token}",
+                        content=json.dumps(body, separators=(",", ":")).encode(), headers=hdr)
+        if r.status_code == 200:
+            return {"ok": True, "code": 200, "detail": ""}
+        try:
+            why = (r.json() or {}).get("reason") or ""
+        except ValueError:
+            why = r.text[:120]
+        return {"ok": False, "code": r.status_code, "detail": why,
+                "dead": r.status_code == 410 or why in ("BadDeviceToken", "Unregistered", "DeviceTokenNotForTopic")}
+    except Exception as e:
+        return {"ok": False, "code": None, "detail": f"{type(e).__name__}: {e}"[:160]}
+    finally:
+        if own:
+            client.close()
