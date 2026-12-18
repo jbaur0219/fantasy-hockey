@@ -478,8 +478,12 @@ def lineup_items(site_data, now_ms):
     today = datetime.fromtimestamp(now_ms / 1000, D.et_zone()).strftime("%Y-%m-%d")
     if not (clock and clock.get("dates") and clock["dates"][0] == today and not D.day_locked(clock, 0, now_ms)):
         return []
+    import re
+    # a goalie who isn't starting with no one to swap in costs nothing where he sits (user, 2026-12-18: "does it even
+    # matter if i bench hill. hes not taking up another spot"), so it's no push and no line in the update
+    idle = re.compile(r"^.+ is not starting today \(.+ is in net\)\.$")
     return [{"key": a["t"], "text": a["t"], "short": _fix_line(a["t"], None)}
-            for a in site_data.get("alerts") or [] if a.get("k") == "warn"]
+            for a in site_data.get("alerts") or [] if a.get("k") == "warn" and not idle.match(a.get("t") or "")]
 
 
 def extra_alerts(site_data, now_ms):

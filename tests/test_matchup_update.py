@@ -64,11 +64,19 @@ class MatchupUpdate(unittest.TestCase):
     def test_lineup_fix_rides_in_the_update(self):
         # user, 2026-12-18: "Fix your lineup" came at 9:20 on its own; it belongs in the update, said short
         now, s = site(moves=[mv()])
+        t = "Adin Hill is not starting today (Carter Hart is in net). Swap in Jake Oettinger, who is listed to start."
+        s["alerts"] = [{"k": "warn", "t": t}]
+        m = self.morning(now, s)
+        self.assertEqual(m["body"].split("\n"), ["Add Kartye for Nazar by 7 PM (+2.1)",
+                                                 "Start Oettinger over Hill by 7 PM, Hart is in net",
+                                                 "Won last night 35.0\u201312.0 \u00b7 Thompson 15.0"])
+        self.assertEqual(m["fix"], [t])
+        # no goalie to swap in: benching him gains nothing (user, 2026-12-18), so it isn't mentioned
         s["alerts"] = [{"k": "warn", "t": "Adin Hill is not starting today (Carter Hart is in net)."}]
         m = self.morning(now, s)
-        self.assertEqual(m["body"].split("\n"), ["Add Kartye for Nazar by 7 PM (+2.1)", "Bench Hill by 7 PM, Hart is in net",
-                                                 "Won last night 35.0\u201312.0 \u00b7 Thompson 15.0"])
-        self.assertEqual(m["fix"], ["Adin Hill is not starting today (Carter Hart is in net)."])
+        self.assertNotIn("Hill", m["body"])
+        self.assertNotIn("fix", m)
+        self.assertIsNone(B.extra_alerts(s, now)["lineup"])
         now, s = site()
         s["alerts"] = [{"k": "warn", "t": "Start Ryan Borgen (has a game today) in place of Ty D'Astous (no game)."}]
         self.assertEqual(self.morning(now, s)["body"].split("\n")[0], "Start Borgen over D'Astous by 7 PM, D'Astous has no game")
