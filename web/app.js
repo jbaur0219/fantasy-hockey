@@ -6125,63 +6125,67 @@ function glPts(x){return (Math.round(x*10)/10).toFixed(1);}
    2026-12-18: "what if i could scroll to what i want and just show the average for those shown"; it used to page 10
    at a time). It opens on the latest 10; the row on top always shows the average and dates of the 10 games in view.
    The strip is built from blocks of 10 (glc-pg) only so a season's worth of SVG stays light; they sit edge to edge.
-   Every game shares one scale (glcTop), so a bar anywhere reads against the same projection line as today's.
+   The bars in view are scaled to those 10 games, as before the chart scrolled, and ease to the next window's scale (glcFit).
    Tapping a bar shows that game on top instead, and touch-and-hold then sliding scrubs across the bars like Stocks.
    "Latest" (shown once you've scrolled back) slides home. GLC.pg = games scrolled back from the latest.
    Haptics: a tick at each bar that scrolls in and each bar while scrubbing, in the iPhone app (RYFT.tick) and on Android. The iPhone
    web app only allows a haptic from a real tap, so there it ticks on tapping a bar or Latest, never on a swipe. */
 var GLC={id:null,pg:0,sel:-1,cr:null,p:null,n:0};
-/* Top of a game chart's scale. Every page shares ONE scale (user, 2026-12-18: "i want it all the same scale"), but it is
-   sized to the player's usual good night, not his best ever, so normal nights fill the chart (one 9.1 had made
-   Gauthier's 4s look short: "They were taller before we added the scrollable feature"; a 6.4 made every 0.5 to 2.5
-   night look the same). The top sits a little above his 85th-percentile game or the projection; any game past it is
-   drawn clipped, with a slanted break and its real number. */
-function glcTop(vals,proj){
-  var pos=vals.filter(function(v){return v>0;}).sort(function(a,b){return a-b;}),hi=pos.length?pos[pos.length-1]:0;
-  var full=Math.max(hi,(proj||0)*1.15,1);if(pos.length<4)return full;
-  var cap=Math.max(pos[Math.floor(.85*(pos.length-1))]*1.2,(proj||0)*1.15,1);
-  return hi>cap*1.15?cap:full;
-}
-/* The chart's scale. Up to the cap (glcTop) it is plain linear and fills 80% of the height; games past the cap share
-   the top 20%, still in order and to scale among themselves (user, 2026-12-18, on clipped bars: "8 and 6 and 5 all
-   look the exact same"), so an 8.8 stands taller than a 6.8 and a 5.9, while 2s, 3s and 4s keep the room. A slanted
-   break where each such bar crosses the cap says the top part is squeezed. */
-function glcScale(vals,proj,top,ch){
-  var mx=glcTop(vals,proj),hi=Math.max.apply(null,vals.concat([0])),mn=Math.min.apply(null,vals.concat([0]));
-  var band=hi>mx?Math.round(ch*.2):0,cn=ch-band,sc=cn/((mx-mn)||1),y0=top+band+mx*sc,yc=top+band;
-  return {y0:y0,sc:sc,yc:band?yc:null,mx:mx,
-    h:function(v){if(v<=mx||!band)return Math.max(2,Math.abs(v)*sc);return (y0-yc)+band*(v-mx)/((hi-mx)||1);}};
-}
-/* a bar that ran past the cap: a slanted gap where it crosses the cap line */
+/* The bars look the way they did before the chart scrolled (user, 2026-12-18: "ideally nothing at all. And just
+   returning the way the bars looked before adding the scroll feature today"; no break marks: "I don't really understand
+   what the slash is"): plain bars, sized so the tallest of the 10 games in view (or 1.4x the projection) reaches the
+   top. As you scroll, the bars ease to the new window's scale, like Apple Health's axis. Everything is drawn once at
+   a base scale (the season's tallest game) times the window's stretch k; glcFit eases k and moves every bar, number,
+   line gap and the projection line with it. */
 var GLB=0;
-function glcBrk(X,yc,bw){var id='glb'+(++GLB),b=yc+3;
-  return {id:id,d:'<mask id="'+id+'" maskUnits="userSpaceOnUse"><rect x="'+(X-2)+'" y="0" width="'+(bw+4)+'" height="400" fill="#fff"/>'
-    +'<path d="M'+(X-2)+' '+(b+4)+'L'+(X+bw+2)+' '+(b-3)+'v3L'+(X-2)+' '+(b+7)+'z" fill="#000"/></mask>'};}
+function glcWinTop(cr,off,proj){var v=cr.slice(off,off+10).map(function(x){return x[3];});return Math.max.apply(null,v.concat([(proj||0)*1.4,1]));}
+function glcFit(sc,off){
+  var G=sc&&sc._g;if(!G)return;var k1=G.mx/glcWinTop(GLC.cr,off,G.proj),k0=sc._k||1;
+  if(Math.abs(k1-k0)<1e-6)return;sc._k=k1;
+  var els=sc._els||(sc._els=[].slice.call(sc.querySelectorAll('[data-v]')));
+  cancelAnimationFrame(sc._raf);
+  if(RM){glcPaintK(els,G,k1);return;}
+  var t0=0,D=380;
+  (function step(t){if(!t0)t0=t;var u=Math.min(1,(t-t0)/D),e=1-Math.pow(1-u,3);
+    glcPaintK(els,G,k0+(k1-k0)*e);if(u<1)sc._raf=requestAnimationFrame(step);})(0);
+}
+/* lay out every bar, number, line gap and the projection line at stretch k (geometry, never a CSS scale, so the
+   rounded tops keep their shape) */
+function glcPaintK(els,G,k){
+  for(var i=0;i<els.length;i++){var e=els[i],v=+e.getAttribute('data-v'),w=e.getAttribute('data-w'),bh=Math.max(2,Math.abs(v)*G.sc*k),Y=v>=0?G.y0-bh:G.y0;
+    if(w==='b'){e.setAttribute('y',Y);e.setAttribute('height',bh);}
+    else if(w==='t')e.setAttribute('y',v>=0?Y-5:Y+bh+11);
+    else if(w==='m')e.setAttribute('y',(v>=0?Y-5:Y+bh+11)-10);
+    else{var py=G.y0-v*G.sc*k;e.setAttribute('y1',py);e.setAttribute('y2',py);}}
+}
 function glcPages(cr,proj,isG){
   var N=10,pages=Math.max(1,Math.ceil(cr.length/N)),vals=cr.map(function(x){return x[3];}),neg=Math.min.apply(null,vals)<0;
-  var W=330,H=neg?164:150,top=18,bot=neg?36:22,ch=H-top-bot,sl=W/N,bw=Math.min(26,sl-6);
-  var G=glcScale(vals,proj,top,ch),mx=G.mx,y0=G.y0,sc=G.sc,h='';
-  for(var k=pages-1;k>=0;k--){                                   /* oldest page first: the scroller opens at its right end */
-    var m=Math.min(N,cr.length-k*N),Wk=m*sl;                     /* the oldest page holds only its m games: no empty slots */
+  var W=330,H=neg?140:128,top=18,bot=neg?36:22,ch=H-top-bot,sl=W/N,bw=Math.min(26,sl-6);
+  var mx=Math.max.apply(null,vals.concat([(proj||0)*1.4,1])),mn=Math.min.apply(null,vals.concat([0]));
+  var span=mx-mn||1,y0=top+ch*(mx/span),sc=ch/span,h='';
+  var k=mx/glcWinTop(cr,GLC.pg,proj);
+  for(var p=pages-1;p>=0;p--){                                   /* oldest block first: the scroller opens at its right end */
+    var m=Math.min(N,cr.length-p*N),Wk=m*sl;                     /* the oldest block holds only its m games: no empty slots */
     var s='<svg class="glc" viewBox="0 0 '+Wk+' '+H+'" aria-hidden="true">';
     s+='<line x1="0" x2="'+Wk+'" y1="'+y0+'" y2="'+y0+'" class="glc-base"/>';
-    var hits='',lab='';                                          /* lab: holes in the projection line behind each number */
+    var hits='',lab='';                                          /* lab: gaps in the projection line behind each number */
     for(var i=0;i<m;i++){
-      var gi=k*N+(m-1-i),x=cr[gi];if(!x)continue;              /* slot i, left to right = older to newer */
-      var v=x[3],cut=v>mx,bh=G.h(v),X=i*sl+(sl-bw)/2,Y=v>=0?y0-bh:y0;
-      var c=x.lv?'live':(v<0?'neg':(proj!=null&&v>=proj?'hi':'lo')),bk=cut?glcBrk(X,G.yc,bw):null;
-      s+='<g data-gb="'+gi+'"'+(cut?' class="glc-cut"':'')+'>'+(bk?bk.d:'')+'<rect x="'+X+'" y="'+Y+'" width="'+bw+'" height="'+bh+'" rx="'+Math.min(6,bw/3)+'" class="glc-'+c+'"'+(bk?' mask="url(#'+bk.id+')"':'')+(k?'':' style="animation-delay:'+(i*35)+'ms"')+'/>';
+      var gi=p*N+(m-1-i),x=cr[gi];if(!x)continue;              /* slot i, left to right = older to newer */
+      var v=x[3],bh=Math.max(2,Math.abs(v)*sc*k),X=i*sl+(sl-bw)/2,Y=v>=0?y0-bh:y0;
+      var c=x.lv?'live':(v<0?'neg':(proj!=null&&v>=proj?'hi':'lo'));
+      s+='<g data-gb="'+gi+'"><rect data-v="'+v+'" data-w="b" x="'+X+'" y="'+Y+'" width="'+bw+'" height="'+bh+'" rx="'+Math.min(6,bw/3)+'" class="glc-'+c+'"'+(p?'':' style="animation-delay:'+(i*35)+'ms"')+'/>';
       var ty=v>=0?Y-5:Y+bh+11,tw=glPts(v).length*5.6+6;
-      s+='<text x="'+(X+bw/2)+'" y="'+ty+'" class="glc-v'+(x.lv?' glc-lv':'')+'">'+glPts(v)+'</text>';
-      lab+='<rect x="'+(X+bw/2-tw/2)+'" y="'+(ty-10)+'" width="'+tw+'" height="13" rx="3" fill="#000"/>';
+      s+='<text x="'+(X+bw/2)+'" y="'+ty+'" class="glc-v'+(x.lv?' glc-lv':'')+'" data-v="'+v+'" data-w="t">'+glPts(v)+'</text>';
+      lab+='<rect x="'+(X+bw/2-tw/2)+'" y="'+(ty-10)+'" width="'+tw+'" height="13" rx="3" fill="#000" data-v="'+v+'" data-w="m"/>';
       s+='<text x="'+(X+bw/2)+'" y="'+(H-6)+'" class="glc-d'+(x.lv?' glc-lv':'')+'">'+(x.lv?'Live':esc(glFmt(x[0],{month:'numeric',day:'numeric'})))+'</text></g>';
       hits+='<button type="button" class="glc-hit" data-gi="'+gi+'" style="left:'+(i*100/m)+'%;width:'+(100/m)+'%" aria-label="'+esc(glFmt(x[0],{month:'short',day:'numeric'}))+', '+glPts(v)+' points"></button>';
     }
-    if(proj!=null&&proj>0){var py=y0-proj*sc,pm='glp'+(++GLB);
-      s+='<mask id="'+pm+'" maskUnits="userSpaceOnUse"><rect width="'+Wk+'" height="'+H+'" fill="#fff"/>'+lab+'</mask>'
-        +'<line x1="0" x2="'+Wk+'" y1="'+py+'" y2="'+py+'" class="glc-proj" mask="url(#'+pm+')"/>';}
-    h+='<div class="glc-pg'+(k?'':' glc-old0')+'" data-pg="'+k+'" style="flex-basis:'+(m*10)+'%">'+s+'</svg>'+hits+'</div>';
+    if(proj!=null&&proj>0){var py=y0-proj*sc*k,pm='glp'+(++GLB);
+      s+='<mask id="'+pm+'" maskUnits="userSpaceOnUse"><rect y="-400" width="'+Wk+'" height="'+(H+800)+'" fill="#fff"/>'+lab+'</mask>'
+        +'<line x1="0" x2="'+Wk+'" y1="'+py+'" y2="'+py+'" class="glc-proj" mask="url(#'+pm+')" data-v="'+proj+'" data-w="p"/>';}
+    h+='<div class="glc-pg'+(p?'':' glc-old0')+'" data-pg="'+p+'" style="flex-basis:'+(m*10)+'%">'+s+'</svg>'+hits+'</div>';
   }
+  GLC.g0={mx:mx,proj:proj,k:k,y0:y0,sc:sc};
   return '<div class="glc-sc'+(pages>1?' glc-many':'')+'" data-pages="'+pages+'">'+h+'</div>';
 }
 /* what the row on top says: a page's average and dates, or the game under your finger */
@@ -6208,6 +6212,7 @@ function glcHtml(cr,p,isG){
 /* after the pane is drawn: put the scroller where you were (the latest unless you'd scrolled back) */
 function glcMount(root){
   var sc=root&&root.querySelector('.glc-sc');if(!sc)return;
+  if(!sc._g&&GLC.g0){sc._g=GLC.g0;sc._k=GLC.g0.k;}
   var w=sc.clientWidth;if(!w)return;
   if(sc._pg!=null){glcEdges(sc);glcSelPaint(sc);return;}   /* a live repaint kept this scroller: never yank it mid-swipe */
   sc.scrollLeft=sc.scrollWidth-w-GLC.pg*w/10;sc._pg=GLC.pg;
@@ -6231,7 +6236,7 @@ document.addEventListener('scroll',function(e){
   var sc=e.target;if(!sc||!sc.classList||!sc.classList.contains('glc-sc'))return;
   var pg=glcOff(sc);
   if(pg===sc._pg)return;
-  sc._pg=pg;GLC.pg=pg;if(GLC.sel>=0){GLC.sel=-1;glcSelPaint(sc);}
+  sc._pg=pg;GLC.pg=pg;glcFit(sc,pg);if(GLC.sel>=0){GLC.sel=-1;glcSelPaint(sc);}
   glcSay();glcEdges(sc);glcTick();
   var b=document.querySelector('#pcGl .glc-now');if(b)b.hidden=!pg;
 },{passive:true,capture:true});
@@ -6597,12 +6602,11 @@ function cmpForm(a,b){
   var ra=glRows(a.id).slice(0,8).reverse(),rb=glRows(b.id).slice(0,8).reverse();
   if(!ra.length&&!rb.length)return '';
   var n=Math.max(ra.length,rb.length),W=330,H=118,top=14,bot=18,ch=H-top-bot;
-  var all=ra.concat(rb).map(function(r){return r[3];}),G=glcScale(all,0,top,ch),mx=G.mx,y0=G.y0;
+  var all=ra.concat(rb).map(function(r){return r[3];}),mx=Math.max.apply(null,all.concat([1])),mn=Math.min.apply(null,all.concat([0])),span=mx-mn||1,y0=top+ch*mx/span,sc=ch/span;
   var slot=(W-8)/n,bw=Math.min(14,(slot-6)/2);
   var s='<svg class="glc" viewBox="0 0 '+W+' '+H+'" role="img" aria-label="Last games side by side"><line x1="0" x2="'+W+'" y1="'+y0+'" y2="'+y0+'" class="glc-base"/>';
-  function bars(rr,off,cls){rr.forEach(function(r,i){var j=i+(n-rr.length),v=r[3],cut=v>mx,h=G.h(v),X=4+j*slot+slot/2+off,Y=v>=0?y0-h:y0,bk=cut?glcBrk(X,G.yc,bw):null;
-    if(bk)s+=bk.d+'<text x="'+(X+bw/2)+'" y="'+(Y-4)+'" class="glc-v">'+glPts(v)+'</text>';
-    s+='<rect x="'+X+'" y="'+Y+'" width="'+bw+'" height="'+h+'" rx="'+Math.min(5,bw/3)+'" class="'+cls+'"'+(bk?' mask="url(#'+bk.id+')"':'')+' style="animation-delay:'+(j*30)+'ms"><title>'+glPts(v)+' '+(r[2]?'vs ':'@ ')+esc(r[1])+'</title></rect>';});}
+  function bars(rr,off,cls){rr.forEach(function(r,i){var j=i+(n-rr.length),v=r[3],h=Math.max(2,Math.abs(v)*sc),X=4+j*slot+slot/2+off,Y=v>=0?y0-h:y0;
+    s+='<rect x="'+X+'" y="'+Y+'" width="'+bw+'" height="'+h+'" rx="'+Math.min(5,bw/3)+'" class="'+cls+'" style="animation-delay:'+(j*30)+'ms"><title>'+glPts(v)+' '+(r[2]?'vs ':'@ ')+esc(r[1])+'</title></rect>';});}
   bars(ra,-bw-1,'cmc-a');bars(rb,1,'cmc-b');
   s+='<text x="4" y="'+(H-4)+'" class="glc-d" style="text-anchor:start">Older</text><text x="'+(W-4)+'" y="'+(H-4)+'" class="glc-d" style="text-anchor:end">Latest</text></svg>';
   return '<div class="pc-h">Last '+n+' games</div><div class="cm-lg"><span><i class="cmc-a"></i>'+esc(shortName(a.n))+' '+f(glAvg(glRows(a.id),n),1)+'/g</span><span><i class="cmc-b"></i>'+esc(shortName(b.n))+' '+f(glAvg(glRows(b.id),n),1)+'/g</span></div><div class="glc-w">'+s+'</div>';
