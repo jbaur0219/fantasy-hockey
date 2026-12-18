@@ -5623,7 +5623,7 @@ function uiEdge(){
   var hdr=function(gp,ga){var x='<th>Team</th>';days.forEach(function(d,j){x+='<th class="hm-d'+(j===off?' off':'')+'">'+esc(d)+'</th>';});
     return x+(gp?'<th class="hm-n">GP</th>':'')+(ga?'<th class="hm-n hm-ga">Opp GA</th>':'');};
   var keys='<div class="hm-keys"><span class="hm-lg"><span>Tough D</span><i></i><span>Soft D</span></span><span><i class="hm-ob"></i>Opp. B2B</span>'
-    +(off>=0?'<span class="hm-offk">'+esc(days[off])+' is the off night</span>':'')+'</div>';
+    +(off>=0?'<span class="hm-offk">'+esc(days[off])+' is the off night</span>':'')+(scout?'':'<span>Tap a team for Ryft&rsquo;s adds</span>')+'</div>';
   var rows=w.rows.slice(),nm=function(n){return String(n||'').split(' ')[0];};
   if(scout){
     /* Scout: the facts. Your starters next to your opponent's, night by night, then every team's week. No picks. */
@@ -5669,12 +5669,14 @@ function uiEdge(){
   rows.forEach(function(r){
     var by={};r.opps.forEach(function(o){by[o.d]=o;});
     var n=mineBy[r.tm]||0,s=0,c=0;r.opps.forEach(function(o){var g=gaOf(o.o);if(g!=null){s+=g;c++;}});
-    h+='<tr><td><b class="eg-tm'+(n?' own':'')+'">'+esc(r.tm)+'</b></td>';
+    var op=!scout&&r.fa.length&&UI.hmOpen===r.tm;
+    h+='<tr'+(!scout&&r.fa.length?' class="hm-tap'+(op?' on':'')+'" data-hmt="'+esc(r.tm)+'"':'')+'><td><b class="eg-tm'+(n?' own':'')+'">'+esc(r.tm)+'</b></td>';
     days.forEach(function(d){h+=tile(by[d]);});
     h+='<td class="hm-gp">'+r.g+'</td>';
     if(ga){var a=c?s/c:null;h+='<td class="hm-sos'+(a==null?'':a>=3.45?' ez':a<=2.8?' hd':'')+'">'+(a==null?'':a.toFixed(2))+'</td>';}
     h+='</tr>';
-    if(!scout&&r.fa.length)h+='<tr class="hm-add"><td></td><td colspan="'+(days.length+1)+'"><span class="rr-ic">'+RR_IC+'</span>Add '
+    /* Ryft's adds for a team show only when you tap it (user, 2026-12-18: a line under every team "looks cluttered") */
+    if(op)h+='<tr class="hm-add"><td></td><td colspan="'+(days.length+1)+'"><span class="rr-ic">'+RR_IC+'</span>Add '
       +r.fa.map(function(p){return '<a class="pl" data-id="'+p.id+'" data-noav="1">'+esc(shortName(p.n).replace(/^[A-Z]\. /,''))+'</a>'+(p.w?'<i class="eg-w">W</i>':'');}).join(' or ')+'</td></tr>';
   });
   h+='</tbody></table></div></div>';
@@ -5757,6 +5759,8 @@ function uiStart(){uiModalWatch();
     if(b){var np=b.getAttribute('data-stpos'),chp=np!==UI.st.pos;UI.st.pos=np;uiStreams();if(chp)stSwIn();return;}
     b=t.closest('[data-ew]');
       if(b){UI.edgeWin=+b.getAttribute('data-ew');uiEdge();return;}
+    b=!t.closest('a.pl')&&t.closest('[data-hmt]');
+      if(b){var tm=b.getAttribute('data-hmt');UI.hmOpen=UI.hmOpen===tm?'':tm;if(typeof hap==='function')hap('sel');uiEdge();return;}
       b=t.closest('[data-sw]');
     if(b){WI.add=b.getAttribute('data-sw');WI.addQ='';if(typeof streamsRender==='function')streamsRender();showTab('moves/swap');return;}
     var h=t.closest('.card.collapsible > h2');

@@ -3059,3 +3059,8 @@ a.hm-fit{display:grid;grid-template-columns:1fr auto;column-gap:10px;align-items
 .hm-fm{grid-row:2;font-size:12.5px;color:var(--label2)}
 .hm-go{grid-row:1/3;grid-column:2;font-size:14px;font-weight:600;color:var(--tint);padding:8px 13px;border-radius:99px;background:color-mix(in srgb,var(--tint) 12%,transparent)}
 .hm-ap{font-size:12.5px;color:var(--label2);margin-top:10px}
+tr.hm-tap{cursor:pointer}
+tr.hm-tap.on td:first-child b{color:var(--tint)}
+tr.hm-add td{animation:hmIn .28s var(--ease,ease) both}
+@keyframes hmIn{from{opacity:0;transform:translateY(-4px)}to{opacity:1;transform:none}}
+@media (prefers-reduced-motion:reduce){tr.hm-add td{animation:none}}
