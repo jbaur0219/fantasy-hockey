@@ -32,6 +32,7 @@ from datetime import date
 
 import analyze as A
 import dashboard as D
+import dropwhy as DW
 import league as L
 import longterm as LT
 import streams as STR
@@ -1350,12 +1351,22 @@ def why_drop(y, t, ndays, c, nxt_games, xp):
     if p["inj"] in A.BAD_INJURY:
         out.append(f"{p['n']} is listed {p['inj'].replace('_', ' ').lower()}, so he is not scoring for you.")
     else:
-        where = "on your bench" if p["slot"] == "BN" else f"in your {p['slot']} slot"
-        role = STR._role_text(p)
-        out.append(f"{p['n']} ({role}), currently {where}.")
+        # The specific story first (user, 2026-12-18: "Sergachev came back and Simashev got bumped back down... the app
+        # should give tailored reasons like this instead of such surface level stuff"); the role line follows.
+        try:
+            s = DW.story(p)
+        except Exception:
+            s = None
+        if s:
+            out.append(s)
+        role = ("On the " + STR._role_text(p) if p.get("ev") or p.get("ppu") else
+                "Not on his team's current lines" if p.get("rl") == "Off lines" else "No line role listed")
+        if p["slot"] == "BN":
+            role += ", on your bench"
         if p.get("ppg") is not None and not L.cats():
-            out.append(f"Scoring {p['ppg']:.2f} pts/game this season"
-                       + (f" ({p['rec']:.2f} over the last 15 days)" if p.get("rec") is not None else "") + ".")
+            role += (f", scoring {p['ppg']:.2f} pts a game this season"
+                     + (f" ({p['rec']:.2f} over the last 15 days)" if p.get("rec") is not None else ""))
+        out.append(role + ".")
         out.append("No games left this week from that day on." if gl == 0 else
                    (f"Only {gl} game{'s' if gl != 1 else ''} left this week." if gl <= 2 else f"{gl} games left this week."))
         out += [r for r in STR._drop_reasons(p, gl, STR.STATE["ref"]) if not r.startswith("Light week")][:2]
