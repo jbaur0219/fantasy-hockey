@@ -20,6 +20,7 @@ site_builder.WEB = ROOT / "web"
 OUT = Path("/tmp/fhqa")
 DATA = json.loads((OUT / "data.json").read_text().replace("<\\/", "</"))
 PNG = base64.b64decode("iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNkYPhfDwAChwGA60e6kgAAAABJRU5ErkJggg==")
+W = int(__import__("os").environ.get("FHQA_W", "390"))
 BAD = re.compile(r"undefined|NaN|\bnull\b|Infinity|\[object|No games|no games|\bNone\b|\bnone\b|-0\.0\b")
 
 
@@ -51,6 +52,21 @@ TEXT = r"""() => { const t = []; for (const el of document.querySelectorAll('bod
   if (cs.display === 'none' || cs.visibility === 'hidden') continue; const r = el.getBoundingClientRect();
   if (!r.width || !r.height) continue; const s = (el.textContent || '').trim(); if (s) t.push(s); } return t; }"""
 
+# text cut off inside its own box (user, 2026-12-18: a "Keep D. Simashev" pill showing "eep D. Simashe"). An ellipsis
+# only counts as a fix on a block box: on a flex box it never draws, the text is just sliced at both ends.
+CLIP = r"""() => { const t = []; document.querySelectorAll('[id^="v-"].on .rx:not(.open)').forEach(x => x.classList.add('open', 'qa-o'));
+  for (const el of document.querySelectorAll('body *')) {
+  const cs = getComputedStyle(el); if (cs.display === 'none' || cs.visibility === 'hidden') continue;
+  if (!/hidden|clip/.test(cs.overflowX) || el.scrollWidth <= el.clientWidth + 1) continue;
+  const r = el.getBoundingClientRect(); if (!r.width || !r.height || r.right < 0 || r.left > innerWidth) continue;
+  const g = document.createRange(); g.selectNodeContents(el); const q = g.getBoundingClientRect();
+  if (q.left >= r.left - 1 && q.right <= r.right + 1) continue;
+  const s = (el.textContent || '').trim(); if (!s || s.length > 60 || /^\d/.test(s)) continue;
+  if (cs.textOverflow === 'ellipsis' && !/flex|grid/.test(cs.display)) continue;
+  const own = [...el.childNodes].some(n => n.nodeType === 3 && n.textContent.trim()) || el.matches('button,a,.chip,.pill,[class*=btn]');
+  if (own) t.push('CLIPPED ' + el.tagName.toLowerCase() + '.' + [...el.classList].join('.') + ' "' + s.slice(0, 40) + '" ' + Math.round(q.width) + '>' + Math.round(r.width)); }
+  document.querySelectorAll('.qa-o').forEach(x => x.classList.remove('open', 'qa-o')); return t; }"""
+
 
 def sweep(name):
     d, clock = state(name)
@@ -59,7 +75,7 @@ def sweep(name):
     hits, errs = {}, []
     with sync_playwright() as pw:
         b = pw.chromium.launch(executable_path="/opt/pw-browsers/chromium")
-        ctx = b.new_context(viewport={"width": 390, "height": 844}, device_scale_factor=1, is_mobile=True, has_touch=True)
+        ctx = b.new_context(viewport={"width": W, "height": 844}, device_scale_factor=1, is_mobile=True, has_touch=True)
         ctx.route(lambda u: not u.startswith("file:"), lambda r: r.fulfill(status=200, content_type="image/png", body=PNG)
                   if r.request.resource_type == "image" else r.fulfill(status=200, body='{"events":[]}', content_type="application/json"))
         pg = ctx.new_page()
@@ -77,8 +93,10 @@ def sweep(name):
             for s in pg.evaluate(TEXT):
                 if BAD.search(s):
                     hits.setdefault(s[:120], set()).add(where)
+            for s in pg.evaluate(CLIP):
+                hits.setdefault(s, set()).add(where)
             sw = pg.evaluate("document.documentElement.scrollWidth")
-            if sw > 391:
+            if sw > W + 1:
                 hits.setdefault(f"SIDEWAYS {sw}px", set()).add(where)
 
         def settle(ms=700):

@@ -3799,7 +3799,7 @@ function kpApply(pl){
 }
 function keepBtn(p){
   var on=KP.has(p.id);
-  return '<button type="button" class="kp'+(on?' on':'')+'" data-keep="'+p.id+'">'+(on?'Kept: undo':'Keep '+esc(shortName(p.n)))+'</button>';
+  return '<button type="button" class="kp'+(on?' on':'')+'" data-keep="'+p.id+'">'+'<span>'+(on?'Kept: undo':'Keep '+esc(shortName(p.n)))+'</span></button>';
 }
 /* ---------- Long term: what a stream costs after this week (same rules as longterm.py) ---------- */
 var LT={SMALL:0.5,REAL:2.0,FIX:0.35,REPL:{F:1.45,D:1.5,G:1.0},

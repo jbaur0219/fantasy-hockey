@@ -579,6 +579,7 @@ html.sheet-on:not(.sh-anim) #bnav,html.sheet-on:not(.sh-anim) #gnav{transition:n
   transition:transform .4s var(--spring),background .25s,color .25s}
 .chip-btn:active,.kp:active,.gbtn2:active,.pc-swap:active{transform:scale(.94);transition-duration:.1s}
 .kp.on{background:transparent!important;color:var(--label2)!important}
+.kp>span{min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .stchips .chip-btn,.controls .chip-btn,#rosterPos .chip-btn,#faPos .chip-btn,.chips .chip-btn{color:var(--label)!important;font-weight:500}
 .stchips .chip-btn.on,.controls .chip-btn.on,#rosterPos .chip-btn.on,#faPos .chip-btn.on,.chips .chip-btn.on,.chip-btn.on{background:var(--label)!important;color:var(--card)!important;font-weight:600}
 .goto{display:flex;gap:8px;flex-wrap:wrap;margin-top:12px}
@@ -2688,8 +2689,13 @@ html.op-play #v-today .sb:before{content:'';position:absolute;inset:0;z-index:-1
 .rx-n.rr-ft{border-top:0;padding-top:4px}
 /* condensed move row (2026-12-18): the read and the buttons use the card's full width, buttons share one row */
 .gpr+.rx>.rxi{padding-left:16px!important}
-.gpr+.rx .rx-act{flex-wrap:nowrap;margin:2px 0 14px}
-.gpr+.rx .rx-act>button{flex:1 1 0;min-width:0;justify-content:center;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;margin-left:0}
+/* buttons sit on one row when their labels fit and wrap to a second, edge to edge, when they don't: a label is never
+   sliced (user, 2026-12-18: "Keep D. Simashev" showed as "eep D. Simashe" when three equal slots were forced on one row) */
+.gpr+.rx .rx-act{flex-wrap:wrap;margin:2px 0 14px}
+.gpr+.rx .rx-act>button{flex:1 1 auto;min-width:0;max-width:100%;padding:0 14px;white-space:nowrap;margin-left:0}
+/* all three never fit a phone row, so they always sit the same way: Compare and Whole week side by side, Keep under them */
+.gpr+.rx .rx-act:has(>:nth-child(3)){display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr)}
+.gpr+.rx .rx-act:has(>:nth-child(3))>.kp{grid-column:1/-1;order:3}
 .gpr+.rx .rr{margin-top:4px}.gpr+.rx .rr-more{margin:2px 0 4px;border-top:0!important}
 .gpr+.rx .rx-act>button{display:inline-flex;align-items:center;justify-content:center;text-align:center}
 /* Your brief (2026-12-16): the same card as Ryft's read, numbered like the mockup Jack picked; a free agent worth a look
@@ -2902,8 +2908,8 @@ html.nu-on .wrap:not(.nu-w){background:transparent!important}
 .lv-d.t span{color:var(--tint);font-weight:700}
 @keyframes lvGrow{from{transform:scaleY(0)}to{transform:scaleY(1)}}
 .lv-lg{display:flex;gap:14px;align-items:center;padding:10px 16px 12px;font-size:12.5px;color:var(--label2);min-width:0}
-.lv-lg span{display:inline-flex;align-items:center;gap:6px;min-width:0;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
-.lv-lg i{flex:none;width:9px;height:9px;border-radius:3px;background:hsl(var(--h) 75% 55%)}
+.lv-lg span{display:block;flex:1 1 0;max-width:max-content;min-width:0;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.lv-lg i{display:inline-block;vertical-align:-.5px;margin-right:6px;width:9px;height:9px;border-radius:3px;background:hsl(var(--h) 75% 55%)}
 .lv-lg .lv-f{margin-left:auto;color:var(--label3);flex:none}
 .lv-n{flex:none;text-align:right;margin-left:8px}
 .lv-n b{display:block;font-family:var(--score);font-size:20px;font-style:italic;font-weight:800;letter-spacing:-.02em}
