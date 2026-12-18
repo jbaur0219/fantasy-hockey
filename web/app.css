@@ -2021,13 +2021,46 @@ html.nocaret input,html.nocaret textarea{caret-color:transparent}
 @keyframes tqDraw{to{stroke-dashoffset:0}}
 /* confetti fans UP out of the check and over the top of the card, so it never rains through the words */
 .tq-cf{position:absolute;left:50%;top:50%;z-index:0}
+/* Ryft's welcome and setup cards (2026-12-18): the app icon with an ice glow, page dots, help-level options, brief-time chips */
+.tq-dots{display:flex;gap:6px;justify-content:center;margin:-8px 0 18px}
+.tq-dots i{width:7px;height:7px;border-radius:4px;background:var(--label3);transition:width .45s var(--spring),background .3s var(--ease)}
+.tq-dots i.on{width:20px;background:var(--tint)}
+.tq-mark{position:relative;width:76px;height:76px;margin-bottom:18px}
+.tq-mark:before{content:'';position:absolute;inset:-18px;border-radius:50%;background:radial-gradient(circle,var(--glow,rgba(40,140,255,.4)),transparent 68%);animation:tqGlow 2.6s ease-in-out infinite}
+.tq-mark img{position:relative;display:block;width:100%;height:100%;border-radius:22.5%;box-shadow:0 14px 30px -8px rgba(20,99,255,.55)}
+.tq-tip.on .tq-mark img{animation:tqPop .7s var(--spring) both}
+.tq-mark.sm{width:58px;height:58px;margin-bottom:14px}
+.tq-ht.sm{font-size:25px}
+.tq-hero .tq-hs+.tq-opts,.tq-hero .tq-hs+.tq-chips{margin-top:16px}
+.tq-opts{display:flex;flex-direction:column;gap:9px;width:100%}
+.tq-opt{display:flex;align-items:center;gap:12px;width:100%;padding:11px 12px;border:0;border-radius:18px;background:var(--fill3);text-align:left;color:inherit;font:inherit;
+  box-shadow:inset 0 0 0 2px transparent;transition:box-shadow .25s var(--ease),background .25s var(--ease),transform .4s var(--spring)}
+.tq-opt:active{transform:scale(.97);transition:transform .12s var(--ease)}
+.tq-opt.on{box-shadow:inset 0 0 0 2px var(--tint);background:color-mix(in srgb,var(--tint) 9%,transparent)}
+.tq-opt:disabled{opacity:.45}
+.tq-oic{flex:none;display:flex;align-items:center;justify-content:center;width:34px;height:34px;border-radius:10px;color:#fff}
+.tq-oic svg{width:19px;height:19px;fill:none;stroke:currentColor;stroke-width:2.2;stroke-linecap:round;stroke-linejoin:round}
+.tq-om{flex:1;min-width:0}.tq-om b{display:block;font-size:16px;font-weight:600;letter-spacing:-.01em}
+.tq-om span{display:block;margin-top:1px;font-size:13.5px;line-height:1.3;color:var(--label2)}
+.tq-rd{flex:none;width:22px;height:22px;border-radius:50%;box-shadow:inset 0 0 0 2px var(--label3);transition:box-shadow .3s var(--spring)}
+.tq-opt.on .tq-rd{box-shadow:inset 0 0 0 7px var(--tint)}
+.tq-opts+.tq-go,.tq-chips+.tq-go{margin-top:20px}
+.tq-chips{display:flex;gap:8px;justify-content:center;flex-wrap:wrap}
+.tq-chip{border:0;border-radius:999px;padding:9px 13px;background:var(--fill3);color:inherit;font:600 15px/20px -apple-system,system-ui,sans-serif;transition:transform .4s var(--spring),color .2s var(--ease)}
+.tq-chip:active{transform:scale(.94);transition:transform .12s var(--ease)}
+.tq-chip.on{background:var(--grad);color:#fff}
+#tqAl:empty{display:none}
+.tq-who{display:flex;align-items:center;gap:7px;margin:0 0 7px;font-size:11.5px;font-weight:600;letter-spacing:.14em;text-transform:uppercase;color:var(--tint)}
+.tq-who img{width:20px;height:20px;border-radius:5px;box-shadow:0 0 10px var(--glow,rgba(40,140,255,.4))}
+.tq-tip.on.hero .tq-dots,.tq-tip.on.hero .tq-opts,.tq-tip.on.hero .tq-chips{animation:tqIn .6s var(--soft-spring) both}
+.tq-tip.on.hero .tq-opts,.tq-tip.on.hero .tq-chips{animation-delay:.21s}
 .tq-hero .tq-ht,.tq-hero .tq-hs,.tq-hero .tq-go{position:relative;z-index:1}
 .tq-cf i{position:absolute;left:-4px;top:-3px;width:8px;height:6px;border-radius:2px;background:var(--c);opacity:0}
 .tq-tip.on .tq-cf i{animation:tqCf 1.25s calc(.32s + var(--dl)) cubic-bezier(.12,.75,.3,1) forwards}
 @keyframes tqCf{0%{opacity:1;transform:scale(.6)}75%{opacity:1}100%{opacity:0;transform:translate(var(--x),calc(var(--y) + 30px)) rotate(var(--r)) scale(1)}}
 @media (prefers-reduced-motion:reduce){
   .tq-tip,.tq-tip.on,.tq.out .tq-tip,.tq-bar i{transition:opacity .2s linear}
-  .tq-ring.rs:after,.tq-hint i:after,.tq-badge:before,.tq-tip.on .tq-go svg,.tq-tip.on .tq-go:after{animation:none}
+  .tq-ring.rs:after,.tq-hint i:after,.tq-badge:before,.tq-mark:before,.tq-tip.on .tq-mark img,.tq-tip.on.hero .tq-dots,.tq-tip.on.hero .tq-opts,.tq-tip.on.hero .tq-chips,.tq-tip.on .tq-go svg,.tq-tip.on .tq-go:after{animation:none}
   .tq-tip.on .tq-t,.tq-tip.on .tq-s,.tq-tip.on .tq-f,.tq-tip.on.hero .tq-ht,.tq-tip.on.hero .tq-hs,.tq-tip.on.hero .tq-go,.tq-tip.on.hero .tq-lnk,.tq-tip.on.hero .tq-ft{animation:none}
 }
 /* the "Start here" row on Today */
@@ -2834,3 +2867,21 @@ html.nu-on .wrap:not(.nu-w){background:transparent!important}
     linear-gradient(var(--tvl),var(--tvl)),var(--tlg,none);
   background-size:auto,auto,290px 290px,290px 290px;background-position:0 0,0 0,right -70px top -102px,right -70px top -102px;background-repeat:no-repeat}
 #modal .mhead.pc-tmh .av{box-shadow:0 0 0 3px var(--tc),0 6px 18px color-mix(in srgb,var(--tc) 40%,transparent)}
+/* Help levels on Today (2026-12-18): Scout's Points by night chart and free-agent numbers */
+.lv-pc{display:flex;align-items:flex-end;gap:6px;height:112px;padding:14px 14px 0}
+.lv-d{flex:1;display:flex;flex-direction:column;align-items:center;gap:6px;height:100%}
+.lv-b{flex:1;width:100%;display:flex;justify-content:center;align-items:flex-end;gap:3px}
+.lv-b i{width:min(11px,38%);min-height:3px;border-radius:4px;background:hsl(var(--h) 75% 55%);transform-origin:bottom;animation:lvGrow .6s var(--spring) both}
+.lv-d.fut .lv-b i{opacity:.38}
+.lv-d span{font-size:11px;font-weight:600;color:var(--label3);letter-spacing:.02em}
+.lv-d.t span{color:var(--tint);font-weight:700}
+@keyframes lvGrow{from{transform:scaleY(0)}to{transform:scaleY(1)}}
+.lv-lg{display:flex;gap:14px;align-items:center;padding:10px 16px 12px;font-size:12.5px;color:var(--label2);min-width:0}
+.lv-lg span{display:inline-flex;align-items:center;gap:6px;min-width:0;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.lv-lg i{flex:none;width:9px;height:9px;border-radius:3px;background:hsl(var(--h) 75% 55%)}
+.lv-lg .lv-f{margin-left:auto;color:var(--label3);flex:none}
+.lv-n{flex:none;text-align:right;margin-left:8px}
+.lv-n b{display:block;font-family:var(--score);font-size:20px;font-style:italic;font-weight:800;letter-spacing:-.02em}
+.lv-n span{font-size:12px;color:var(--label3)}
+.lv-up{color:var(--green);font-weight:600}
+@media (prefers-reduced-motion:reduce){.lv-b i{animation:none}}

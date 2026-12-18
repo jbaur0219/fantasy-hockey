@@ -52,8 +52,10 @@ var INJ_TXT={DAY_TO_DAY:['Day-to-day','DTD'],OUT:['Out','OUT'],INJURY_RESERVE:['
 function injLabel(s){if(INJ_TXT[s])return INJ_TXT[s][0];var t=String(s||'').replace(/_/g,' ').toLowerCase();return t.charAt(0).toUpperCase()+t.slice(1);}
 function injShort(s){return INJ_TXT[s]?INJ_TXT[s][1]:injLabel(s);}
 /* the one status chip for player rows (user, 2026-12-16: gray "IR · IR" was easy to miss): said once, red when he
-   can't play (IR / OUT / SUSP, or parked in an IR spot), amber for day-to-day. cls = the row's chip class */
-function injChip(p,cls){p=p||{};var q=(p.inj==null&&ALL[p.id])?ALL[p.id]:p,c=q.inj&&q.inj!=='ACTIVE'?q.inj:(q.slot==='IR'?'INJURY_RESERVE':'');
+   can't play (IR / OUT / SUSP), amber for day-to-day. It reads ESPN's injury status only, never the fantasy slot: a
+   healthy player a manager left in an IR spot is not injured (user, 2026-12-17: Sergachev tagged IR while playing).
+   cls = the row's chip class */
+function injChip(p,cls){p=p||{};var q=(p.inj==null&&ALL[p.id])?ALL[p.id]:p,c=q.inj&&q.inj!=='ACTIVE'?q.inj:'';
   return c?'<i class="'+(cls||'ij')+(c==='DAY_TO_DAY'?' dtd':'')+'">'+esc(injShort(c))+'</i>':'';}
 /* ESPN's expected return (p.ret "YYYY-MM-DD" or "season", injured players only). retDays: days from TODAY (New York)
    to the date; null when there is none. A date that has passed is stale, so it is shown nowhere but the player card. */
@@ -584,7 +586,7 @@ function tdToggle(btn){
   var k=btn.getAttribute('data-chk'),on=!btn.classList.contains('on');
   TD.set(k,on);
   $$('[data-chk="'+k+'"]').forEach(function(b){b.classList.toggle('on',on);b.setAttribute('aria-checked',on?'true':'false');var r=b.closest('.row');if(r)r.classList.toggle('done',on);});
-  if(on&&navigator.vibrate)try{navigator.vibrate(8);}catch(e){}
+  if(on)hap('tap');
   if(on)tdSync();
   tdBadge();
   clearTimeout(tdToggle._d);tdToggle._d=setTimeout(function(){tdAllDone(on);},on?420:0);
@@ -606,7 +608,7 @@ function tdAllDone(anim){
   if(!anim||RM){sec.classList.add('alldone');return;}
   card.classList.add('td-in');                       /* the card rises in on top while the rows fold away under it */
   rows.forEach(function(r){r.style.height=r.offsetHeight+'px';r.style.overflow='hidden';r.offsetHeight;r.classList.add('ew-wipe');});
-  if(navigator.vibrate)try{navigator.vibrate([8,40,8]);}catch(e){}
+  hap('ok');
   setTimeout(function(){
     sec.classList.add('alldone');
     rows.forEach(function(r){r.classList.remove('ew-wipe');r.style.height='';r.style.overflow='';});
@@ -823,7 +825,7 @@ function ewOpen(k){
     +'<button type="button" class="ew-cx" data-ewx="1">Cancel</button>';
   el.classList.remove('ok','err','busy');
   el.setAttribute('aria-hidden','false');void c.offsetWidth;el.classList.add('open');
-  if(navigator.vibrate)try{navigator.vibrate(6);}catch(e){}
+  hap('tap');
 }
 /* Done (2026-12-16, Jack picked "Build all 7"): the capsule you pressed becomes the answer. It shrinks into a green circle
    with a check, "Done in ESPN" and ESPN's one-line read-back sit under it, the players stay in view (dimmed), and the
@@ -837,6 +839,7 @@ function ewOkMorph(msg){
   if(m)m.innerHTML='<b>Done in ESPN</b>'+(msg?'<span>'+esc(msg)+'</span>':'');
   if(m&&go)go.insertAdjacentElement('afterend',m);
   if(cx)cx.textContent='Close';
+  hap('ok');
 }
 function ewClose(){
   var el=document.getElementById('ew');if(!el)return;clearTimeout(EW.t);
@@ -846,6 +849,8 @@ function ewClose(){
 function ewState(cls,icon,head,msg,btn){
   var el=document.getElementById('ew'),c=el&&el.querySelector('.ew-card');if(!c)return;
   el.classList.remove('busy','ok','err');el.classList.add(cls);
+  /* success, or a warning when part of it went in or it needs one more step from you, else an error */
+  if(cls==='ok')hap('ok');else if(cls==='err')hap(/^Check ESPN|^\d+ of \d+ | first$/.test(head)?'warn':'err');
   c.querySelector('.ew-msg').innerHTML='<span class="ew-ic">'+icon+'</span><b>'+esc(head)+'</b>'+(msg?'<span>'+esc(msg)+'</span>':'');
   var go=c.querySelector('.ew-go'),cx=c.querySelector('.ew-cx');
   if(btn){go.outerHTML=btn;}else go.style.display='none';
@@ -1026,13 +1031,11 @@ function ewGoAll(){
       if(miss.length){   /* a day's lineup ESPN wouldn't take: the other days still went in (2026-12-07) */
         ewState('err',SF.warn,done.length+' of '+keys.length+' days set',
           (done.length?'Set: '+done.join(', ')+'. ':'')+miss.join(' '));
-        if(navigator.vibrate)try{navigator.vibrate(12);}catch(e){}
         return;
       }
       if(EW.wk)ewSetSave();
       ewState(unv?'err':'ok',unv?SF.warn:SF.check,unv?'Check ESPN':'All '+keys.length+' done in ESPN',
         unv?'ESPN took all '+keys.length+', but '+unv+' didn’t show up when the app read it back.':done.join(' · '));
-      if(navigator.vibrate)try{navigator.vibrate(unv?12:[8,40,8]);}catch(e){}
       if(!unv)EW.t=setTimeout(ewClose,2600);
       return;
     }
@@ -1051,7 +1054,6 @@ function ewGoAll(){
       var left=keys.length-i-1;
       ewState('err',SF.warn,done.length?done.length+' of '+keys.length+' done':'ESPN didn’t take it',
         (done.length?'Done: '+done.join(', ')+'. ':'')+'Not done: '+o.go+'. '+((j&&j.error)||'')+(left?' The other '+left+' weren’t sent.':''));
-      if(navigator.vibrate)try{navigator.vibrate(12);}catch(e){}
     });
   }
   next();
@@ -1161,7 +1163,6 @@ function ewGo(){
         ewMark(EW.k,o);
         if(o.req.kind==='lineup'&&j.fl){ewTakeFl(j.fl);ewSetSave();ewRepaint();}
         if(j.verified)ewOkMorph(j.msg);else ewState('err',SF.warn,'Check ESPN',j.msg);
-        if(navigator.vibrate)try{navigator.vibrate(j.verified?[8,40,8]:12);}catch(e){}
         if(j.verified)EW.t=setTimeout(ewClose,2200);
       }else if(j&&j.connect){
         ewState('err',SF.warn,'Connect ESPN first',j.error,'<a class="ew-go" href="/connect/espn"><span class="ew-gl">Connect ESPN</span></a>');
@@ -3556,11 +3557,84 @@ function cbLines(rows,fin){
     return '<div class="cb-l"><span class="cb-k'+(cls?' '+cls:'')+'">'+t+'</span><span class="cb-v">'+L.map(function(r){return '<i'+(r.c==='lean_me'?' class="up"':r.c==='lean_them'?' class="dn"':'')+' title="'+esc(r.n)+'">'+esc(r.l)+'</i>';}).join('')+'</span></div>';}
   return '<div class="cb-ls">'+(fin?ln(k[0],'good',G.yours)+ln(k[1],'',G.play):ln(k[1],'',G.play)+ln(k[0],'good',G.yours))+ln(k[2],'bad',G.gone)+'</div>';
 }
+/* ---------- Help levels on Today (2026-12-18; user: Scout is for "the diehards that dont want ryft to do everything for
+   them that includes more charts and detailed info, and then for the other two tiers the accomodating features").
+   The level is saved by the welcome's picker (localStorage fh_lvl, read with hlLevel()). Coach is today's app.
+   Scout: no To do, no brief, no "Start here": the same facts as charts and rows, and every call is yours.
+   Autopilot (only while the Autopilot switch is really on): lineup changes are a "Done for you" receipt, To do holds only
+   the adds, drops and claims that need your OK. ---------- */
+function lvNow(){
+  try{if(typeof hlLevel==='function'){var a=hlLevel();if(a==='scout'||a==='auto'||a==='coach')return a;}
+    var v=localStorage.getItem('fh_lvl');return v==='scout'||v==='auto'?v:'coach';}catch(e){return 'coach';}
+}
+/* Autopilot level: its switch and what it did today come from the server; read once a load, then Today repaints */
+function lvAuto(){
+  if(lvNow()!=='auto')return false;
+  if(!UI._apF&&typeof fetch==='function'){UI._apF=1;
+    fetch('/api/autopilot',{cache:'no-store',credentials:'same-origin'}).then(function(r){return r.ok?r.json():null;}).then(function(j){
+      if(!j||JSON.stringify(j)===JSON.stringify(CFG.ap))return;CFG.ap=j;try{uiToday();}catch(e){}}).catch(function(){});}
+  return !!(CFG.ap&&CFG.ap.on);
+}
+function lvApTime(at){var tm=String(at||'').slice(11,16),hh=+tm.slice(0,2);return tm?((hh%12)||12)+tm.slice(2)+(hh<12?' AM':' PM'):'';}
+function lvDone(){
+  var T=(CFG.ap&&CFG.ap.today)||[];if(!T.length)return '';
+  var h='<div class="sec lv-done"><div class="sec-h"><span>Done for you</span><span class="sec-r">Autopilot</span></div><div class="grp">';
+  T.slice().reverse().forEach(function(r){
+    h+='<div class="row"><span class="ric ok">'+SF.check+'</span><div class="row-m"><div class="row-t">'+esc(r.what)+'</div><div class="row-s">Set in '+pfN()+' at '+esc(lvApTime(r.at))+'</div></div></div>';});
+  return h+'</div><div class="sec-f">You can still change it in '+pfN()+' until puck drop.</div></div>';
+}
+/* Scout: your points night by night against your opponent's (played nights solid, the rest projected and faded) */
+function lvNights(){
+  var S=D.sb,mi=muMine();if(!S||!S.games||mi<0||S.cat)return '';
+  var g=muG(S.games[mi],S),A=muTeam(g.a),B=muTeam(g.b),ph=pairHues(A,B),t=rdT(S),V=[],mx=1;
+  S.dates.forEach(function(d,i){
+    var fut=i>t||(i===t&&g.ad[i]==null&&g.bd[i]==null),a,b;
+    if(fut){a=muFutSum(A,S,i).pj;b=muFutSum(B,S,i).pj;}else{a=g.ad[i]||0;b=g.bd[i]||0;}
+    V.push([a,b,fut]);mx=Math.max(mx,a,b);});
+  var h='<div class="sec lv-pn"><div class="sec-h"><span>Points by night</span><span class="sec-r">'+g.al+' games left &middot; '+g.bl+'</span></div><div class="grp"><div class="lv-pc">';
+  V.forEach(function(v,i){
+    h+='<div class="lv-d'+(v[2]?' fut':'')+(i===t&&!S.done?' t':'')+'"><div class="lv-b"><i style="height:'+(v[0]/mx*100).toFixed(1)+'%;--h:'+ph[0]+'"></i><i style="height:'+(v[1]/mx*100).toFixed(1)+'%;--h:'+ph[1]+'"></i></div>'
+      +'<span>'+esc(String(S.labels[i]||'').split(' ')[0].slice(0,3))+'</span></div>';});
+  h+='</div><div class="lv-lg"><span><i style="--h:'+ph[0]+'"></i>'+esc(A.name)+'</span><span><i style="--h:'+ph[1]+'"></i>'+esc(B.name)+'</span><span class="lv-f">Faded = projected</span></div></div></div>';
+  return h;
+}
+/* Scout: tonight's facts. Who plays, who doesn't, goalie starts and injuries, with no Start / Bench calls */
+function lvTonight(fi,si,S,isToday){
+  var C=D.clock,h='<div class="sec"><div class="sec-h"><span>'+(isToday?'Tonight':esc(dayShort(C.labels[fi])))+'</span></div><div class="grp">';
+  if(si>=0&&S){
+    var L=rdLineup(),tot=L.F+L.D+L.UTIL+L.G,act=(D.mine||[]).filter(rdAct(si,S)),on=act.filter(function(p){return rdPlays(p,si,S);});
+    h+='<button type="button" class="row" data-go="roster/team"><span class="ric gy">'+SF.roster+'</span><div class="row-m"><div class="row-t">'+on.length+' of '+tot+' spots have a game</div><div class="row-s">Your '+pfN()+' lineup as it stands</div></div><span class="rchev">'+SF.chev+'</span></button>';
+    var off=act.filter(function(p){return p.grp!=='G'&&!rdPlays(p,si,S);});
+    if(off.length)h+='<div class="row"><span class="ric wn">'+SF.clock+'</span><div class="row-m"><div class="row-t">No game: '+off.slice(0,4).map(function(p){return '<a class="pl" data-noav="1" data-id="'+p.id+'">'+esc(lastName(p.n))+'</a>';}).join(', ')+(off.length>4?' and '+(off.length-4)+' more':'')+'</div><div class="row-s">In your lineup with no game '+(isToday?'tonight':'that day')+'</div></div></div>';
+  }
+  (D.alerts||[]).filter(function(a){return /injur|out\b|day-to-day/i.test(a.t);}).forEach(function(a){
+    h+='<div class="row"><span class="ric '+(a.k==='bad'?'bd':'wn')+'">'+SF.warn+'</span><div class="row-m"><div class="row-s" style="color:var(--label)">'+esc(a.t)+'</div></div></div>';});
+  var gl=[];(D.goalies||[]).forEach(function(g){(g.rows||[]).forEach(function(r){if(r.day===C.labels[fi])gl.push({g:g.p,r:r});});});
+  gl.sort(function(a,b){return (b.r.sp||0)-(a.r.sp||0);});
+  gl.forEach(function(x){var r=x.r,sp=Math.round((r.sp||0)*100);
+    var bd=r.started?['optional','Game started']:(r.sure?(sp>0?['start','Confirmed']:['risky','Not starting']):['optional',sp+'% to start']);
+    h+='<div class="row">'+glAv(x.g)+'<div class="row-m"><div class="row-t"><a class="pl" data-noav="1" data-id="'+x.g.id+'">'+esc(x.g.n)+'</a></div><div class="row-s">'+(r.home?'vs ':'@ ')+esc(r.opp)+(r.p!=null?' &middot; '+Math.round(r.p*100)+'% to win':'')+'</div></div><span class="badge b-'+bd[0]+'">'+esc(bd[1])+'</span></div>';});
+  if(isToday&&!gl.length)h+='<div class="row"><span class="ric gy">'+SF.clock+'</span><div class="row-m"><div class="row-s">None of your goalies play</div></div></div>';
+  return h+'</div><div class="sec-f">Facts only. Every call is yours &middot; updated '+esc(String(D.updated||'').replace(/^.*?,\s*/,''))+'</div></div>';
+}
+/* Scout: free agents scoring more lately than over the season, with the numbers (last 15 days vs season, role, games) */
+function lvHot(){
+  var L=(D.fas||[]).filter(function(p){return p.grp!=='G'&&!isInj(p)&&p.rec!=null&&(p.rgp||0)>=3&&p.ppg!=null&&p.rec>p.ppg;})
+    .sort(function(a,b){return b.rec-a.rec;}).slice(0,3);
+  if(!L.length)return '';
+  var h='<div class="sec"><div class="sec-h"><span>Free agents heating up</span><span class="sec-r">Pts a game</span></div><div class="grp">';
+  L.forEach(function(p){
+    var sub=[esc(p.pos)+' &middot; '+esc(p.tm)];if(p.rl)sub.push(esc(p.rl));if(p.g7!=null)sub.push(p.g7+' games next 7 days');
+    if(p.own!=null)sub.push(f(p.own,0)+'% owned'+(p.own_chg>=1?' <span class="lv-up">&#9650;'+f(p.own_chg,0)+'</span>':''));
+    h+='<div class="row">'+glAv(p)+'<div class="row-m"><div class="row-t"><a class="pl" data-noav="1" data-id="'+p.id+'">'+esc(p.n)+'</a></div><div class="row-s">'+sub.join(' &middot; ')+'</div></div>'
+      +'<div class="lv-n"><b>'+f(p.rec,1)+'</b><span>'+f(p.ppg,1)+' season</span></div></div>';});
+  return h+'</div><div class="sec-f">Last 15 days, your league&rsquo;s scoring</div></div>';
+}
 function uiToday(){
   var C=D.clock,P=(typeof lkPlan==='function'&&D.gameplan)?lkPlan(D.gameplan):null,M=D.matchup,h='';
   if(!C)return;
   var fi=LK.first(),n=C.labels.length,isToday=fi<n&&C.dates[fi]===etToday();
-  var age=C.built?(Date.now()-C.built)/3600000:0,H=D.health||{};
+  var age=C.built?(Date.now()-C.built)/3600000:0,H=D.health||{},LV=lvNow(),AU=lvAuto();
   pzHead();pzSync();
   /* scoreboard */
   if(M&&(M.cats||M.solo)){h+=cBoard(M);}
@@ -3590,7 +3664,7 @@ function uiToday(){
     :((H.level&&H.level!=='ok'&&H.items&&H.items.length)?H.items[0]+(H.level==='bad'?' Double-check a move before you make it until it is back.':''):'');
   if(fi>=n){
     h+='<div class="sec"><div class="grp"><div class="row"><span class="ric ok">'+SF.check+'</span><div class="row-m"><div class="row-t">You\'re set for this week</div><div class="row-s">Every game day has started. Next week\'s plan shows up after the next update.</div></div></div></div></div>';
-    h=h.slice(0,nxAt)+bfHtml()+h.slice(nxAt);
+    h=h.slice(0,nxAt)+(LV==='scout'?'':bfHtml())+h.slice(nxAt);
     h+=pzRivalHtml();uiPut('Today',h,{v:'today',s:'main',c:0});glCount(document.getElementById('s-today-main'));appBadge(0);return;
   }
   var lk=C.lock[fi],S=D.sb,si=S&&S.dates?S.dates.indexOf(C.dates[fi]):-1,dk=C.dates[fi];
@@ -3602,8 +3676,16 @@ function uiToday(){
   var dropT={};all.forEach(function(m){dropT[m.drop.id]=1;});
   var fx=si>=0?tdFixes(si,S).filter(function(x){return !dropT[x.b.id];}):[];
   UI.exp=UI.exp||{};
+  if(LV==='scout'){
+    if(warn)h+='<div class="sec"><div class="grp"><div class="row"><span class="ric wn">'+SF.warn+'</span><div class="row-m"><div class="row-t">Check the data</div><div class="row-s">'+esc(warn)+'</div></div></div></div></div>';
+    h+=lvNights()+lvTonight(fi,si,S,isToday)+lvHot()+pzRivalHtml();
+    uiPut('Today',h,{v:'today',s:'main',c:0});glCount(document.getElementById('s-today-main'));appBadge(0);return;
+  }
+  /* Autopilot: the lineup changes are Autopilot's job, so To do keeps only what needs your OK */
+  var apFx=AU?fx:[];if(AU)fx=[];
   /* To do (2026-11-27): everything to do before the first puck drop, one checklist: waiver claims, moves, lineup changes */
-  h+='<div class="sec" id="tdSec"'+(isToday?' data-today="1"':'')+'><div class="sec-h"><span>To do</span>'+(lk?'<span class="sec-r">'+SF.clock+(isToday?'':esc(tdDayWord(fi))+', ')+(isToday?'Before ':'before ')+etTime(lk)+'</span>':'')+'</div><div class="grp">';
+  if(AU)h+=lvDone();
+  h+='<div class="sec" id="tdSec"'+(isToday?' data-today="1"':'')+'><div class="sec-h"><span>'+(AU?'Needs your OK':'To do')+'</span>'+(lk?'<span class="sec-r">'+SF.clock+(isToday?'':esc(tdDayWord(fi))+', ')+(isToday?'Before ':'before ')+etTime(lk)+'</span>':'')+'</div><div class="grp">';
   if(warn)h+='<div class="row"><span class="ric wn">'+SF.warn+'</span><div class="row-m"><div class="row-t">Check the data</div><div class="row-s">'+esc(warn)+'</div></div></div>';
   h+=gpPendingRows(P);
   if(all.length||cl.length||fx.length){
@@ -3621,8 +3703,10 @@ function uiToday(){
     if(nw.length&&!nx)h+='<button type="button" class="row" data-go="moves/plan"><span class="ric">'+SF.swap+'</span><div class="row-m"><div class="row-t">Use this week\u2019s leftover moves for next week</div><div class="row-s">'
       +nw.map(function(m){return 'Add '+esc(m.add.n)+' for '+esc(m.drop.n);}).join(' &middot; ')+'</div></div><span class="rchev">'+SF.chev+'</span></button>';
   }
+  if(apFx.length)h+='<div class="row"><span class="ric gy">'+SF.clock+'</span><div class="row-m"><div class="row-t">Autopilot has '+apFx.length+' lineup change'+(apFx.length===1?'':'s')+'</div><div class="row-s">'
+    +esc(apFx.map(function(x){return 'Start '+lastName(x.b.n);}).join(', '))+(lk?' &middot; set before '+etTime(lk):'')+'</div></div></div>';
   h+=gpDroppedRows((D.weekplan||{}).changes,fi,true);
-  h+=ewWeekBtn({si:si});
+  if(!AU)h+=ewWeekBtn({si:si});
   h+='</div>';
   var ft='';
   if(P&&P.moves_left!=null&&!P.unlimited){
@@ -3796,6 +3880,7 @@ function ktHtml(t,o){o=o||{};var ic=o.ic||'ok';
 function kpToast(t,o){
   var el=document.getElementById('kptoast');
   if(!el){el=document.createElement('div');el.id='kptoast';el.setAttribute('role','status');document.body.appendChild(el);}
+  if(o&&o.ic==='warn')hap('err');
   el.innerHTML=ktHtml(t,o);el.classList.add('on');clearTimeout(kpToast._t);kpToast._t=setTimeout(function(){el.classList.remove('on');},o&&o.sub?4200:3200);
 }
 
@@ -4249,45 +4334,116 @@ function trInto(e,cap){   /* bring a page element up to just under the nav bar, 
   if(r.top>=96&&r.top+h<=vh-250)return;
   window.scrollTo({top:Math.max(0,(window.pageYOffset||0)+r.top-108),behavior:RM?'auto':'smooth'});
 }
+/* Ryft's voice (user, 2026-12-18: "make the tutorial a whole personal ryft thing"): Coach and Autopilot hear what Ryft
+   does for them ("I watch this all week"); Scout, for diehards who make every call, hears where the numbers are. */
+function trL(sc,co){return function(e){var v=hlLevel()==='scout'?sc:co;return typeof v==='function'?v(e):v;};}
 function trSteps(){
   var pf=pfN();
   var mvKey=function(e){var k=e&&e.getAttribute('data-exp'),x=k&&document.getElementById('x-'+k);return x;};
+  var mt=function(e){return e.hasAttribute('data-mu');};
   return [
     {hero:'hi'},
+    {hero:'lvl'},
+    {hero:'brief',need:function(){var a=cfgAlerts();return a==='On'||a==='Off';}},
     {el:function(){return trQ('#s-today-main section.sb');},pre:trTop,cap:300,
-     tap:function(e){return e.hasAttribute('data-mu');},
-     t:'Your matchup, live',s:function(e){return e.hasAttribute('data-mu')?'Win odds move with every goal. Tap it.':'It moves with every goal, all week.';},
+     tap:mt,
+     t:trL('Your matchup, in full','I watch this all week'),
+     s:trL(function(e){return mt(e)?'Every player’s points by day, live. Tap it.':'Every player’s points by day, live.';},
+           function(e){return mt(e)?'Your odds move with every goal. Tap it.':'Your odds move with every goal.';}),
      done:trSheet},
     {need:trSheet,el:function(){return trQ('#modal .box');},free:1,pos:'bottom',pad:0,
      t:'Every player, every day',s:'Swipe down to close.',done:trSheetGone,next:function(){closeModal();}},
     {el:function(){return trQ('#tdSec')||trQ('#s-today-main [data-ut="Today"] .sec');},cap:280,
      pre:function(e){if(UI.view!=='today')showTab('today');trInto(e,280);},
-     t:'Your daily to-do',s:'Everything worth doing before puck drop. Check it off as you go.'},
+     t:trL('Your daily to-do','Your list for today'),
+     s:trL('Everything worth a look before puck drop. Check it off as you go.','Everything I’d do before puck drop. Check it off as you go.')},
     {el:function(){return trQ('#bn-moves');},pre:trTop,pad:3,tap:1,
-     t:'Your game plan',s:'Tap Moves.',done:function(){return UI.view==='moves';}},
+     t:trL('Your pickups','Who I’d add'),s:'Tap Moves.',done:function(){return UI.view==='moves';}},
     {el:function(){return trQ('#s-moves-plan .gpr');},pre:function(e){trInto(e);},tap:1,row:1,plus:mvKey,
-     t:'The best pickups, ranked',s:'Who to add, who to drop. Tap one to see why.',
-     then:{t:'That’s the why',s:'Make the move in '+pf+', then check it off.'}},
+     t:trL('Pickups, ranked by points','Ranked, with my reasons'),s:trL('Tap one for the numbers behind it.','Tap one to see why.'),
+     then:{t:trL('The numbers behind it','That’s my why'),s:trL('Make it in '+pf+' if you agree.','Make the move in '+pf+', then check it off.')}},
     {need:function(){return !trQ('#s-moves-plan .gpr');},el:function(){return trQ('#s-moves-plan [data-ut="This week\'s moves"]');},cap:260,
      pre:function(e){if(UI.view!=='moves')showTab('moves/plan');trInto(e,260);},
-     t:'The best pickups, ranked',s:'Your moves land here the moment they’re worth it.'},
+     t:trL('Your pickups','Who I’d add'),s:trL('Pickups land here the moment they’re worth it.','My moves land here the moment they’re worth it.')},
     {el:function(){return trQ('#bn-league');},pre:trTop,pad:3,tap:1,
-     t:'Trades that work',s:'Tap League.',done:function(){return UI.view==='league';}},
+     t:trL('Trades, by the numbers','Deals I’d take'),s:'Tap League.',done:function(){return UI.view==='league';}},
     {need:function(){return UI.view!=='league'||UI.sub.league!=='trade';},el:function(){return trQ('#snav [data-go="league/trade"]');},pre:trTop,pad:2,tap:1,
-     t:'Trades that work',s:'Now tap Trade lab.',done:function(){return UI.view==='league'&&UI.sub.league==='trade';}},
+     t:trL('Trades, by the numbers','Deals I’d take'),s:'Now tap Trade lab.',done:function(){return UI.view==='league'&&UI.sub.league==='trade';}},
     {el:function(){return trQ('#s-league-trade [data-ut="Trade finder"]');},cap:300,pre:function(e){trInto(e,300);},
-     t:'Deals they’ll say yes to',s:'Trades that help you and that they’d actually accept.'},
+     t:trL('Every deal that fits','Deals they’ll say yes to'),s:trL('What each trade does to both teams’ points.','Only ones that help you and they’d actually accept.')},
     {el:function(){return trQ('#bn-players');},pad:3,
      t:'Find anyone',s:'Every free agent and ranking, one tap away.'},
     {hero:'end'}
   ];
+}
+var TR_HRS=[8,9,11,12];
+function trHasBrief(){var a=cfgAlerts();return a==='On'||a==='Off';}
+function trEndLine(){
+  var l=hlLevel(),pr=CFG.apr,hr=(cfgAlerts()==='On'||TR.al)&&pr&&pr.hour!=null?' Your brief comes at '+pzHour(pr.hour)+'.':'';
+  return (l==='scout'?'Scout mode. Every number is yours to dig into, and every call is yours.'
+    :l==='auto'?'Autopilot is on. I’ll set your lineup each day; adds and drops wait for you.'
+    :'Coach mode. I’ll flag anything worth a move. You make the calls.')+hr;
+}
+/* Help levels (user, 2026-12-17/18: Scout for diehards who want every stat and chart and no advice, Coach = the app as it
+   is, Autopilot = Coach + the daily lineup switch). Picked in the welcome tour and in Settings > Your assistant; kept on
+   the phone (fh_lvl). Autopilot's own switch on the server stays the truth for 'auto'. */
+function hlOpts(){return [
+  ['scout','Scout','All the stats and charts. You make every call.','#5e5ce6',SF_LV.scout],
+  ['coach','Coach','I tell you what I’d do, and why.','var(--grad)',SF_LV.coach],
+  ['auto','Autopilot','Coach, plus I set your lineup every day.','#34c759',SF_LV.auto]];}
+var SF_LV={
+  scout:'<svg viewBox="0 0 24 24"><path d="M4 19V11M10 19V5M16 19v-6M22 19H2"/></svg>',
+  coach:'<svg viewBox="0 0 24 24"><path d="M12 3l2.6 5.6 6 .7-4.5 4.1 1.2 6L12 16.4 6.7 19.4l1.2-6L3.4 9.3l6-.7z"/></svg>',
+  auto:'<svg viewBox="0 0 24 24"><path d="M5 12a7 7 0 0 1 12-5l2 2M19 12a7 7 0 0 1-12 5l-2-2M19 4v5h-5M5 20v-5h5"/></svg>'};
+function hlLevel(){
+  var v='';try{v=localStorage.getItem('fh_lvl')||'';}catch(e){}
+  if(CFG.ap){if(CFG.ap.on)return 'auto';if(v==='auto')return 'coach';}
+  return v==='scout'||v==='auto'?v:'coach';
+}
+function hlName(l){return {scout:'Scout',coach:'Coach',auto:'Autopilot'}[l||hlLevel()];}
+function hlApCan(){return !!(CFG.ap&&CFG.ap.can);}
+function hlApLoad(){if(CFG.ap)return;
+  fetch('/api/autopilot',{cache:'no-store',credentials:'same-origin'}).then(function(r){return r.ok?r.json():null;}).then(function(j){if(j)CFG.ap=j;}).catch(function(){});
+  if(!CFG.apr)fetch('/api/alerts/prefs',{cache:'no-store',credentials:'same-origin'}).then(function(r){return r.ok?r.json():null;}).then(function(j){if(j)CFG.apr=j;}).catch(function(){});}
+function hlSet(l,cb){
+  var was=hlLevel();try{localStorage.setItem('fh_lvl',l);}catch(e){}
+  var want=l==='auto';
+  if(!CFG.ap||(!!CFG.ap.on===want)||(want&&!CFG.ap.can)){if(cb)cb(true);return;}
+  fetch('/api/autopilot',{method:'POST',credentials:'same-origin',headers:{'Content-Type':'application/json'},body:JSON.stringify({on:want})})
+    .then(function(r){return r.json().catch(function(){return {ok:false,error:'The server didn’t answer properly.'};});})
+    .then(function(j){if(j&&j.ok)CFG.ap=j;else try{localStorage.setItem('fh_lvl',was);}catch(e){}if(cb)cb(!!(j&&j.ok),j&&j.error);})
+    .catch(function(){try{localStorage.setItem('fh_lvl',was);}catch(e){}if(cb)cb(false,'No connection.');});
+}
+function hlHour(h){
+  if(h==null||(CFG.apr&&CFG.apr.hour===h))return;
+  CFG.apr=Object.assign({},CFG.apr||{},{hour:h});
+  fetch('/api/alerts/prefs',{method:'POST',credentials:'same-origin',headers:{'Content-Type':'application/json'},body:JSON.stringify({hour:h})})
+    .then(function(r){return r.json();}).then(function(j){if(j&&j.ok)CFG.apr={promo:j.promo,hour:j.hour};}).catch(function(){});
+}
+/* Turn on alerts from a tap (the tour's brief step). On iPhone Safari the permission prompt only shows from a real tap,
+   so it is asked first, before anything waits on the network. Resolves true once this phone gets alerts. */
+function alertsAsk(){
+  if(NATIVE)return RYFT.push.ask().then(function(ok){if(ok){appBox('');try{RYFT.push.link();}catch(e){}}return !!ok;}).catch(function(){return false;});
+  if(!(('serviceWorker' in navigator)&&('PushManager' in window)&&('Notification' in window)))return Promise.resolve(false);
+  return Notification.requestPermission().then(function(p){
+    if(p!=='granted')return false;
+    var ready=Promise.race([navigator.serviceWorker.ready,new Promise(function(r,j){setTimeout(function(){j(new Error('no service worker'));},8000);})]);
+    return ready.then(function(reg){return appServerKey().then(function(k){
+      return reg.pushManager.getSubscription().then(function(sub){
+        return sub||reg.pushManager.subscribe({userVisibleOnly:true,applicationServerKey:appB64(k||APPKEY)});
+      }).then(function(sub){
+        if(!k)return true;
+        return fetch('api/subscribe',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(sub)}).then(function(){return true;});
+      });
+    });}).then(function(ok){appBox('');return ok;});
+  }).catch(function(){return false;});
 }
 var TR_ARW='<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 12h13M13 6l6 6-6 6"/></svg>';
 function trV(x,e){return typeof x==='function'?x(e):x;}
 function tourShow(){
   if(TR.open||!document.body)return;
   if(trSheet()&&typeof sheetCloseNow==='function')sheetCloseNow();
-  TR.open=true;TR.i=-1;TR.st=null;TR.e=null;TR.busy=0;TR.steps=trSteps();TR.tok++;
+  TR.open=true;TR.i=-1;TR.lv=null;TR.hr=null;TR.al=0;hlApLoad();TR.st=null;TR.e=null;TR.busy=0;TR.steps=trSteps();TR.tok++;
   TR.ctx=null;TR.cur=null;TR.key=null;TR.a=null;TR.t0=0;TR.tipY=null;TR.tipKey=0;TR.tipK=-1;TR.tpk=TR.rk=TR.blk=null;TR.ringOn=TR.up=null;TR.pg=0;TR.radE=null;
   if(UI.view!=='today')showTab('today');window.scrollTo(0,0);
   var el=document.createElement('div');el.id='tour';el.className='tq';el.setAttribute('role','dialog');el.setAttribute('aria-modal','true');el.setAttribute('aria-label','Quick tour');
@@ -4331,23 +4487,38 @@ function trTip(s,e,again){
   var root=document.getElementById('tour');if(!root)return;
   var tip=root.querySelector('.tq-tip'),h='',tap=!s.hero&&!!trV(s.tap,e)&&!again;
   TR.tap=tap;
+  var dots=function(k){return '<div class="tq-dots">'+[0,1,2].filter(function(j){return j!==2||trHasBrief();}).map(function(j){return '<i'+(j===k?' class="on"':'')+'></i>';}).join('')+'</div>';};
   if(s.hero==='hi'){
-    var me={};try{me=todayTeam(true)||{};}catch(_){}var hu=teamHue(me);
-    h='<div class="tq-hero"><div class="tq-badge" style="--h:'+hu+'"><div class="mono" style="--h:'+hu+'">'+esc(initials(D.me))+muImg(me)+'</div></div>'
-      +'<div class="tq-ht">Let’s win your week</div><div class="tq-hs">A 30-second tour of '+esc(D.me||'your team')+'. Tap along.</div>'
-      +'<button type="button" class="tq-go" data-tq="next">Show me'+TR_ARW+'</button><button type="button" class="tq-lnk" data-tq="skip">Not now</button></div>';
+    var fn=pzFirst(pzName());
+    h='<div class="tq-hero">'+dots(0)+'<div class="tq-mark"><img src="'+apIconSrc(AP.icon)+'" alt=""></div>'
+      +'<div class="tq-ht">'+(fn?'Hi '+esc(fn)+'. ':'')+'I’m Ryft.</div><div class="tq-hs">I run the numbers on '+esc(D.me||'your team')+' every day. First, how do you like to play?</div>'
+      +'<button type="button" class="tq-go" data-tq="next">Let’s set me up'+TR_ARW+'</button><button type="button" class="tq-lnk" data-tq="skip">Not now</button></div>';
+  }else if(s.hero==='lvl'){
+    if(!TR.lv)TR.lv=hlLevel();
+    h='<div class="tq-hero">'+dots(1)+'<div class="tq-ht sm">How much should I help?</div><div class="tq-hs">Change it anytime in Settings.</div>'
+      +'<div class="tq-opts">'+hlOpts().map(function(o){var off=o[0]==='auto'&&!hlApCan();
+        return '<button type="button" class="tq-opt'+(TR.lv===o[0]?' on':'')+'" data-tqlv="'+o[0]+'"'+(off?' disabled':'')+'><span class="tq-oic" style="background:'+o[3]+'">'+o[4]+'</span>'
+          +'<span class="tq-om"><b>'+o[1]+'</b><span>'+esc(off&&CFG.ap&&CFG.ap.why?CFG.ap.why:o[2])+'</span></span><span class="tq-rd"></span></button>';}).join('')+'</div>'
+      +'<button type="button" class="tq-go" data-tq="lvl">Next'+TR_ARW+'</button></div>';
+  }else if(s.hero==='brief'){
+    var on=cfgAlerts()==='On';if(TR.hr==null)TR.hr=(CFG.apr&&CFG.apr.hour)||11;
+    h='<div class="tq-hero">'+dots(2)+'<div class="tq-mark sm"><img src="'+apIconSrc(AP.icon)+'" alt=""></div><div class="tq-ht sm">When should I brief you?</div>'
+      +'<div class="tq-hs">One short note a day, plus anything urgent, like a goalie scratch.</div>'
+      +'<div class="tq-chips">'+TR_HRS.map(function(x){return '<button type="button" class="tq-chip'+(TR.hr===x?' on':'')+'" data-tqhr="'+x+'">'+esc(pzHour(x))+'</button>';}).join('')+'</div>'
+      +'<button type="button" class="tq-go" data-tq="brief">'+(on?'Next':'Turn on alerts')+TR_ARW+'</button>'
+      +(on?'':'<button type="button" class="tq-lnk" data-tq="noal">No alerts</button>')+'<div class="tq-ft" id="tqAl"></div></div>';
   }else if(s.hero==='end'){
     var tm={};try{tm=todayTeam(true)||{};}catch(_){}var a=teamHue(tm),b=(a+150)%360,cf='';
     if(!RM)for(var k=0;k<24;k++){var an=Math.PI*(1.06+.88*(k/23))+(Math.random()-.5)*.18,d=80+Math.random()*90;   /* an upward fan */
       cf+='<i style="--x:'+Math.round(Math.cos(an)*d*1.25)+'px;--y:'+Math.round(Math.sin(an)*d)+'px;--r:'+Math.round(Math.random()*540-270)+'deg;--c:hsl('+(k%2?a:b)+' 85% 58%);--dl:'+(Math.random()*.08).toFixed(2)+'s"></i>';}
     h='<div class="tq-hero"><div class="tq-done"><div class="tq-cf">'+cf+'</div><svg viewBox="0 0 52 52"><circle cx="26" cy="26" r="24"/><path d="M15 27l7.5 7.5L38 19"/></svg></div>'
-      +'<div class="tq-ht">You’re ready</div><div class="tq-hs">Check Today each day.<br>We’ll do the math.</div>'
-      +'<button type="button" class="tq-go" data-tq="done">Let’s go'+TR_ARW+'</button><div class="tq-ft">Replay it anytime in Settings.</div></div>';
+      +'<div class="tq-ht">I’ve got your back</div><div class="tq-hs">'+esc(trEndLine())+'</div>'
+      +'<button type="button" class="tq-go" data-tq="done">Let’s go'+TR_ARW+'</button><div class="tq-ft">Change any of this in Settings.</div></div>';
   }else{
-    var t=again?s.then.t:trV(s.t,e),sub=again?s.then.s:trV(s.s,e);
+    var t=again?trV(s.then.t,e):trV(s.t,e),sub=again?trV(s.then.s,e):trV(s.s,e);
     /* the bar is drawn at the last step's fill and then grows, so it visibly moves on every step */
     h='<div class="tq-bar"><i style="transform:scaleX('+TR.pg.toFixed(3)+')"></i></div>'
-      +'<div class="tq-t">'+esc(t)+'</div><div class="tq-s">'+esc(sub)+'</div>'
+      +'<div class="tq-who"><img src="'+apIconSrc(AP.icon)+'" alt="">Ryft</div><div class="tq-t">'+esc(t)+'</div><div class="tq-s">'+esc(sub)+'</div>'
       +'<div class="tq-f"><button type="button" class="tq-lnk" data-tq="skip">Skip</button>'
       +(tap?'<span class="tq-hint"><i></i>Tap to try</span>':'<button type="button" class="tq-nx" data-tq="next">Next</button>')+'</div>';
   }
@@ -4470,9 +4641,23 @@ function trFrame(){
 }
 function trLoop(){if(!TR.open)return;TR.raf=requestAnimationFrame(trLoop);trFrame();}
 function trTipClick(e){
+  var lv=e.target.closest('[data-tqlv]');
+  if(lv){if(lv.disabled)return;TR.lv=lv.getAttribute('data-tqlv');glcTick();
+    $$('#tour .tq-opt').forEach(function(o){o.classList.toggle('on',o===lv);});return;}
+  var hc=e.target.closest('[data-tqhr]');
+  if(hc){TR.hr=+hc.getAttribute('data-tqhr');glcTick();$$('#tour .tq-chip').forEach(function(o){o.classList.toggle('on',o===hc);});return;}
   var b=e.target.closest('[data-tq]');if(!b)return;
   var k=b.getAttribute('data-tq'),s=TR.st;
   if(k==='skip'){tourClose();return;}
+  if(k==='lvl'){if(TR.busy)return;TR.busy=1;hlSet(TR.lv||'coach');trGo(TR.i+1);return;}
+  if(k==='noal'){if(TR.busy)return;TR.busy=1;trGo(TR.i+1);return;}
+  if(k==='brief'){if(TR.busy)return;TR.busy=1;var hr=TR.hr,ft=document.getElementById('tqAl');
+    var go=function(){hlHour(hr);var tk=TR.tok,i=TR.i;setTimeout(function(){if(TR.open&&TR.tok===tk&&TR.i===i)trGo(i+1);},RM?0:260);};
+    if(cfgAlerts()==='On'){go();return;}
+    alertsAsk().then(function(ok){if(!TR.open)return;if(ok){TR.al=1;go();return;}
+      TR.busy=0;if(ft)ft.textContent=cfgAlerts()==='Blocked'?'Alerts are blocked. Turn them on in iPhone Settings, Notifications, Ryft.':'Alerts didn’t turn on. You can try again in Settings.';
+      var b=document.querySelector('#tour [data-tq="brief"]');if(b)b.innerHTML='Next'+TR_ARW;});
+    return;}
   if(k==='done'){if(UI.view!=='today')showTab('today');trTop();tourClose();return;}
   if(k==='next'){if(TR.busy)return;
     if(s&&s.next){TR.busy=1;s.next();trWait(s,TR.i);return;}
@@ -4634,15 +4819,22 @@ function cfgHtml(){
     +cfgRow('App icon','<span class="st-v">'+esc((ALT_ICONS.filter(function(i){return i[0]===AP.icon;})[0]||ALT_ICONS[0])[1])+'</span><img class="st-aic" src="'+apIconSrc(AP.icon)+'" alt="">',{tag:'button',attr:' data-set="icon"',go:1,ic:cfgIc('appicon')})
     +'<div class="row st-r st-hi st-look">'+cfgIc('moon')+'<div class="row-m"><div class="row-t">Look</div></div>'+apLookSeg()+'</div>'
     +'<label class="row st-r st-hi">'+cfgIc('photo')+'<div class="row-m"><div class="row-t">Player photos</div></div><input type="checkbox" id="phSw"'+(UI.photos?' checked':'')+'></label>');
-  var ap=CFG.ap;
+  /* Your assistant (user, 2026-12-18: the personal assistant theme through the whole app): how Ryft helps, in one group */
+  var ap=CFG.ap,apRow='',apFoot='';
   if(ap){
     var lr=ap.last,lt='';
     if(lr){var at=String(lr.at||''),d0=at.slice(0,10),tm=at.slice(11,16),hh=+tm.slice(0,2);
       lt=(d0===etToday()?'Today':esc(d0.slice(5).replace('-','/')))+' '+((hh%12)||12)+tm.slice(2)+(hh<12?' AM':' PM')+': '+esc(lr.ok?(lr.what||'Lineup set'):'ESPN didn’t take it ('+(lr.error||'no reason given')+')')+'.';}
-    h+=cfgSec('','<label class="row st-r st-hi">'+cfgIc('auto')+'<div class="row-m"><div class="row-t">Autopilot</div></div><input type="checkbox" id="apSw"'+(ap.on?' checked':'')+(ap.can?'':' disabled')+'></label>',
-      (ap.can?'Sets today’s lineup before the first game: players who play start, players who don’t sit. Adds and drops always wait for you.':esc(ap.why))
-      +(lt?'<br><span id="apLast">Last: '+lt+'</span>':'')+'<span id="apMsg"></span>');
+    apRow='<label class="row st-r st-hi">'+cfgIc('auto')+'<div class="row-m"><div class="row-t">Autopilot</div></div><input type="checkbox" id="apSw"'+(ap.on?' checked':'')+(ap.can?'':' disabled')+'></label>';
+    apFoot=(ap.can?'Sets today’s lineup before the first game: players who play start, players who don’t sit. Adds and drops always wait for you.':esc(ap.why))
+      +(lt?'<br><span id="apLast">Last: '+lt+'</span>':'')+'<span id="apMsg"></span>';
   }
+  var rv=pzRivalTeam();
+  h+=cfgSec('Your assistant',cfgRow('Help level','<span class="st-v">'+esc(hlName())+'</span>',{tag:'button',attr:' data-set="lvl"',go:1,ic:cfgIc('tour')})
+    +apRow
+    +((D.teams||[]).length>2?cfgRow('Rival','<span class="st-v">'+esc(rv?rv.name:'None')+'</span>',{tag:'button',attr:' data-set="rival"',go:1,ic:cfgIc('rival')}):'')
+    +cfgRow('Take the tour','',{tag:'button',attr:' data-set="tour"',go:1,ic:cfgIc('book')}),
+    apFoot);
   /* Ryft Control (user, 2026-12-16): the owner's at-a-glance status page, a full page at /admin/control */
   if(u&&u.operator)h+=cfgSec('',cfgRow('Ryft Control','',{tag:'button',attr:' data-go="/admin/control" data-ret="main"',go:1,ic:cfgIc('pulse','#0b0d0e'),sub:'App status and connected services'}));
   if(u&&u.operator){var SU=u.signups||{};
@@ -4660,13 +4852,10 @@ function cfgHtml(){
     +(al==='On'?cfgRow('<span class="st-blue">Send a test alert</span>','<span class="st-v" id="stTest"></span>',{tag:'button',attr:' data-set="test"',cls:'st-ind'}):''),
     al==='Blocked'?'Turn them back on in iPhone Settings, Notifications, Ryft.':(al==='Off'?'Turn them on from the card on Today.':(al==='Not set up'?'Add the app to your Home Screen (Share, Add to Home Screen) and open it from there to get alerts.'
       :(pr?(pr.daily&&pr.daily.state==='missed'?'<span class="st-red">Today’s update didn’t go out: '+esc(pr.daily.why||'unknown')+'.</span> ':'')+'Line promotions: one alert when a good free agent moves up to a top-six line or the first power-play unit, so you can take a look. At most one a day.'+(CFG.prErr?' <span class="st-red">'+esc(CFG.prErr)+'</span>':''):''))));
-  var rv=pzRivalTeam();
-  h+=cfgSec('League',cfgRow('League type','<span class="st-v">'+esc(lkName(lkNow()))+'</span>',{tag:'button',attr:' data-set="kind"',go:1,ic:cfgIc('hour')})
-    +((D.teams||[]).length>2?cfgRow('Rival','<span class="st-v">'+esc(rv?rv.name:'None')+'</span>',{tag:'button',attr:' data-set="rival"',go:1,ic:cfgIc('rival')}):''),
+  h+=cfgSec('League',cfgRow('League type','<span class="st-v">'+esc(lkName(lkNow()))+'</span>',{tag:'button',attr:' data-set="kind"',go:1,ic:cfgIc('hour')}),
     lkNow()==='redraft'?'':'The app also looks at the next seasons for this league.');
   var lv=cfgHealth();
-  h+=cfgSec('Help',cfgRow('Take the tour','',{tag:'button',attr:' data-set="tour"',go:1,ic:cfgIc('tour')})
-    +cfgRow('What the terms mean','',{tag:'button',attr:' data-set="terms"',go:1,ic:cfgIc('book')})
+  h+=cfgSec('Help',cfgRow('What the terms mean','',{tag:'button',attr:' data-set="terms"',go:1,ic:cfgIc('book')})
     +cfgRow('Data health','<span class="st-v">'+(lv[0]==='good'?'All good':lv[0]==='warn'?'Some missing':'Missing')+'</span>',{tag:'button',attr:' data-set="health"',go:1,ic:cfgIc('pulse')}));
   if(u)h+=cfgSec('',cfgRow('Sign Out','',{tag:'button',attr:' data-set="out"',cls:'st-out'}));
   /* Delete Account (App Store rule 5.1.1: an app with accounts lets you delete yours in the app). Never the owner's. */
@@ -4795,7 +4984,6 @@ function natPageShow(h){
   f.srcdoc=h;document.body.appendChild(f);
   var rm=matchMedia('(prefers-reduced-motion: reduce)').matches;
   f.onload=function(){f.onload=null;if(rm)f.style.transition='none';requestAnimationFrame(function(){f.style.transform='translateX(0)';});};
-  try{navigator.vibrate&&navigator.vibrate(8);}catch(e){}
 }
 /* Back from the frame. From a swipe, the page inside has already followed the finger: the frame takes over from there
    so the page keeps moving right and never jumps back first. */
@@ -4900,6 +5088,12 @@ function cfgPage(k){
     h+='<div class="st-t">Daily update</div>';
     h+=cfgSec('',PZ_HOURS.map(function(x){return cfgRow(esc(pzHour(x))+(x===11?' <span class="st-v">(default)</span>':''),hr===x?CFG_OK:'',{tag:'button',attr:' data-dh="'+x+'"'});}).join(''),
       CFG.dhErr?'<span class="st-red">'+esc(CFG.dhErr)+'</span>':'Your score, last night and today’s moves, once a day at this time (Eastern). On days the first game starts earlier, it comes 90 minutes before puck drop.');
+  }else if(k==='lvl'){
+    var cl=hlLevel();
+    h+='<div class="st-t">Help level</div>';
+    h+=cfgSec('',hlOpts().map(function(o){var off=o[0]==='auto'&&CFG.ap&&!CFG.ap.can;
+      return cfgRow(esc(o[1]),cl===o[0]?CFG_OK:'',{tag:'button',attr:' data-lv="'+o[0]+'"'+(off?' disabled':''),sub:esc(off&&CFG.ap.why?CFG.ap.why:o[2])});}).join(''),
+      CFG.lvErr?'<span class="st-red">'+esc(CFG.lvErr)+'</span>':'How much Ryft helps on this phone. Scout is for managers who want every number and make every call; Autopilot also sets your ESPN lineup each day.');
   }else if(k==='rival'){
     var me=apMe(),cur=pzRival();
     h+='<div class="st-t">Rival</div>';
@@ -5184,23 +5378,23 @@ function cfgWire(){
     fetch('/api/autopilot',{method:'POST',credentials:'same-origin',headers:{'Content-Type':'application/json'},body:JSON.stringify({on:on})})
       .then(function(r){return r.json().catch(function(){return {ok:false,error:'The server didn’t answer properly.'};});})
       .then(function(j){ap.disabled=false;
-        if(j&&j.ok){CFG.ap=j;if(m)m.textContent=on?' Autopilot is on.':'';}
-        else{ap.checked=!on;if(m)m.textContent=' '+((j&&j.error)||'Couldn’t change it.');}})
-      .catch(function(){ap.disabled=false;ap.checked=!on;if(m)m.textContent=' No connection.';});
+        if(j&&j.ok){CFG.ap=j;try{localStorage.setItem('fh_lvl',on?'auto':'coach');}catch(e){}if(m)m.textContent=on?' Autopilot is on.':'';cfgRepaint();}
+        else{ap.checked=!on;hap('err');if(m)m.textContent=' '+((j&&j.error)||'Couldn’t change it.');}})
+      .catch(function(){ap.disabled=false;ap.checked=!on;hap('err');if(m)m.textContent=' No connection.';});
   });}
 
   var su=document.getElementById('suSw');
   if(su&&!su._w){su._w=1;su.addEventListener('change',function(){var on=su.checked;su.disabled=true;CFG.suErr='';
     fetch('/api/signups',{method:'POST',credentials:'same-origin',headers:{'Content-Type':'application/json'},body:JSON.stringify({open:on})})
       .then(function(r){return r.json().catch(function(){return {error:'The server didn’t answer properly.'};});})
-      .then(function(j){su.disabled=false;if(j&&j.ok&&CFG.me){CFG.me.signups=j;}else{su.checked=!on;CFG.suErr=(j&&j.error)||'Couldn’t change it.';}cfgRepaint();})
-      .catch(function(){su.disabled=false;su.checked=!on;CFG.suErr='No connection.';cfgRepaint();});});}
+      .then(function(j){su.disabled=false;if(j&&j.ok&&CFG.me){CFG.me.signups=j;}else{su.checked=!on;hap('err');CFG.suErr=(j&&j.error)||'Couldn’t change it.';}cfgRepaint();})
+      .catch(function(){su.disabled=false;su.checked=!on;hap('err');CFG.suErr='No connection.';cfgRepaint();});});}
   var ps=document.getElementById('prSw');
   if(ps&&!ps._w){ps._w=1;ps.addEventListener('change',function(){var on=ps.checked;ps.disabled=true;CFG.prErr='';
     fetch('/api/alerts/prefs',{method:'POST',credentials:'same-origin',headers:{'Content-Type':'application/json'},body:JSON.stringify({promo:on})})
       .then(function(r){return r.json().catch(function(){return {error:'The server didn’t answer properly.'};});})
-      .then(function(j){ps.disabled=false;if(j&&j.ok){CFG.apr={promo:j.promo,hour:j.hour};}else{ps.checked=!on;CFG.prErr=(j&&j.error)||'Couldn’t change it.';}cfgRepaint();})
-      .catch(function(){ps.disabled=false;ps.checked=!on;CFG.prErr='No connection.';cfgRepaint();});});}
+      .then(function(j){ps.disabled=false;if(j&&j.ok){CFG.apr={promo:j.promo,hour:j.hour};}else{ps.checked=!on;hap('err');CFG.prErr=(j&&j.error)||'Couldn’t change it.';}cfgRepaint();})
+      .catch(function(){ps.disabled=false;ps.checked=!on;hap('err');CFG.prErr='No connection.';cfgRepaint();});});}
   var sw=document.getElementById('phSw');
   if(sw&&!sw._w){sw._w=1;sw.addEventListener('change',function(){UI.photos=sw.checked;try{localStorage.setItem('fh_photos',UI.photos?'on':'off');}catch(x){}uiPhotos();});}
 }
@@ -5245,6 +5439,8 @@ document.addEventListener('click',function(e){
         CFG.sw=null;CFG.swErr=(j&&j.error)||'Couldn’t switch.';cfgRepaint();})
       .catch(function(){CFG.sw=null;CFG.swErr='No connection.';cfgRepaint();});
     return;}
+  var lvb=e.target&&e.target.closest&&e.target.closest('#modal [data-lv]');
+  if(lvb){if(lvb.disabled)return;CFG.lvErr='';hlSet(lvb.getAttribute('data-lv'),function(ok,err){if(!ok)CFG.lvErr=err||'Couldn’t change it.';pzPaint('lvl');cfgRepaint();});pzPaint('lvl');cfgRepaint();return;}
   var rvb=e.target&&e.target.closest&&e.target.closest('#modal [data-rv]');
   if(rvb){var rid=rvb.getAttribute('data-rv');pzRivalSet(rid===''?null:+rid);pzPaint('rival');uiToday();return;}
   var dh=e.target&&e.target.closest&&e.target.closest('#modal [data-dh]');
@@ -5267,6 +5463,7 @@ document.addEventListener('click',function(e){
   if(k==='acc'){cfgGo('acc');return;}
   if(k==='dhour'){CFG.dhErr='';cfgGo('dhour');return;}
   if(k==='rival'){cfgGo('rival');return;}
+  if(k==='lvl'){CFG.lvErr='';cfgGo('lvl');return;}
   if(k==='icon'){CFG.icMsg='';cfgGo('icon');return;}
   if(k==='nhl'){cfgGo('nhl');return;}
   if(k==='lookback'){if(shlBox()){shlPop('r');return;}cfgShow(cfgPage('acc'),'l');return;}
@@ -5936,10 +6133,7 @@ function glcPick(i){
   if(i===GLC.sel)return;GLC.sel=i;glcSelPaint();glcSay();
 }
 /* a tick you can feel: the iPhone app has real haptics (ryft.js), Android has vibrate; the iPhone web app can't from a swipe */
-function glcTick(){
-  try{if(NATIVE&&window.RYFT&&RYFT.tick){RYFT.tick();return;}
-    if(!HAP.ios&&navigator.vibrate)navigator.vibrate(NATIVE?4:8);}catch(e){}
-}
+function glcTick(){hap('sel');}
 document.addEventListener('scroll',function(e){
   var sc=e.target;if(!sc||!sc.classList||!sc.classList.contains('glc-sc'))return;
   var w=sc.clientWidth||1,pg=Math.max(0,Math.min(GLC.n-1,Math.round((sc.lastElementChild.offsetLeft-sc.scrollLeft)/w)));
@@ -5968,7 +6162,7 @@ document.addEventListener('click',function(e){
   document.addEventListener('touchstart',function(e){
     S=null;var t=e.target,h=t&&t.closest&&t.closest('#pcGl .glc-hit');if(!h||e.touches.length!==1)return;
     var p=e.touches[0];S={x:p.clientX,y:p.clientY,pg:h.closest('.glc-pg'),on:false,sc:h.closest('.glc-sc')};
-    S.tm=setTimeout(function(){if(!S)return;S.on=true;S.sc.classList.add('glc-scrub');var i=at(S.x);if(i>=0&&i!==GLC.sel){glcPick(i);glcTick();}},280);
+    S.tm=setTimeout(function(){if(!S)return;S.on=true;S.sc.classList.add('glc-scrub');var i=at(S.x);hap('tap');if(i>=0&&i!==GLC.sel)glcPick(i);},280);
   },{passive:true});
   document.addEventListener('touchmove',function(e){
     if(!S)return;var p=e.touches[0];
@@ -7399,7 +7593,7 @@ function gfFire(hit){
   el.appendChild(g);el.appendChild(l);el.classList.add('gf-on');      /* the pill takes the top line's place for a moment */
   clearTimeout(GF.tm);GF.tm=setTimeout(function(){el.classList.remove('gf-on');},3150);   /* the top line comes back once the pill has gone */
   setTimeout(function(){g.remove();l.remove();},3400);
-  if(!HAP.ios&&navigator.vibrate)try{navigator.vibrate(12);}catch(e){}
+  hap('ok');
 }
 
 /* ---------- Live: tonight's games and roughly how many points your starters have scored so far ----------
@@ -8409,7 +8603,7 @@ function nuDrop(){if(!NU)return;var n=NU;NU=null;if(n.c.parentNode)n.c.remove();
    Key actions: checking off a To do item, "Do it in ESPN" and its confirm button, Keep, the Roster day strip, the
    matchup day picker, and tapping a Game log bar or its Latest button (glcTick covers the swipes where it can). Never a link (a label would swallow its navigation) and never a control that is a label already. */
 var HAP={ios:!NATIVE&&(/iPad|iPhone|iPod/.test(navigator.userAgent)||(navigator.platform==='MacIntel'&&navigator.maxTouchPoints>1)),
-  sel:'.tdc,button.ewb,button.ew-go,button.bf-ok,[data-keep],[data-rday],button.mu-dr,[data-acc],[data-icon],[data-lookm],button.glc-hit,button.glc-now',and:'[data-keep],[data-rday],button.mu-dr,[data-acc],[data-icon],[data-lookm],button.glc-hit,button.glc-now',q:0};
+  sel:'.tdc,button.tq-opt,button.tq-chip,button.ewb,button.ew-go,button.bf-ok,[data-keep],[data-rday],button.mu-dr,[data-acc],[data-icon],[data-lookm],button.glc-hit,button.glc-now',and:'[data-keep],[data-rday],button.mu-dr,[data-acc],[data-icon],[data-lookm],button.glc-hit,button.glc-now',q:0};
 function hapAdd(el){
   if(el.tagName==='A'||el.tagName==='LABEL'||el.closest('label'))return;
   var l=el.lastElementChild;if(l&&l.hasAttribute&&l.hasAttribute('data-hap'))return;
@@ -8425,9 +8619,63 @@ function hapStart(){
   if(HAP.ios){
     hapScan();
     if(window.MutationObserver)new MutationObserver(function(){if(!HAP.q){HAP.q=1;requestAnimationFrame(hapScan);}}).observe(document.body,{childList:true,subtree:true});
-  }else if(navigator.vibrate){
-    document.addEventListener('click',function(e){var t=e.target;if(t&&t.closest&&t.closest(HAP.and))try{navigator.vibrate(6);}catch(x){}},true);
-  }
+  }else if(NATIVE||navigator.vibrate)hapWire();
+}
+/* ---------- Haptics in the iPhone app (and Android), the way iOS uses them (2026-12-18, Jack: "have you added all the
+   haptics now that this is an app?") ----------
+   The iPhone app has Apple's real haptic engine (Capacitor Haptics, through ryft.js), so every control does what the
+   same control does in an Apple app, and nothing more:
+     'sel'  the selection tick of a picker: tab bar, segmented controls, day pickers, menus and choice rows, Game log bars.
+            Only when the choice changes: tapping what is already selected gives nothing, as in iOS.
+     'tap'  a light impact: a switch flipping, checking off a To do row, Keep, opening "Do it in ESPN", the Game log scrub
+            starting under your finger.
+     'ok' / 'warn' / 'err'  the notification haptics: done in ESPN, your last To do row done, one of your players scores;
+            part of it went in or it needs one more step; it failed (ESPN said no, a setting didn't save, a problem pop-up).
+   Like iOS, nothing on scrolling, sheets opening, closing or being pulled down, pages pushing in or swiping back, and
+   nothing for updates that arrive on their own. The app has no pull to refresh (it refreshes on open).
+   A light haptic right after a notification one is dropped, so one moment never buzzes twice. Android gets short
+   vibrations instead. The iPhone web app keeps its one tick on real taps (hapAdd above). */
+var HAPK={sel:4,tap:6,ok:[8,40,8],warn:[10,60,10],err:[12,50,12,50,12]};
+function hapNative(){
+  if(window.RYFT&&RYFT.hap)return RYFT.hap;
+  /* an install whose ryft.js predates RYFT.hap (it gets this file from the server): talk to the plugin directly */
+  var C=window.Capacitor,H=C&&C.Plugins&&C.Plugins.Haptics;if(!H)return null;
+  var on=false,N={ok:'SUCCESS',warn:'WARNING',err:'ERROR'},q=function(p){if(p&&p.catch)p.catch(function(){});};
+  RYFT.hap=function(k){try{
+    if(k==='sel'){if(!on){on=true;q(H.selectionStart());}q(H.selectionChanged());}
+    else if(N[k])q(H.notification({type:N[k]}));
+    else q(H.impact({style:'LIGHT'}));}catch(e){}};
+  return RYFT.hap;
+}
+function hap(k){
+  if(HAP.ios||!k)return;
+  var now=Date.now(),big=k==='ok'||k==='warn'||k==='err';
+  if(!big&&now-(hap.t||0)<90)return;              /* one moment, one haptic */
+  hap.t=now;
+  try{
+    if(NATIVE){var f=hapNative();if(f){f(k);return;}}
+    if(navigator.vibrate&&!NATIVE)navigator.vibrate(HAPK[k]||6);
+  }catch(e){}
+}
+/* which tap gets which haptic (capture phase, so the control's own handler hasn't changed what is selected yet) */
+var HAP_SEL='#bnav button[data-go],.tbsearch,#snav button,.pcseg button,[role="tab"],[role="option"],[role="menuitemradio"],'
+  +'[data-rday],button.mu-dr,[data-acc],[data-icon],[data-lookm],[data-rv],button.glc-hit,button.glc-now';
+function hapIsOn(b){
+  return b.classList.contains('on')||b.classList.contains('sel')||b.getAttribute('aria-selected')==='true'
+    ||b.getAttribute('aria-checked')==='true'||b.getAttribute('aria-current')==='page';
+}
+function hapWire(){
+  document.addEventListener('click',function(e){
+    var t=e.target;if(!t||!t.closest||e.defaultPrevented)return;   /* the click that ends a Game log scrub */
+    if(t.closest('[data-keep]')){hap('tap');return;}
+    var b=t.closest(HAP_SEL);
+    if(b&&!b.disabled&&(b.classList.contains('glc-hit')||!hapIsOn(b)))hap('sel');
+  },true);
+  /* switches: a light impact as the knob flips (a pick list of checkboxes, like Trade lab's, is a selection) */
+  document.addEventListener('change',function(e){
+    var t=e.target;if(!t||t.type!=='checkbox')return;
+    hap(t.closest('.opt')?'sel':'tap');
+  },true);
 }
 /* Boot: first draw of every tab. It runs here, after every top-level variable above has its value (2026-11-28: it used
    to run in the middle of the file, before LIVE existed, so opening the app while a game was on crashed with "LIVE.pts").
