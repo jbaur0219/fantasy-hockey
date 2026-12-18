@@ -1410,7 +1410,9 @@ function rrCard(o){
   if(o.ft)h+='<div class="rr-ft">'+o.ft+'</div>';
   return h+'</div>';
 }
-var RR_IC='<svg viewBox="0 0 24 24"><path d="M12 3l2.2 5.6L20 11l-5.8 2.4L12 19l-2.2-5.6L4 11l5.8-2.4z"/></svg>';
+/* Ryft the assistant's own mark (user, 2026-12-18: not the app icon, "another premium personal assistant logo"; picked the
+   logo's R, flat, in the round ice Halo). The R is traced from the app icon's R; .rr-ic draws the orb and its light trail. */
+var RR_IC='<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M 3.28 4.65 C 3.26 4.68, 3.25 4.67, 3.73 4.91 C 4.33 5.21, 4.94 5.59, 5.67 6.13 C 7.83 7.74, 8.08 7.92, 8.25 8.02 L 8.38 8.11 12.95 8.13 C 16.16 8.14, 17.59 8.16, 17.73 8.19 C 18.88 8.38, 19.36 9.8, 18.53 10.59 C 18.08 11.02, 18.44 10.99, 13.57 10.99 C 8.46 10.99, 8.46 10.99, 7.48 11.31 C 6.25 11.72, 5.48 12.34, 4.14 14 C 4.04 14.12, 3.86 14.34, 3.75 14.48 C 3.63 14.63, 3.29 15.06, 2.98 15.46 C 2.47 16.1, 2.29 16.34, 1.71 17.07 C 1.6 17.2, 1.36 17.51, 1.17 17.77 C 0.97 18.02, 0.67 18.42, 0.48 18.66 C 0.05 19.23, -0.01 19.31, 0.01 19.35 C 0.04 19.39, 6.51 19.4, 6.59 19.37 C 6.65 19.34, 6.81 19.15, 8.67 16.86 C 10.6 14.48, 11.11 13.95, 11.76 13.6 C 12.13 13.4, 12.43 13.32, 12.82 13.3 L 13.16 13.28 13.45 13.55 C 13.61 13.69, 14.01 14.1, 14.34 14.45 C 14.67 14.8, 15.05 15.21, 15.18 15.35 C 15.32 15.5, 15.56 15.76, 15.73 15.94 C 15.89 16.12, 16.27 16.53, 16.57 16.86 C 16.87 17.19, 17.47 17.84, 17.89 18.31 C 18.32 18.77, 18.7 19.2, 18.76 19.25 L 18.86 19.35 21.4 19.35 C 22.81 19.35, 23.97 19.34, 23.99 19.33 C 24.02 19.31, 23.28 18.56, 21.77 17.04 C 20.52 15.8, 19.49 14.76, 19.47 14.73 C 19.42 14.64, 19.49 14.59, 19.82 14.51 C 21.13 14.18, 22.2 12.96, 22.61 11.32 C 23.17 9.15, 22.28 6.95, 20.32 5.62 C 19.5 5.07, 18.57 4.73, 17.59 4.65 C 17.17 4.61, 3.3 4.61, 3.28 4.65"/></svg>';
 function tlRead(t,give,get,mine,theirs,b1,a1,myAfter,kA,c1,c2,k,u){
   var G=give.map(function(id){return mine.filter(function(p){return p.id===id;})[0];}).filter(Boolean),
       R=get.map(function(id){return theirs.filter(function(p){return p.id===id;})[0];}).filter(Boolean),why=[],risk='';
@@ -4493,6 +4495,7 @@ function hlApLoad(){if(CFG.ap)return;
   fetch('/api/autopilot',{cache:'no-store',credentials:'same-origin'}).then(function(r){return r.ok?r.json():null;}).then(function(j){if(j)CFG.ap=j;}).catch(function(){});
   if(!CFG.apr)fetch('/api/alerts/prefs',{cache:'no-store',credentials:'same-origin'}).then(function(r){return r.ok?r.json():null;}).then(function(j){if(j)CFG.apr=j;}).catch(function(){});}
 function hlSet(l,cb){
+  var cb0=cb;cb=function(a,b){try{uiEdge();}catch(e){}if(cb0)cb0(a,b);};   /* the Schedule heatmap differs per level */
   var was=hlLevel();try{localStorage.setItem('fh_lvl',l);}catch(e){}
   var want=l==='auto';
   if(!CFG.ap||(!!CFG.ap.on===want)||(want&&!CFG.ap.can)){if(cb)cb(true);return;}
@@ -4577,7 +4580,7 @@ function trTip(s,e,again){
   var dots=function(k){return '<div class="tq-dots">'+[0,1,2].filter(function(j){return j!==2||trHasBrief();}).map(function(j){return '<i'+(j===k?' class="on"':'')+'></i>';}).join('')+'</div>';};
   if(s.hero==='hi'){
     var fn=pzFirst(pzName());
-    h='<div class="tq-hero">'+dots(0)+'<div class="tq-mark"><img src="'+apIconSrc(AP.icon)+'" alt=""></div>'
+    h='<div class="tq-hero">'+dots(0)+'<div class="tq-mark"><span class="rr-ic">'+RR_IC+'</span></div>'
       +'<div class="tq-ht">'+(fn?'Hi '+esc(fn)+'. ':'')+'I’m Ryft.</div><div class="tq-hs">I run the numbers on '+esc(D.me||'your team')+' every day. First, how do you like to play?</div>'
       +'<button type="button" class="tq-go" data-tq="next">Let’s set me up'+TR_ARW+'</button><button type="button" class="tq-lnk" data-tq="skip">Not now</button></div>';
   }else if(s.hero==='lvl'){
@@ -4589,7 +4592,7 @@ function trTip(s,e,again){
       +'<button type="button" class="tq-go" data-tq="lvl">Next'+TR_ARW+'</button></div>';
   }else if(s.hero==='brief'){
     var on=cfgAlerts()==='On';if(TR.hr==null)TR.hr=(CFG.apr&&CFG.apr.hour)||11;
-    h='<div class="tq-hero">'+dots(2)+'<div class="tq-mark sm"><img src="'+apIconSrc(AP.icon)+'" alt=""></div><div class="tq-ht sm">When should I brief you?</div>'
+    h='<div class="tq-hero">'+dots(2)+'<div class="tq-mark sm"><span class="rr-ic">'+RR_IC+'</span></div><div class="tq-ht sm">When should I brief you?</div>'
       +'<div class="tq-hs">One short note a day, plus anything urgent, like a goalie scratch.</div>'
       +'<div class="tq-chips">'+TR_HRS.map(function(x){return '<button type="button" class="tq-chip'+(TR.hr===x?' on':'')+'" data-tqhr="'+x+'">'+esc(pzHour(x))+'</button>';}).join('')+'</div>'
       +'<button type="button" class="tq-go" data-tq="brief">'+(on?'Next':'Turn on alerts')+TR_ARW+'</button>'
@@ -5672,34 +5675,90 @@ window.addEventListener('pageshow',function(e){if(!e.persisted)return;var pop=0;
 UI.edgeWin=UI.edgeWin||0;
 function uiEdge(){
   var E=D.edge;if(!E||!E.length)return;
-  var w=E[Math.min(UI.edgeWin,E.length-1)],h='<div class="stchips">',mineBy={};
-  (D.mine||[]).forEach(function(p){if(p.slot!=='IR'&&!isInj(p))mineBy[p.tm]=(mineBy[p.tm]||0)+1;});
+  var w=E[Math.min(UI.edgeWin,E.length-1)],h='<div class="stchips">',lv=lvNow(),scout=lv==='scout';
   E.forEach(function(x,i){h+='<button type="button" class="chip-btn'+(i===UI.edgeWin?' on':'')+'" data-ew="'+i+'">'+esc(x.label)+'</button>';});
-  h+='</div><div class="eg-in">Teams with the most games and easiest opponents first. Your players&rsquo; teams are in blue.</div>';
+  h+='</div>';
   /* a day with no games left for any team (today after puck drop) is an empty column: leave it out */
   var used={};w.rows.forEach(function(r){r.opps.forEach(function(o){used[o.d]=1;});});
   /* a day that has already passed (Eastern date) never shows, even on data saved before midnight (user, 2026-12-17) */
   var td=etToday(),gone={};(w.dates||[]).forEach(function(x,i){if(td&&x<td)gone[w.days[i]]=1;});
   var days=w.days.filter(function(d){return used[d]&&!gone[d];});if(!days.length)days=w.days.filter(function(d){return !gone[d];});if(!days.length)days=w.days;
-  var hd='<th>Team</th><th class="eg-gp">GP</th>';
-  days.forEach(function(d){hd+='<th>'+esc(d)+'</th>';});
-  hd+='<th>Best adds</th>';
+  var di=days.map(function(d){return w.days.indexOf(d);});
+  /* the off night: the quietest night of the window, when well under half the league plays (the classic streaming edge) */
+  var nhl=w.nhl||[],nn=di.map(function(i){return nhl[i]||0;}),mx=Math.max.apply(null,nn.concat([0])),off=-1;
+  if(mx){var lo=Math.min.apply(null,nn.filter(function(v){return v>0;}));if(lo<=Math.min(6,mx*0.6))off=nn.indexOf(lo);}
+  var mineBy={};(D.mine||[]).forEach(function(p){if(p.slot!=='IR'&&!isInj(p))mineBy[p.tm]=(mineBy[p.tm]||0)+1;});
+  var GA=D.dga||{},gaOf=function(t){var x=GA[t];return x?x[1]:null;};
+  /* Heat grid (user, 2026-12-18, picked direction A): every game is a tile tinted by how many goals that opponent
+     allows a game, red (stingy) through clear to green (leaky). Falls back to ESPN's easy/tough tag with no NHL table. */
+  var tile=function(o){if(!o)return '<td class="hm-c"></td>';
+    var g=gaOf(o.o),st='';
+    if(g!=null){var x=Math.max(-1,Math.min(1,(g-3.15)/0.72)),ax=Math.abs(x);
+      if(ax>=0.16)st=' style="--hm-a:'+(0.1+0.26*ax).toFixed(3)+'"';
+      var k=ax<0.16?'':(x>0?'ez':'hd')+(ax>0.42?' hm-s':'');}
+    else var k=o.t==='weak'?'ez hm-s':o.t==='strong'?'hd hm-s':'';
+    return '<td class="hm-c"><span class="hm-t '+k+'"'+st+'>'+(o.h?'':'<i class="eg-at">@</i>')+esc(o.o)+(o.ob?'<i class="hm-ob" title="Played the night before"></i>':'')+'</span></td>';};
+  var hdr=function(gp,ga){var x='<th>Team</th>';days.forEach(function(d,j){x+='<th class="hm-d'+(j===off?' off':'')+'">'+esc(d)+'</th>';});
+    return x+(gp?'<th class="hm-n">GP</th>':'')+(ga?'<th class="hm-n hm-ga">Opp GA</th>':'');};
+  var keys='<div class="hm-keys"><span class="hm-lg"><span>Tough D</span><i></i><span>Soft D</span></span><span><i class="hm-ob"></i>Opp. B2B</span>'
+    +(off>=0?'<span class="hm-offk">'+esc(days[off])+' is the off night</span>':'')+(scout?'':'<span>Tap a team for Ryft&rsquo;s adds</span>')+'</div>';
+  var rows=w.rows.slice(),nm=function(n){return String(n||'').split(' ')[0];};
+  if(scout){
+    /* Scout: the facts. Your starters next to your opponent's, night by night, then every team's week. No picks. */
+    if(w.me){
+      var sum=function(a,k){return di.reduce(function(s,i){return s+((a[i]||[])[k]||0);},0);};
+      var nh='<div class="hm-ns"><table><thead><tr><th></th>'+days.map(function(d,j){return '<th class="'+(j===off?'off':'')+'">'+esc(d)+'</th>';}).join('')+'<th>All</th></tr></thead><tbody>';
+      nh+='<tr class="hm-nhl"><td>NHL games</td>'+di.map(function(i,j){return '<td class="'+(j===off?'off':'')+'">'+(nhl[i]||0)+'</td>';}).join('')+'<td>'+nn.reduce(function(a,b){return a+b;},0)+'</td></tr>';
+      nh+='<tr class="hm-me"><td>You</td>'+di.map(function(i){return '<td>'+(w.me[i]||[0])[0]+'</td>';}).join('')+'<td>'+sum(w.me,0)+'</td></tr>';
+      if(w.op)nh+='<tr class="hm-op"><td>'+esc(nm(w.opn)||'Them')+'</td>'+di.map(function(i){return '<td>'+(w.op[i]||[0])[0]+'</td>';}).join('')+'<td>'+sum(w.op,0)+'</td></tr>';
+      nh+='<tr class="hm-open"><td>Open</td>'+di.map(function(i){var v=(w.me[i]||[0,0])[1];return '<td class="'+(v?'':'z')+'">'+v+'</td>';}).join('')+'<td class="'+(sum(w.me,1)?'':'z')+'">'+sum(w.me,1)+'</td></tr>';
+      h+='<div class="hm-sec">Starters by night</div>'+nh+'</tbody></table></div>';
+    }
+    rows.sort(function(a,b){var ga=function(r){var s=0,n=0;r.opps.forEach(function(o){var g=gaOf(o.o);if(g!=null){s+=g;n++;}});return n?s/n:0;};
+      return (b.g-a.g)||(ga(b)-ga(a))||(a.tm<b.tm?-1:1);});
+  }else{
+    /* Coach and Autopilot: Ryft's read on the week, then the best schedules with Ryft's add on each team */
+    if(w.me){
+      var op=di.map(function(i){return (w.me[i]||[0,0])[1];}),tot=op.reduce(function(a,b){return a+b;},0),
+          big=di.filter(function(i,j){return op[j]>=3;}).sort(function(a,b){return op[di.indexOf(b)]-op[di.indexOf(a)];}).slice(0,2)
+            .sort(function(a,b){return a-b;}).map(function(i){return w.days[i];});
+      /* best fit: the team (in schedule order) whose games land on the most of your emptiest nights, with a free agent */
+      var fit=null,fs=-1;rows.forEach(function(r){if(!r.fa.length)return;
+        var c=r.opps.filter(function(o){return big.indexOf(o.d)>=0;}).length;if(c>fs){fs=c;fit=r;}});
+      var soft=function(r){return r.opps.filter(function(o){var x=GA[o.o];return x&&x[0]>=23;}).length;};
+      var lead,sub='';
+      if(tot>=3&&big.length){lead='You have '+tot+' open spot'+(tot===1?'':'s')+', most of them '+big.join(' and ')+'.';}
+      else lead='Your lineup is full almost every night'+(w.label==='Next week'?' next week':'')+'.';
+      if(fit&&tot>=3){var s=soft(fit);sub=esc(fit.tm)+' plays '+fit.g+(big.length?', including '+fit.opps.filter(function(o){return big.indexOf(o.d)>=0;}).map(function(o){return o.d;}).join(' and '):'')+(s?'; '+s+' against bottom\u201110 defenses':'')+'.';}
+      else if(tot<3)sub='Adds only help if they replace someone who plays less.';
+      h+='<div class="rr hm-rr"><div class="rr-h"><span class="rr-ic">'+RR_IC+'</span><span>Ryft&rsquo;s read</span><em>'+esc(w.label)+'</em></div>'
+        +'<div class="hm-lead">'+lead+'</div>'+(sub?'<div class="hm-sub">'+sub+'</div>':'')
+        +(fit&&tot>=3?'<a class="hm-fit pl" data-id="'+fit.fa[0].id+'" data-noav="1"><span class="hm-fn">Best fit: <b>'+esc(fit.fa[0].n)+'</b></span><span class="hm-fm">'+esc(fit.fa[0].pos+' · '+fit.tm+' · '+fit.g+' games')+'</span><span class="hm-go">'+(fit.fa[0].w?'On waivers':'See why')+'</span></a>':'')
+        +(lv==='auto'?'<div class="hm-ap">Autopilot sets your lineup each night. Adds and drops still wait for you.</div>':'')+'</div>';
+    }
+    rows=rows.slice(0,10);
+  }
+  var ga=scout&&days.length<=5;
+  h+='<div class="hm-sec">'+(scout?'Every team&rsquo;s week':'Best schedules')+'</div>'+keys;
+  var hd=hdr(true,ga);
   /* pinned copy of the header row (see edgeStick): sits exactly over the real header at rest, stays under the nav bar when scrolling */
-  h+='<div class="edge-wrap"><div class="edge-sent"></div><div class="edge-sh" aria-hidden="true"><div class="edge-shbg"><div class="edge-shin scroll"><table class="edge"><thead><tr>'+hd+'</tr></thead></table></div></div></div>';
-  h+='<div class="scroll"><table class="edge"><thead><tr>'+hd+'</tr></thead><tbody>';
-  /* bold team, games in one right-aligned column. No dot on every game (user, 2026-12-16): easy games are a soft green
-     chip, tough ones a soft red chip, average plain text. A team's own back-to-back shows as two games in a row, so the
-     orange dot marks the OPPONENT that played the night before instead (likely backup goalie, softer game). */
-  w.rows.forEach(function(r){
+  h+='<div class="edge-wrap hm"><div class="edge-sent"></div><div class="edge-sh" aria-hidden="true"><div class="edge-shbg"><div class="edge-shin scroll"><table class="edge hm-tb"><thead><tr>'+hd+'</tr></thead></table></div></div></div>';
+  h+='<div class="scroll"><table class="edge hm-tb"><thead><tr>'+hd+'</tr></thead><tbody>';
+  rows.forEach(function(r){
     var by={};r.opps.forEach(function(o){by[o.d]=o;});
-    var n=mineBy[r.tm]||0;
-    h+='<tr><td><b class="eg-tm'+(n?' own':'')+'">'+esc(r.tm)+'</b></td><td class="eg-gp">'+r.g+'</td>';
-    days.forEach(function(d){var o=by[d];
-      h+='<td>'+(o?'<span class="eg-g '+(o.t==='weak'?'ez':o.t==='strong'?'hd':'md')+'">'+(o.h?'':'<i class="eg-at">@</i>')+esc(o.o)+(o.ob?'<i class="eg-ob" title="Played the night before"></i>':'')+'</span>':'')+'</td>';});
-    h+='<td>'+(r.fa.length?r.fa.map(function(p){return '<div class="eg-fa"><a class="pl" data-id="'+p.id+'" data-noav="1">'+esc(shortName(p.n))+'</a>'+(p.w?'<i class="eg-w">W</i>':'')+'</div>';}).join(''):'<span class="eg-none">None</span>')+'</td></tr>';
+    var n=mineBy[r.tm]||0,s=0,c=0;r.opps.forEach(function(o){var g=gaOf(o.o);if(g!=null){s+=g;c++;}});
+    var op=!scout&&r.fa.length&&UI.hmOpen===r.tm;
+    h+='<tr'+(!scout&&r.fa.length?' class="hm-tap'+(op?' on':'')+'" data-hmt="'+esc(r.tm)+'"':'')+'><td><b class="eg-tm'+(n?' own':'')+'">'+esc(r.tm)+'</b></td>';
+    days.forEach(function(d){h+=tile(by[d]);});
+    h+='<td class="hm-gp">'+r.g+'</td>';
+    if(ga){var a=c?s/c:null;h+='<td class="hm-sos'+(a==null?'':a>=3.45?' ez':a<=2.8?' hd':'')+'">'+(a==null?'':a.toFixed(2))+'</td>';}
+    h+='</tr>';
+    /* Ryft's adds for a team show only when you tap it (user, 2026-12-18: a line under every team "looks cluttered") */
+    if(op)h+='<tr class="hm-add"><td></td><td colspan="'+(days.length+1)+'"><span class="rr-ic">'+RR_IC+'</span>Add '
+      +r.fa.map(function(p){return '<a class="pl" data-id="'+p.id+'" data-noav="1">'+esc(shortName(p.n).replace(/^[A-Z]\. /,''))+'</a>'+(p.w?'<i class="eg-w">W</i>':'');}).join(' or ')+'</td></tr>';
   });
   h+='</tbody></table></div></div>';
-  h+='<div class="sx-key"><span><i class="eg-k ez"></i>Easy</span><span><i class="eg-k hd"></i>Tough</span><span><i class="eg-ob"></i>Opponent played the night before</span><span><i class="eg-w">W</i>On waivers</span></div>';
+  if(scout)h+='<div class="hm-foot">Tint = goals the opponent allows a game. Opp GA = the average across the week. Your players&rsquo; teams are in blue.</div>';
   uiPut('Schedule advantage',h,{v:'roster',s:'week',c:0});
   edgeStick();
 }
@@ -5778,6 +5837,8 @@ function uiStart(){uiModalWatch();
     if(b){var np=b.getAttribute('data-stpos'),chp=np!==UI.st.pos;UI.st.pos=np;uiStreams();if(chp)stSwIn();return;}
     b=t.closest('[data-ew]');
       if(b){UI.edgeWin=+b.getAttribute('data-ew');uiEdge();return;}
+    b=!t.closest('a.pl')&&t.closest('[data-hmt]');
+      if(b){var tm=b.getAttribute('data-hmt');UI.hmOpen=UI.hmOpen===tm?'':tm;if(typeof hap==='function')hap('sel');uiEdge();return;}
       b=t.closest('[data-sw]');
     if(b){WI.add=b.getAttribute('data-sw');WI.addQ='';if(typeof streamsRender==='function')streamsRender();showTab('moves/swap');return;}
     var h=t.closest('.card.collapsible > h2');
