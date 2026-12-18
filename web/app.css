@@ -1776,7 +1776,7 @@ button.rk:active{background:var(--fill3);transition:none}
 .rkv-pl .mu-cv{display:inline-flex;width:11px;opacity:.55;transition:transform .3s var(--spring)}
 .rkv-pl .mu-cv svg{width:11px;height:8px}
 .rkv-pl.open .mu-cv{transform:rotate(180deg)}
-.rkv-pl.ch{background:var(--grad);color:#fff;box-shadow:0 4px 14px -4px var(--glow)}
+.rkv-pl.ch{background:var(--grad);color:var(--ink,#fff);box-shadow:0 4px 14px -4px var(--glow)}
 .rkv-pl.ch .mu-cv{opacity:.85}
 .rkv-mn{position:absolute;top:calc(100% + 8px);left:0;z-index:30;width:236px;padding:6px 0;border-radius:24px;
   background:rgba(250,250,252,.84);-webkit-backdrop-filter:blur(30px) saturate(1.8);backdrop-filter:blur(30px) saturate(1.8);
@@ -2049,7 +2049,7 @@ html.nocaret input,html.nocaret textarea{caret-color:transparent}
 .tq-chips{display:flex;gap:8px;justify-content:center;flex-wrap:wrap}
 .tq-chip{border:0;border-radius:999px;padding:9px 13px;background:var(--fill3);color:inherit;font:600 15px/20px -apple-system,system-ui,sans-serif;transition:transform .4s var(--spring),color .2s var(--ease)}
 .tq-chip:active{transform:scale(.94);transition:transform .12s var(--ease)}
-.tq-chip.on{background:var(--grad);color:#fff}
+.tq-chip.on{background:var(--grad);color:var(--ink,#fff)}
 #tqAl:empty{display:none}
 .tq-who{display:flex;align-items:center;gap:7px;margin:0 0 7px;font-size:11.5px;font-weight:600;letter-spacing:.14em;text-transform:uppercase;color:var(--tint)}
 .tq-who img{width:20px;height:20px;border-radius:5px;box-shadow:0 0 10px var(--glow,rgba(40,140,255,.4))}
@@ -2280,7 +2280,7 @@ label.hap input{position:absolute;width:1px;height:1px;margin:0;opacity:0;pointe
 @media (prefers-color-scheme:dark){:root{--tint:#4aa3ff;--glow:rgba(40,140,255,.42)}}
 
 /* 1. the signature gradient: primary buttons, the To do banner tile, moves-left dots, your page in the matchup dots, tour */
-.ew-go:not(.red),.ew-allb,.tq-go{background:linear-gradient(180deg,rgba(255,255,255,.16),rgba(255,255,255,0) 55%),var(--grad);
+.ew-go:not(.red),.ew-allb,.tq-go{color:var(--ink,#fff);background:linear-gradient(180deg,rgba(255,255,255,.16),rgba(255,255,255,0) 55%),var(--grad);
   box-shadow:0 10px 24px -8px var(--glow),inset 0 1px 0 rgba(255,255,255,.28)}
 .nx-ic,.tq-nx{background:var(--grad)}
 .mdots i:not(.u),.tq-bar i,.mu-pl i+i{background:var(--grad)}
@@ -2372,7 +2372,7 @@ label.hap input{position:absolute;width:1px;height:1px;margin:0;opacity:0;pointe
 /* 3. what you've picked wears the signature gradient: the day on Roster, the filter chip on Streams and other chip rows */
 .rd-sel{background:var(--grad);box-shadow:0 6px 14px -6px var(--glow),inset 0 1px 0 rgba(255,255,255,.25)}
 .stchips .chip-btn.on.on,.chips .chip-btn.on.on,.controls .chip-btn.on.on,#rosterPos .chip-btn.on.on,#faPos .chip-btn.on.on{
-  background:var(--grad)!important;color:#fff!important;border-color:transparent;box-shadow:0 6px 14px -6px var(--glow)}
+  background:var(--grad)!important;color:var(--ink,#fff)!important;border-color:transparent;box-shadow:0 6px 14px -6px var(--glow)}
 
 /* Sign-in look, app-wide (2026-12-16, Jack on the new sign-in, PR #117: "thats the kind of look and feel the app should
    have"; then, on the before/after mockups in /mnt/project-files/screens/app-wide-signin-look/: "build all four"). Four
@@ -2548,8 +2548,8 @@ button.rk:active,#modal button.rk:active{background:var(--fill4);box-shadow:0 0 
 .st-lv button:active{transform:scale(.96);transition:none}
 .st-lv button b{display:block;font-size:15px;font-weight:700;letter-spacing:-.01em}
 .st-lv button span{display:block;margin-top:2px;font-size:12px;line-height:1.25;color:var(--label2)}
-.st-lv button.on{background:var(--grad);color:#fff;box-shadow:0 10px 22px -10px var(--glow),inset 0 1px 0 rgba(255,255,255,.3)}
-.st-lv button.on span{color:rgba(255,255,255,.86)}
+.st-lv button.on{background:var(--grad);color:var(--ink,#fff);box-shadow:0 10px 22px -10px var(--glow),inset 0 1px 0 rgba(255,255,255,.3)}
+.st-lv button.on span{color:var(--ink,#fff);opacity:.82}
 .st-lv button:disabled{opacity:.45;cursor:default}
 .st-box .st-ry>.st-lv+.st-r:before{left:0!important;border-top:.5px solid var(--sep)}
 .st-ry>.st-r{position:relative}
@@ -2570,8 +2570,8 @@ button.st-ch svg{width:14px;height:14px}
 .ap-pvr b{font:italic 800 22px/1 var(--score);letter-spacing:.06em;color:var(--label)}
 .ap-chips{position:relative;display:flex;gap:8px;margin-top:16px}
 .ap-chips span{padding:7px 14px;border-radius:999px;font-size:14px;font-weight:600;line-height:1;background:var(--fill,rgba(120,120,128,.14));color:var(--label)}
-.ap-chips span.on{background:var(--grad);color:#fff;box-shadow:0 6px 14px -6px var(--glow)}
-.ap-btn{position:relative;margin-top:14px;height:46px;border-radius:999px;color:#fff;font-size:16px;font-weight:600;line-height:46px;text-align:center;
+.ap-chips span.on{background:var(--grad);color:var(--ink,#fff);box-shadow:0 6px 14px -6px var(--glow)}
+.ap-btn{position:relative;margin-top:14px;height:46px;border-radius:999px;color:var(--ink,#fff);font-size:16px;font-weight:600;line-height:46px;text-align:center;
   background:linear-gradient(180deg,rgba(255,255,255,.16),rgba(255,255,255,0) 55%),var(--grad);box-shadow:0 10px 24px -8px var(--glow),inset 0 1px 0 rgba(255,255,255,.28)}
 .ap-sw{display:grid;grid-template-columns:repeat(4,1fr);gap:4px;padding:16px 8px 12px}
 .ap-ic{display:grid;grid-template-columns:repeat(5,1fr);gap:4px;padding:16px 6px 14px}
@@ -2648,7 +2648,7 @@ html.op-play #v-today .sb:before{content:'';position:absolute;inset:0;z-index:-1
   box-shadow:var(--gl-sh),0 0 0 .5px color-mix(in srgb,var(--tint) 22%,transparent),0 12px 34px -12px var(--glow)!important}
 #rfbar{top:calc(var(--sat) + 10px)!important;z-index:120!important}
 #rfmsg{display:flex;align-items:center;gap:11px;min-width:0}
-.kt-ic{flex:none;width:36px;height:36px;border-radius:50%;display:grid;place-items:center;color:#fff;background:var(--grad);box-shadow:0 4px 12px -4px var(--glow)}
+.kt-ic{flex:none;width:36px;height:36px;border-radius:50%;display:grid;place-items:center;color:var(--ink,#fff);background:var(--grad);box-shadow:0 4px 12px -4px var(--glow)}
 .kt-ic.ok{background:linear-gradient(180deg,#4fd97a,#2fb85a);box-shadow:0 4px 12px -4px rgba(52,199,89,.6)}
 .kt-ic.warn{background:linear-gradient(180deg,#ffb340,#ff9500);box-shadow:0 4px 12px -4px rgba(255,149,0,.6)}
 .kt-ic.info{background:var(--fill);color:var(--label);box-shadow:none}
@@ -2689,7 +2689,7 @@ html.op-play #v-today .sb:before{content:'';position:absolute;inset:0;z-index:-1
 .ew.okm .ew-msg b{font-size:19px;font-weight:700}
 /* 5 + 6: empty and waiting states (emHero) */
 .emh{display:flex;flex-direction:column;align-items:center;text-align:center;padding:18px 14px 14px}
-.emh-t{width:50px;height:50px;border-radius:15px;display:grid;place-items:center;color:#fff;background:var(--grad);margin-bottom:12px;
+.emh-t{width:50px;height:50px;border-radius:15px;display:grid;place-items:center;color:var(--ink,#fff);background:var(--grad);margin-bottom:12px;
   box-shadow:0 10px 24px -10px var(--glow),inset 0 1px 0 rgba(255,255,255,.28)}
 .emh-t.wn{background:linear-gradient(180deg,#ffb340,#ff9500);box-shadow:0 10px 24px -10px rgba(255,149,0,.6)}
 .emh-t.gy{background:var(--fill3);color:var(--label2);box-shadow:none}
@@ -2744,7 +2744,7 @@ html.op-play #v-today .sb:before{content:'';position:absolute;inset:0;z-index:-1
 .bf .bf-c{margin-top:0;padding:15px 16px 0;background:var(--card)}
 .bf-l{gap:12px;padding:11px 0}
 .bf-n{flex:none;width:26px;height:26px;border-radius:8px;display:flex;align-items:center;justify-content:center;
-  font:700 13px var(--caps);color:#fff;background:var(--grad);box-shadow:0 4px 10px -5px var(--glow)}
+  font:700 13px var(--caps);color:var(--ink,#fff);background:var(--grad);box-shadow:0 4px 10px -5px var(--glow)}
 .bf-n.bf-look{background:var(--orange);box-shadow:none}.bf-n.bf-news{background:var(--gray);box-shadow:none}
 .bf-l a.pl{color:inherit}
 .rr-l .bf-n{display:flex;margin-top:0;font-size:13px;color:#fff}
@@ -2752,7 +2752,7 @@ html.op-play #v-today .sb:before{content:'';position:absolute;inset:0;z-index:-1
    strip (user, 2026-12-18: "Lotta dead space here"); the "Brief" capsule after the greeting brings it back */
 .bf-ft{display:flex;align-items:center;gap:12px;padding:10px 0 12px;border-top:.5px solid var(--sep)}
 .bf-at{flex:1;min-width:0;font:500 13px var(--caps);color:var(--label2);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
-.bf-ok{flex:none;display:inline-flex;align-items:center;gap:5px;min-height:32px;border:0;font:600 15px var(--caps);color:#fff;
+.bf-ok{flex:none;display:inline-flex;align-items:center;gap:5px;min-height:32px;border:0;font:600 15px var(--caps);color:var(--ink,#fff);
   padding:0 15px 0 11px;border-radius:99px;background:var(--grad);position:relative;
   box-shadow:0 6px 14px -8px var(--glow),inset 0 1px 0 rgba(255,255,255,.25)}
 .bf-ok svg{width:16px;height:16px;fill:none;stroke:currentColor;stroke-width:2.6;stroke-linecap:round;stroke-linejoin:round}
@@ -2760,7 +2760,7 @@ html.op-play #v-today .sb:before{content:'';position:absolute;inset:0;z-index:-1
 .bf-ok:active{transform:scale(.96)}
 .pz-hi b .bf-re{display:inline-flex;align-items:center;gap:5px;vertical-align:3px;margin-left:8px;border:0;padding:4px 10px 4px 6px;
   border-radius:99px;font:600 13px var(--caps);color:var(--tint);background:color-mix(in srgb,var(--tint) 12%,transparent)}
-.bf-re svg{width:14px;height:14px;padding:3px;border-radius:5px;fill:#fff;background:var(--grad);box-sizing:border-box}
+.bf-re svg{width:14px;height:14px;padding:3px;border-radius:5px;fill:var(--ink,#fff);background:var(--grad);box-sizing:border-box}
 /* something new and important since Got it (a player of yours due back): a quiet dot on the capsule, never the card
    popping back open (user, 2026-12-18: closed it "like 20 times tonight and it keeps opening") */
 .bf-re{position:relative}

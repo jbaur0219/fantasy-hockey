@@ -4996,12 +4996,12 @@ function cfgTeams(T){
 var AP={acc:'ice',nhl:'',icon:'ice',look:'auto'};
 var AP_ACC=[['ice','Ice'],['team','Your team'],['gold','Gold','#f29a00'],['graphite','Graphite','#6d7686']];
 var NHL_ACC=[['ANA','Anaheim Ducks','#F47A38'],['BOS','Boston Bruins','#FFB81C'],['BUF','Buffalo Sabres','#003087'],['CGY','Calgary Flames','#C8102E'],
-  ['CAR','Carolina Hurricanes','#CC0000'],['CHI','Chicago Blackhawks','#CF0A2C'],['COL','Colorado Avalanche','#6F263D'],['CBJ','Columbus Blue Jackets','#002654'],
+  ['CAR','Carolina Hurricanes','#CE1126'],['CHI','Chicago Blackhawks','#CF0A2C'],['COL','Colorado Avalanche','#6F263D'],['CBJ','Columbus Blue Jackets','#002654'],
   ['DAL','Dallas Stars','#006847'],['DET','Detroit Red Wings','#CE1126'],['EDM','Edmonton Oilers','#FF4C00'],['FLA','Florida Panthers','#C8102E'],
   ['LAK','Los Angeles Kings','#A2AAAD'],['MIN','Minnesota Wild','#154734'],['MTL','Montréal Canadiens','#AF1E2D'],['NSH','Nashville Predators','#FFB81C'],
-  ['NJD','New Jersey Devils','#CE1126'],['NYI','New York Islanders','#00539B'],['NYR','New York Rangers','#0038A8'],['OTT','Ottawa Senators','#C52032'],
+  ['NJD','New Jersey Devils','#CE1126'],['NYI','New York Islanders','#00539B'],['NYR','New York Rangers','#0038A8'],['OTT','Ottawa Senators','#DA1A32'],
   ['PHI','Philadelphia Flyers','#F74902'],['PIT','Pittsburgh Penguins','#FCB514'],['SJS','San Jose Sharks','#006D75'],['SEA','Seattle Kraken','#68A2B9'],
-  ['STL','St. Louis Blues','#002F87'],['TBL','Tampa Bay Lightning','#002868'],['TOR','Toronto Maple Leafs','#00205B'],['UTA','Utah Mammoth','#71AFE5'],
+  ['STL','St. Louis Blues','#002F87'],['TBL','Tampa Bay Lightning','#002868'],['TOR','Toronto Maple Leafs','#00205B'],['UTA','Utah Mammoth','#6CACE4'],
   ['VAN','Vancouver Canucks','#00205B'],['VGK','Vegas Golden Knights','#B4975A'],['WSH','Washington Capitals','#C8102E'],['WPG','Winnipeg Jets','#004C97']];
 var ALT_ICONS=[['ice','Ice','apple-touch-icon-v5.png'],['midnight','Midnight','icon-midnight-180.png'],['light','Light','icon-light-180.png'],
   ['chrome','Chrome','icon-chrome-180.png'],['gold','Gold','icon-gold-180.png']];
@@ -5024,16 +5024,31 @@ function apMe(){var me=null;((typeof D!=="undefined"&&D&&D.teams)||[]).forEach(f
 function apColor(k,nhl){
   if(k==='team'){var me=apMe();if(!me)return null;var h=teamHue(me);
     return [h,78,46];}
-  if(k==='nhl'){var t=NHL_ACC.filter(function(x){return x[0]===nhl;})[0];return t?apHsl(t[2]):null;}
+  if(k==='nhl'){var t=NHL_ACC.filter(function(x){return x[0]===nhl;})[0];if(!t)return null;var c=apHsl(t[2]);c.hex=t[2];return c;}
   var a=AP_ACC.filter(function(x){return x[0]===k;})[0];return a&&a[2]?apHsl(a[2]):null;
 }
+/* NHL teams wear their exact official color (user, 2026-12-18: "i want the exact color for each team... if the hurricanes
+   and blackhawks use different reds, i want all of them"): fills are the true hex with only a soft sheen; just the small
+   tinted text moves lighter or darker, and only as far as it takes to stay readable (apRead). */
+function apLum(h,s,l){s/=100;l/=100;var k=function(n){return (n+h/30)%12;},a=s*Math.min(l,1-l),
+  f=function(n){var v=l-a*Math.max(-1,Math.min(k(n)-3,Math.min(9-k(n),1)));return v<=.03928?v/12.92:Math.pow((v+.055)/1.055,2.4);};
+  return .2126*f(0)+.7152*f(8)+.0722*f(4);}
+function apCon(a,b){return (Math.max(a,b)+.05)/(Math.min(a,b)+.05);}
+function apRead(c,bgL,min){var l=c[2],up=bgL<.2;
+  while(apCon(apLum(c[0],c[1],l),bgL)<min&&l>2&&l<98)l+=up?2:-2;return l;}
 function apSwatch(c){
   if(!c)return 'linear-gradient(135deg,#2f5bff,#1a8cff 52%,#17b2ee)';
+  if(c.hex)return 'linear-gradient(135deg,'+c.hex+' 0%,'+c.hex+' 55%,hsl('+c[0]+' '+c[1]+'% '+Math.min(c[2]+9,92)+'%))';
   var h=c[0],s=c[1],l=Math.max(34,Math.min(50,c[2]));
   return 'linear-gradient(135deg,hsl('+h+' '+s+'% '+(l-4)+'%),hsl('+h+' '+s+'% '+(l+4)+'%) 52%,hsl('+((h+6)%360)+' '+s+'% '+Math.min(66,l+10)+'%))';
 }
 function apCss(c){
   if(!c)return '';
+  if(c.hex){var H=c[0],S=c[1],L=c[2],hs=function(ll,a){return 'hsl('+H+' '+S+'% '+ll+'%'+(a!=null?' / '+a:'')+')';},
+      ink=apCon(apLum(H,S,L),1)>=2.6?'#fff':'#0b0d12';            /* white on the fill, or near-black on golds and silvers */
+    return ':root{--tint:'+hs(apRead(c,1,3))+';--grad:'+apSwatch(c).replace('135deg','120deg')+';--ink:'+ink+';--glow:'+hs(L,.4)
+      +';--si-glw:'+hs(L,.16)+';--si-glw2:'+hs(L,.11)+'}'
+      +'@media (prefers-color-scheme:dark){:root{--tint:'+hs(apRead(c,apLum(240,3,11),3.2))+';--glow:'+hs(Math.max(L,40),.45)+';--si-glw:'+hs(Math.max(L,30),.3)+';--si-glw2:'+hs(Math.max(L,30),.16)+'}}';}
   var h=c[0],s=Math.max(c[1],8),l=Math.max(34,Math.min(48,c[2])),ld=Math.max(60,Math.min(70,l+20)),h2=(h+6)%360,
       hsl=function(hh,ss,ll,a){return 'hsl('+hh+' '+ss+'% '+ll+'%'+(a!=null?' / '+a:'')+')';};
   return ':root{--tint:'+hsl(h,s,l)+';--grad:'+apSwatch(c).replace('135deg','120deg')+';--glow:'+hsl(h,s,50,.4)
