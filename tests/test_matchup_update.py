@@ -102,6 +102,23 @@ class MatchupUpdate(unittest.TestCase):
         self.assertIn("Today: nothing to do.", self.morning(now, s)["body"])
         self.assertNotIn("safely", self.morning(now, s)["body"])
 
+    def test_quiet_day_reads_the_moment(self):
+        # user, 2026-12-18: used his last move and the app still talked like nothing happened. The push reads it.
+        now, s = site()
+        s["gameplan"].update(moves_left=0, limit=7)
+        body = self.morning(now, s)["body"]
+        self.assertIn("All 7 moves are in, so it's down to who plays.", body)
+        self.assertIn("all 7 moves used", body)
+        self.assertNotIn("0 moves left", body)
+        now, s = site()
+        s["gameplan"].update(moves_left=1, limit=7)
+        body = self.morning(now, s)["body"]
+        self.assertIn("holding your last move", body)
+        self.assertIn("last move left", body)
+        now, s = site(moves=[mv()])
+        s["gameplan"].update(moves_left=1, limit=7)
+        self.assertIn("That's your last move this week.", self.morning(now, s)["body"])
+
     def test_trailing_and_monday(self):
         now, s = site(me=80.0, them=95.5, p=0.31)
         self.assertEqual(self.morning(now, s)["title"], "Down 80.0\u201395.5 \u00b7 31% to win")

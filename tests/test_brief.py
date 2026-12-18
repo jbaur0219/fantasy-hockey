@@ -58,3 +58,17 @@ def test_out_of_moves_changes_the_words():
     assert "Your moves are how" not in wk["t"] and "starting everyone who plays" in wk["t"]
     left = BR.brief(_sd(fas=[fa], gameplan={"moves": [], "moves_left": 2, "limit": 7}), NOW)
     assert [x for x in left["items"] if x["k"] == "look"][0]["t"].endswith("Your call.")
+
+
+def test_week_locked_free_agent_waits_for_next_week():
+    """Once every lineup of the week is locked, a pickup can't play for you, so the free agent is for next week."""
+    fa = {"id": 9, "n": "Sam Rinzel", "grp": "D", "tm": "CHI", "ev": "D1", "ppu": 1, "tr": 3.0, "out": 1.6, "own": 10,
+          "inj": "ACTIVE"}
+    clock = {"dates": ["2026-11-20"], "labels": ["Fri Nov 20"], "lock": [NOW - 3600000]}
+    look = [x for x in BR.brief(_sd(fas=[fa], clock=clock, gameplan={"moves": [], "moves_left": 3}), NOW)["items"]
+            if x["k"] == "look"][0]
+    assert "Every lineup this week is locked" in look["t"] and "for Saturday" in look["t"]
+    clock = {"dates": ["2026-11-20"], "labels": ["Fri Nov 20"], "lock": [NOW + 3600000]}
+    look = [x for x in BR.brief(_sd(fas=[fa], clock=clock, gameplan={"moves": [], "moves_left": 3}), NOW)["items"]
+            if x["k"] == "look"][0]
+    assert look["t"].endswith("Your call.")
