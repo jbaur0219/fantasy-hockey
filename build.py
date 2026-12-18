@@ -752,6 +752,11 @@ def _main():
         gamelog = GL.build(cfg, data, site_data, now_ms)  # recent games, for the Game log tab and Compare
         site_data["gl"] = {"n": len(gamelog["p"]), "v": now_ms}
         print(f"  return dates: {A.attach_returns(site_data, GL.LAST_RAW)} injured players")
+        try:                                            # the specific "why drop him" story (dropwhy.py)
+            import dropwhy as DW
+            DW.install(gamelog["p"], site_data, now_ms)
+        except Exception as e:
+            print(f"  drop stories skipped ({type(e).__name__}: {e})")
     except Exception as e:                                  # the game log is an extra: never fail the build over it
         print(f"  game logs skipped ({type(e).__name__}: {e})")
     real_mine, plan_mine = site_data["mine"], None
