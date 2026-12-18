@@ -376,9 +376,20 @@ def notify_texts(site_data, now_ms, pulse=None):
         body = [mu["night"], todo, " \u00b7 ".join(out)]
         morning = {"title": mu["title"], "body": "\n".join(x for x in body if x), "url": "./?open=matchup", "tag": "fh-daily"}
     bl = BR.push_line(site_data.get("brief"))
+    # Help levels (user, 2026-12-18: Scout "for the diehards that dont want ryft to do everything for them"; Coach and
+    # Autopilot get the accommodating features). Same moment, same time, a different job: Scout hears the facts and no
+    # pick, Autopilot hears what it already did (the server adds that) and only the adds and drops that need an OK.
+    # The server picks the one that fits the team's level when it sends (server.lv_payload).
+    lv = {}
+    try:
+        lv = level_texts(site_data, mu, morning, today, claims, dl if is_today else None, label, fixes, bl)
+    except Exception as e:                        # an extra: Coach's text goes to everyone
+        print(f"  help-level alert texts skipped ({type(e).__name__}: {e})")
     if bl:                                        # Your brief's line (2026-12-16): the push and Today's brief are one note,
         morning["body"] += ("\n" if mu else " ") + bl  # and tapping it opens Today, where the brief sits under the score
         morning["url"] = "./"
+    if lv:
+        morning["lv"] = lv
     nowd = datetime.fromtimestamp(now_ms / 1000, D.et_zone()).strftime("%Y-%m-%d")
     morning["badge"] = len(today) + len(claims) if is_today else 0   # Home Screen icon count (pwa.py service worker)
     morning["day"] = nowd                         # the server sends it at 11 AM that day (server.daily_tick)
@@ -396,6 +407,83 @@ def notify_texts(site_data, now_ms, pulse=None):
                     "body": (f"Due by {dl}. " if dl else "") + "; ".join(line(x)[:1].upper() + line(x)[1:] for x in today[:3]) + ".",
                     "url": "./", "tag": "fh-reminder", "badge": len(today) + len(claims)}
     return morning, reminder
+
+
+def lineup_fact(t):
+    """A lineup fix said as a fact, with no pick in it, for Scout (user, 2026-12-18: the diehard level gets the facts and
+    makes every call): "Start Borgen (has a game today) in place of Hintz (no game)." -> "Hintz is in your lineup with no
+    game today; Borgen, on your bench, has one." Anything else is already a fact and comes back as it is."""
+    import re
+    m = re.match(r"Start (.+?) \(has a game today\) in place of (.+?) \(no game\)\.$", t or "")
+    return f"{m.group(2)} is in your lineup with no game today; {m.group(1)}, on your bench, has one." if m else t
+
+
+def week_facts(site_data):
+    """Scout's look at next week, the evening before it starts: your roster's games, the busiest and quietest nights,
+    from the Schedule tab's next-week window (D.edge). Facts only, no plan."""
+    nxt = next((w for w in site_data.get("edge") or [] if w.get("label") == "Next week"), None)
+    mine = [p for p in site_data.get("mine") or [] if p.get("slot") != "IR" and p.get("ret") != "season"]
+    if not nxt or not mine:
+        return "Every team's nights are on the Schedule tab."
+    rows = {r["tm"]: r for r in nxt.get("rows") or []}
+    days = nxt.get("days") or []
+    per = {d: 0 for d in days}
+    for p in mine:
+        for o in (rows.get(p.get("tm")) or {}).get("opps") or []:
+            if o.get("d") in per:
+                per[o["d"]] += 1
+    tot = sum(per.values())
+    if not tot:
+        return "Every team's nights are on the Schedule tab."
+    full = {"Mon": "Monday", "Tue": "Tuesday", "Wed": "Wednesday", "Thu": "Thursday", "Fri": "Friday",
+            "Sat": "Saturday", "Sun": "Sunday"}
+    hi = max(days, key=lambda d: per[d])
+    lo = min(days, key=lambda d: per[d])
+    s = f"Your roster has {tot} games next week. {full.get(hi, hi)} is the busiest night ({per[hi]})"
+    s += f", {full.get(lo, lo)} the quietest ({per[lo]})." if per[lo] < per[hi] else "."
+    return s + " Every team's nights are on the Schedule tab."
+
+
+def level_texts(site_data, mu, morning, today, claims, dl, label, fixes, bl):
+    """The daily update for Scout and Autopilot ({"scout": {title, body}, "auto": {title, body, fix}}); Coach's is
+    `morning` itself. Scout: last night, today's lineup facts and the outlook, never a move or the brief's pick.
+    Autopilot: the moves to make say "Needs your OK"; lineup fixes are left out because Autopilot makes them (the server
+    adds what it did, or the fix itself if Autopilot couldn't)."""
+    m, gp = site_data.get("matchup"), site_data.get("gameplan") or {}
+    over = bool(m and m.get("over") and not gp.get("moves"))
+    facts = " ".join(lineup_fact(t) for t in fixes[:2])
+    h = site_data.get("health") or {}
+    warn = (" Warning: " + " ".join(h.get("items", [])[:1])) if h.get("level") == "bad" else ""
+    capped = gp.get("moves_left") is not None and not gp.get("unlimited")
+    if over:
+        res = "a win" if m["me_now"] > m["opp_now"] else "a loss" if m["opp_now"] > m["me_now"] else "a tie"
+        sc = {"title": morning["title"],
+              "body": f"No NHL games left this week. You finish {m['me_now']:.1f} to {m['opp_now']:.1f} against "
+                      f"{m.get('opp_name') or 'your opponent'}, {res}.{warn}"}
+    elif mu:
+        out = list(mu["outlook"]) + ([_left(gp)] if capped else [])
+        sc = {"title": mu["title"],
+              "body": "\n".join(x for x in [mu["night"], facts or None, " \u00b7 ".join(out)] if x)
+                      + warn}
+    else:
+        bits = [facts] if facts else []
+        if m:
+            bits.append(f"Win chance {m['p_win'] * 100:.0f}%.")
+        if capped:
+            bits.append(_left(gp).capitalize() + " this week.")
+        sc = {"title": f"Your matchup, {label}", "body": (" ".join(bits) or "A quiet day for your lineup.") + warn}
+    import re
+    body = morning["body"]
+    for t in fixes[:2]:                           # Autopilot makes the lineup fixes itself
+        body = body.replace(" " + t, "").replace(t + " ", "").replace(t, "")
+    body = re.sub(r"(^|\n)Today(?: before [^\n]*?)?:\s*(?=\n|$)", "", body)    # a line that only held the fix
+    if today:
+        body = re.sub(r"(^|\n)(Today(?: before [^\n]*?)?): ", lambda x: x.group(1) + "Needs your OK"
+                      + x.group(2)[5:] + ": ", body, count=1)
+        body = re.sub(r"(^|\n)Make (?:this move|these \d+ moves) ", lambda x: x.group(1) + "Needs your OK ", body, count=1)
+    body = re.sub(r" {2,}", " ", re.sub(r"\n{2,}", "\n", body)).strip()
+    au = {"title": morning["title"], "body": body + (("\n" if mu else " ") + bl if bl else ""), "fix": fixes[:2]}
+    return {"scout": sc, "auto": au}
 
 
 INJURY_WORD = {"OUT": "is out", "INJURY_RESERVE": "is on injured reserve", "SUSPENSION": "is suspended"}
@@ -449,8 +537,13 @@ def injury_alerts(site_data, now_ms):
             body = f"{head} {act} ({mv['add']['tm']}) {when} ({L.gain_text(mv['gain'])})."
         else:
             body = f"{head} No pickup beats keeping him this week, so no move is needed."
+        gl = p.get("gl")
+        sc = head + (f" {p.get('tm') or 'His team'} plays {gl} more game{'s' if gl != 1 else ''} this week." if gl else "")
+        if sw:
+            sc += f" {sw['bn']} is healthy in an IR spot."
         out[str(p["id"])] = {"title": f"{p['n']} {INJURY_WORD[p['inj']]}",
-                             "body": body, "url": "./", "tag": f"fh-injury-{p['id']}"}
+                             "body": body, "url": "./", "tag": f"fh-injury-{p['id']}",
+                             "lv": {"scout": {"body": sc}}}     # Scout: the news, no pickup (server.lv_payload)
     # Back from injury (user, 2026-12-04): a player still in an IR spot who is no longer OUT / IR / suspended. The server
     # pushes once per new key, so this fires the first build he shows up healthy, with the in-app alert's wording.
     for p in site_data.get("mine") or []:
@@ -459,7 +552,9 @@ def injury_alerts(site_data, now_ms):
         txt = next((a["t"] for a in site_data.get("alerts") or [] if a.get("t", "").startswith(f"{p['n']} is healthy")), None)
         out[f"back-{p['id']}"] = {"title": f"{p['n']} is back",
                                   "body": txt or f"{p['n']} is healthy but still in an IR spot. Move him into your lineup.",
-                                  "url": "./", "tag": f"fh-back-{p['id']}"}
+                                  "url": "./", "tag": f"fh-back-{p['id']}",
+                                  "lv": {"scout": {"body": f"{p['n']} is healthy but still in an IR spot, so he scores "
+                                                           f"nothing there."}}}
     return out
 
 
@@ -472,7 +567,8 @@ def lineup_items(site_data, now_ms):
     today = datetime.fromtimestamp(now_ms / 1000, D.et_zone()).strftime("%Y-%m-%d")
     if not (clock and clock.get("dates") and clock["dates"][0] == today and not D.day_locked(clock, 0, now_ms)):
         return []
-    return [{"key": a["t"], "text": a["t"]} for a in site_data.get("alerts") or [] if a.get("k") == "warn"]
+    return [{"key": a["t"], "text": a["t"], "fact": lineup_fact(a["t"])}
+            for a in site_data.get("alerts") or [] if a.get("k") == "warn"]
 
 
 def extra_alerts(site_data, now_ms):
@@ -511,7 +607,8 @@ def extra_alerts(site_data, now_ms):
                     f" ({L.gain_text(pv['gain'])}): " + "; ".join(parts) + more + ".")
         else:
             body = f"Next week starts tomorrow. {first}No move is worth making yet; check again Monday morning."
-        out["lookahead"] = {"mp": wp["mp"], "title": "Next week's plan", "body": body}
+        out["lookahead"] = {"mp": wp["mp"], "title": "Next week's plan", "body": body,
+                            "lv": {"scout": {"title": "Next week starts tomorrow", "body": week_facts(site_data)}}}
     out["playoffs"] = playoff_alert(site_data, now_ms)
     out["promo"] = promo_state(site_data)
     return out
@@ -574,11 +671,14 @@ def playoff_alert(site_data, now_ms):
     if dld and (dld.date() - now.date()).days == 1:
         t = dld.strftime("%-I:%M %p")
         return {"key": f"eve-{dld.date().isoformat()}", "title": "Trade deadline tomorrow",
-                "body": f"Trades close tomorrow at {t}. {tip}"}
+                "body": f"Trades close tomorrow at {t}. {tip}", "lv": {"scout": {"body": f"Trades close tomorrow at {t}."}}}
     when = f" Trade deadline: {dld.strftime('%a %b %-d')}." if dld else ""
     return {"key": f"open-{P['from']}", "title": "Playoff trades",
             "body": f"Your playoffs are Weeks {W[0]['mp']}-{W[-1]['mp']} ({_short_day(W[0]['d0'])} to "
-                    f"{_short_day(W[-1]['d1'])}).{when} {tip} More in League > Trade lab."}
+                    f"{_short_day(W[-1]['d1'])}).{when} {tip} More in League > Trade lab.",
+            "lv": {"scout": {"body": f"Your playoffs are Weeks {W[0]['mp']}-{W[-1]['mp']} ({_short_day(W[0]['d0'])} to "
+                                     f"{_short_day(W[-1]['d1'])}).{when} Every team's playoff-week games are in "
+                                     f"League > Trade lab."}}}
 
 
 def _room_alerts(site_data, gp):
@@ -936,6 +1036,10 @@ def _main():
         print("  " + PO.summary(site_data["playoffs"]))
     except Exception as e:                                  # an extra: never fail the build over it
         print(f"  playoffs planner skipped ({type(e).__name__}: {e})")
+    try:                                                    # Trade lab: each team's games week by week (help levels)
+        site_data["gwk"] = PO.season_weeks(league, _pgm, _pab, start_sp=(site_data.get("sb") or {}).get("sp0"))
+    except Exception as e:
+        print(f"  weekly games for the Trade lab skipped ({type(e).__name__}: {e})")
     pool = None
     try:
         pool = POOL.build(cfg, data, site_data, standings, now_ms)   # everyone else ESPN lists, for search in the app

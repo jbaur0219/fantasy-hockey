@@ -1371,6 +1371,7 @@ function runTradeIn(){
   tlCount();
   if(!t||(!give.length&&!get.length)){out.innerHTML='<div class="tl-empty"><i>'+SF.swap+'</i><b>Build a trade</b><span>Pick players below on each side and the effect on both lineups shows up here.</span></div>';return;}
   var mine=D.mine,theirs=t.players;
+  var G0=mine.filter(function(p){return give.indexOf(p.id)>=0;}),R0=theirs.filter(function(p){return get.indexOf(p.id)>=0;});
   var myAfter=mine.filter(function(p){return give.indexOf(p.id)<0;}).concat(theirs.filter(function(p){return get.indexOf(p.id)>=0;}));
   var thAfter=theirs.filter(function(p){return get.indexOf(p.id)<0;}).concat(mine.filter(function(p){return give.indexOf(p.id)>=0;}));
   var b1=lineupWithFA(mine,1),a1=lineupWithFA(myAfter,1+Math.max(0,give.length-get.length)),b2=lineupWithFA(theirs,1),a2=lineupWithFA(thAfter,1+Math.max(0,get.length-give.length));
@@ -1390,7 +1391,9 @@ function runTradeIn(){
   else if(size<cap)note='<div class="tl-note">You would have '+(cap-size)+' open roster spot'+(cap-size===1?'':'s')+(wkly()?'':(cap-size===1?', counted':', the first counted')+' as a streaming spot worth about '+f(streamVal(),1)+' pts/wk'+(cap-size>1?', the rest as free agents at the 80% of their projection pickups really score':''))+'.</div>';
   out.innerHTML='<div class="tl-res">'+tlTile('You',b1,a1,d1)+tlTile(esc(t.name),b2,a2,d2)+'</div>'
     +(po?'<div class="tl-po"><span>In your playoffs</span>You '+delta(po[0])+' &middot; '+esc(t.name)+' '+delta(po[1])+' <span class="muted">pts/wk</span></div>':'')
-    +tlRead(t,give,get,mine,theirs,b1,a1,myAfter,1+Math.max(0,give.length-get.length),c1,c2,k,u)
+    +(lvNow()==='scout'?twPane(G0,R0)
+      :tlRead(t,give,get,mine,theirs,b1,a1,myAfter,1+Math.max(0,give.length-get.length),c1,c2,k,u)
+       +(twChart(G0,R0)||twTable(G0,R0)?'<details class="tl-how tl-wk"><summary>Week by week and side by side</summary>'+twPane(G0,R0)+'</details>':''))
     +'<div class="tl-sum"><div><span>You give</span>'+tlNames(give,mine)+'</div><div><span>You get</span>'+tlNames(get,theirs)+'</div></div>'+note
     +'<details class="tl-how"><summary>How this is calculated</summary><div class="muted">Points per week over the rest of the season: each player\'s projected points per game times his team\'s games, using each team\'s best lineup (9 F, 5 D, 1 UTIL, 2 G). Goalies count only the share of games they are expected to start. An injured player counts from his expected return in ESPN (plus a couple of days, since those dates slip), and only out-for-the-season counts as zero. Bench skaters count too, for the 85% of their games that land in an open lineup spot. A roster spot a trade opens counts as a streaming spot: a typical free agent with a game, about 4 games a week, at the 70% of his projection streamers really score (about '+f(streamVal(),1)+' pts/wk). A second open spot holds a typical free agent. '+(D.dyn?'In your '+D.dyn.kind+' league each player\'s next '+(D.dyn.kind==='keeper'?'season':'seasons')+' count too, from his age and draft pick: young players rise, players past 30 fade. ':'')+'It does not know what a manager actually needs, so treat it as a starting point.</div></details>';
 }
@@ -1464,6 +1467,101 @@ function tlRead(t,give,get,mine,theirs,b1,a1,myAfter,kA,c1,c2,k,u){
   else if(Math.abs(c1)<2*k&&c1>k)risk='It’s close enough that one hot or cold month flips it.';
   return rrCard({v:v,cls:cls,conf:conf,why:why,risk:risk});
 }
+/* ---------- Trade lab, week by week (help levels, 2026-12-18; mockup: /mnt/project-files/screens/help-levels-app/).
+   Scout ("the diehards that dont want ryft to do everything for them that includes more charts and detailed info") gets,
+   in place of Ryft's read, both sides charted week by week to the end of the playoffs and the numbers that decide a
+   trade side by side. No verdict. Coach and Autopilot keep Ryft's read on top and get the same pane one tap down.
+   A week's points = his projected points a game (the lab's own number, dynasty-blended where it applies) x his team's
+   games that week (D.gwk, from the NHL schedule) x the share of the week he is back from injury (ESPN's return date plus
+   RET_SLIP, as availFrac). Goalies x their start share. Raw player points, not lineup effect: that is the tiles above. */
+function twAvail(p,d0){
+  if(!p||!p.inj||p.inj==='ACTIVE'||(BAD.indexOf(p.inj)<0&&p.slot!=='IR'))return 1;
+  if(p.ret==='season')return 0;
+  var n=retDays(p);if(n==null||n<=0)n=RET_GUESS[p.inj]||7;
+  var back=isoMs(nyIso())+(n+RET_SLIP)*864e5,s0=isoMs(d0),e0=s0+7*864e5;
+  return Math.max(0,Math.min(1,(e0-back)/(e0-s0)));
+}
+function twPts(p,i){var G=D.gwk,g=((G&&G.t[p.tm])||[])[i]||0;if(!g)return 0;return dynPg(p)*g*twAvail(p,G.w[i][1])*(p.grp==='G'?(p.sp||0.5):1);}
+function twSide(ps){var G=D.gwk;return G.w.map(function(w,i){return ps.reduce(function(a,p){return a+twPts(p,i);},0);});}
+function twDay(iso){var d=new Date(isoMs(iso));return RET_MO[d.getUTCMonth()]+'\u00a0'+d.getUTCDate();}
+function twName(ps,w){return ps.length===1?shortName(ps[0].n):(ps.length?(w+' ('+ps.length+')'):w);}
+function twChart(G0,R0){
+  var G=D.gwk;if(!G||!G.w||G.w.length<3||!(G0.length||R0.length))return '';
+  var a=twSide(G0),b=twSide(R0),n=a.length,W=320,H=104;
+  var all=a.concat(b),hi=Math.max.apply(null,all),lo=Math.min.apply(null,all),pad=Math.max((hi-lo)*.14,.6);
+  hi+=pad;lo=Math.max(0,lo-pad);if(hi-lo<1)hi=lo+1;
+  var X=function(i){return n>1?i*W/(n-1):W/2;},Y=function(v){return H-(v-lo)/(hi-lo)*H;};
+  var line=function(v){return v.map(function(y,i){return X(i).toFixed(1)+','+Y(y).toFixed(1);}).join(' ');};
+  var p0=-1;G.w.forEach(function(w,i){if(w[2]&&p0<0)p0=i;});
+  var band=p0>=0?'<rect class="tw-po" x="'+(X(p0)-(p0?W/(n-1)/2:0)).toFixed(1)+'" y="0" width="'+(W-X(p0)+(p0?W/(n-1)/2:0)).toFixed(1)+'" height="'+H+'"/>':'';
+  var reg=p0>=0?p0:n,sa=0,sb=0,ahead=0;for(var i=0;i<n;i++){sa+=a[i];sb+=b[i];if(i<reg&&b[i]>a[i]+.05)ahead++;}
+  var gap=sb-sa,one=function(v){return f(v,1);},gs=(gap<0?'\u2212':'+')+f(Math.abs(gap),1);
+  var V=G.w.map(function(w,i){return ['Week '+w[0]+(w[2]?' \u00b7 playoffs':''),twDay(w[1]),one(a[i]),one(b[i]),+(Y(a[i])/H*100).toFixed(1),+(Y(b[i])/H*100).toFixed(1)];});
+  var mid=Math.floor((n-1)/2),gn=twName(G0,'You give'),rn=twName(R0,'You get');
+  return '<div class="tw-c" data-v="'+esc(JSON.stringify(V))+'">'
+    +'<div class="tw-top"><span class="tw-big" data-t="'+gs+'">'+gs+'</span>'
+    +'<span class="tw-k" data-t="pts to you">pts to you</span>'
+    +'<span class="tw-pill">'+(R0.length&&G0.length?esc(R0.length===1?String(R0[0].n).split(' ').slice(-1)[0]:'Your side')+' ahead in '+ahead+' of '+reg:'')+'</span></div>'
+    +'<div class="tw-ch"><svg viewBox="0 0 '+W+' '+H+'" preserveAspectRatio="none" aria-hidden="true">'+band
+    +(p0>=0?'<text class="tw-pot" x="'+(W-4)+'" y="12" text-anchor="end">PLAYOFFS</text>':'')
+    +'<polyline class="tw-ln tw-a" points="'+line(a)+'"/><polyline class="tw-ln tw-b" points="'+line(b)+'"/></svg>'
+    +'<i class="tw-cur" hidden></i><i class="tw-dot tw-da" hidden></i><i class="tw-dot tw-db" hidden></i></div>'
+    +'<div class="ds-ax"><span>Wk '+G.w[0][0]+'</span><span>Wk '+G.w[mid][0]+'</span><span>Wk '+G.w[n-1][0]+'</span></div>'
+    +'<div class="ds-lg tw-lg"><span><i class="tw-ka"></i>'+esc(gn)+' <b>'+one(sa)+'</b></span><span><i class="tw-kb"></i>'+esc(rn)+' <b>'+one(sb)+'</b></span></div></div>';
+}
+/* the numbers that decide a trade, one column per player (two a side at most, the best two by projection) */
+function twTable(G0,R0){
+  var G=D.gwk,sortP=function(x){return x.slice().sort(function(a,b){return (b.out||0)-(a.out||0);}).slice(0,2);};
+  var cols=sortP(G0).map(function(p){return [p,0];}).concat(sortP(R0).map(function(p){return [p,1];}));if(!cols.length)return '';
+  var sum=function(p,po){if(!G||!G.t[p.tm])return null;var t=0;G.w.forEach(function(w,i){if(!!w[2]===po)t+=G.t[p.tm][i]||0;});return t;};
+  var any=cols.some(function(c){return c[0].grp!=='G';}),gk=cols.some(function(c){return c[0].grp==='G';});
+  var R=[
+    [gk&&!any?'Pts a start, season':(gk?'Pts a game or start':'Pts a game, season'),function(p){return p.gp?f(p.ppg,1):null;}],
+    ['Last 15 days',function(p){return p.rec!=null&&(p.rgp||0)>=2?f(p.rec,1):null;},function(p){return p.rec!=null&&p.ppg!=null&&(p.rgp||0)>=2?p.rec-p.ppg:null;}],
+    ['Projected a game',function(p){return f(dynPg(p),1);}],
+    ['Games left',function(p){var g=sum(p,false);return g!=null?String(g):(D.gros&&D.gros[p.tm]!=null?String(D.gros[p.tm]):null);}],
+    ['Playoff-week games',function(p){var g=sum(p,true);return g?String(g):null;}]];
+  if(any)R=R.concat([
+    ['Ice time',function(p){return p.toi!=null&&p.grp!=='G'?dsMmss(p.toi):null;}],
+    ['Ice time trend',function(p){return p.tr!=null&&p.grp!=='G'?(p.tr>=0?'+':'\u2212')+dsMmss(p.tr):null;},function(p){return p.grp!=='G'&&p.tr!=null&&Math.abs(p.tr)>=.5?p.tr:null;}],
+    ['PP share',function(p){return p.pps!=null?f(p.pps*100,0)+'%':null;}],
+    ['Shots a game',function(p){return p.gp&&p.sog!=null&&p.grp!=='G'?f(p.sog/p.gp,1):null;}],
+    ['Goals vs expected',function(p){return p.gx!=null?sgn(p.gx,1):null;}]]);
+  if(gk)R=R.concat([
+    ['Save %',function(p){return p.svp!=null?svTxt(p.svp):null;}],
+    ['Saved vs expected',function(p){return p.gsax!=null?sgn(p.gsax,1):null;}],
+    ['Start share',function(p){return p.grp==='G'&&p.sp!=null?Math.round(p.sp*100)+'%':null;}]]);
+  R.push(['Owned in ESPN',function(p){return p.own!=null?Math.round(p.own)+'%':null;}]);
+  var cw=cols.length<=2?'25%':(cols.length===3?'20%':'17%');
+  var h='<table class="tw-t"><thead><tr><th></th>'+cols.map(function(c){
+    return '<th class="'+(c[1]?'b':'a')+'" style="width:'+cw+'"><span>'+(c[1]?'Get':'Give')+'</span>'+esc(String(c[0].n||'').split(' ').slice(-1)[0])+'</th>';}).join('')+'</tr></thead><tbody>';
+  R.forEach(function(r){var v=cols.map(function(c){return r[1](c[0]);});if(v.every(function(x){return x==null;}))return;
+    h+='<tr><td>'+r[0]+'</td>'+v.map(function(x,i){var t=r[2]?r[2](cols[i][0]):null;
+      return '<td'+(t!=null&&Math.abs(t)>=.3?' class="'+(t>0?'up':'dn')+'"':'')+'>'+(x==null?'\u2013':esc(x))+'</td>';}).join('')+'</tr>';});
+  var more=Math.max(0,G0.length-2)+Math.max(0,R0.length-2);
+  return h+'</tbody></table>'+(more?'<div class="ds-note">The two best on each side by projection. '+more+' more in the chart.</div>':'');
+}
+function twPane(G0,R0){
+  var c=twChart(G0,R0),t=twTable(G0,R0);if(!c&&!t)return '';
+  return '<div class="tw">'+(c?'<div class="tw-h">Week by week</div>'+c:'')+(t?'<div class="tw-h">Side by side</div>'+t:'')+'</div>';
+}
+/* touch and slide on the chart: that week's two numbers in the header, a tick and a dot on each line */
+document.addEventListener('pointerdown',function(e){
+  var ch=e.target&&e.target.closest&&e.target.closest('.tw-ch');if(!ch)return;
+  var c=ch.parentNode,V;try{V=JSON.parse(c.getAttribute('data-v')||'[]');}catch(x){return;}if(!V.length)return;
+  var big=c.querySelector('.tw-big'),k=c.querySelector('.tw-k'),pill=c.querySelector('.tw-pill'),cur=ch.querySelector('.tw-cur'),
+      da=ch.querySelector('.tw-da'),db=ch.querySelector('.tw-db'),last=-1;
+  var show=function(x){var b=ch.getBoundingClientRect();if(!b.width)return;
+    var i=Math.max(0,Math.min(V.length-1,Math.round((x-b.left)/b.width*(V.length-1))));if(i===last)return;last=i;
+    var v=V[i],px=V.length>1?i/(V.length-1)*100:50;
+    cur.hidden=da.hidden=db.hidden=false;cur.style.left=da.style.left=db.style.left=px+'%';da.style.top=v[4]+'%';db.style.top=v[5]+'%';
+    big.innerHTML='<em class="tw-va">'+v[2]+'</em><i>\u2013</i><em class="tw-vb">'+v[3]+'</em>';k.textContent=v[0]+' \u00b7 '+v[1];if(pill)pill.style.visibility='hidden';
+    if(typeof hap==='function')hap('sel');};
+  var end=function(){cur.hidden=da.hidden=db.hidden=true;big.textContent=big.getAttribute('data-t');k.textContent=k.getAttribute('data-t');if(pill)pill.style.visibility='';
+    ['pointermove','pointerup','pointercancel','pointerleave'].forEach(function(t,j){ch.removeEventListener(t,j?end:mv);});};
+  var mv=function(ev){show(ev.clientX);};
+  show(e.clientX);ch.addEventListener('pointermove',mv);['pointerup','pointercancel','pointerleave'].forEach(function(t){ch.addEventListener(t,end);});
+});
 /* ---------- trading block + trade finder ---------- */
 var TF={id:null,q:'',team:'',mode:'p'};
 function pl2(p){return '<a class="pl" data-id="'+p.id+'">'+esc(p.n)+'</a> <span class="muted">'+esc(p.pos)+'</span>';}
@@ -4558,16 +4656,32 @@ function hlName(l){return {scout:'Scout',coach:'Coach',auto:'Autopilot'}[l||hlLe
 function hlApCan(){return !!(CFG.ap&&CFG.ap.can);}
 function hlApLoad(){if(CFG.ap)return;
   fetch('/api/autopilot',{cache:'no-store',credentials:'same-origin'}).then(function(r){return r.ok?r.json():null;}).then(function(j){if(j)CFG.ap=j;}).catch(function(){});
-  if(!CFG.apr)fetch('/api/alerts/prefs',{cache:'no-store',credentials:'same-origin'}).then(function(r){return r.ok?r.json():null;}).then(function(j){if(j)CFG.apr=j;}).catch(function(){});}
+  if(!CFG.apr)fetch('/api/alerts/prefs',{cache:'no-store',credentials:'same-origin'}).then(function(r){return r.ok?r.json():null;}).then(function(j){
+    if(!j)return;CFG.apr=j;var l=hlLevel();if(j.lvl&&j.lvl!==l&&l!=='auto')hlTell(l);}).catch(function(){});}
 function hlSet(l,cb){
   var cb0=cb;cb=function(a,b){try{uiEdge();}catch(e){}if(cb0)cb0(a,b);};   /* the Schedule heatmap differs per level */
   var was=hlLevel();try{localStorage.setItem('fh_lvl',l);}catch(e){}
+  hlTell(l);
   var want=l==='auto';
   if(!CFG.ap||(!!CFG.ap.on===want)||(want&&!CFG.ap.can)){if(cb)cb(true);return;}
   fetch('/api/autopilot',{method:'POST',credentials:'same-origin',headers:{'Content-Type':'application/json'},body:JSON.stringify({on:want})})
     .then(function(r){return r.json().catch(function(){return {ok:false,error:'The server didn’t answer properly.'};});})
     .then(function(j){if(j&&j.ok)CFG.ap=j;else try{localStorage.setItem('fh_lvl',was);}catch(e){}if(cb)cb(!!(j&&j.ok),j&&j.error);})
     .catch(function(){try{localStorage.setItem('fh_lvl',was);}catch(e){}if(cb)cb(false,'No connection.');});
+}
+/* the server writes each push for your level (Scout hears facts and no picks; Autopilot hears what it did), so it is told
+   the level whenever it changes, and once a load if it has an older one (e.g. picked before this existed) */
+function hlTell(l){
+  if(!l||(CFG.apr&&CFG.apr.lvl===l)||typeof fetch!=='function')return;
+  CFG.apr=Object.assign({},CFG.apr||{},{lvl:l});
+  fetch('/api/alerts/prefs',{method:'POST',credentials:'same-origin',headers:{'Content-Type':'application/json'},body:JSON.stringify({lvl:l})})
+    .then(function(r){return r.json();}).then(function(j){if(j&&j.ok)CFG.apr=Object.assign({},CFG.apr,{promo:j.promo,hour:j.hour,lvl:j.lvl});}).catch(function(){});
+}
+function hlSync(){
+  var v='';try{v=localStorage.getItem('fh_lvl')||'';}catch(e){}
+  if((v!=='scout'&&v!=='coach')||typeof fetch!=='function')return;   /* Autopilot's own switch already tells the server */
+  fetch('/api/alerts/prefs',{cache:'no-store',credentials:'same-origin'}).then(function(r){return r.ok?r.json():null;}).then(function(j){
+    if(!j||!j.hour)return;if(!CFG.apr)CFG.apr=j;if(j.lvl!==v){CFG.apr=Object.assign({},j);hlTell(v);}}).catch(function(){});
 }
 function hlHour(h){
   if(h==null||(CFG.apr&&CFG.apr.hour===h))return;
@@ -5281,7 +5395,9 @@ function cfgPage(k){
     var hr=(CFG.apr&&CFG.apr.hour)||11;
     h+='<div class="st-t">Daily update</div>';
     h+=cfgSec('',PZ_HOURS.map(function(x){return cfgRow(esc(pzHour(x))+(x===11?' <span class="st-v">(default)</span>':''),hr===x?CFG_OK:'',{tag:'button',attr:' data-dh="'+x+'"'});}).join(''),
-      CFG.dhErr?'<span class="st-red">'+esc(CFG.dhErr)+'</span>':'Your score, last night, today’s moves and any lineup fix, once a day at this time (Eastern). Ryft stays quiet until then, except for injury news. If the first game starts earlier, it comes 90 minutes before puck drop.');
+      CFG.dhErr?'<span class="st-red">'+esc(CFG.dhErr)+'</span>':({scout:'Your score, last night and any lineup facts, once a day at this time (Eastern). Scout gets the facts and no picks: every call stays yours.',
+        auto:'Your score, last night, what I already set in your lineup, and any add or drop that needs your OK, once a day at this time (Eastern).'}[hlLevel()]
+        ||'Your score, last night, today’s moves and any lineup fix, once a day at this time (Eastern).')+' Ryft stays quiet until then, except for injury news. If the first game starts earlier, it comes 90 minutes before puck drop.');
   }else if(k==='lvl'){
     var cl=hlLevel();
     h+='<div class="st-t">Help level</div>';
@@ -8911,7 +9027,7 @@ function psInit(){
    narrow to C, LW or RW), Projected / Season, and Everyone / Free agents / Your team. Tier headers split the list (Elite, Strong starters...).
    The rank box on a player card opens this at his position with his row highlighted.
    ===================================================================================================== */
-var RKV={g:'F',pos:'all',who:'all',n:60,hl:null,by:'proj'};
+var RKV={g:'F',pos:'all',who:'all',n:60,hl:null,by:'proj',st:'pts'};
 /* Projected (default) ranks by projected points a game; Season ranks by fantasy points scored so far (2026-12-16).
    Each view shows the other rank as a small tag only when the two are far apart, so the list stays quiet. */
 function rkvTot(p){return (p.ppg||0)*(p.gp||0);}
@@ -8932,13 +9048,47 @@ function rkvList(){
     return {p:p,s:psStat(p,own),pr:pr,sr:sr,r:RKV.by==='szn'?sr:pr};});
   if(RKV.who==='fa')L=L.filter(function(e){return e.s.k==='fa'||e.s.k==='wv';});
   else if(RKV.who==='me')L=L.filter(function(e){return e.s.k==='me';});
+  if(rkScout()){
+    var M=rksSet()[RKV.st],min=RKV.g==='G'?3:5;
+    L=L.filter(function(e){e.v=(e.p.gp||0)>=min?M[3](e.p):null;return e.v!=null&&!isNaN(e.v);});
+    L.sort(function(a,b){return (b.v-a.v)||(a.pr-b.pr);});L.forEach(function(e,i){e.r=i+1;});
+    return L;
+  }
   L.sort(function(a,b){return a.r-b.r;});
   return L;
 }
 var RKV_TH=['Elite','Strong starters','Starters','Streamers','Replaceable'];
+/* Scout (help levels, 2026-12-18: "columns for ice time, shots, PP share, shooting luck. Ryft rank column off"): the list is
+   the stats, sorted by the one you pick, three numbers a row under labels said once in a pinned header. No Ryft rank, no
+   tiers, no "Proj #" tags: those are Ryft's read. Rate stats need 5+ games (goalies 3+) so a hot week can't top a list. */
+var RKS={
+  F:{pts:['Points','Pts/gm','Fantasy points a game this season',function(p){return p.gp?p.ppg:null;},function(v){return f(v,2);}],
+     l15:['Last 15 days','L15','Fantasy points a game, last 15 days',function(p){return (p.rgp||0)>=3?p.rec:null;},function(v){return f(v,2);}],
+     toi:['Ice time','TOI','Minutes a game this season',function(p){return p.toi;},function(v){return dsMmss(v);}],
+     pp:['PP share','PP%','Share of his team’s power-play time',function(p){return p.pps;},function(v){return f(v*100,0)+'%';}],
+     sog:['Shots','SOG','Shots on goal a game',function(p){return p.gp&&p.sog!=null?p.sog/p.gp:null;},function(v){return f(v,1);}],
+     lk:['Shooting luck','GAx','Goals above expected, from where he shoots',function(p){return p.gx;},function(v){return sgn(v,1);}]},
+  G:{pts:['Points','Pts/st','Fantasy points a start this season',function(p){return p.gp?p.ppg:null;},function(v){return f(v,2);}],
+     l15:['Last 15 days','L15','Fantasy points a start, last 15 days',function(p){return (p.rgp||0)>=2?p.rec:null;},function(v){return f(v,2);}],
+     sv:['Save %','SV%','Saves per shot faced',function(p){return p.svp;},function(v){return svTxt(v);}],
+     gsax:['Saved vs expected','GSAx','Goals saved above what his shots faced suggest',function(p){return p.gsax;},function(v){return sgn(v,1);}],
+     qs:['Quality starts','QS%','Share of starts that kept his team in it',function(p){return p.qs;},function(v){return f(v*100,0)+'%';}],
+     sp:['Start share','Starts','Share of his team’s starts he’s expected to get',function(p){return p.sp;},function(v){return Math.round(v*100)+'%';}]}};
+var RKS_FILL={F:['pts','toi','pp','sog'],G:['pts','sv','gsax']};
+function rkScout(){return typeof lvNow==='function'&&lvNow()==='scout';}
+function rksSet(){var S=RKS[RKV.g==='G'?'G':'F'];if(!S[RKV.st])RKV.st='pts';return S;}
+function rksCols(){var S=rksSet(),k=[RKV.st];RKS_FILL[RKV.g==='G'?'G':'F'].forEach(function(x){if(k.length<3&&k.indexOf(x)<0)k.push(x);});return k.map(function(x){return S[x];});}
 function rkvTierNote(t){
   var T=rkTeams(),g=(RK_G[RKV.g]||['','players'])[1];
   return ['The top '+T+' '+g,'Start every week','Good enough to start','Worth a spot on a big week','A free agent gives about the same'][t];
+}
+function rkvRowS(e,C){
+  var p=e.p,s=e.s,inj=injChip(p,'ps-tg inj'),own=s.k==='me'?'Yours':(s.k==='fa'?'FA':(s.k==='wv'?'Waivers':''));
+  return '<button type="button" class="rkv-r rks-r'+(s.k==='me'?' me':'')+(String(RKV.hl)===String(p.id)?' hl':'')+'" data-rkvid="'+p.id+'">'
+    +'<span class="rkv-n">'+e.r+'</span>'+avHtml(p.id,p.tm)
+    +'<span class="ps-m"><span class="ps-n">'+esc(shortName(p.n))+'</span>'
+    +'<span class="ps-d">'+esc(p.pos)+' &middot; '+esc(p.tm)+(own?' <i class="rks-o ps-k'+s.k+'">'+own+'</i>':'')+inj+'</span></span>'
+    +'<span class="rks-cs">'+C.map(function(c,i){var v=c[3](p);return '<b'+(i?'':' class="on"')+'>'+(v==null||isNaN(v)?'\u2013':c[4](v))+'</b>';}).join('')+'</span></button>';
 }
 function rkvRow(e){
   var p=e.p,s=e.s,inj=injChip(p,'ps-tg inj');
@@ -8962,11 +9112,13 @@ function rkvPosKey(){return RKV.g==='F'&&RKV.pos!=='all'?RKV.pos:RKV.g;}
 function rkvCtl(what){
   var B={proj:'Projected',szn:'Season'},W={all:'Everyone',fa:'Free agents',me:'Your team'};
   function pl(k,t,ch){return '<button type="button" class="rkv-pl'+(ch?' ch':'')+(RKV.mn===k?' open':'')+'" data-rko="'+k+'" aria-haspopup="menu" aria-expanded="'+(RKV.mn===k)+'">'+t+'<span class="mu-cv">'+MU_CV+'</span></button>';}
-  return '<div class="rkv-ctl"><div class="rkv-pls">'+pl('g',RKV_PN[rkvPosKey()])+pl('b',B[RKV.by],RKV.by!=='proj')+pl('w',W[RKV.who],RKV.who!=='all')+'</div>'+(RKV.mn?rkvMenu(RKV.mn,what):'')+'</div>';
+  var mid=rkScout()?pl('s',rksSet()[RKV.st][0],RKV.st!=='pts'):pl('b',B[RKV.by],RKV.by!=='proj');
+  return '<div class="rkv-ctl"><div class="rkv-pls">'+pl('g',RKV_PN[rkvPosKey()])+mid+pl('w',W[RKV.who],RKV.who!=='all')+'</div>'+(RKV.mn?rkvMenu(RKV.mn,what):'')+'</div>';
 }
 function rkvMenu(k,what){
   var it,cur;
   if(k==='g'){cur=rkvPosKey();it=[['F','Forwards'],['C','Centers'],['LW','Left wings'],['RW','Right wings'],'-',['D','Defense'],['G','Goalies']];}
+  else if(k==='s'){var S=rksSet();cur=RKV.st;it=Object.keys(S).map(function(x){return [x,S[x][0],S[x][2]];});}
   else if(k==='b'){cur=RKV.by;it=[['proj','Projected',RKV.g==='G'?'Points a start from here on, and share of starts':'Points a game from here on'],['szn','Season','Fantasy points scored so far']];}
   else{var gN=(RK_G[RKV.g]||['','players'])[1],w=RKV.g==='F'&&RKV.pos!=='all'?RK_P[RKV.pos]:gN;
     var one=RKV.g==='F'&&RKV.pos!=='all'?{C:'center',LW:'left wing',RW:'right wing'}[RKV.pos]:(RK_G[RKV.g]||['player'])[0];
@@ -8998,6 +9150,13 @@ function rkvRender(){
     var hi=-1;if(RKV.hl!=null)L.forEach(function(e,i){if(String(e.p.id)===String(RKV.hl))hi=i;});
     var n=Math.max(RKV.n,hi+20),lt=-1;
     h+='<div class="rkv-list">';
+    if(rkScout()){
+      var C=rksCols(),mn=RKV.g==='G'?'3+ starts':'5+ games';
+      h+='<div class="rkv-tier rks"><div class="rks-th"><span>'+L.length+' '+esc(what)+' &middot; '+mn+'</span><span class="rks-cs">'+C.map(function(c,i){return '<em'+(i?'':' class="on"')+'>'+c[1]+'</em>';}).join('')+'</span></div><div class="rkv-g">'
+        +L.slice(0,n).map(function(e){return rkvRowS(e,C);}).join('')+'</div></div></div>';
+      if(L.length>n)h+='<button type="button" class="ps-more" data-rkmore="1">Show more ('+(L.length-n)+' left)</button>';
+      h+='</div>';box.innerHTML=h;rkvMenuPlace(box);return;
+    }
     if(RKV.by==='szn')h+='<div class="rkv-tier"><div class="rkv-th"><b class="rk-t t0">Season</b><span>Points so far</span><em class="rkv-u">Total</em></div><div class="rkv-g">';
     L.slice(0,n).forEach(function(e){
       if(RKV.by!=='szn'&&e.p.rk.t!==lt){if(lt!==-1)h+='</div></div>';lt=e.p.rk.t;h+='<div class="rkv-tier"><div class="rkv-th"><b class="rk-t t'+lt+'">'+RKV_TH[lt]+'</b><span>'+esc(rkvTierNote(lt))+'</span><em class="rkv-u">'+(RKV.g==='G'?'Per start':'Per game')+'</em></div><div class="rkv-g">';}
@@ -9014,7 +9173,7 @@ function rkvRender(){
 function rkvLoad(){var pr=psLoad();if(pr&&pr.then)pr.then(function(){rkvRender();});}
 /* from a player card: his position's list, scrolled to him, his row flashing once */
 function rkvOpen(p){
-  RKV.g=p.grp;RKV.pos=p.grp==='F'&&RK_P[p.pos]?p.pos:'all';RKV.who='all';RKV.by='proj';RKV.n=60;RKV.hl=p.id;RKV.mn=null;
+  RKV.g=p.grp;RKV.pos=p.grp==='F'&&RK_P[p.pos]?p.pos:'all';RKV.who='all';RKV.by='proj';RKV.st='pts';RKV.n=60;RKV.hl=p.id;RKV.mn=null;
   sheetCloseNow();
   showTab('players/rank');rkvRender();rkvLoad();
   setTimeout(function(){
@@ -9039,11 +9198,11 @@ function rkvInit(){
       var sc=box0().querySelector('.rkv-pls'),sx=sc?sc.scrollLeft:0;RKV.mn=k;rkvRender();
       sc=box0().querySelector('.rkv-pls');if(sc&&sx){sc.scrollLeft=sx;rkvMenuPlace(box0());}return;}
     b=t.closest('[data-rkm]');
-    if(b){var kv=b.getAttribute('data-rkm').split(':'),v=kv[1],was=JSON.stringify([RKV.g,RKV.pos,RKV.by,RKV.who]);
+    if(b){var kv=b.getAttribute('data-rkm').split(':'),v=kv[1],was=JSON.stringify([RKV.g,RKV.pos,RKV.by,RKV.who,RKV.st]);
       if(kv[0]==='g'){if(v==='D'||v==='G'){RKV.g=v;RKV.pos='all';}else{RKV.g='F';RKV.pos=v==='F'?'all':v;}}
-      else if(kv[0]==='b')RKV.by=v;else RKV.who=v;
+      else if(kv[0]==='b')RKV.by=v;else if(kv[0]==='s')RKV.st=v;else RKV.who=v;
       RKV.mn=null;
-      if(JSON.stringify([RKV.g,RKV.pos,RKV.by,RKV.who])===was){rkvRender();return;}
+      if(JSON.stringify([RKV.g,RKV.pos,RKV.by,RKV.who,RKV.st])===was){rkvRender();return;}
       RKV.n=60;RKV.hl=null;rkvRender();rkSw();return;}
     if(RKV.mn&&!t.closest('.rkv-mn')){rkvMenuClose();return;}
     if(t.closest('[data-rkmore]')){RKV.n+=100;rkvRender();return;}
@@ -9293,7 +9452,7 @@ function opIntro(){
   document.addEventListener('contextmenu',function(e){if(!(e.target.closest&&e.target.closest('input,textarea')))e.preventDefault();});
 })();
 bootSafe(appStart,'appStart');
-bootSafe(uiStart,'uiStart');bootSafe(psInit,'psInit');bootSafe(function(){showTab((location.hash||'').slice(1));},'showTab');bootSafe(rkvInit,'rkvInit');
+bootSafe(uiStart,'uiStart');bootSafe(psInit,'psInit');bootSafe(function(){showTab((location.hash||'').slice(1));},'showTab');bootSafe(rkvInit,'rkvInit');setTimeout(function(){bootSafe(hlSync,'hlSync');},5000);
 bootSafe(ewResume,'ewResume');bootSafe(espnSync,'espnSync');
 bootSafe(updStart,'updStart');bootSafe(hapStart,'hapStart');bootSafe(lvStart,'lvStart');
 bootSafe(pushOpenStart,'pushOpenStart');

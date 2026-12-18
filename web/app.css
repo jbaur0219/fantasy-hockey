@@ -3122,3 +3122,64 @@ tr.hm-tap.on td:first-child b{color:var(--tint)}
 tr.hm-add td{animation:hmIn .28s var(--ease,ease) both}
 @keyframes hmIn{from{opacity:0;transform:translateY(-4px)}to{opacity:1;transform:none}}
 @media (prefers-reduced-motion:reduce){tr.hm-add td{animation:none}}
+
+/* ---------- Trade lab week by week (help levels, 2026-12-18): Scout's chart + side-by-side table, Coach one tap down.
+   Give = warm red, get = the tint; the playoff weeks sit on a soft band. Same card language as Deep stats (.ds-c). */
+.tw{margin-top:14px}
+.tw-h{font:600 12px/16px var(--caps,-apple-system);letter-spacing:.06em;text-transform:uppercase;color:var(--label2);margin:16px 2px 8px}
+.tw-h:first-child{margin-top:4px}
+.tw-c{--ta:#e5484d;--tb:var(--tint);background:var(--fill4);border-radius:16px;padding:12px 12px 10px}
+@media (prefers-color-scheme:dark){.tw-c{--ta:#ff6369}}
+.tw-top{display:flex;align-items:baseline;gap:8px;margin:0 2px 6px;min-height:28px}
+.tw-big{font-family:var(--score);font-style:italic;font-weight:800;font-size:28px;letter-spacing:-.02em;line-height:1;white-space:nowrap}
+.tw-big em{font-style:italic}.tw-big i{font-style:normal;color:var(--label3);margin:0 4px;font-weight:600}
+.tw-va{color:var(--ta)}.tw-vb{color:var(--tb)}
+.tw-k{font-size:13px;color:var(--label2);min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.tw-pill{margin-left:auto;flex:none;font-size:12px;font-weight:600;padding:3px 8px;border-radius:100px;background:var(--fill3);color:var(--label2);white-space:nowrap}
+.tw-pill:empty{display:none}
+.tw-ch{position:relative;height:104px;margin:8px 4px 0;touch-action:pan-y;cursor:crosshair;-webkit-user-select:none;user-select:none}
+.tw-ch svg{display:block;width:100%;height:100%;overflow:visible}
+.tw-po{fill:color-mix(in srgb,var(--tb) 9%,transparent)}
+.tw-pot{font:700 8px/1 -apple-system,system-ui,sans-serif;letter-spacing:.08em;fill:color-mix(in srgb,var(--tb) 70%,var(--label2))}
+.tw-ln{fill:none;stroke-width:2.5;stroke-linejoin:round;stroke-linecap:round;vector-effect:non-scaling-stroke}
+.tw-a{stroke:var(--ta)}.tw-b{stroke:var(--tb)}
+.tw-cur{position:absolute;top:-4px;bottom:0;width:1px;margin-left:-.5px;background:var(--label3);pointer-events:none}
+.tw-dot{position:absolute;width:10px;height:10px;margin:-5px 0 0 -5px;border-radius:50%;box-shadow:0 0 0 3px var(--card);pointer-events:none;transition:top .12s ease}
+.tw-da{background:var(--ta)}.tw-db{background:var(--tb)}
+.tw-lg{flex-wrap:wrap;row-gap:4px}
+.tw-lg b{font-weight:700;color:var(--label);font-variant-numeric:tabular-nums}
+.tw-lg i{display:inline-block;width:14px;height:0;border-top:2.5px solid;border-radius:2px}
+.tw-lg i.tw-ka{border-color:var(--ta)}.tw-lg i.tw-kb{border-color:var(--tb)}
+.tw-t{width:100%;border-collapse:collapse;table-layout:fixed;font-size:15px;font-variant-numeric:tabular-nums}
+.tw-t th{font:600 14px/18px -apple-system,system-ui,sans-serif;text-transform:none;letter-spacing:0;text-align:right;padding:0 0 8px;color:var(--label);overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.tw-t th span{display:block;font:600 10px/14px var(--caps,-apple-system);letter-spacing:.08em;text-transform:uppercase}
+.tw-t th.a span{color:#e5484d}.tw-t th.b span{color:var(--tint)}
+@media (prefers-color-scheme:dark){.tw-t th.a span{color:#ff6369}}
+.tw-t td{text-align:right;padding:10px 0;border-top:.5px solid var(--sep);white-space:nowrap}
+.tw-t td:first-child{text-align:left;color:var(--label);white-space:normal;padding-right:8px;font-size:14px}
+.tw-t td.up{color:color-mix(in srgb,var(--green) 80%,var(--label))}.tw-t td.dn{color:color-mix(in srgb,var(--red) 78%,var(--label))}
+.tl-wk{margin-top:12px}.tl-wk .tw{margin-top:6px}
+
+/* ---------- Rankings on Scout (help levels, 2026-12-18): the stats as columns, sorted by the one picked. Three right-aligned
+   columns under one pinned frosted header; the sorted column is the tint. Rows are two lines (name, pos · team · status). */
+.rks-th{position:sticky;top:calc(var(--sat,0px) + 54px);z-index:5;display:flex;align-items:flex-end;gap:8px;margin:0 -16px 8px;padding:8px 30px 8px 20px;
+  background:color-mix(in srgb,var(--bg,var(--card)) 90%,transparent);-webkit-backdrop-filter:blur(20px) saturate(180%);backdrop-filter:blur(20px) saturate(180%)}
+.rks-th>span:first-child{flex:1;min-width:0;font-size:13px;color:var(--label2);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.rks-cs{flex:none;display:flex;gap:9px}
+.rks-cs>*{display:block;width:44px;text-align:right;font-variant-numeric:tabular-nums;white-space:nowrap}
+.rks-th .rks-cs em{font:600 11px/14px var(--caps,-apple-system);font-style:normal;letter-spacing:.05em;text-transform:uppercase;color:var(--label2)}
+.rks-th .rks-cs em.on{color:var(--tint)}
+.rks-r{min-height:56px}
+.rks-r .ps-m{flex:1;min-width:0}
+.rks-r .ps-n{display:block;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.rks-r .ps-d{display:flex;align-items:center;gap:6px;white-space:nowrap;overflow:hidden}
+.rks-r .rks-cs b{font-size:15px;font-weight:500;color:var(--label2)}
+.rks-r .rks-cs b.on{font-size:16px;font-weight:700;color:var(--label)}
+.rks-o{flex:none;font-style:normal;font-size:12px;font-weight:600}
+.rks-r .ps-d .ps-tg{flex:none}
+.rks-r .ps-d{min-width:0}
+.rks-r{gap:8px;padding-right:14px}
+.rks-r .av{width:32px!important;height:32px!important}
+.rks-r .rkv-n{width:24px;font-size:14px}
+.rks .rkv-r+.rkv-r:before{left:70px}
+body.nophoto .rks .rkv-r+.rkv-r:before{left:36px}

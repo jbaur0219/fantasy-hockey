@@ -704,7 +704,7 @@ def injury_alerts_for(work, team=None):
         for pid in sorted(set(cur) - set(seen)):
             log(f"injury alert: {cur[pid]['title']} | {cur[pid]['body']}")
             f = tdir(team) / "injury_alert.json"
-            write_atomic(f, json.dumps(cur[pid]))
+            write_atomic(f, json.dumps(lv_payload(cur[pid], alert_level(team))))
             notify(f, team)
     except Exception as e:                                        # an extra: never fail a build over it
         log(f"injury alerts skipped: {type(e).__name__}: {e}")
@@ -753,7 +753,46 @@ def alert_prefs(team=None):
     the hour picked in Settings (user, 2026-12-16: "a choice of when the daily alert arrives"), 11 AM unless changed."""
     st = read_json(tdir(team) / ALERT_PREFS, {}) or {}
     hr = st.get("hour")
-    return {"promo": st.get("promo", True) is not False, "hour": hr if hr in DAILY_HOURS else DAILY_HOUR}
+    return {"promo": st.get("promo", True) is not False, "hour": hr if hr in DAILY_HOURS else DAILY_HOUR,
+            "lvl": st.get("lvl") if st.get("lvl") in LEVELS else "coach"}
+
+
+LEVELS = ("scout", "coach", "auto")
+
+
+def alert_level(team=None):
+    """Which help level a team's pushes are written for (user, 2026-12-18: Scout is for "the diehards that dont want ryft
+    to do everything for them"; Coach and Autopilot get the accommodating features). Autopilot is its real switch here;
+    Scout and Coach are the level the phone last picked (Settings, the welcome), sent with /api/alerts/prefs."""
+    try:
+        if ESPN_WRITES and autopilot_state(team)["on"]:
+            return "auto"
+    except Exception:
+        pass
+    return "scout" if alert_prefs(team)["lvl"] == "scout" else "coach"
+
+
+def lv_payload(pl, lvl):
+    """A push as its help level hears it: the build writes Coach's text plus, under "lv", Scout's (facts, no pick) and
+    Autopilot's. Only title and body change; everything else (tag, url, badge) stays."""
+    out = {k: v for k, v in (pl or {}).items() if k != "lv"}
+    v = ((pl or {}).get("lv") or {}).get(lvl)
+    if isinstance(v, dict):
+        out.update({k: x for k, x in v.items() if k in ("title", "body") and x})
+    return out
+
+
+def auto_receipt(team=None, fix=None, now=None):
+    """Autopilot's line in the daily update: what it already set today ("Done for you: Start Kulich for Nazar."), or,
+    when it couldn't, the fix still to make."""
+    import autopilot as AP
+    day = AP.et_date((now or et_now()).timestamp() * 1000)
+    done = [r.get("what") for r in autopilot_state(team)["runs"] if r.get("day") == day and r.get("ok") and r.get("what")]
+    if done:
+        return "Done for you: " + "; ".join(done[-2:]) + "."
+    if fix:
+        return "Still to fix in ESPN: " + " ".join(fix)
+    return None
 
 
 def promo_alert(pr, seen, team=None, quiet=False):
@@ -868,7 +907,15 @@ def daily_send(team, now=None):
     sent[key] = today
     write_atomic(sent_f, json.dumps(sent))
     f = tdir(team) / "daily_send.json"
-    write_atomic(f, json.dumps({k: v for k, v in rec["p"].items() if k not in ("day", "lock", "fix")}))
+    lvl = alert_level(team)
+    pl = {k: v for k, v in lv_payload(rec["p"], lvl).items() if k not in ("day", "lock", "fix")}
+    if lvl == "auto" and isinstance((rec["p"].get("lv") or {}).get("auto"), dict):
+        rc = auto_receipt(team, rec["p"]["lv"]["auto"].get("fix"), now)
+        if rc:                                    # right under last night, where the lineup line sits for Coach
+            ln = pl["body"].split("\n")
+            ln.insert(1 if len(ln) > 1 else len(ln), rc)
+            pl["body"] = "\n".join(ln)
+    write_atomic(f, json.dumps(pl))
     notify(f, team)
     fix = rec["p"].get("fix") or []
     if fix:                                       # the lineup fixes rode in the update: no separate "Fix your lineup"
@@ -949,12 +996,16 @@ def extra_alerts_for(work, team=None):
         seen = read_json(seen_f) or {}
         today = et_now().strftime("%Y-%m-%d")
         quiet = not alerts_open(team)                             # before your daily update: only what can't wait
+        lvl = alert_level(team)
         lu = st.get("lineup")
         if lu and lu.get("date") == today and not quiet:
             old = seen.get("lineup") or {}
             keys = set(old.get("keys", [])) if old.get("date") == today else set()
             new = [i for i in lu["items"] if i["key"] not in keys]
-            if new:
+            if new and lvl == "scout":                            # the fact, no pick (build.lineup_fact)
+                dl = f" Lineups lock at {lu['deadline']}." if lu.get("deadline") else ""
+                alert("Lineup check", " ".join(i.get("fact") or i["text"] for i in new[:2]) + dl, "fh-lineup", team)
+            elif new and lvl != "auto":                           # Autopilot makes these itself and sends a receipt
                 dl = f" Fix it in ESPN before {lu['deadline']}." if lu.get("deadline") else ""
                 alert("Fix your lineup", " ".join(i["text"] for i in new[:2]) + dl, "fh-lineup",
                       team)
@@ -975,11 +1026,13 @@ def extra_alerts_for(work, team=None):
             seen["swing"] = b
         la = st.get("lookahead")
         if la and et_now().hour >= 17 and seen.get("lookahead") != la["mp"]:
+            la = lv_payload(la, lvl)
             alert(la["title"], la["body"], "fh-lookahead", team)
             seen["lookahead"] = la["mp"]
         promo_alert(st.get("promo"), seen, team, quiet)
         po = st.get("playoffs")                                   # playoff trades: Feb 1 and the deadline's eve
         if po and not quiet and et_now().hour >= 10 and po["key"] not in (seen.get("playoffs") or []):
+            po = dict(po, **{k: v for k, v in lv_payload(po, lvl).items() if k in ("title", "body")})
             alert(po["title"], po["body"], "fh-playoffs", team)
             seen["playoffs"] = (seen.get("playoffs") or []) + [po["key"]]
         write_atomic(seen_f, json.dumps(seen))
@@ -1113,6 +1166,9 @@ def move_reminder(path, team=None, now=None):
     if (done.get(team) if done is not None else ST["reminded_day"]) == day:
         return False
     mark = (lambda: done.__setitem__(team, day)) if done is not None else (lambda: ST.__setitem__("reminded_day", day))
+    if alert_level(team) == "scout":              # Scout makes every call: no "Add Fiala" nudge (help levels, 2026-12-18)
+        mark()
+        return False
     if not alerts_open(team, now):
         mark()                                    # the daily update will carry these moves
         return False
@@ -2047,6 +2103,8 @@ def autopilot_now(reason, team=None):
         st["runs"] = st["runs"][-50:]
         autopilot_save(st, team)
         log(f"autopilot{'' if team is None else f' team {team}'}: {what}: {res.get('msg') or res.get('error')}")
+        if res.get("ok") and SEND_ALERTS and daily_went(team):   # before the daily update, the receipt rides in it
+            alert("Lineup set", f"{what}. You can undo it in ESPN until puck drop.", "fh-auto", team)
     except Exception as e:
         log(f"autopilot failed: {type(e).__name__}: {e}")
 
@@ -2811,6 +2869,8 @@ class Handler(BaseHTTPRequestHandler):
                 if hr not in DAILY_HOURS:
                     return self.json(dict(alert_prefs(team), ok=False, error="Pick one of the listed times."), 400)
                 st["hour"] = hr
+            if body.get("lvl") in LEVELS:                         # the phone's help level, so pushes match it
+                st["lvl"] = body["lvl"]
             d = tdir(team)
             d.mkdir(parents=True, exist_ok=True)
             write_atomic(d / ALERT_PREFS, json.dumps(st))
