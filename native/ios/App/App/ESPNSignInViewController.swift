@@ -106,14 +106,23 @@ final class ESPNSignInViewController: UIViewController, WKNavigationDelegate, WK
         webView.configuration.websiteDataStore.httpCookieStore.add(self)
         webView.load(URLRequest(url: ESPNSignInViewController.start))
         // the cookie observer is the main signal; this is the backstop (it doesn't always fire for HttpOnly cookies)
-        poll = Timer.scheduledTimer(withTimeInterval: 1.0, repeats: true) { [weak self] _ in self?.check() }
+        poll = Timer.scheduledTimer(withTimeInterval: 1.0, repeats: true) { [weak self] _ in
+            self?.check()
+            self?.route()
+        }
     }
 
     func cookiesDidChange(in cookieStore: WKHTTPCookieStore) { check() }
 
     func webView(_ webView: WKWebView, didFinish navigation: WKNavigation!) {
         check()
-        guard let url = webView.url, let host = url.host?.lowercased() else { return }
+        route()
+    }
+
+    /// Where the sheet is now decides the next step. Runs on every page load and on the 1-second poll, so ESPN pages
+    /// that change address without a full load (single-page sign-in) are caught too.
+    private func route() {
+        guard !finished, let url = webView?.url, let host = url.host?.lowercased() else { return }
         let onLogin = url.path.lowercased().contains("login") || host.contains("disney") || host.contains("go.com")
         if onLogin { sawLogin = true; return }
         let onFantasy = host == "fantasy.espn.com"
@@ -126,7 +135,7 @@ final class ESPNSignInViewController: UIViewController, WKNavigationDelegate, WK
         if sawLogin, !hopped, host.hasSuffix("espn.com") {
             hopped = true
             cover.isHidden = false
-            webView.load(URLRequest(url: ESPNSignInViewController.fantasy))
+            webView?.load(URLRequest(url: ESPNSignInViewController.fantasy))
         }
     }
 
