@@ -123,6 +123,32 @@ class PromoAlertTests(unittest.TestCase):
         self.S.promo_alert(self.st(True, "second line"), seen)
         self.assertEqual(len(self.sent), 1)
 
+    def test_says_only_what_changed(self):
+        """User, 2026-12-18: "is now on the top pair and first power-play unit, up from the top pair and second
+        power-play unit" read like nothing moved. Name the step up and what stayed."""
+        def st(top, tier, pp, role):
+            return {"fa": {"7": {"n": "Sam Rinzel", "tm": "CHI", "pos": "D", "top": top, "role": role, "tier": tier,
+                                 "pp": pp, "out": 2.0, "ok": True, "own": 21.0, "g7": 3, "plan": False}}}
+        seen = {}
+        self.S.promo_alert(st(False, "top pair", 2, "top pair and second power-play unit"), seen)
+        self.S.promo_alert(st(True, "top pair", 1, "top pair and first power-play unit"), seen)
+        self.assertTrue(self.sent[0][1].startswith("Sam Rinzel (CHI, D) moves up from the second to the first "
+                                                   "power-play unit and stays on the top pair. He's a free agent"))
+        mv = self.S.promo_move
+        x = {"role": "second line and first power-play unit", "tier": "second line", "pp": 1}
+        self.assertEqual(mv([False, "third line", "third line", 0], x),
+                         "moves up from the third line to the second line and first power-play unit")
+        self.assertEqual(mv([False, "third line and first power-play unit", "third line", 1], x),
+                         "moves up from the third line to the second line and stays on the first power-play unit")
+
+    def test_waits_for_the_daily_update(self):
+        seen = {}
+        self.S.promo_alert(self.st(False, "third line"), seen)
+        self.S.promo_alert(self.st(True, "second line"), seen, quiet=True)   # 9:20, update due at 11
+        self.assertEqual(self.sent, [])
+        self.S.promo_alert(self.st(True, "second line"), seen)               # after it
+        self.assertEqual(len(self.sent), 1)
+
     def test_no_push_for_weak_planned_switched_off_or_at_night(self):
         for kw in ({"ok": False}, {"plan": True}):
             seen = {}

@@ -209,6 +209,9 @@ class ExtraServerTests(unittest.TestCase):
         self.patch = mock.patch.object(self.S, "alert", lambda t, b, tag="x", team=None: self.sent.append((t, b, tag)))
         self.patch.start()
         self.today = self.S.et_now().strftime("%Y-%m-%d")
+        self.open = mock.patch.object(self.S, "alerts_open", lambda team=None, now=None: True)   # after the daily update
+        self.open.start()
+        self.addCleanup(self.open.stop)
 
     def tearDown(self):
         self.patch.stop()
@@ -228,6 +231,19 @@ class ExtraServerTests(unittest.TestCase):
         self.assertEqual(len(self.sent), 2)
         self.assertIn("Fix two. Fix it in ESPN", self.sent[1][1])
         self.assertNotIn("Fix one", self.sent[1][1])
+
+    def test_nothing_that_can_wait_goes_out_before_the_daily_update(self):
+        """User, 2026-12-18: picked 11 AM, got a lineup fix and a line promotion at 9:20. Before the daily update only
+        injury news goes out; a held lineup fix is not marked sent, so it still goes once the update's time comes."""
+        self.open.stop()
+        a = {"date": self.today, "deadline": "1:00 PM", "items": [{"key": "k1", "text": "Fix one."}]}
+        with mock.patch.object(self.S, "alerts_open", lambda team=None, now=None: False):
+            self.run_state(lineup=a)
+        self.assertEqual(self.sent, [])
+        with mock.patch.object(self.S, "alerts_open", lambda team=None, now=None: True):
+            self.run_state(lineup=a)
+        self.assertEqual(len(self.sent), 1)
+        self.open.start()
 
     def test_swing_alerts_only_on_a_big_move_and_not_forever(self):
         sw = lambda p: {"p": p, "me": 40.0, "opp": 36.0, "opp_name": "Rivals", "days_left": 2}
@@ -260,3 +276,17 @@ class ExtraServerTests(unittest.TestCase):
         self.run_state(lineup={"date": self.today, "deadline": None, "items": [{"key": "k", "text": "x"}]})
         self.assertEqual(self.sent, [])
         self.assertFalse((self.S.DATA / "alerts_seen.json").exists())
+
+
+class OnePerPhone(unittest.TestCase):
+    """User, 2026-12-18: the daily update and a line promotion came twice, once from the Ryft app and once "from Ryft"
+    (the old Home Screen web app still linked on the same iPhone)."""
+    def test_app_replaces_apple_web_push_for_that_person(self):
+        import server as S
+        web = {"endpoint": "https://web.push.apple.com/abc", "user": "jack"}
+        old = {"endpoint": "https://web.push.apple.com/old"}                       # linked before sign-in
+        app = {"endpoint": "apns:ff", "apns": "ff", "user": "jack"}
+        chrome = {"endpoint": "https://fcm.googleapis.com/x", "user": "jack"}
+        friend = {"endpoint": "https://web.push.apple.com/f", "user": "sam"}
+        self.assertEqual(S.one_per_phone([web, old, app, chrome, friend]), [app, chrome, friend])
+        self.assertEqual(S.one_per_phone([web, old]), [web, old])                   # no app: web alerts as before

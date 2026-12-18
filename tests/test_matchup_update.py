@@ -49,15 +49,29 @@ class MatchupUpdate(unittest.TestCase):
     def test_three_short_lines(self):
         now, s = site(moves=[mv()])
         m = self.morning(now, s, {"mp": 10, "days": {"2026-12-16": 0.61}})
-        self.assertEqual(m["title"], "Up 113.1\u201391.8 \u00b7 74% to win (was 61%)")
+        # one Lock Screen line (user, 2026-12-18: "80% to win (w..." was cut off): the move rides on the night line
+        self.assertEqual(m["title"], "Up 113.1\u201391.8 \u00b7 74% to win")
         self.assertEqual(m["body"].split("\n"), [
-            "Last night 35.0\u201312.0 \u00b7 Thompson 15.0, Hellebuyck 12.4",
+            "Last night 35.0\u201312.0 (61% \u2192 74%) \u00b7 Thompson 15.0, Hellebuyck 12.4",
             "Today before 7:00 PM: add Kartye, drop Nazar (+2.1).",
             "Games left 18\u201314 \u00b7 projected 168\u2013141 \u00b7 4 moves left"])
         self.assertEqual(m["url"], "./?open=matchup")       # tapping opens your matchup
         self.assertEqual(m["tag"], "fh-daily")              # replaces the morning alert: still one push a day
         self.assertEqual(m["day"], "2026-12-17")            # the server sends it at 11 AM that day
         self.assertTrue(m["lock"])
+
+    def test_lineup_fix_rides_in_the_update(self):
+        # user, 2026-12-18: "Fix your lineup" came at 9:20 on its own; it belongs in the update
+        now, s = site(moves=[mv()])
+        s["alerts"] = [{"k": "warn", "t": "Adin Hill is not starting today (Carter Hart is in net)."}]
+        m = self.morning(now, s)
+        self.assertIn("Today before 7:00 PM: add Kartye, drop Nazar (+2.1). Adin Hill is not starting today "
+                      "(Carter Hart is in net).", m["body"])
+        self.assertEqual(m["fix"], ["Adin Hill is not starting today (Carter Hart is in net)."])
+        now, s = site()
+        s["alerts"] = [{"k": "warn", "t": "Start A (has a game today) in place of B (no game)."}]
+        self.assertIn("\nToday before 7:00 PM: Start A (has a game today) in place of B (no game).\n",
+                      self.morning(now, s)["body"])
 
     def test_only_counting_players(self):
         now, s = site()
@@ -130,41 +144,75 @@ class SendsAt11(unittest.TestCase):
 
     def test_waits_for_11_then_sends_once(self):
         self.keep()
-        self.assertFalse(self.S.daily_send(None, early_ok=False, now=self.at(9, 5)))
-        self.assertTrue(self.S.daily_send(None, early_ok=False, now=self.at(11, 0)))
-        self.assertFalse(self.S.daily_send(None, early_ok=False, now=self.at(11, 1)))   # once a day
+        self.assertFalse(self.S.daily_send(None, now=self.at(9, 5)))
+        self.assertTrue(self.S.daily_send(None, now=self.at(11, 0)))
+        self.assertFalse(self.S.daily_send(None, now=self.at(11, 1)))   # once a day
         self.assertEqual(self.sent, ["Up 1"])
         sent = json.loads((self.tmp / "daily_send.json").read_text())
         self.assertNotIn("day", sent)
 
     def test_early_game_moves_it_up(self):
         self.keep(lock_h=12)                                 # 12 PM puck drop: due at 10:30
-        self.assertFalse(self.S.daily_send(None, early_ok=False, now=self.at(10, 29)))
-        self.assertTrue(self.S.daily_send(None, early_ok=False, now=self.at(10, 30)))
+        self.assertFalse(self.S.daily_send(None, now=self.at(10, 29)))
+        self.assertTrue(self.S.daily_send(None, now=self.at(10, 30)))
 
-    def test_pre_game_build_sends_it_instead_of_a_reminder(self):
+    def test_a_pre_game_build_never_sends_it_early(self):
+        # user, 2026-12-18: picked 11 AM, got the update at 9:20 with the 1 PM game's pre-game build
         self.keep(lock_h=13)
-        self.assertTrue(self.S.daily_send(None, now=self.at(9, 0)))
+        self.assertFalse(self.S.daily_send(None, now=self.at(9, 3)))
+        self.assertFalse(self.S.alerts_open(None, self.at(9, 3)))
+        self.assertTrue(self.S.daily_send(None, now=self.at(11, 0)))
+        self.assertTrue(self.S.alerts_open(None, self.at(11, 0)))
+
+    def test_move_reminder_waits_for_the_update(self):
+        self.keep(lock_h=13)
+        rem = self.tmp / "rem.json"
+        rem.write_text(json.dumps({"title": "Add Hartman", "body": "b"}))
+        self.assertFalse(self.S.move_reminder(rem, now=self.at(9, 3)))      # the 11 AM update carries the moves
+        self.assertFalse(self.S.move_reminder(rem, now=self.at(9, 40)))     # and it stays down for the day
+        self.assertEqual(self.sent, [])
+
+    def test_move_reminder_after_the_update(self):
+        self.keep(lock_h=19)                                 # 7 PM game: update at 11, reminder with the 3 PM build
+        self.assertTrue(self.S.daily_send(None, now=self.at(11, 0)))
+        self.S.ST["morning_at"] -= 4 * 3600
+        rem = self.tmp / "rem.json"
+        rem.write_text(json.dumps({"title": "Add Hartman", "body": "b"}))
+        self.assertTrue(self.S.move_reminder(rem, now=self.at(15, 0)))
+        self.assertEqual(self.sent, ["Up 1", "Add Hartman"])
+
+    def test_lineup_fix_rides_in_the_update(self):
+        et = D.et_zone()
+        work = self.tmp / "work"
+        work.mkdir(exist_ok=True)
+        lock = int(datetime(2026, 12, 17, 13, 0, tzinfo=et).timestamp() * 1000)
+        (work / "notify_payload.json").write_text(json.dumps({"title": "Up 1", "body": "b", "day": "2026-12-17",
+                                                              "lock": lock, "fix": ["k1"]}))
+        self.S.daily_keep(work)
+        self.assertTrue(self.S.daily_send(None, now=self.at(11, 0)))
+        self.assertNotIn("fix", json.loads((self.tmp / "daily_send.json").read_text()))
+        seen = json.loads((self.S.tdir(None) / "alerts_seen.json").read_text())
+        self.assertEqual(seen["lineup"], {"date": "2026-12-17", "keys": ["k1"]})
 
     def test_not_yesterdays_and_not_at_night(self):
         self.keep()
         nxt = datetime(2026, 12, 18, 11, 0, tzinfo=D.et_zone())
-        self.assertFalse(self.S.daily_send(None, early_ok=False, now=nxt))
-        self.assertFalse(self.S.daily_send(None, early_ok=False, now=self.at(18, 30)))
+        self.assertFalse(self.S.daily_send(None, now=nxt))
+        self.assertFalse(self.S.daily_send(None, now=self.at(18, 30)))
 
     def test_hour_picked_in_settings(self):
         # Settings > Alerts > Daily update (user, 2026-12-16): the push waits for the chosen hour instead of 11 AM
         (self.tmp / "alert_prefs.json").write_text(json.dumps({"hour": 9}))
         self.assertEqual(self.S.alert_prefs()["hour"], 9)
         self.keep()
-        self.assertFalse(self.S.daily_send(None, early_ok=False, now=self.at(8, 59)))
-        self.assertTrue(self.S.daily_send(None, early_ok=False, now=self.at(9, 0)))
+        self.assertFalse(self.S.daily_send(None, now=self.at(8, 59)))
+        self.assertTrue(self.S.daily_send(None, now=self.at(9, 0)))
 
     def test_late_hour_still_comes_before_an_early_game(self):
         (self.tmp / "alert_prefs.json").write_text(json.dumps({"hour": 14}))
         self.keep(lock_h=13)                                 # 1 PM puck drop: due at 11:30, not 2 PM
-        self.assertFalse(self.S.daily_send(None, early_ok=False, now=self.at(11, 29)))
-        self.assertTrue(self.S.daily_send(None, early_ok=False, now=self.at(11, 30)))
+        self.assertFalse(self.S.daily_send(None, now=self.at(11, 29)))
+        self.assertTrue(self.S.daily_send(None, now=self.at(11, 30)))
 
     def test_bad_hour_falls_back_to_11(self):
         (self.tmp / "alert_prefs.json").write_text(json.dumps({"hour": 3}))

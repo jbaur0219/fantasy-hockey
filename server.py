@@ -467,6 +467,22 @@ def subs_for(team=None):
     return [s for s in load_subs() if sees(users.get(s.get("user"))) == team]
 
 
+APPLE_WEB_PUSH = "https://web.push.apple.com/"
+
+
+def one_per_phone(subs):
+    """Each alert arrives once per phone (user, 2026-12-18: the 11 AM update and a line promotion came twice, once from
+    the Ryft app and once "from Ryft", the old Home Screen web app still linked on the same iPhone). Once a person has
+    the iPhone app linked, their Apple web-push links stand down: the app is the phone. Phones linked before sign-in
+    (no user) go to the owner's alerts, so they stand down when the owner has the app. Other browsers (Chrome,
+    Android) keep their alerts."""
+    app_users = {s.get("user") for s in subs if s.get("apns")}
+    if not app_users:
+        return subs
+    return [s for s in subs if s.get("apns") or not str(s.get("endpoint", "")).startswith(APPLE_WEB_PUSH)
+            or (s.get("user") not in app_users and s.get("user") is not None)]
+
+
 def push_to(subs, payload, kind="alert"):
     """Send to these phones now. Phones whose alert link the phone maker says is gone are forgotten (the app links the
     phone again by itself next time it opens). Returns the per-phone results."""
@@ -475,6 +491,7 @@ def push_to(subs, payload, kind="alert"):
         return []
     import notify as N
     import apns
+    subs = one_per_phone(subs)
     web, app = [s for s in subs if not s.get("apns")], [s for s in subs if s.get("apns")]
     res = []
     try:
@@ -697,7 +714,33 @@ SWING = 0.15                 # win chance has to move this much (15 points) sinc
 SWING_MAX_PER_DAY = 3
 
 
-PROMO_HOURS = (9, 22)        # line-promotion pushes only go out 9 AM to 10 PM Eastern
+PROMO_HOURS = (9, 22)        # line-promotion pushes only go out 9 AM to 10 PM Eastern, and never before the daily update
+TIERS = ("top line", "second line", "third line", "fourth line", "top pair", "second pair", "third pair")
+
+
+def promo_move(old, x):
+    """What changed, said once (user, 2026-12-18: "is now on the top pair and first power-play unit, up from the top
+    pair and second power-play unit" read like nothing moved). Names only the step up and what stayed:
+    "moves up to the first power-play unit and stays on the top pair", "moves up from the third line to the second
+    line and first power-play unit". old: the last build's [top, role, tier, power-play unit]."""
+    otier, opp = (old[2], old[3]) if len(old) >= 4 else (None, None)
+    tier, pp = x.get("tier"), x.get("pp")
+    if len(old) < 4 or (tier is None and pp is None):            # roles saved before tiers were kept
+        was = old[1] if len(old) > 1 else None
+        return f"is now on the {x['role']}" + (f", up from the {was}" if was and was not in ("no line role", x["role"])
+                                               else "")
+    rank = lambda t: TIERS.index(t) if t in TIERS else 99
+    line_up = bool(tier) and rank(tier) < rank(otier)
+    pp_up = pp == 1 and opp != 1
+    if line_up and pp_up:
+        return f"moves up {'from the ' + otier + ' ' if otier else ''}to the {tier} and first power-play unit"
+    if pp_up:
+        stay = f" and stays on the {tier}" if tier and tier == otier else (f", on the {tier}" if tier else "")
+        return f"moves up {'from the second ' if opp == 2 else ''}to the first power-play unit{stay}"
+    if line_up:
+        return (f"moves up {'from the ' + otier + ' ' if otier else ''}to the {tier}"
+                + (" and stays on the first power-play unit" if pp == 1 else ""))
+    return f"is now on the {x['role']}"
 PROMO_AGAIN_DAYS = 21        # the same player is never pushed twice within three weeks
 ALERT_PREFS = "alert_prefs.json"
 
@@ -713,7 +756,7 @@ def alert_prefs(team=None):
     return {"promo": st.get("promo", True) is not False, "hour": hr if hr in DAILY_HOURS else DAILY_HOUR}
 
 
-def promo_alert(pr, seen, team=None):
+def promo_alert(pr, seen, team=None, quiet=False):
     """One push when a good free agent moves up to a top-six line or the first power-play unit (user, 2026-12-11).
     Written as discovery, not an order: who he is, his new role and why he's interesting, and the call stays yours
     (Jack: the game plan "takes out alot of the wonder about adding free agents"). Rare by design: a role change is
@@ -724,8 +767,8 @@ def promo_alert(pr, seen, team=None):
     if not pr or not isinstance(pr.get("fa"), dict):
         return
     now = et_now()
-    if not PROMO_HOURS[0] <= now.hour < PROMO_HOURS[1]:
-        return                                                   # leave the old roles: a night promotion is sent at 9 AM
+    if quiet or not PROMO_HOURS[0] <= now.hour < PROMO_HOURS[1]:
+        return                                   # leave the old roles: a night promotion goes out after the daily update
     today = now.strftime("%Y-%m-%d")
     base, sent = seen.get("roles"), {}
     for pid, d in (seen.get("promo_sent") or {}).items():              # forget pushes older than three weeks
@@ -740,19 +783,16 @@ def promo_alert(pr, seen, team=None):
               and x.get("ok") and not x.get("plan") and pid not in sent]
         if up:
             pid, x = max(up, key=lambda kv: kv[1].get("out") or 0)
-            was = base[pid][1]
             facts = ["He's a free agent in your league"]
             if x.get("own") is not None:
                 facts.append(f"rostered in {x['own']:.0f}% of leagues")
             if x.get("g7"):
                 facts.append(f"{x['g7']} game{'s' if x['g7'] != 1 else ''} in the next 7 days")
-            alert(f"{x['n']} moves up",
-                  f"{x['n']} ({x['tm']}, {x['pos']}) is now on the {x['role']}"
-                  + (f", up from the {was}" if was and was != "no line role" else "") + ". "
+            alert(f"{x['n']} moves up", f"{x['n']} ({x['tm']}, {x['pos']}) {promo_move(base[pid], x)}. "
                   + ", ".join(facts) + ". Worth a look?", "fh-promo", team)
             sent[pid] = today
             seen["promo_day"] = today
-    seen["roles"] = {pid: [bool(x.get("top")), x.get("role")] for pid, x in fa.items()}
+    seen["roles"] = {pid: [bool(x.get("top")), x.get("role"), x.get("tier"), x.get("pp")] for pid, x in fa.items()}
     seen["promo_sent"] = sent
 
 
@@ -775,27 +815,49 @@ def daily_keep(work, team=None):
         log(f"daily push not kept: {type(e).__name__}: {e}")
 
 
-def daily_due(pl, now, early_ok=False, hour=None):
+def daily_due(pl, now, hour=None):
     """Is this morning text due now? It must be today's; due at the team's chosen hour (DAILY_HOUR unless changed in
-    Settings), or DAILY_LEAD_MIN before an earlier first puck; never after DAILY_LAST_HOUR. early_ok: a pre-game build
-    asks whether it's owed at all today."""
+    Settings), or DAILY_LEAD_MIN before an earlier first puck; never after DAILY_LAST_HOUR."""
     if not isinstance(pl, dict) or pl.get("day") != now.strftime("%Y-%m-%d") or now.hour >= DAILY_LAST_HOUR:
         return False
-    if early_ok:
-        return True
+    return now >= daily_at(pl, now, hour)
+
+
+def daily_at(pl, now, hour=None):
+    """When today's daily update is due: the hour picked in Settings, or DAILY_LEAD_MIN before an earlier first puck."""
     due = now.replace(hour=DAILY_HOUR if hour is None else hour, minute=0, second=0, microsecond=0)
-    if pl.get("lock"):
+    if isinstance(pl, dict) and pl.get("day") == now.strftime("%Y-%m-%d") and pl.get("lock"):
         due = min(due, datetime.fromtimestamp(pl["lock"] / 1000 - DAILY_LEAD_MIN * 60, now.tzinfo))
-    return now >= due
+    return due
 
 
-def daily_send(team, early_ok=True, now=None):
-    """Send a team's morning push if it is due and hasn't gone out today. True when it went out (or was due and
-    alerts are off). Called every tick (daily_tick) and by the pre-game build, which sends it early instead of a
-    separate move reminder, so an early-game day still gets one push."""
+def daily_went(team=None, now=None):
+    """Has today's daily update gone out to this team?"""
+    now = now or et_now()
+    return (read_json(DATA / DAILY_SENT, {}) or {}).get("owner" if team is None else tkey(team)) == now.strftime("%Y-%m-%d")
+
+
+def alerts_open(team=None, now=None):
+    """Ryft stays quiet until your daily update (user, 2026-12-18: "I am signed up for notifications at 11am. But got all
+    these at like 9:20"). Nothing that can wait goes out before it: the update itself, lineup fixes (they ride in it),
+    line promotions, move reminders and playoff-trade pushes. Open once today's update has gone out or its time has
+    passed (the hour picked in Settings, or 90 minutes before an earlier first puck). Injury news is the one exception:
+    it can change what you do before puck drop, so it goes out as fast as ESPN has it."""
+    now = now or et_now()
+    if daily_went(team, now):
+        return True
+    rec = read_json(tdir(team) / DAILY_FILE)
+    return now >= daily_at(rec.get("p") if isinstance(rec, dict) else None, now, alert_prefs(team)["hour"])
+
+
+def daily_send(team, now=None):
+    """Send a team's daily update if it is due and hasn't gone out today. True when it went out (or was due and
+    alerts are off). Called every tick (daily_tick). It goes out at the time picked in Settings, never earlier because
+    a build happened to run (user, 2026-12-18: picked 11 AM, got it at 9:20 with the 1 PM game's pre-game build); only
+    an earlier first puck moves it up, to 90 minutes before. Today's lineup fixes ride in it ("fix")."""
     now = now or et_now()
     rec = read_json(tdir(team) / DAILY_FILE)
-    if not isinstance(rec, dict) or not daily_due(rec.get("p"), now, early_ok, alert_prefs(team)["hour"]):
+    if not isinstance(rec, dict) or not daily_due(rec.get("p"), now, alert_prefs(team)["hour"]):
         return False
     sent_f = DATA / DAILY_SENT
     sent = read_json(sent_f, {}) or {}
@@ -806,8 +868,16 @@ def daily_send(team, early_ok=True, now=None):
     sent[key] = today
     write_atomic(sent_f, json.dumps(sent))
     f = tdir(team) / "daily_send.json"
-    write_atomic(f, json.dumps({k: v for k, v in rec["p"].items() if k not in ("day", "lock")}))
+    write_atomic(f, json.dumps({k: v for k, v in rec["p"].items() if k not in ("day", "lock", "fix")}))
     notify(f, team)
+    fix = rec["p"].get("fix") or []
+    if fix:                                       # the lineup fixes rode in the update: no separate "Fix your lineup"
+        seen_f = tdir(team) / "alerts_seen.json"
+        seen = read_json(seen_f) or {}
+        old = seen.get("lineup") or {}
+        keys = set(old.get("keys", [])) if old.get("date") == today else set()
+        seen["lineup"] = {"date": today, "keys": sorted(keys | set(fix))}
+        write_atomic(seen_f, json.dumps(seen))
     if team is None:
         ST["morning_at"] = time.time()            # the pre-game reminder skips a push this recent
     log(f"daily push sent{'' if team is None else ' for team ' + str(team)}: {rec['p'].get('title')}")
@@ -854,7 +924,7 @@ def daily_tick():
     for t in teams:
         if t is not None or (DATA / DAILY_FILE).exists():
             try:
-                daily_send(t, early_ok=False, now=now)
+                daily_send(t, now=now)
             except Exception as e:
                 log(f"daily push check failed for {'owner' if t is None else 'team ' + str(t)}: {type(e).__name__}: {e}")
     today = now.strftime("%Y-%m-%d")
@@ -878,8 +948,9 @@ def extra_alerts_for(work, team=None):
         seen_f = tdir(team) / "alerts_seen.json"
         seen = read_json(seen_f) or {}
         today = et_now().strftime("%Y-%m-%d")
+        quiet = not alerts_open(team)                             # before your daily update: only what can't wait
         lu = st.get("lineup")
-        if lu and lu.get("date") == today:
+        if lu and lu.get("date") == today and not quiet:
             old = seen.get("lineup") or {}
             keys = set(old.get("keys", [])) if old.get("date") == today else set()
             new = [i for i in lu["items"] if i["key"] not in keys]
@@ -906,9 +977,9 @@ def extra_alerts_for(work, team=None):
         if la and et_now().hour >= 17 and seen.get("lookahead") != la["mp"]:
             alert(la["title"], la["body"], "fh-lookahead", team)
             seen["lookahead"] = la["mp"]
-        promo_alert(st.get("promo"), seen, team)
+        promo_alert(st.get("promo"), seen, team, quiet)
         po = st.get("playoffs")                                   # playoff trades: Feb 1 and the deadline's eve
-        if po and et_now().hour >= 10 and po["key"] not in (seen.get("playoffs") or []):
+        if po and not quiet and et_now().hour >= 10 and po["key"] not in (seen.get("playoffs") or []):
             alert(po["title"], po["body"], "fh-playoffs", team)
             seen["playoffs"] = (seen.get("playoffs") or []) + [po["key"]]
         write_atomic(seen_f, json.dumps(seen))
@@ -1022,20 +1093,34 @@ def do_build(reason, keep):
         log(f"shell update after build failed: {e}")
     if reason.startswith("morning"):
         threading.Thread(target=selfcheck_now, daemon=True).start()
-    daily_keep(work)                              # the morning push waits for 11 AM (daily_tick), freshest text wins
-    if reason.startswith("pre-game") and daily_send(None):
-        pass                                      # an early first puck: the daily push goes now and covers the moves
-    elif reason.startswith("pre-game") and keep_reminder.exists():
-        day = et_now().date()
-        # once a day, a few hours before puck drop, only for moves still not made (made moves drop off the plan);
-        # skipped when the morning alert went out in the last 90 minutes (early games: it would say the same thing)
-        if ST["reminded_day"] != day and time.time() - ST["morning_at"] > 90 * 60:
-            ST["reminded_day"] = day
-            notify(keep_reminder)
-            log("move reminder sent")
+    daily_keep(work)                              # the daily update waits for its hour (daily_tick), freshest text wins
+    if reason.startswith("pre-game") and keep_reminder.exists():
+        move_reminder(keep_reminder)
     autopilot_now(reason)
     pickups_now(reason)
     queue_teams(reason)                           # friends' teams build in their own line (team_loop), after this
+    return True
+
+
+def move_reminder(path, team=None, now=None):
+    """The pre-game reminder: once a day, a few hours before puck drop, only for moves still not made (made moves drop
+    off the plan). Never before the daily update (user, 2026-12-18: everything came at 9:20 though he picked 11 AM):
+    the update is still to come before puck drop and names the same moves, so the reminder stands down for the day.
+    Skipped too when the update went out in the last 90 minutes (it would say the same thing). True when sent."""
+    now = now or et_now()
+    day = now.date()
+    done = ST["team_reminded"] if team is not None else None
+    if (done.get(team) if done is not None else ST["reminded_day"]) == day:
+        return False
+    mark = (lambda: done.__setitem__(team, day)) if done is not None else (lambda: ST.__setitem__("reminded_day", day))
+    if not alerts_open(team, now):
+        mark()                                    # the daily update will carry these moves
+        return False
+    if team is None and daily_went(None, now) and time.time() - ST["morning_at"] <= 90 * 60:
+        return False
+    mark()
+    notify(path, team)
+    log("move reminder sent" + ("" if team is None else f" for team {team}"))
     return True
 
 
@@ -1255,13 +1340,8 @@ def do_team_build(team, reason, snapshot, ref=None, login=None):
     injury_alerts_for(work, team)
     extra_alerts_for(work, team)
     daily_keep(work, team)
-    if reason.startswith("pre-game") and daily_send(team):
-        pass
-    elif reason.startswith("pre-game") and (work / "reminder_payload.json").exists():
-        day = et_now().date()
-        if ST["team_reminded"].get(team) != day:
-            ST["team_reminded"][team] = day
-            notify(work / "reminder_payload.json", team)
+    if reason.startswith("pre-game") and (work / "reminder_payload.json").exists():
+        move_reminder(work / "reminder_payload.json", team)
     log(f"team {team} published in {time.time() - t0:.0f}s ({why})")
     autopilot_now(reason, team)
     pickups_now(reason, team)
