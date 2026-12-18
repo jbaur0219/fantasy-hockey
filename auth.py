@@ -649,6 +649,7 @@ t.textContent=x==='in'?(seen()?'Welcome back':'Sign in to Ryft'):(x==='new'?'Wel
 s.textContent=x==='in'?'Sign in to your account.':(x==='code'?'Enter your invite code, then make your account.'
   :'Your fantasy hockey assistant. Make your account, then connect your league.');
 gt.textContent=su?'Create Account':'Sign In';
+var il=document.querySelector('label[for=in]');if(il)il.textContent=su?'Email':'Email or username';
 sw.textContent=su?'I already have an account':(open?'New here? Create an account':'Have an invite code?');
 f.pw.autocomplete=su?'new-password':'current-password';
 if(focus)(x==='code'?f.code:(su?f.first:f.name)).focus();}
