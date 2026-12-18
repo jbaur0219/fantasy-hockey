@@ -5177,12 +5177,15 @@ function bfShown(){return bfItems().length&&(BF.open||!bfSeen());}
 function bfHtml(){
   var I=bfItems();if(!I.length||!bfShown())return '';
   var at=D.brief.at?'As of '+etTime(D.brief.at):'';
-  var h='<div class="sec bf"><div class="rr bf-c"><div class="rr-h"><span class="rr-ic">'+RR_IC+'</span><span>Your brief</span>'+(at?'<em>'+esc(at)+'</em>':'')+'</div>';
+  var h='<div class="sec bf"><div class="rr bf-c"><div class="rr-h"><span class="rr-ic">'+RR_IC+'</span><span>Your brief</span></div>';
   I.forEach(function(x,i){
     var b=esc(x.b);
     if(x.id&&ALL[x.id])b=b.replace(esc(ALL[x.id].n),'<a class="pl" data-noav="1" data-id="'+x.id+'">'+esc(ALL[x.id].n)+'</a>');
     h+='<div class="rr-l bf-l"><span class="bf-n bf-'+esc(x.k)+'">'+(i+1)+'</span><div><b>'+b+'</b>'+(x.t?'<span>'+esc(x.t)+'</span>':'')+'</div></div>';});
-  h+='<div class="bf-ft"><button type="button" class="bf-ok" data-bfok="1">Got it</button></div>';
+  /* the foot is one row, like the rows above it (user, 2026-12-18: a lone "Got it" left "lotta dead space"): when it was
+     written on the left, Got it on the right */
+  h+='<div class="bf-ft"><span class="bf-at">'+esc(at)+'</span><button type="button" class="bf-ok" data-bfok="1">'
+    +'<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 12.5l4.5 4.5L19 7"/></svg>Got it</button></div>';
   return h+'</div></div>';
 }
 function bfDismiss(btn){
