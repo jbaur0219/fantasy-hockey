@@ -2176,7 +2176,7 @@ function wiPicker(kind){
 function whatifHtml(){
   var W=(D.streams&&D.streams.whatif)||null;
   if(!W)return '';
-  var h='<div class="card"><h2>Try a swap</h2><div class="muted">Search or pick a free agent and one of your players. It re-scores your best daily lineup for the rest of the week with and without the swap. Players your plan suggests are listed first. Injured free agents are not listed.</div>';
+  var h='<div class="card"><h2>Try a swap</h2><div class="muted">Search or pick a free agent and one of your players. It re-scores your best daily lineup for the rest of the week with and without the swap. Players your plan suggests are listed first. Injured free agents are not listed.</div>'+mvOutNote('swap');
   h+=wiPicker('drop')+wiPicker('add');
   h+='<div style="margin-top:10px"><label class="muted">Starting <select id="wiDay">'
     +W.days.map(function(x,i){if(LK.closed(i))return '';return '<option value="'+i+'"'+(i===Math.max(WI.day,LK.first())?' selected':'')+'>'+esc(x)+'</option>';}).join('')
@@ -2846,6 +2846,7 @@ function uiStreams(){
   if(sel!=='week'&&sel!=='goalies'&&open.indexOf(+sel)<0)sel=UI.st.sel='week';
   h+='<div class="stchips"><button type="button" class="chip-btn'+(sel==='week'?' on':'')+'" data-st="week">Week</button><button type="button" class="chip-btn'+(sel==='goalies'?' on':'')+'" data-st="goalies">Goalies</button>'
     +open.map(function(i){return '<button type="button" class="chip-btn'+(String(i)===String(sel)?' on':'')+'" data-st="'+i+'">'+esc(dayShort(S.days[i]))+'</button>';}).join('')+'</div>';
+  h+=mvOutNote('streams');
   if(!open.length){h+=emHero('clock','No streams left this week','Every game day has started. Next week\u2019s streams appear after the next update.','gy');uiPut('Streams',h,{v:'moves',s:'streams',c:0});return;}
   var inPlan={},top={};
   if(G&&G.moves)(lkPlan(G).moves||[]).forEach(function(m){inPlan[m.add.id]=1;});
@@ -2965,15 +2966,91 @@ function gpPendingRows(P){
   }).join('');
 }
 function gpLockTxt(i){var C=D.clock,l=C&&C.lock&&C.lock[i];return l?'Before '+etTime(l):'';}
+/* Ryft says what fits the moment, never one stock line (user, 2026-12-18, after using his last of 7 moves on a Friday
+   and still seeing "No move to make right now... Nothing available beats your lineup by enough to spend a move": "The app
+   needs to have better personalized tailored responses for all sorts of situations. Not just the same thing... Needs to
+   have that premium feel"; "less robotic and more situational. like explaining the simashev drop").
+   mvSit(P) reads the week (moves used, nights left, win chance, the move you just made, your help level) and returns the
+   one note for it: {k, t (bold line), s (one or two sentences, first person), c (small chips), o (one-line version for
+   Today's To do and the budget footer)}. Used by Game plan, Today's To do, Streams and Swap lab. Wording only. */
+var WKD=['Sunday','Monday','Tuesday','Wednesday','Thursday','Friday','Saturday'];
+function mvReset(){var C=D.clock,d=C&&C.dates&&C.dates[C.dates.length-1];if(!d)return '';
+  var t=new Date(d+'T12:00:00Z');t.setUTCDate(t.getUTCDate()+1);return WKD[t.getUTCDay()];}
+function mvJustAdded(){            /* the newest pickup on your roster today (ET), for "move 7 of 7 is in" */
+  var A=D.acq||{},td=etToday(),best=null;
+  (D.mine||[]).forEach(function(p){var a=A[p.id];if(!a||a[0]==='DRAFT'||a[0]==='TRADE'||!a[1])return;
+    var d;try{d=new Intl.DateTimeFormat('en-CA',{timeZone:'America/New_York',year:'numeric',month:'2-digit',day:'2-digit'}).format(new Date(a[1]));}catch(e){return;}
+    if(d===td&&(!best||a[1]>best.at))best={p:p,at:a[1]};});
+  return best;
+}
+function mvSit(P){
+  P=P||((typeof lkPlan==='function'&&D.gameplan)?lkPlan(D.gameplan):null);if(!P)return null;
+  var M=D.matchup||{},C=D.clock||{},WP=D.weekplan||{},mp=(D.gameplan&&D.gameplan.mp)||WP.mp;
+  var N=(M.cats||M.solo)?null:muNowMine(),pw=N&&N.pw!=null?N.pw:M.p_win,pc=pw!=null?Math.round(pw*100):null;
+  var nl=0;(C.labels||[]).forEach(function(x,i){if(!LK.closed(i))nl++;});
+  var lim=P.limit||0,ml=P.moves_left,rs=mvReset(),lv=lvNow(),wk=mp?'Week '+mp:'This week',ch=[];
+  var nlT=nl===1?'Tonight is the last night':nl+' nights left',
+      watch=lv==='scout'?'Lineup and goalie news stay on Today each night.':lv==='auto'?'Autopilot keeps your lineup set each night.':'I\u2019ll flag lineup and goalie calls each night.';
+  /* moves from your plan that you made this week, and what they were worth */
+  var dn=(WP.done||[]),dg=dn.reduce(function(s,m){return s+(m.gain||0);},0);
+  if(D.gameplan&&D.gameplan.no_matchup)
+    return {k:'bye',t:'No matchup this week',s:'You\u2019re off this week, so a pickup wouldn\u2019t score for you. I\u2019ll have a plan ready when your next matchup starts.',c:[],o:'No matchup this week'};
+  if(M.over||(N&&N.over)){
+    var me=N?N.me:M.me_now,op=N?N.opp:M.opp_now,sc=me!=null&&op!=null?f(me,1)+' to '+f(op,1):'',nx=rs?rs:'next week';
+    var pv=WP.preview&&WP.preview.now?' Your leftover moves can set up next week: see Next week preview.':'';
+    if(me>op)return {k:'won',t:wk+' is yours',s:(sc?'Won '+sc+'. ':'')+'Enjoy it. Moves reset '+nx+', and I\u2019ll have the new plan ready.'+pv,c:[],o:'Week won. Moves reset '+nx};
+    if(me<op)return {k:'lost',t:wk+' is done',s:(sc?'Lost '+sc+'. ':'')+'Clean slate '+nx+', and I\u2019ll have the new plan ready.'+pv,c:[],o:'Week done. Fresh start '+nx};
+    return {k:'tie',t:wk+' ended in a tie',s:(sc?sc+'. ':'')+'Moves reset '+nx+', and I\u2019ll have the new plan ready.'+pv,c:[],o:'Week done. Moves reset '+nx};
+  }
+  if(P.unlimited)return null;
+  var mood=pw==null?'':pw>=0.85?'You\u2019re '+pc+'% to win, so this roster should carry it home.':pw>=0.6?'You\u2019re '+pc+'% to win. The roster\u2019s set, so it comes down to who plays.'
+    :pw>0.4?'It\u2019s a coin flip at '+pc+'%, so every lineup call from here matters.':'You\u2019re '+pc+'% to win, so it\u2019s on the lineup now. Every start counts.';
+  if(nl)ch.push(nlT);
+  function wc(o){if(pc!=null&&!/%/.test(o.s))o.c.unshift(pc+'% to win');return o;}   /* the chance as a chip only when the note doesn't say it */
+  if(ml===0){
+    if(P.season_left===0)return {k:'season',t:'No moves left for the season',s:'Your league\u2019s season limit is used up, so it\u2019s lineups from here. '+watch,c:ch,o:'No moves left for the season'};
+    var jn=mvJustAdded();
+    if(dn.length&&dg>0.05)ch.unshift('+'+f(dg,1)+' pts from your moves');
+    return {k:'out',t:jn?'Move '+lim+' of '+lim+' is in':'All '+lim+' moves are in',
+      s:(jn?lastName(jn.p.n)+' was your last pickup. ':'')+(mood?mood+' ':'')+watch,
+      c:ch,tt:jn?'Move '+lim+' of '+lim+' is in':'All '+lim+' moves are in',o:pc!=null?pc+'% to win, '+(nl===1?'tonight is the last night':nl+' nights left'):'Your roster is set for the week'};
+  }
+  var bar=nl<=3?'half a point':'a full point';
+  if(ml===1)return wc({k:'last',t:'Holding your last move',s:'Nothing available beats your lineup by '+bar+'. An injury or a goalie change is worth more than forcing it now, so I\u2019m saving it.',c:ch,o:'Holding your last move'});
+  if(nl&&nl<=2)return wc({k:'late',t:'Your lineup is the best play',s:'Unused moves don\u2019t carry over, but with '+(nl===1?'one night':'two nights')+' left nobody available tops who you have, even by half a point. If a late scratch opens a spot, I\u2019ll flag a pickup.',c:ch,o:'Your lineup beats every pickup'});
+  if(pw!=null&&pw>=0.85)return {k:'ahead',t:'No need to force it',s:'You\u2019re '+pc+'% to win and nobody available beats your lineup by '+bar+'. Your '+ml+' moves stay ready for injuries and goalie news.',c:ch,o:'Ahead, and no pickup beats your lineup'};
+  if(pw!=null&&pw<0.35)return {k:'behind',t:'Nothing swings it yet',s:'You\u2019re '+pc+'% to win, so I\u2019m after a move that changes that. Nobody available beats your lineup by '+bar+' yet. I\u2019m watching lines, injuries and goalies for one that does.',c:ch,o:'No pickup swings it yet'};
+  return wc({k:'hold',t:'Your lineup is the best play',s:'Nobody available beats it by '+bar+' this week. Your '+ml+' moves stay ready for when lines, injuries or goalie news change that.',c:ch,o:'Your lineup beats every pickup right now'});
+}
+/* the note as a card: Ryft's mark, a bold line, what it means for you, and a few quiet facts */
+/* Streams and Swap lab when the week's moves are used up: one small note on top, so a list of pickups you can't make
+   doesn't read like advice */
+function mvOutNote(w){
+  var P=(typeof lkPlan==='function'&&D.gameplan)?lkPlan(D.gameplan):null,M=D.matchup||{};
+  if(!P||P.unlimited||P.moves_left!==0||M.over||(D.gameplan&&D.gameplan.no_matchup))return '';
+  var rs=mvReset(),sn=P.season_left===0;
+  return rnHtml({k:'out',t:sn?'No moves left for the season':'Out of moves until '+(rs||'next week'),
+    s:sn?'Nothing here can be added. It\u2019s here so you can see who\u2019s hot.'
+      :w==='swap'?'A swap can\u2019t be made until then, but you can still see what one would be worth.'
+      :'Nothing here can be added this week. Use it to scout who\u2019s heating up; I\u2019ll have next week\u2019s picks ready '+(rs||'when it starts')+'.'},'rn-sm');
+}
+function rnHtml(S,cls){
+  if(!S)return '';
+  return '<div class="rn rn-'+S.k+(cls?' '+cls:'')+'"><div class="rr-h"><span class="rr-ic">'+RR_IC+'</span><span>Ryft</span></div><b class="rn-t">'+esc(S.t)+'</b><p class="rn-s">'+esc(S.s)+'</p>'
+    +(S.c&&S.c.length?'<div class="rn-c">'+S.c.map(function(x){return '<i>'+esc(x)+'</i>';}).join('')+'</div>':'')+'</div>';
+}
+/* the footer under the move dots: "3 of 7 moves left this week", "Last move left this week", "All 7 used · resets Monday" */
+function mvLeftTxt(ml,lim){if(ml===0){var rs=mvReset();return 'All '+lim+' used'+(rs?' \u00b7 moves reset '+rs:' this week');}
+  return ml===1?'Last move left this week':ml+' of '+lim+' moves left this week';}
 function gpBudget(P){
   if(P.unlimited)return '<div class="sec-f">Your league has no weekly move limit.</div>';
   var lim=P.limit,ml=P.moves_left,n=P.moves.length,res=Math.max(0,ml-n),dots='',note=[];
   if(lim>0&&lim<=14)for(var i=0;i<lim;i++)dots+='<i class="'+(i<lim-ml?'u':'')+'"></i>';
-  if(res&&ml)note.push('More show up here as soon as they\u2019re worth it.');
+  if(res&&ml&&n)note.push('More show up here as soon as they\u2019re worth it.');
   if(P.limit_known===false)note.push('Your league’s move limit couldn’t be read, so this assumes '+lim+'.');
   if(P.used_known===false)note.push(pfN()+' didn’t say how many you have used, so this assumes none yet.');
   if(P.season_left!=null&&P.season_left<=ml)note.push(P.season_left+' left for the season.');
-  return '<div class="sec-f gp-bud">'+(dots?'<span class="mdots">'+dots+'</span>':'')+'<span>'+ml+' of '+lim+' moves left this week'+(note.length?'<br><span class="gp-bn">'+esc(note.join(' '))+'</span>':'')+'</span></div>';
+  return '<div class="sec-f gp-bud">'+(dots?'<span class="mdots">'+dots+'</span>':'')+'<span>'+mvLeftTxt(ml,lim)+(note.length?'<br><span class="gp-bn">'+esc(note.join(' '))+'</span>':'')+'</span></div>';
 }
 function uiGamePlan(){
   var P=(typeof lkPlan==='function'&&D.gameplan)?lkPlan(D.gameplan):null,S=D.streams,WP=D.weekplan||{},C=D.clock;
@@ -3006,9 +3083,9 @@ function uiGamePlan(){
     h+='<div class="gp-day"><div class="gp-dh"><span>'+esc(lbl)+'</span>'+(lt?'<span class="sec-r">'+SF.clock+esc(lt)+'</span>':'')+'</div><div class="grp">'
       +cl.map(gpClaimRow).join('')+mv.map(function(m){return gpRow(m);}).join('')+'</div></div>';
   }
-  if(!any){
-    h+='<div class="grp gp-gap"><div class="row"><span class="ric ok">'+SF.check+'</span><div class="row-m"><div class="row-t">No move to make right now</div>'
-      +'<div class="row-s">'+(D.gameplan&&D.gameplan.no_matchup?'You have no matchup this week (a playoff bye, or your season is over), so nothing you add would score for you.':D.matchup&&D.matchup.over?'No NHL games are left this week, so nothing more can score.'+(D.weekplan&&D.weekplan.preview&&D.weekplan.preview.now?' Its leftover moves can set up next week: see Next week preview.':''):'Nothing available beats your lineup by enough to spend a move. The plan updates through the week as lines, injuries and goalie news change.')+'</div></div></div></div>';
+  if(!any){var SIT=mvSit(P);
+    h+=SIT?rnHtml(SIT):'<div class="grp gp-gap"><div class="row"><span class="ric ok">'+SF.check+'</span><div class="row-m"><div class="row-t">No move to make right now</div>'
+      +'<div class="row-s">Nothing available beats your lineup by enough to spend a move. The plan updates through the week as lines, injuries and goalie news change.</div></div></div></div>';
   }
   h+=gpBudget(P);
   var kh=keptHtml();if(kh)h+=kh;
@@ -3706,9 +3783,10 @@ function uiToday(){
     h+=ewAllBtn(ewk);
   }else{
     var nx=P?P.moves.filter(function(m){return m.t>fi;})[0]:null;
-    var setT=isToday&&TD.any(dk);   /* the list emptied because you did it (in ESPN or checked off): say so, the same card as tdAllDone */
-    h+='<button type="button" class="row'+(setT?' td-set':'')+'" data-go="moves/plan">'+(setT?'<span class="td-bd">'+KT_IC.ok+'</span>':'<span class="ric ok">'+SF.check+'</span>')+'<div class="row-m"><div class="row-t">'+(setT?'You\u2019re set for today':'Nothing to do '+(isToday?'today':'yet'))+'</div><div class="row-s">'
-      +(nx?'Next move: '+esc(dayShort(nx.day))+', add '+esc(nx.add.n)+' for '+esc(nx.drop.n):(D.gameplan&&D.gameplan.no_matchup?'No matchup this week':D.matchup&&D.matchup.over?'No NHL games left this week':'No move planned for the rest of this week'))+'</div></div><span class="rchev">'+SF.chev+'</span></button>';
+    var setT=isToday&&TD.any(dk);
+    var SIT=nx?null:mvSit(P);   /* the list emptied because you did it (in ESPN or checked off): say so, the same card as tdAllDone */
+    h+='<button type="button" class="row'+(setT?' td-set':'')+'" data-go="moves/plan">'+(setT?'<span class="td-bd">'+KT_IC.ok+'</span>':'<span class="ric ok">'+SF.check+'</span>')+'<div class="row-m"><div class="row-t">'+(setT?'You\u2019re set for today':(SIT&&!nx&&SIT.tt)||'Nothing to do '+(isToday?'today':'yet'))+'</div><div class="row-s">'
+      +(nx?'Next move: '+esc(dayShort(nx.day))+', add '+esc(nx.add.n)+' for '+esc(nx.drop.n):esc((SIT||{}).o||'No move planned for the rest of this week'))+'</div></div><span class="rchev">'+SF.chev+'</span></button>';
     /* no games left this week: its leftover moves can set up next week today (weekplan.next_week, "now" moves) */
     var PVn=D.matchup&&D.matchup.over&&D.weekplan&&D.weekplan.preview,nw=PVn?PVn.moves.filter(function(m){return m.now;}):[];
     if(nw.length&&!nx)h+='<button type="button" class="row" data-go="moves/plan"><span class="ric">'+SF.swap+'</span><div class="row-m"><div class="row-t">Use this week\u2019s leftover moves for next week</div><div class="row-s">'
@@ -3723,7 +3801,7 @@ function uiToday(){
   if(P&&P.moves_left!=null&&!P.unlimited){
     var lim=P.limit||0,ml=P.moves_left,dots='';
     if(lim>0&&lim<=14)for(var i=0;i<lim;i++)dots+='<i class="'+(i<lim-ml?'u':'')+'"></i>';
-    ft=(dots?'<span class="mdots">'+dots+'</span>':'')+'<span>'+ml+' of '+lim+' moves left this week</span>';
+    ft=(dots?'<span class="mdots">'+dots+'</span>':'')+'<span>'+mvLeftTxt(ml,lim)+'</span>';
   }
   if(ft)h+='<div class="sec-f">'+ft+'</div>';
   h+='</div>';

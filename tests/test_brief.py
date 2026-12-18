@@ -40,3 +40,21 @@ def test_player_due_back_beats_luck():
     assert news["b"].startswith("Thomas is due back") and news["imp"] is True
     news = [x for x in BR.brief(_sd(mine=me[1:]), NOW)["items"] if x["k"] == "news"][0]
     assert "running hot" in news["b"] and not news.get("imp")
+
+
+def test_out_of_moves_changes_the_words():
+    """User, 2026-12-18, after his last of 7 moves: replies should fit the situation, not one stock line. Out of moves,
+    the free agent is one to remember for when moves reset, and no line says moves can close the gap."""
+    fa = {"id": 9, "n": "Sam Rinzel", "grp": "D", "tm": "CHI", "ev": "D1", "ppu": 1, "tr": 3.0, "out": 1.6, "own": 10,
+          "inj": "ACTIVE"}
+    out = {"moves": [], "moves_left": 0, "limit": 7}
+    clock = {"dates": ["2026-12-18", "2026-12-19", "2026-12-20"]}
+    b = BR.brief(_sd(fas=[fa], gameplan=out, clock=clock), NOW)
+    look = [x for x in b["items"] if x["k"] == "look"][0]
+    assert "out of moves" in look["t"] and "for Monday" in look["t"] and "Your call" not in look["t"]
+    behind = _sd(gameplan=out, clock=clock, matchup={"me_now": 30.0, "opp_now": 40.0, "opp_id": 5, "opp_name": "Sam's Fellas",
+                                                      "days_left": 3}, sb={"games": [{"a": 1, "b": 5, "al": 10, "bl": 16}]})
+    wk = BR.brief(behind, NOW)["items"][0]
+    assert "Your moves are how" not in wk["t"] and "starting everyone who plays" in wk["t"]
+    left = BR.brief(_sd(fas=[fa], gameplan={"moves": [], "moves_left": 2, "limit": 7}), NOW)
+    assert [x for x in left["items"] if x["k"] == "look"][0]["t"].endswith("Your call.")
