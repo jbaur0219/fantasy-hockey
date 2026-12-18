@@ -52,8 +52,10 @@ var INJ_TXT={DAY_TO_DAY:['Day-to-day','DTD'],OUT:['Out','OUT'],INJURY_RESERVE:['
 function injLabel(s){if(INJ_TXT[s])return INJ_TXT[s][0];var t=String(s||'').replace(/_/g,' ').toLowerCase();return t.charAt(0).toUpperCase()+t.slice(1);}
 function injShort(s){return INJ_TXT[s]?INJ_TXT[s][1]:injLabel(s);}
 /* the one status chip for player rows (user, 2026-12-16: gray "IR · IR" was easy to miss): said once, red when he
-   can't play (IR / OUT / SUSP, or parked in an IR spot), amber for day-to-day. cls = the row's chip class */
-function injChip(p,cls){p=p||{};var q=(p.inj==null&&ALL[p.id])?ALL[p.id]:p,c=q.inj&&q.inj!=='ACTIVE'?q.inj:(q.slot==='IR'?'INJURY_RESERVE':'');
+   can't play (IR / OUT / SUSP), amber for day-to-day. It reads ESPN's injury status only, never the fantasy slot: a
+   healthy player a manager left in an IR spot is not injured (user, 2026-12-17: Sergachev tagged IR while playing).
+   cls = the row's chip class */
+function injChip(p,cls){p=p||{};var q=(p.inj==null&&ALL[p.id])?ALL[p.id]:p,c=q.inj&&q.inj!=='ACTIVE'?q.inj:'';
   return c?'<i class="'+(cls||'ij')+(c==='DAY_TO_DAY'?' dtd':'')+'">'+esc(injShort(c))+'</i>':'';}
 /* ESPN's expected return (p.ret "YYYY-MM-DD" or "season", injured players only). retDays: days from TODAY (New York)
    to the date; null when there is none. A date that has passed is stale, so it is shown nowhere but the player card. */
