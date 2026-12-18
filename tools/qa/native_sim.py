@@ -154,6 +154,30 @@ with sync_playwright() as pw:
     pg.goto(APPURL + "/")
     pg.wait_for_function("window.FH_UP===1", timeout=20000)
     step("reopen stays signed in", "login" not in pg.url)
+    # 4. Ryft Control (owner only) opens from Settings, from the server with the token, and Back returns to Settings
+    # (user, 2026-12-18: it turned black and froze in the TestFlight app)
+    pg.wait_for_timeout(600)
+    pg.click("#stbtn")
+    pg.wait_for_selector("#modal [data-go='/admin/control']", timeout=10000)
+    shot("3a-settings")
+    pg.click("#modal [data-go='/admin/control']")
+    try:
+        pg.wait_for_function("(function(){var f=document.getElementById('natpg');return f&&f.contentDocument&&"
+                             "f.contentDocument.querySelector('h1')&&/translateX\\(0/.test(f.style.transform);})()",
+                             timeout=10000)
+        pg.wait_for_timeout(600)
+        h1 = pg.evaluate("document.getElementById('natpg').contentDocument.querySelector('h1').textContent")
+        step("Ryft Control opens in the app from the server", h1 == "Ryft Control" and "login" not in pg.url, h1)
+    except Exception as e:
+        step("Ryft Control opens in the app from the server", False, str(e)[:120])
+    shot("3b-ryft-control")
+    pg.frame_locator("#natpg").locator(".pn-b").click()
+    pg.wait_for_timeout(700)
+    step("Back closes Ryft Control onto Settings, still open",
+         not pg.query_selector("#natpg") and bool(pg.query_selector("#modal [data-go='/admin/control']")))
+    shot("3c-back-to-settings")
+    pg.goto(APPURL + "/")
+    pg.wait_for_function("window.FH_UP===1", timeout=20000)
     # 5. newer app code on the server -> the app takes it without a new App Store build
     js = next(site.glob("app.*.js"))
     css = next(site.glob("app.*.css"))
