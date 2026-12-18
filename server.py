@@ -1859,7 +1859,11 @@ def autopilot_info(me, team=None):
         # (security review 2026-12-10, PR #46)
         return {"on": False, "can": can, "why": why, "connect": connect, "last": None}
     last = next((r for r in reversed(st["runs"]) if r.get("ok") or r.get("error")), None)
-    return {"on": st["on"] and ESPN_WRITES, "can": can, "why": why, "connect": connect, "last": last}
+    # what it did today, for the Autopilot help level's "Done for you" card on Today (2026-12-18)
+    import autopilot as AP
+    day = AP.et_date(time.time() * 1000)
+    today = [{"at": r.get("at"), "what": r.get("what")} for r in st["runs"] if r.get("day") == day and r.get("ok") and r.get("what")]
+    return {"on": st["on"] and ESPN_WRITES, "can": can, "why": why, "connect": connect, "last": last, "today": today}
 
 
 def autopilot_now(reason, team=None):

@@ -2810,3 +2810,21 @@ html.nu-on .wrap:not(.nu-w){background:transparent!important}
 .glc [data-gb]{transition:opacity .2s ease}
 .glc-sel .glc [data-gb]:not(.on){opacity:.32}
 .glc [data-gb].on .glc-v{font-weight:800}
+/* Help levels on Today (2026-12-18): Scout's Points by night chart and free-agent numbers */
+.lv-pc{display:flex;align-items:flex-end;gap:6px;height:112px;padding:14px 14px 0}
+.lv-d{flex:1;display:flex;flex-direction:column;align-items:center;gap:6px;height:100%}
+.lv-b{flex:1;width:100%;display:flex;justify-content:center;align-items:flex-end;gap:3px}
+.lv-b i{width:min(11px,38%);min-height:3px;border-radius:4px;background:hsl(var(--h) 75% 55%);transform-origin:bottom;animation:lvGrow .6s var(--spring) both}
+.lv-d.fut .lv-b i{opacity:.38}
+.lv-d span{font-size:11px;font-weight:600;color:var(--label3);letter-spacing:.02em}
+.lv-d.t span{color:var(--tint);font-weight:700}
+@keyframes lvGrow{from{transform:scaleY(0)}to{transform:scaleY(1)}}
+.lv-lg{display:flex;gap:14px;align-items:center;padding:10px 16px 12px;font-size:12.5px;color:var(--label2);min-width:0}
+.lv-lg span{display:inline-flex;align-items:center;gap:6px;min-width:0;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.lv-lg i{flex:none;width:9px;height:9px;border-radius:3px;background:hsl(var(--h) 75% 55%)}
+.lv-lg .lv-f{margin-left:auto;color:var(--label3);flex:none}
+.lv-n{flex:none;text-align:right;margin-left:8px}
+.lv-n b{display:block;font-family:var(--score);font-size:20px;font-style:italic;font-weight:800;letter-spacing:-.02em}
+.lv-n span{font-size:12px;color:var(--label3)}
+.lv-up{color:var(--green);font-weight:600}
+@media (prefers-reduced-motion:reduce){.lv-b i{animation:none}}
