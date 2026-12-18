@@ -2984,3 +2984,83 @@ html.nu-on .wrap:not(.nu-w){background:transparent!important}
 .ds-rkp.hi{background:var(--tint);color:#fff}
 .ds-rkp.lo{box-shadow:0 0 0 1.5px var(--label3),0 2px 6px rgba(0,0,0,.1);color:var(--label2)}
 @media (prefers-color-scheme:dark){.ds-rkp{background:#2c2c2e}}
+
+/* Ryft the assistant's mark (2026-12-18, Jack picked the "Ice halo": the logo's R, flat, on a round ice orb with a light
+   trail). Everywhere Ryft speaks (Ryft's read, the brief, the tour, the heatmap's add lines) wears it; the app icon stays
+   for the brand (nav wordmark, Home Screen). Round + flat keeps it apart from the square chrome app icon. */
+.rr-ic{position:relative;width:20px;height:20px;border-radius:50%;
+  background:radial-gradient(circle at 30% 22%,rgba(255,255,255,.45),rgba(255,255,255,0) 52%),linear-gradient(135deg,#2f5bff 0%,#1a8cff 55%,#4fd3ff 100%);
+  box-shadow:0 3px 9px -3px rgba(26,120,255,.55),inset 0 1px 0 rgba(255,255,255,.35)}
+.rr-ic svg{width:64%;height:64%;fill:#fff;margin-left:-4%}
+.rr-ic:after{content:"";position:absolute;inset:-2px;border-radius:50%;border:1.25px solid transparent;
+  border-bottom-color:rgba(143,227,255,.85);border-right-color:rgba(143,227,255,.35);transform:rotate(-28deg);pointer-events:none}
+.bf-re svg{width:16px;height:16px;padding:3px;border-radius:50%;fill:#fff;
+  background:radial-gradient(circle at 30% 22%,rgba(255,255,255,.4),rgba(255,255,255,0) 52%),linear-gradient(135deg,#2f5bff,#1a8cff 55%,#4fd3ff)}
+.tq-mark .rr-ic{width:100%;height:100%;box-shadow:0 14px 30px -8px rgba(20,99,255,.55),inset 0 1px 0 rgba(255,255,255,.4)}
+.tq-mark .rr-ic:after{inset:-5px;border-width:2.5px}
+.tq-tip.on .tq-mark .rr-ic{animation:tqPop .7s var(--spring) both}
+@media (prefers-reduced-motion:reduce){.tq-tip.on .tq-mark .rr-ic{animation:none}}
+
+/* Schedule heatmap (2026-12-18, Jack picked "A · Heat grid"; mockups /mnt/project-files/screens/schedule-heatmap/).
+   Every game is a tile tinted by how many goals the opponent allows a game (--hm-a = strength); Scout adds the
+   starters-by-night strip and an Opp GA column, Coach and Autopilot get Ryft's read and an add line under each team. */
+.card[data-ut="Schedule advantage"] .hm-sec{font:600 11.5px var(--caps);letter-spacing:.1em;text-transform:uppercase;color:var(--label2);margin:16px 0 8px}
+.hm-keys{display:flex;flex-wrap:wrap;align-items:center;gap:6px 14px;font-size:12px;color:var(--label2);margin:0 0 6px}
+.hm-keys>span{display:inline-flex;align-items:center;gap:5px}
+.hm-lg i{display:inline-block;width:56px;height:8px;border-radius:4px;
+  background:linear-gradient(90deg,color-mix(in srgb,var(--red) 40%,transparent),var(--fill4) 50%,color-mix(in srgb,var(--green) 42%,transparent))}
+.hm-offk{color:var(--tint);font-weight:600}
+.hm-ob{display:inline-block;width:6px;height:6px;border-radius:50%;background:var(--orange);flex:none}
+.edge-wrap.hm table.hm-tb{table-layout:fixed;width:100%}
+.card[data-ut="Schedule advantage"] table.hm-tb td,.card[data-ut="Schedule advantage"] table.hm-tb th{padding:3px 1.5px!important;border-bottom:0!important}
+.card[data-ut="Schedule advantage"] table.hm-tb th{padding-bottom:6px!important;text-align:center}
+.card[data-ut="Schedule advantage"] table.hm-tb th:first-child{text-align:left;width:44px}
+table.hm-tb th.hm-n{width:24px}table.hm-tb th.hm-ga{width:46px;text-align:right!important;white-space:nowrap;letter-spacing:.02em!important}
+table.hm-tb th.hm-d.off{color:var(--tint)}
+.hm-t{position:relative;display:flex;align-items:center;justify-content:center;height:30px;border-radius:9px;font-size:12px;font-weight:600;letter-spacing:-.01em;
+  color:var(--label);background:color-mix(in srgb,var(--label) 6%,transparent);overflow:hidden;white-space:nowrap}
+.hm-t.ez{background:rgba(52,199,89,var(--hm-a,.25))}
+.hm-t.hd{background:rgba(255,59,48,var(--hm-a,.22))}
+.hm-t.ez.hm-s{color:color-mix(in srgb,var(--green) 82%,var(--label))}
+.hm-t.hd.hm-s{color:color-mix(in srgb,var(--red) 82%,var(--label))}
+.hm-t .eg-at{font-size:10.5px;opacity:.55}
+.hm-t .hm-ob{position:absolute;top:4px;right:4px;width:5px;height:5px;box-shadow:0 0 0 1.5px var(--card)}
+td.hm-gp{text-align:center;font:italic 800 16px var(--score);letter-spacing:-.02em;font-variant-numeric:tabular-nums}
+td.hm-sos{text-align:right;font-size:12.5px;font-weight:600;color:var(--label2);font-variant-numeric:tabular-nums}
+td.hm-sos.ez{color:var(--green)}td.hm-sos.hd{color:var(--red)}
+.card[data-ut="Schedule advantage"] table.hm-tb tr:has(+tr.hm-add) td{padding-bottom:1px!important}
+tr.hm-add td{font-size:12.5px;color:var(--label2);padding-top:0!important;padding-bottom:8px!important;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+tr.hm-add .rr-ic{display:inline-flex;align-items:center;justify-content:center;width:15px;height:15px;vertical-align:-3px;margin-right:6px}
+tr.hm-add .rr-ic:after{inset:-1.5px;border-width:1px}
+tr.hm-add a.pl{color:var(--label);font-weight:600}
+/* Scout: starters by night, you vs them */
+.hm-ns table{width:100%;border-collapse:collapse;table-layout:fixed}
+.hm-ns th{font:600 10.5px var(--caps);letter-spacing:.06em;text-transform:uppercase;color:var(--label2);text-align:center;padding:0 0 6px}
+.hm-ns th:first-child{width:76px}.hm-ns th:last-child{width:40px;text-align:right}
+.hm-ns th.off,.hm-ns td.off{color:var(--tint)}
+.hm-ns td{text-align:center;padding:3px 0;font-variant-numeric:tabular-nums}
+.hm-ns td:first-child{text-align:left;font-size:13.5px;font-weight:600;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.hm-ns td:last-child{text-align:right}
+.hm-ns tr.hm-nhl td{font-size:13px;font-weight:600;color:var(--label2);padding-bottom:7px;border-bottom:.5px solid var(--sep)}
+.hm-ns tr.hm-nhl td:first-child{font-weight:500;font-size:12.5px}
+.hm-ns tr.hm-me td:first-child+td,.hm-ns tr.hm-me td{padding-top:8px}
+.hm-ns tr.hm-me td:not(:first-child),.hm-ns tr.hm-op td:not(:first-child){font:italic 800 17px var(--score);letter-spacing:-.02em}
+.hm-ns tr.hm-op td{color:var(--label2)}
+.hm-ns tr.hm-open td{color:var(--orange);font-weight:700;font-size:14px}
+.hm-ns tr.hm-open td:first-child{color:var(--label2);font-weight:500;font-size:12.5px}
+.hm-ns tr.hm-open td.z{color:var(--label3);font-weight:500}
+.hm-foot{font-size:12px;color:var(--label3);margin-top:10px;line-height:1.35}
+/* Coach / Autopilot: Ryft's read on the week */
+.hm-rr{margin:12px 0 4px}
+.hm-lead{font-size:16px;font-weight:650;line-height:1.3;letter-spacing:-.01em;margin-top:2px}
+.hm-sub{font-size:14px;line-height:1.4;color:var(--label2);margin-top:4px}
+a.hm-fit{display:grid;grid-template-columns:1fr auto;column-gap:10px;align-items:center;margin-top:10px;padding-top:10px;border-top:.5px solid var(--sep);text-decoration:none;color:var(--label)}
+.hm-fn{font-size:15px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;min-width:0}.hm-fn b{font-weight:600}
+.hm-fm{grid-row:2;font-size:12.5px;color:var(--label2)}
+.hm-go{grid-row:1/3;grid-column:2;font-size:14px;font-weight:600;color:var(--tint);padding:8px 13px;border-radius:99px;background:color-mix(in srgb,var(--tint) 12%,transparent)}
+.hm-ap{font-size:12.5px;color:var(--label2);margin-top:10px}
+tr.hm-tap{cursor:pointer}
+tr.hm-tap.on td:first-child b{color:var(--tint)}
+tr.hm-add td{animation:hmIn .28s var(--ease,ease) both}
+@keyframes hmIn{from{opacity:0;transform:translateY(-4px)}to{opacity:1;transform:none}}
+@media (prefers-reduced-motion:reduce){tr.hm-add td{animation:none}}
