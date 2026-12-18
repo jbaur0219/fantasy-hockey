@@ -7807,7 +7807,7 @@ function gfFire(hit){
    care about is on and the app is open. Points use your league's scoring for goals, assists, shots, hits, blocks,
    penalty minutes, plus/minus, faceoffs, saves, goals against, wins and shutouts, plus power-play and short-handed points
    from the scoring plays. */
-var LIVE={ev:[],pts:{},done:{},fin:{},bx:{},at:0,tm:null,err:0};
+var LIVE={ev:[],pts:{},done:{},fin:{},end:{},bx:{},at:0,tm:null,err:0};
 var LV_URL='https://site.api.espn.com/apis/site/v2/sports/hockey/nhl/';
 var LV_AL={LA:'LAK',NJ:'NJD',SJ:'SJS',TB:'TBL',UTAH:'UTA',WAS:'WSH',MON:'MTL',CLB:'CBJ',CLS:'CBJ',NAS:'NSH',NSH:'NSH',VEG:'VGK',WIN:'WPG'};
 /* skater box score columns and the ESPN fantasy stat each one scores as. PIM, +/- and faceoffs were added 2026-12-11 so a
@@ -7889,6 +7889,11 @@ function lvBox(e,sm){
     });
   });
   if(e.st==='post'&&!LIVE.fin[e.id])LIVE.fin[e.id]=Date.now();
+  if(e.st==='post'&&!LIVE.end[e.id]){         /* when the final horn really sounded: ESPN stamps each play with the wall clock */
+    var pls=(sm&&sm.plays)||[],wc=0;
+    for(var q=pls.length-1;q>=0&&q>=pls.length-5;q--){var t=Date.parse(pls[q].wallclock||'');if(t>wc)wc=t;}
+    if(wc>e.start)LIVE.end[e.id]=wc;
+  }
 }
 /* was this scoring play short-handed? (not an empty-net or shootout goal) */
 function lvSH(pl){
@@ -7931,9 +7936,22 @@ function gmStr(pl){
    our live count from the box score; once ESPN's own total for the day is in (the update after the final horn), ESPN's number
    wins, so the app always ends on exactly what ESPN fantasy shows. Anything ESPN counts that the box score lacks becomes its
    own line, so the breakdown still adds up. Returns null when there is no live entry for this player in a game on the slate. */
+/* Was the last update built after this game ended, so ESPN's number is its final one? 2026-12-17: TOR at NJD started at 7 PM
+   and ended near 10:30 PM. The old "3 hours after puck drop" guess took a 10:15 PM update, built mid third period before ESPN
+   had given Hellebuyck the win, as final: the card showed ESPN's 2.0 with an "Other scoring -4.0" line to make it add up.
+   Now: ESPN's own wall clock on the last play (plus 5 minutes for fantasy to catch up), or the moment this app saw the game
+   go final, and only without either a cautious 4.5 hours. */
 function lvBuiltAfter(e){
-  var b=(D.clock&&D.clock.built)||0,f=LIVE.fin[e.id];
-  return b>e.start+3*3600e3||(f&&b>f);
+  var b=(D.clock&&D.clock.built)||0,f=LIVE.fin[e.id],end=LIVE.end[e.id];
+  if(f&&b>f)return true;
+  return end?b>end+5*60e3:b>e.start+4.5*3600e3;
+}
+/* ESPN's day total is short by exactly the win (and shutout) the box score gives this goalie: ESPN's number is from before
+   the final horn, because a win is never taken back. Keep our own count until an update has it. */
+function lvNoDecision(L,d){
+  if(!L.gk||!(d<0))return false;
+  var w=0;L.ln.forEach(function(l){if(l.l==='Win'||l.l==='Shutout'||l.l==='Overtime loss')w+=l.pts;});
+  return w>0&&Math.abs(d+w)<0.05;
 }
 function lvGet(id){
   var L=LIVE.pts[id];if(!L)return null;
@@ -7941,7 +7959,9 @@ function lvGet(id){
   if(!e)return null;
   var S=D.sb,sp=S&&S.pt?S.pt[id]:null;
   if(e.st!=='post'||sp==null||!S.dates||muEtd(e.start)!==S.dates[Math.min(S.today,S.dates.length-1)]||!lvBuiltAfter(e))return L;
-  var d=Math.round((sp-L.p)*100)/100,ln=bdFix(L.ln,d,L.gk),st=L.s,c=L.c;
+  var d=Math.round((sp-L.p)*100)/100;
+  if(lvNoDecision(L,d))return L;
+  var ln=bdFix(L.ln,d,L.gk),st=L.s,c=L.c;
   if(!L.gk&&c){                              /* a goal or assist ESPN took back (or added) changes the stat line under the name too */
     var cnt=function(lb){var o=ln.filter(function(l){return l.l===lb;})[0];return o?o.n:0;};
     var g=lvW('13')?cnt('Goals'):c.g,a=lvW('14')?cnt('Assists'):c.a;
@@ -7972,6 +7992,13 @@ function bdFix(lines,d,gk){
   var fits=function(lb,k){if(k>0)return true;var i=at(lb);return i>=0&&ln[i].n>=-k;};
   if(gk){
     if(lvW('9')&&Math.abs(d-lvW('9'))<0.01){ln.push({l:'Overtime loss',n:1,pts:d});return ln;}
+    /* a save or goal against changed after review (a shot taken off his count, a goal moved to the other goalie) */
+    var gl=[['6','Saves'],['4','Goals against']];
+    for(var g=0;g<gl.length;g++){
+      var wg=lvW(gl[g][0]);if(!wg)continue;
+      var kg=Math.round(d/wg);
+      if(kg&&Math.abs(kg)<=3&&Math.abs(d-kg*wg)<0.01&&fits(gl[g][1],kg)){bump(gl[g][1],kg,d);return ln;}
+    }
   }else{
     var list=d>0?BD_FIX_UP:BD_FIX_DN;
     for(var i=0;i<list.length;i++){
@@ -8160,7 +8187,10 @@ function gmPaint(force){
   uiMorph(b,gmHtml(e));var sb=document.getElementById('gmSub');if(sb)sb.textContent=gmSub(e);
 }
 function gmMine(e){return lvIn(lvMe(lvSlDay(e)),e);}
-function gmEspn(e){return e.st==='post'&&!!(D.sb&&D.sb.pt)&&lvBuiltAfter(e);}
+function gmEspn(e){
+  if(!(e.st==='post'&&!!(D.sb&&D.sb.pt)&&lvBuiltAfter(e)))return false;
+  return !gmMine(e).concat(gmTheirs(e)).some(function(p){var L=lvGet(p.id);return L&&!L.espn&&L.g===e.id;});   /* someone still on our count */
+}
 function gmTheirs(e){return lvStarters(lvIn(lvOpp(lvSlDay(e)),e));}
 function gmCounts(p){return lvPlays(p)&&!lvSt(p).np;}
 function gmPts(p,e){var L=lvGet(p.id);return e.st==='pre'?(gmCounts(p)?(p.out||0):0):(L&&p.slot!=='BN'&&p.slot!=='IR'?L.p:0);}
