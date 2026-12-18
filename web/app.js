@@ -4864,7 +4864,7 @@ var CFG_IC={
   appicon:['#2c2c2e',CFG_G('<rect x="4.5" y="4.5" width="15" height="15" rx="4"/><path d="M9 15.5l3-7 3 7"/>')],
   moon:['#5856d6',CFG_G('<path d="M19 14.5A7.5 7.5 0 0 1 9.5 5a7.5 7.5 0 1 0 9.5 9.5z" fill="currentColor"/>')],
   espn:['#d9241a','<b>E</b>'],yahoo:['#6a2ee0','<b>Y</b>']};
-function cfgIc(k,bg){var c=CFG_IC[k];return '<span class="st-ic" style="background:'+(bg||(c?c[0]:'#8e8e93'))+'">'+(c?c[1]:'<b>'+esc(k)+'</b>')+'</span>';}
+function cfgIc(k,bg){var c=CFG_IC[k];return '<span class="st-ic'+(k==='espn'||k==='yahoo'?' st-own':'')+'" style="background:'+(bg||(c?c[0]:'#8e8e93'))+'">'+(c?c[1]:'<b>'+esc(k)+'</b>')+'</span>';}
 function cfgHue(s){var h=0;String(s||'').split('').forEach(function(c){h=(h*31+c.charCodeAt(0))%360;});return 'linear-gradient(160deg,hsl('+h+' 70% 58%),hsl('+((h+20)%360)+' 75% 42%))';}
 function cfgRow(t,right,o){o=o||{};
   return '<'+(o.tag||'div')+' class="row st-r'+(o.ic?' st-hi':'')+(o.cls?' '+o.cls:'')+'"'+(o.attr||'')+(o.tag==='button'?' type="button"':'')+'>'+(o.ic||'')+'<div class="row-m"><div class="row-t">'+t+'</div>'
@@ -4897,9 +4897,43 @@ function cfgHero(u,name,tn){
   if(P&&P.moves_left!=null&&!P.unlimited)st.push([P.moves_left,P.moves_left===1?'Move left':'Moves left']);
   else if(me&&me.pf!=null)st.push([f(me.pf,0),'Points for']);
   var sub=(u?[tn,D.league]:[D.league]).filter(Boolean).map(esc).join(' &middot; ');
-  return '<div class="sec st-sec"><div class="st-hero st-acct"><div class="st-id"><span class="st-av"><span style="background:'+cfgHue(name)+'">'+esc(initials(name))+'</span></span>'
+  /* your team's one color (teamHue) lights the card's corner and rings the avatar (2026-12-18, Jack picked "Ryft Blue") */
+  var hu=me?teamHue(me):null,tm=hu==null?'':' style="--tm:hsl('+hu+' 78% 50%);--tm2:hsl('+((hu+18)%360)+' 90% 60%)"';
+  return '<div class="sec st-sec"><div class="st-hero st-acct'+(hu==null?'':' st-tm')+'"'+tm+'><div class="st-id"><span class="st-av"><span'+(hu==null?' style="background:'+cfgHue(name)+'"':'')+'>'+esc(initials(name))+'</span></span>'
     +'<div class="row-m"><div class="row-t">'+esc(name)+'</div>'+(sub?'<div class="row-s">'+sub+'</div>':'')+(u&&u.operator?'<span class="st-chip">League owner</span>':'')+'</div></div>'
     +(st.length?'<div class="st-nums">'+st.map(function(x){return '<div><b>'+x[0]+'</b><span>'+esc(x[1])+'</span></div>';}).join('')+'</div>':'')+'</div></div>';
+}
+/* Your assistant (2026-12-18, Jack picked "Ryft Blue" for the Settings revamp): one Ryft card under your card. Ryft's mark,
+   a line in its own voice for the level you're on, and the three help levels as tiles (one tap switches; Autopilot is the
+   same switch as before, through hlSet). Rival and the tour sit inside the same card. */
+var CFG_LV={scout:['All the numbers','You’re on Scout. I keep every number in front of you and stay out of your calls.'],
+  coach:['I suggest, you decide','I build your week and flag every move worth making. You make the calls.'],
+  auto:['I set your lineup','I set your lineup before the first game every day. Adds and drops still wait for you.']};
+function cfgRyft(){
+  var ap=CFG.ap,cl=hlLevel(),rv=pzRivalTeam(),foot='',lt='';
+  if(ap&&ap.last){var lr=ap.last,at=String(lr.at||''),d0=at.slice(0,10),tm=at.slice(11,16),hh=+tm.slice(0,2);
+    lt=(d0===etToday()?'Today':esc(d0.slice(5).replace('-','/')))+' '+((hh%12)||12)+tm.slice(2)+(hh<12?' AM':' PM')+': '+esc(lr.ok?(lr.what||'Lineup set'):'ESPN didn’t take it ('+(lr.error||'no reason given')+')')+'.';}
+  if(ap&&!ap.can&&ap.why)foot=esc(ap.why);
+  if(cl==='auto'&&lt)foot+=(foot?'<br>':'')+'Last lineup '+lt.replace(/^Today/,'today')+'';
+  if(CFG.lvErr)foot+=(foot?' ':'')+'<span class="st-red">'+esc(CFG.lvErr)+'</span>';
+  var say=(cl==='auto'&&ap&&ap.last&&!ap.last.ok)?'ESPN didn’t take today’s lineup. I’ll try again before the next game; check it in ESPN if it’s close.':CFG_LV[cl][1];
+  return '<div class="sec st-sec"><div class="st-h">Your assistant</div><div class="grp st-ry"><div class="st-ryh"><span class="rr-ic">'+RR_IC+'</span>'
+    +'<div class="row-m"><div class="row-t">Ryft</div><div class="row-s">Your assistant</div></div></div>'
+    +'<p class="st-say">'+esc(say)+'</p>'
+    +'<div class="st-lv" role="radiogroup" aria-label="Help level">'+hlOpts().map(function(o){var on=cl===o[0],off=o[0]==='auto'&&ap&&!ap.can;
+      return '<button type="button" role="radio" aria-checked="'+on+'" class="'+(on?'on':'')+'" data-lv="'+o[0]+'"'+(off?' disabled':'')+'><b>'+esc(o[1])+'</b><span>'+esc(CFG_LV[o[0]][0])+'</span></button>';}).join('')+'</div>'
+    +((D.teams||[]).length>2?cfgRow('Rival','<span class="st-v">'+esc(rv?rv.name:'None')+'</span>',{tag:'button',attr:' data-set="rival"',go:1,ic:cfgIc('rival')}):'')
+    +cfgRow('Take the tour','',{tag:'button',attr:' data-set="tour"',go:1,ic:cfgIc('play')})
+    +'</div>'+(foot?'<div class="st-f">'+foot+'</div>':'')+'</div>';
+}
+/* Accent: the colors right in the row (tap one to switch), the row opens the full list with the NHL team colors */
+function cfgAccRow(){
+  var sw=AP_ACC.map(function(a){return a[0];});if(AP.acc==='nhl')sw=['nhl'].concat(sw.slice(0,3));
+  return '<div class="row st-r st-hi st-acc">'+cfgIc('palette')+'<button type="button" class="row-m" data-set="acc"><div class="row-t">Accent</div></button>'
+    +'<span class="st-sws">'+sw.map(function(k){var on=AP.acc===k,c=k==='nhl'?apColor('nhl',AP.nhl):apColor(k);
+      return '<button type="button" class="st-sw'+(on?' on':'')+'" aria-pressed="'+on+'" aria-label="'+esc(k==='nhl'?apName():(AP_ACC.filter(function(a){return a[0]===k;})[0]||[,''])[1])+'"'
+        +(k==='nhl'?' data-nhl="'+esc(AP.nhl)+'"':' data-acc="'+k+'"')+'><i style="background:'+apSwatch(c)+'"></i></button>';}).join('')+'</span>'
+    +'<button type="button" class="st-ch" data-set="acc" aria-label="All accent colors">'+SF.chev+'</button></div>';
 }
 function cfgHtml(){
   var me=null;(D.teams||[]).forEach(function(t){if(t.me)me=t;});
@@ -4907,27 +4941,12 @@ function cfgHtml(){
   var h='<div class="mhead"><div class="pc-id"><b>Settings</b></div><button class="x" id="mx">&times;</button></div><div class="st">';
   h+=cfgHero(u,name,tn);
   if(!u&&CFG.auth)h+=cfgSec('',cfgRow('<span class="st-blue">Sign in</span>','',{tag:'button',attr:' data-set="in"'}));
+  h+=cfgRyft();
   if(u&&u.teams)h+=cfgTeams(u.teams);
-  h+=cfgSec('Appearance',cfgRow('Accent color','<span class="st-v">'+esc(apName())+'</span><span class="st-dot" style="background:'+apSwatch(apColor(AP.acc,AP.nhl))+'"></span>',{tag:'button',attr:' data-set="acc"',go:1,ic:cfgIc('palette')})
+  h+=cfgSec('Appearance',cfgAccRow()
     +cfgRow('App icon','<span class="st-v">'+esc((ALT_ICONS.filter(function(i){return i[0]===AP.icon;})[0]||ALT_ICONS[0])[1])+'</span><img class="st-aic" src="'+apIconSrc(AP.icon)+'" alt="">',{tag:'button',attr:' data-set="icon"',go:1,ic:cfgIc('appicon')})
     +'<div class="row st-r st-hi st-look">'+cfgIc('moon')+'<div class="row-m"><div class="row-t">Look</div></div>'+apLookSeg()+'</div>'
     +'<label class="row st-r st-hi">'+cfgIc('photo')+'<div class="row-m"><div class="row-t">Player photos</div></div><input type="checkbox" id="phSw"'+(UI.photos?' checked':'')+'></label>');
-  /* Your assistant (user, 2026-12-18: the personal assistant theme through the whole app): how Ryft helps, in one group */
-  var ap=CFG.ap,apRow='',apFoot='';
-  if(ap){
-    var lr=ap.last,lt='';
-    if(lr){var at=String(lr.at||''),d0=at.slice(0,10),tm=at.slice(11,16),hh=+tm.slice(0,2);
-      lt=(d0===etToday()?'Today':esc(d0.slice(5).replace('-','/')))+' '+((hh%12)||12)+tm.slice(2)+(hh<12?' AM':' PM')+': '+esc(lr.ok?(lr.what||'Lineup set'):'ESPN didn’t take it ('+(lr.error||'no reason given')+')')+'.';}
-    apRow='<label class="row st-r st-hi">'+cfgIc('auto')+'<div class="row-m"><div class="row-t">Autopilot</div></div><input type="checkbox" id="apSw"'+(ap.on?' checked':'')+(ap.can?'':' disabled')+'></label>';
-    apFoot=(ap.can?'Autopilot sets today’s lineup before the first game: players who play start, players who don’t sit. Adds and drops always wait for you.':esc(ap.why))
-      +(lt?'<br><span id="apLast">Last: '+lt+'</span>':'')+'<span id="apMsg"></span>';
-  }
-  var rv=pzRivalTeam();
-  h+=cfgSec('Your assistant',cfgRow('Help level','<span class="st-v">'+esc(hlName())+'</span>',{tag:'button',attr:' data-set="lvl"',go:1,ic:cfgIc('tour')})
-    +apRow
-    +((D.teams||[]).length>2?cfgRow('Rival','<span class="st-v">'+esc(rv?rv.name:'None')+'</span>',{tag:'button',attr:' data-set="rival"',go:1,ic:cfgIc('rival')}):'')
-    +cfgRow('Take the tour','',{tag:'button',attr:' data-set="tour"',go:1,ic:cfgIc('play')}),
-    apFoot);
   /* Ryft Control (user, 2026-12-16): the owner's at-a-glance status page, a full page at /admin/control */
   if(u&&u.operator)h+=cfgSec('',cfgRow('Ryft Control','',{tag:'button',attr:' data-go="/admin/control" data-ret="main"',go:1,ic:cfgIc('pulse','#0b0d0e'),sub:'App status and connected services'}));
   if(u&&u.operator){var SU=u.signups||{};
@@ -4965,7 +4984,7 @@ var CFG_PF={espn:'ESPN',yahoo:'Yahoo',fantrax:'Fantrax'};
 function cfgTeams(T){
   return cfgSec('Your teams',T.map(function(t){
     var sub=[t.league,CFG_PF[t.platform]||t.platform,t.why?'Can’t read it yet':(t.ready?'':'Getting it ready')].filter(Boolean).map(esc).join(' &middot; ');
-    return cfgRow(esc(t.name),t.active?'<span class="st-ok"><svg viewBox="0 0 28 28"><path class="s" d="M7 14.6l4.6 4.6L21.2 9.2"/></svg></span>':(CFG.sw===t.key?'<span class="st-v">…</span>':''),{tag:'button',attr:' data-team="'+esc(t.key)+'"',sub:sub,ic:'<span class="st-ic" style="background:'+cfgHue(t.name)+'"><b>'+esc(initials(t.name))+'</b></span>'});
+    return cfgRow(esc(t.name),t.active?'<span class="st-ok"><svg viewBox="0 0 28 28"><path class="s" d="M7 14.6l4.6 4.6L21.2 9.2"/></svg></span>':(CFG.sw===t.key?'<span class="st-v">…</span>':''),{tag:'button',attr:' data-team="'+esc(t.key)+'"',sub:sub,ic:'<span class="st-ic st-own" style="background:'+cfgHue(t.name)+'"><b>'+esc(initials(t.name))+'</b></span>'});
   }).join('')+cfgRow('<span class="st-blue">Add a team</span>','',{tag:'button',attr:' data-set="add"',go:1,ic:cfgIc('plus')}),
   CFG.swErr?'<span class="st-red">'+esc(CFG.swErr)+'</span>':(T.length>1?'Tap a team to switch. Alerts follow the team you’re looking at.':''));
 }
@@ -5137,7 +5156,7 @@ document.addEventListener('click',function(e){
     CFG.icMsg=appStandalone()?'To put it on your Home Screen: tap Copy link for Safari, open Safari and paste it, tap Share, then Add to Home Screen. Then press and hold the old Ryft icon and remove it.'
       :'To put it on your Home Screen: tap Share, then Add to Home Screen. If Ryft is already there, press and hold the old icon and remove it.';}
   apSave();apApply();
-  if(t.hasAttribute('data-lookm'))cfgRepaint();else apPaint(t.hasAttribute('data-nhl')?'nhl':t.hasAttribute('data-icon')?'icon':'acc');
+  if(t.hasAttribute('data-lookm')||t.closest('.st-sws'))cfgRepaint();else apPaint(t.hasAttribute('data-nhl')?'nhl':t.hasAttribute('data-icon')?'icon':'acc');
 });
 apLoad();
 try{apApply();}catch(e){}
@@ -9116,7 +9135,7 @@ function hap(k){
 }
 /* which tap gets which haptic (capture phase, so the control's own handler hasn't changed what is selected yet) */
 var HAP_SEL='#bnav button[data-go],.tbsearch,#snav button,.pcseg button,[role="tab"],[role="option"],[role="menuitemradio"],'
-  +'[data-rday],button.mu-dr,[data-acc],[data-icon],[data-lookm],[data-rv],button.glc-hit,button.glc-now';
+  +'[data-rday],button.mu-dr,[data-acc],[data-icon],[data-lookm],[data-rv],[data-lv],button.glc-hit,button.glc-now';
 function hapIsOn(b){
   return b.classList.contains('on')||b.classList.contains('sel')||b.getAttribute('aria-selected')==='true'
     ||b.getAttribute('aria-checked')==='true'||b.getAttribute('aria-current')==='page';
