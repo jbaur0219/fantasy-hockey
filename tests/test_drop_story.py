@@ -85,5 +85,23 @@ class DropStory(unittest.TestCase):
         self.assertIsNone(DW.story(sim()))
 
 
+    def test_add_moves_up_when_a_teammate_goes_out(self):
+        hart = [row(d, 19.5 if d >= 6 else 16.0) for d in range(8, 0, -1)]
+        boldy = [row(d, 20.0) for d in (5, 4, 3)]                       # last played day 5, now hurt
+        self.install({"5": hart, "6": boldy},
+                     {"5": ("Ryan Hartman", "MIN", "F", "ACTIVE", None),
+                      "6": ("Matt Boldy", "MIN", "F", "INJURY_RESERVE", "2027-01-10")})
+        s = DW.add_story({"id": 5, "n": "Ryan Hartman", "tm": "MIN", "grp": "F", "ev": "F2", "ppu": 1})
+        self.assertTrue(s.startswith("Boldy went out"), s)
+        self.assertIn("Hartman moved up to the second line and PP1. 19.5 min a night since, up from 16.0.", s)
+        self.assertNotIn(" is on the ", s)
+
+    def test_add_heating_up_and_nothing(self):
+        self.install({}, {})
+        p = {"id": 5, "n": "Ryan Hartman", "tm": "MIN", "grp": "F", "ev": "F2", "ppu": 1, "ppg": 1.6, "rec": 2.3, "rgp": 6}
+        self.assertIn("heating up: 2.30", DW.add_story(p))
+        self.assertIsNone(DW.add_story(dict(p, rec=1.7)))
+
+
 if __name__ == "__main__":
     unittest.main()
