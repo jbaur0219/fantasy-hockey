@@ -584,7 +584,7 @@ function tdToggle(btn){
   var k=btn.getAttribute('data-chk'),on=!btn.classList.contains('on');
   TD.set(k,on);
   $$('[data-chk="'+k+'"]').forEach(function(b){b.classList.toggle('on',on);b.setAttribute('aria-checked',on?'true':'false');var r=b.closest('.row');if(r)r.classList.toggle('done',on);});
-  if(on&&navigator.vibrate)try{navigator.vibrate(8);}catch(e){}
+  if(on)hap('tap');
   if(on)tdSync();
   tdBadge();
   clearTimeout(tdToggle._d);tdToggle._d=setTimeout(function(){tdAllDone(on);},on?420:0);
@@ -606,7 +606,7 @@ function tdAllDone(anim){
   if(!anim||RM){sec.classList.add('alldone');return;}
   card.classList.add('td-in');                       /* the card rises in on top while the rows fold away under it */
   rows.forEach(function(r){r.style.height=r.offsetHeight+'px';r.style.overflow='hidden';r.offsetHeight;r.classList.add('ew-wipe');});
-  if(navigator.vibrate)try{navigator.vibrate([8,40,8]);}catch(e){}
+  hap('ok');
   setTimeout(function(){
     sec.classList.add('alldone');
     rows.forEach(function(r){r.classList.remove('ew-wipe');r.style.height='';r.style.overflow='';});
@@ -823,7 +823,7 @@ function ewOpen(k){
     +'<button type="button" class="ew-cx" data-ewx="1">Cancel</button>';
   el.classList.remove('ok','err','busy');
   el.setAttribute('aria-hidden','false');void c.offsetWidth;el.classList.add('open');
-  if(navigator.vibrate)try{navigator.vibrate(6);}catch(e){}
+  hap('tap');
 }
 /* Done (2026-12-16, Jack picked "Build all 7"): the capsule you pressed becomes the answer. It shrinks into a green circle
    with a check, "Done in ESPN" and ESPN's one-line read-back sit under it, the players stay in view (dimmed), and the
@@ -837,6 +837,7 @@ function ewOkMorph(msg){
   if(m)m.innerHTML='<b>Done in ESPN</b>'+(msg?'<span>'+esc(msg)+'</span>':'');
   if(m&&go)go.insertAdjacentElement('afterend',m);
   if(cx)cx.textContent='Close';
+  hap('ok');
 }
 function ewClose(){
   var el=document.getElementById('ew');if(!el)return;clearTimeout(EW.t);
@@ -846,6 +847,8 @@ function ewClose(){
 function ewState(cls,icon,head,msg,btn){
   var el=document.getElementById('ew'),c=el&&el.querySelector('.ew-card');if(!c)return;
   el.classList.remove('busy','ok','err');el.classList.add(cls);
+  /* success, or a warning when part of it went in or it needs one more step from you, else an error */
+  if(cls==='ok')hap('ok');else if(cls==='err')hap(/^Check ESPN|^\d+ of \d+ | first$/.test(head)?'warn':'err');
   c.querySelector('.ew-msg').innerHTML='<span class="ew-ic">'+icon+'</span><b>'+esc(head)+'</b>'+(msg?'<span>'+esc(msg)+'</span>':'');
   var go=c.querySelector('.ew-go'),cx=c.querySelector('.ew-cx');
   if(btn){go.outerHTML=btn;}else go.style.display='none';
@@ -1026,13 +1029,11 @@ function ewGoAll(){
       if(miss.length){   /* a day's lineup ESPN wouldn't take: the other days still went in (2026-12-07) */
         ewState('err',SF.warn,done.length+' of '+keys.length+' days set',
           (done.length?'Set: '+done.join(', ')+'. ':'')+miss.join(' '));
-        if(navigator.vibrate)try{navigator.vibrate(12);}catch(e){}
         return;
       }
       if(EW.wk)ewSetSave();
       ewState(unv?'err':'ok',unv?SF.warn:SF.check,unv?'Check ESPN':'All '+keys.length+' done in ESPN',
         unv?'ESPN took all '+keys.length+', but '+unv+' didn’t show up when the app read it back.':done.join(' · '));
-      if(navigator.vibrate)try{navigator.vibrate(unv?12:[8,40,8]);}catch(e){}
       if(!unv)EW.t=setTimeout(ewClose,2600);
       return;
     }
@@ -1051,7 +1052,6 @@ function ewGoAll(){
       var left=keys.length-i-1;
       ewState('err',SF.warn,done.length?done.length+' of '+keys.length+' done':'ESPN didn’t take it',
         (done.length?'Done: '+done.join(', ')+'. ':'')+'Not done: '+o.go+'. '+((j&&j.error)||'')+(left?' The other '+left+' weren’t sent.':''));
-      if(navigator.vibrate)try{navigator.vibrate(12);}catch(e){}
     });
   }
   next();
@@ -1161,7 +1161,6 @@ function ewGo(){
         ewMark(EW.k,o);
         if(o.req.kind==='lineup'&&j.fl){ewTakeFl(j.fl);ewSetSave();ewRepaint();}
         if(j.verified)ewOkMorph(j.msg);else ewState('err',SF.warn,'Check ESPN',j.msg);
-        if(navigator.vibrate)try{navigator.vibrate(j.verified?[8,40,8]:12);}catch(e){}
         if(j.verified)EW.t=setTimeout(ewClose,2200);
       }else if(j&&j.connect){
         ewState('err',SF.warn,'Connect ESPN first',j.error,'<a class="ew-go" href="/connect/espn"><span class="ew-gl">Connect ESPN</span></a>');
@@ -3796,6 +3795,7 @@ function ktHtml(t,o){o=o||{};var ic=o.ic||'ok';
 function kpToast(t,o){
   var el=document.getElementById('kptoast');
   if(!el){el=document.createElement('div');el.id='kptoast';el.setAttribute('role','status');document.body.appendChild(el);}
+  if(o&&o.ic==='warn')hap('err');
   el.innerHTML=ktHtml(t,o);el.classList.add('on');clearTimeout(kpToast._t);kpToast._t=setTimeout(function(){el.classList.remove('on');},o&&o.sub?4200:3200);
 }
 
@@ -4795,7 +4795,6 @@ function natPageShow(h){
   f.srcdoc=h;document.body.appendChild(f);
   var rm=matchMedia('(prefers-reduced-motion: reduce)').matches;
   f.onload=function(){f.onload=null;if(rm)f.style.transition='none';requestAnimationFrame(function(){f.style.transform='translateX(0)';});};
-  try{navigator.vibrate&&navigator.vibrate(8);}catch(e){}
 }
 /* Back from the frame. From a swipe, the page inside has already followed the finger: the frame takes over from there
    so the page keeps moving right and never jumps back first. */
@@ -5185,22 +5184,22 @@ function cfgWire(){
       .then(function(r){return r.json().catch(function(){return {ok:false,error:'The server didn’t answer properly.'};});})
       .then(function(j){ap.disabled=false;
         if(j&&j.ok){CFG.ap=j;if(m)m.textContent=on?' Autopilot is on.':'';}
-        else{ap.checked=!on;if(m)m.textContent=' '+((j&&j.error)||'Couldn’t change it.');}})
-      .catch(function(){ap.disabled=false;ap.checked=!on;if(m)m.textContent=' No connection.';});
+        else{ap.checked=!on;hap('err');if(m)m.textContent=' '+((j&&j.error)||'Couldn’t change it.');}})
+      .catch(function(){ap.disabled=false;ap.checked=!on;hap('err');if(m)m.textContent=' No connection.';});
   });}
 
   var su=document.getElementById('suSw');
   if(su&&!su._w){su._w=1;su.addEventListener('change',function(){var on=su.checked;su.disabled=true;CFG.suErr='';
     fetch('/api/signups',{method:'POST',credentials:'same-origin',headers:{'Content-Type':'application/json'},body:JSON.stringify({open:on})})
       .then(function(r){return r.json().catch(function(){return {error:'The server didn’t answer properly.'};});})
-      .then(function(j){su.disabled=false;if(j&&j.ok&&CFG.me){CFG.me.signups=j;}else{su.checked=!on;CFG.suErr=(j&&j.error)||'Couldn’t change it.';}cfgRepaint();})
-      .catch(function(){su.disabled=false;su.checked=!on;CFG.suErr='No connection.';cfgRepaint();});});}
+      .then(function(j){su.disabled=false;if(j&&j.ok&&CFG.me){CFG.me.signups=j;}else{su.checked=!on;hap('err');CFG.suErr=(j&&j.error)||'Couldn’t change it.';}cfgRepaint();})
+      .catch(function(){su.disabled=false;su.checked=!on;hap('err');CFG.suErr='No connection.';cfgRepaint();});});}
   var ps=document.getElementById('prSw');
   if(ps&&!ps._w){ps._w=1;ps.addEventListener('change',function(){var on=ps.checked;ps.disabled=true;CFG.prErr='';
     fetch('/api/alerts/prefs',{method:'POST',credentials:'same-origin',headers:{'Content-Type':'application/json'},body:JSON.stringify({promo:on})})
       .then(function(r){return r.json().catch(function(){return {error:'The server didn’t answer properly.'};});})
-      .then(function(j){ps.disabled=false;if(j&&j.ok){CFG.apr={promo:j.promo,hour:j.hour};}else{ps.checked=!on;CFG.prErr=(j&&j.error)||'Couldn’t change it.';}cfgRepaint();})
-      .catch(function(){ps.disabled=false;ps.checked=!on;CFG.prErr='No connection.';cfgRepaint();});});}
+      .then(function(j){ps.disabled=false;if(j&&j.ok){CFG.apr={promo:j.promo,hour:j.hour};}else{ps.checked=!on;hap('err');CFG.prErr=(j&&j.error)||'Couldn’t change it.';}cfgRepaint();})
+      .catch(function(){ps.disabled=false;ps.checked=!on;hap('err');CFG.prErr='No connection.';cfgRepaint();});});}
   var sw=document.getElementById('phSw');
   if(sw&&!sw._w){sw._w=1;sw.addEventListener('change',function(){UI.photos=sw.checked;try{localStorage.setItem('fh_photos',UI.photos?'on':'off');}catch(x){}uiPhotos();});}
 }
@@ -5912,10 +5911,7 @@ function glcPick(i){
   if(i===GLC.sel)return;GLC.sel=i;glcSelPaint();glcSay();
 }
 /* a tick you can feel: the iPhone app has real haptics (ryft.js), Android has vibrate; the iPhone web app can't from a swipe */
-function glcTick(){
-  try{if(NATIVE&&window.RYFT&&RYFT.tick){RYFT.tick();return;}
-    if(!HAP.ios&&navigator.vibrate)navigator.vibrate(NATIVE?4:8);}catch(e){}
-}
+function glcTick(){hap('sel');}
 document.addEventListener('scroll',function(e){
   var sc=e.target;if(!sc||!sc.classList||!sc.classList.contains('glc-sc'))return;
   var w=sc.clientWidth||1,pg=Math.max(0,Math.min(GLC.n-1,Math.round((sc.lastElementChild.offsetLeft-sc.scrollLeft)/w)));
@@ -5944,7 +5940,7 @@ document.addEventListener('click',function(e){
   document.addEventListener('touchstart',function(e){
     S=null;var t=e.target,h=t&&t.closest&&t.closest('#pcGl .glc-hit');if(!h||e.touches.length!==1)return;
     var p=e.touches[0];S={x:p.clientX,y:p.clientY,pg:h.closest('.glc-pg'),on:false,sc:h.closest('.glc-sc')};
-    S.tm=setTimeout(function(){if(!S)return;S.on=true;S.sc.classList.add('glc-scrub');var i=at(S.x);if(i>=0&&i!==GLC.sel){glcPick(i);glcTick();}},280);
+    S.tm=setTimeout(function(){if(!S)return;S.on=true;S.sc.classList.add('glc-scrub');var i=at(S.x);hap('tap');if(i>=0&&i!==GLC.sel)glcPick(i);},280);
   },{passive:true});
   document.addEventListener('touchmove',function(e){
     if(!S)return;var p=e.touches[0];
@@ -7375,7 +7371,7 @@ function gfFire(hit){
   el.appendChild(g);el.appendChild(l);el.classList.add('gf-on');      /* the pill takes the top line's place for a moment */
   clearTimeout(GF.tm);GF.tm=setTimeout(function(){el.classList.remove('gf-on');},3150);   /* the top line comes back once the pill has gone */
   setTimeout(function(){g.remove();l.remove();},3400);
-  if(!HAP.ios&&navigator.vibrate)try{navigator.vibrate(12);}catch(e){}
+  hap('ok');
 }
 
 /* ---------- Live: tonight's games and roughly how many points your starters have scored so far ----------
@@ -8401,9 +8397,63 @@ function hapStart(){
   if(HAP.ios){
     hapScan();
     if(window.MutationObserver)new MutationObserver(function(){if(!HAP.q){HAP.q=1;requestAnimationFrame(hapScan);}}).observe(document.body,{childList:true,subtree:true});
-  }else if(navigator.vibrate){
-    document.addEventListener('click',function(e){var t=e.target;if(t&&t.closest&&t.closest(HAP.and))try{navigator.vibrate(6);}catch(x){}},true);
-  }
+  }else if(NATIVE||navigator.vibrate)hapWire();
+}
+/* ---------- Haptics in the iPhone app (and Android), the way iOS uses them (2026-12-18, Jack: "have you added all the
+   haptics now that this is an app?") ----------
+   The iPhone app has Apple's real haptic engine (Capacitor Haptics, through ryft.js), so every control does what the
+   same control does in an Apple app, and nothing more:
+     'sel'  the selection tick of a picker: tab bar, segmented controls, day pickers, menus and choice rows, Game log bars.
+            Only when the choice changes: tapping what is already selected gives nothing, as in iOS.
+     'tap'  a light impact: a switch flipping, checking off a To do row, Keep, opening "Do it in ESPN", the Game log scrub
+            starting under your finger.
+     'ok' / 'warn' / 'err'  the notification haptics: done in ESPN, your last To do row done, one of your players scores;
+            part of it went in or it needs one more step; it failed (ESPN said no, a setting didn't save, a problem pop-up).
+   Like iOS, nothing on scrolling, sheets opening, closing or being pulled down, pages pushing in or swiping back, and
+   nothing for updates that arrive on their own. The app has no pull to refresh (it refreshes on open).
+   A light haptic right after a notification one is dropped, so one moment never buzzes twice. Android gets short
+   vibrations instead. The iPhone web app keeps its one tick on real taps (hapAdd above). */
+var HAPK={sel:4,tap:6,ok:[8,40,8],warn:[10,60,10],err:[12,50,12,50,12]};
+function hapNative(){
+  if(window.RYFT&&RYFT.hap)return RYFT.hap;
+  /* an install whose ryft.js predates RYFT.hap (it gets this file from the server): talk to the plugin directly */
+  var C=window.Capacitor,H=C&&C.Plugins&&C.Plugins.Haptics;if(!H)return null;
+  var on=false,N={ok:'SUCCESS',warn:'WARNING',err:'ERROR'},q=function(p){if(p&&p.catch)p.catch(function(){});};
+  RYFT.hap=function(k){try{
+    if(k==='sel'){if(!on){on=true;q(H.selectionStart());}q(H.selectionChanged());}
+    else if(N[k])q(H.notification({type:N[k]}));
+    else q(H.impact({style:'LIGHT'}));}catch(e){}};
+  return RYFT.hap;
+}
+function hap(k){
+  if(HAP.ios||!k)return;
+  var now=Date.now(),big=k==='ok'||k==='warn'||k==='err';
+  if(!big&&now-(hap.t||0)<90)return;              /* one moment, one haptic */
+  hap.t=now;
+  try{
+    if(NATIVE){var f=hapNative();if(f){f(k);return;}}
+    if(navigator.vibrate&&!NATIVE)navigator.vibrate(HAPK[k]||6);
+  }catch(e){}
+}
+/* which tap gets which haptic (capture phase, so the control's own handler hasn't changed what is selected yet) */
+var HAP_SEL='#bnav button[data-go],.tbsearch,#snav button,.pcseg button,[role="tab"],[role="option"],[role="menuitemradio"],'
+  +'[data-rday],button.mu-dr,[data-acc],[data-icon],[data-lookm],[data-rv],button.glc-hit,button.glc-now';
+function hapIsOn(b){
+  return b.classList.contains('on')||b.classList.contains('sel')||b.getAttribute('aria-selected')==='true'
+    ||b.getAttribute('aria-checked')==='true'||b.getAttribute('aria-current')==='page';
+}
+function hapWire(){
+  document.addEventListener('click',function(e){
+    var t=e.target;if(!t||!t.closest||e.defaultPrevented)return;   /* the click that ends a Game log scrub */
+    if(t.closest('[data-keep]')){hap('tap');return;}
+    var b=t.closest(HAP_SEL);
+    if(b&&!b.disabled&&(b.classList.contains('glc-hit')||!hapIsOn(b)))hap('sel');
+  },true);
+  /* switches: a light impact as the knob flips (a pick list of checkboxes, like Trade lab's, is a selection) */
+  document.addEventListener('change',function(e){
+    var t=e.target;if(!t||t.type!=='checkbox')return;
+    hap(t.closest('.opt')?'sel':'tap');
+  },true);
 }
 /* Boot: first draw of every tab. It runs here, after every top-level variable above has its value (2026-11-28: it used
    to run in the middle of the file, before LIVE existed, so opening the app while a game was on crashed with "LIVE.pts").
