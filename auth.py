@@ -619,7 +619,7 @@ __NAVCSS__</style></head><body class="wt">__NAV__<main class="ob"><div class="ob
 <div class="fld" id="fnf"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="8.5" r="3.8"/><path d="M4.5 20c.8-3.6 3.8-5.8 7.5-5.8s6.7 2.2 7.5 5.8"/></svg>
 <input id="ifn" name="first" placeholder=" " autocomplete="given-name" autocapitalize="words" spellcheck="false" maxlength="30"><label for="ifn">First name</label></div>
 <div class="fld"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3.5" y="5.5" width="17" height="13" rx="2.5"/><path d="M4.5 7l7.5 6 7.5-6"/></svg>
-<input id="in" name="name" type="email" inputmode="email" placeholder=" " autocomplete="username" autocapitalize="none" autocorrect="off" spellcheck="false" required><label for="in">Email</label></div>
+<input id="in" name="name" type="email" inputmode="email" placeholder=" " autocomplete="username" autocapitalize="none" autocorrect="off" spellcheck="false" required><label for="in" id="inl">Email</label></div>
 <div class="fld"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="5" y="10.5" width="14" height="10" rx="2.5"/><path d="M8 10.5V8a4 4 0 0 1 8 0v2.5"/><path d="M12 14.5v2"/></svg>
 <input id="ip" name="pw" type="password" placeholder=" " autocomplete="current-password" required><label for="ip">Password</label>
 <button class="eye" id="ey" type="button" aria-label="Show password"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M2.5 12S6 5.5 12 5.5 21.5 12 21.5 12 18 18.5 12 18.5 2.5 12 2.5 12z"/><circle cx="12" cy="12" r="3"/><path class="x" d="M4 20L20 4"/></svg></button></div>
@@ -651,6 +651,7 @@ s.textContent=x==='in'?'Sign in to your account.':(x==='code'?'Enter your invite
 gt.textContent=su?'Create Account':'Sign In';
 sw.textContent=su?'I already have an account':(open?'New here? Create an account':'Have an invite code?');
 f.pw.autocomplete=su?'new-password':'current-password';
+document.getElementById('inl').textContent=su?'Email':'Email or username';
 if(focus)(x==='code'?f.code:(su?f.first:f.name)).focus();}
 sw.onclick=function(){mode(md!=='in'?'in':(open?'new':'code'),true);};
 /* iPhone Safari, first time: put Ryft on the Home Screen BEFORE making the account, so the account, ESPN, the welcome and
