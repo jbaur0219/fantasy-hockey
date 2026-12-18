@@ -2692,17 +2692,22 @@ html.op-play #v-today .sb:before{content:'';position:absolute;inset:0;z-index:-1
 .gpr+.rx .rx-act>button{display:inline-flex;align-items:center;justify-content:center;text-align:center}
 /* Your brief (2026-12-16): the same card as Ryft's read, numbered like the mockup Jack picked; a free agent worth a look
    gets the orange tile (discovery, your call), roster news gray, the week the signature gradient */
-.bf .bf-c{margin-top:0;padding:15px 16px 4px;background:var(--card)}
+.bf .bf-c{margin-top:0;padding:15px 16px 0;background:var(--card)}
 .bf-l{gap:12px;padding:11px 0}
 .bf-n{flex:none;width:26px;height:26px;border-radius:8px;display:flex;align-items:center;justify-content:center;
   font:700 13px var(--caps);color:#fff;background:var(--grad);box-shadow:0 4px 10px -5px var(--glow)}
 .bf-n.bf-look{background:var(--orange);box-shadow:none}.bf-n.bf-news{background:var(--gray);box-shadow:none}
 .bf-l a.pl{color:inherit}
 .rr-l .bf-n{display:flex;margin-top:0;font-size:13px;color:#fff}
-/* read once: "Got it" at the card's foot, and the "Brief" capsule after the greeting that brings it back */
-.bf-ft{display:flex;justify-content:flex-end;padding:4px 0 12px}
-.bf-ok{border:0;font:600 15px var(--caps);color:#fff;padding:8px 18px;border-radius:99px;background:var(--grad);
-  box-shadow:0 8px 18px -8px var(--glow),inset 0 1px 0 rgba(255,255,255,.25)}
+/* read once: the card's foot is one more row (when it was written, then "Got it"), never a lone button on an empty
+   strip (user, 2026-12-18: "Lotta dead space here"); the "Brief" capsule after the greeting brings it back */
+.bf-ft{display:flex;align-items:center;gap:12px;padding:10px 0 12px;border-top:.5px solid var(--sep)}
+.bf-at{flex:1;min-width:0;font:500 13px var(--caps);color:var(--label2);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.bf-ok{flex:none;display:inline-flex;align-items:center;gap:5px;min-height:32px;border:0;font:600 15px var(--caps);color:#fff;
+  padding:0 15px 0 11px;border-radius:99px;background:var(--grad);position:relative;
+  box-shadow:0 6px 14px -8px var(--glow),inset 0 1px 0 rgba(255,255,255,.25)}
+.bf-ok svg{width:16px;height:16px;fill:none;stroke:currentColor;stroke-width:2.6;stroke-linecap:round;stroke-linejoin:round}
+.bf-ok:after{content:"";position:absolute;inset:-6px -4px}          /* 44 pt tap target */
 .bf-ok:active{transform:scale(.96)}
 .pz-hi b .bf-re{display:inline-flex;align-items:center;gap:5px;vertical-align:3px;margin-left:8px;border:0;padding:4px 10px 4px 6px;
   border-radius:99px;font:600 13px var(--caps);color:var(--tint);background:color-mix(in srgb,var(--tint) 12%,transparent)}
