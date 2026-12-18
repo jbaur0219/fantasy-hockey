@@ -3139,6 +3139,7 @@ tr.hm-add td{animation:hmIn .28s var(--ease,ease) both}
 .ak-st{margin-top:16px}.ak-st .grp{border-radius:26px}
 .ak-st .row .ric{background:color-mix(in srgb,var(--tint) 11%,transparent);color:var(--tint)}
 .ak-st .row-t{font-weight:500}
+.ak-st .ric svg .k{stroke:currentColor}
 .ak-turn{padding-top:18px}
 .ak-u{display:flex;justify-content:flex-end}
 .ak-u span{max-width:82%;background:var(--grad);color:#fff;font-size:16px;line-height:21px;font-weight:550;padding:10px 15px;border-radius:21px 21px 6px 21px;box-shadow:0 10px 22px -14px var(--glow)}
