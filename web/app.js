@@ -5920,7 +5920,8 @@ function shlPush(label,aria,fill){
   s.y=prev?prev.y:bx.scrollTop;
   if(!bx._shlsc){bx._shlsc=1;bx.addEventListener('scroll',function(){var q=bx._shs;if(q&&q.length&&bx.scrollTop!==q[0].y)bx.scrollTop=q[0].y;},{passive:true});}
   st.push(s);bx._shl=s;bx.classList.add('shl-on');
-  fill();s.fresh=0;
+  L.addEventListener('scroll',function(){shlHy(L);},{passive:true});
+  fill();s.fresh=0;shlHy(L);
   if(RM){L.classList.remove('pushing');shlSet(bx,1);return;}
   shlSet(bx,0);void L.offsetWidth;
   requestAnimationFrame(function(){if(bx._shl===s)shlSet(bx,1,0.5);});
@@ -5932,9 +5933,14 @@ function shlShow(bx,h){
   while(bk.nextSibling)L.removeChild(bk.nextSibling);
   bk.insertAdjacentHTML('afterend',h);
   var x=L.querySelector('#mx');if(x){x.innerHTML=SF.xmark;x.className='x gbtn glass';x.setAttribute('aria-label','Close');x.addEventListener('click',closeModal);}
-  if(!s.fresh){L.scrollTop=0;L.classList.remove('sw-in');void L.offsetWidth;L.classList.add('sw-in');}
+  if(!s.fresh){L.scrollTop=0;L.classList.remove('sw-in');void L.offsetWidth;L.classList.add('sw-in');shlHy(L);}
   SH.dir=null;
   return L;
+}
+/* where a pushed layer's sticky header sits right now (62 px down at rest, 20 px once pinned), so its glow lines up with the layer's */
+function shlHy(L){
+  var h=L._hd&&L._hd.parentNode===L?L._hd:(L._hd=L.querySelector(':scope>.mhead'));if(!h)return;
+  var y=Math.max(20,h.offsetTop-L.scrollTop);if(y!==L._hy){L._hy=y;L.style.setProperty('--hy',y+'px');}
 }
 /* p = how far the top layer is in (1 = covering the page). The page underneath slides a little to the left and dims, like iOS. */
 function shlSet(bx,p,dur){
