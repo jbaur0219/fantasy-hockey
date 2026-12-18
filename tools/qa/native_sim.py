@@ -99,7 +99,8 @@ P.RyftNative={info:function(){return ok({apnsEnv:'sandbox'});},
   espnSignIn:function(){L.push('espnSignIn');return ok({s2:new Array(81).join('a'),swid:'{11111111-2222-3333-4444-555555555555}'});},
   authSession:function(o){L.push('authSession '+o.url);return ok({url:'ryft://connected'});},
   setIcon:function(o){L.push('setIcon '+o.name);return ok();},setBadge:function(o){L.push('badge '+o.count);return ok();}};
-P.Haptics={impact:function(o){L.push('impact '+o.style);},notification:function(o){L.push('notify '+o.type);}};
+P.Haptics={impact:function(o){L.push('impact '+o.style);return ok();},notification:function(o){L.push('notify '+o.type);return ok();},
+  selectionStart:function(){return ok();},selectionChanged:function(){L.push('select');return ok();}};
 P.PushNotifications={checkPermissions:function(){return ok({receive:localStorage.getItem('pushp')||'prompt'});},
   requestPermissions:function(){localStorage.setItem('pushp','granted');return ok({receive:'granted'});},
   register:function(){L.push('register');var f=window.__pnreg;if(f)setTimeout(function(){f({value:new Array(33).join('ab')});},50);return ok();},
@@ -150,6 +151,24 @@ with sync_playwright() as pw:
     subs = [s for s in S.load_subs() if s.get("apns")]
     step("alerts: phone linked to Apple push on the server", bool(subs) and subs[-1].get("user") == "jake",
          subs and subs[-1]["endpoint"][:20])
+    # 2b. haptics the way iOS gives them (2026-12-18): a tick for a new tab, none for the tab you're on
+    hl = lambda: pg.evaluate("window.RYFT_SIM.log.filter(function(x){return /^(impact|notify|select)/.test(x);}).length")
+    n0 = hl()
+    pg.click("#bn-league")
+    pg.wait_for_timeout(300)
+    n1 = hl()
+    pg.click("#bn-league")
+    pg.wait_for_timeout(300)
+    n2 = hl()
+    sb = pg.query_selector("#snav button:not(.on)")
+    if sb:
+        sb.click()
+        pg.wait_for_timeout(300)
+    n3 = hl()
+    pg.click("#bn-today")
+    pg.wait_for_timeout(300)
+    step("haptics: a tick for a new tab or segment, none for the selected one", n1 == n0 + 1 and n2 == n1 and n3 == n2 + (1 if sb else 0),
+         f"{n0},{n1},{n2},{n3}")
     # 3. reopen: instant (no sign-in), drawn from the saved copy
     pg.goto(APPURL + "/")
     pg.wait_for_function("window.FH_UP===1", timeout=20000)
