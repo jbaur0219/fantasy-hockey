@@ -3,6 +3,7 @@ import Capacitor
 
 class AppDelegate: NSObject, UIApplicationDelegate {
     func application(_ application: UIApplication, didFinishLaunchingWithOptions launchOptions: [UIApplication.LaunchOptionsKey: Any]?) -> Bool {
+        RyftLiveTokens.shared.start()       // the live matchup's push tokens -> the server (also on background launches)
         return true
     }
 
