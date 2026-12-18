@@ -96,3 +96,54 @@ def test_goalie_who_sat_did_not_play():
     assert dnp(None) == [False, True, False, True]
     # box score not read yet: never guess
     assert dnp(None, bx=False) == [False, False, False, False]
+
+
+GK_SC = {"1": 4, "4": -2, "6": 0.2, "7": 2, "9": 1}
+HELLE = [{"l": "Saves", "n": 20, "pts": 4.0}, {"l": "Goals against", "n": 1, "pts": -2.0}, {"l": "Win", "n": 1, "pts": 4.0}]
+
+
+def gk_run(lines, d):
+    js = _js(["lvW", "bdFix", "lvNoDecision"], ["BD_FIX_UP", "BD_FIX_DN"]) + """
+var I=JSON.parse(require('fs').readFileSync(0,'utf8'));var D={scoring:I.sc};
+process.stdout.write(JSON.stringify({stale:lvNoDecision({gk:1,ln:I.ln},I.d),ln:bdFix(I.ln,I.d,1)}));"""
+    r = subprocess.run(["node", "-e", js], input=json.dumps({"sc": GK_SC, "ln": lines, "d": d}),
+                       capture_output=True, text=True, check=True)
+    o = json.loads(r.stdout)
+    return o["stale"], {l["l"]: (l["n"], round(l["pts"], 2)) for l in o["ln"]}
+
+
+@node
+def test_espn_total_without_the_win_is_not_final():
+    # 2026-12-17 TOR at NJD: ESPN's 2.0 was from mid third period, before the win; never "Other scoring -4.0"
+    stale, _ = gk_run(HELLE, -4.0)
+    assert stale
+
+
+@node
+def test_goalie_save_correction_lands_on_saves():
+    stale, out = gk_run(HELLE, -0.2)
+    assert not stale and out["Saves"] == (19, 3.8) and "Other scoring" not in out
+
+
+def built_after(built, start, fin=None, end=None):
+    js = _js(["lvBuiltAfter"], []) + """
+var I=JSON.parse(require('fs').readFileSync(0,'utf8'));var D={clock:{built:I.b}};
+var LIVE={fin:I.f?{7:I.f}:{},end:I.e?{7:I.e}:{}};
+process.stdout.write(JSON.stringify(lvBuiltAfter({id:7,start:I.s})));"""
+    r = subprocess.run(["node", "-e", js], input=json.dumps({"b": built, "s": start, "f": fin, "e": end}),
+                       capture_output=True, text=True, check=True)
+    return json.loads(r.stdout)
+
+
+H = 3600e3
+
+
+@node
+def test_update_built_during_a_long_third_period_is_not_final():
+    # puck drop 7:00, horn 10:28, update built 10:15: the old 3-hour guess took it as final
+    assert built_after(3.25 * H, 0, end=3.47 * H) is False
+    assert built_after(3.6 * H, 0, end=3.47 * H) is True
+    # end time unknown: wait 4.5 hours unless this app saw the final first
+    assert built_after(3.25 * H, 0) is False
+    assert built_after(3.25 * H, 0, fin=3.1 * H) is True
+    assert built_after(5 * H, 0) is True

@@ -4857,11 +4857,13 @@ function cfgHtml(){
       :'Off: only people you invite can join. On: anyone can sign up with their own league. Yours stays invite-only.'));}
   var al=cfgAlerts();
   var pr=CFG.apr;
-  h+=cfgSec('Alerts',cfgRow('Alerts on this phone','<span class="st-v">'+esc(al)+'</span>',{ic:cfgIc('bell')})
+  h+=cfgSec('Alerts',(al==='Off'   /* Off: the row itself turns them on (user, 2026-12-18: "What do I do") */
+      ?cfgRow('Alerts on this phone','<span class="st-blue" id="stAlOn">'+(CFG.alAsk?esc(CFG.alAsk):'Turn on')+'</span>',{tag:'button',attr:' data-set="alon"',ic:cfgIc('bell')})
+      :cfgRow('Alerts on this phone','<span class="st-v">'+esc(al)+'</span>',{ic:cfgIc('bell')}))
     +(al==='On'&&pr&&pr.hour!=null?cfgRow('Daily update','<span class="st-v">'+esc(pzHour(pr.hour))+'</span>',{tag:'button',attr:' data-set="dhour"',go:1,ic:cfgIc('clock')}):'')
     +(al==='On'&&pr?'<label class="row st-r st-hi">'+cfgIc('up')+'<div class="row-m"><div class="row-t">Line promotions</div></div><input type="checkbox" id="prSw"'+(pr.promo?' checked':'')+'></label>':'')
     +(al==='On'?cfgRow('<span class="st-blue">Send a test alert</span>','<span class="st-v" id="stTest"></span>',{tag:'button',attr:' data-set="test"',cls:'st-ind'}):''),
-    al==='Blocked'?'Turn them back on in iPhone Settings, Notifications, Ryft.':(al==='Off'?'Turn them on from the card on Today.':(al==='Not set up'?'Add the app to your Home Screen (Share, Add to Home Screen) and open it from there to get alerts.'
+    al==='Blocked'?'Turn them back on in iPhone Settings, Notifications, Ryft.':(al==='Off'?'Tap Turn on, then Allow.':(al==='Not set up'?'Add the app to your Home Screen (Share, Add to Home Screen) and open it from there to get alerts.'
       :(pr?(pr.daily&&pr.daily.state==='missed'?'<span class="st-red">Today’s update didn’t go out: '+esc(pr.daily.why||'unknown')+'.</span> ':'')+'Line promotions: one alert when a good free agent moves up to a top-six line or the first power-play unit, so you can take a look. At most one a day.'+(CFG.prErr?' <span class="st-red">'+esc(CFG.prErr)+'</span>':''):''))));
   h+=cfgSec('League',cfgRow('League type','<span class="st-v">'+esc(lkName(lkNow()))+'</span>',{tag:'button',attr:' data-set="kind"',go:1,ic:cfgIc('hour')}),
     lkNow()==='redraft'?'':'The app also looks at the next seasons for this league.');
@@ -5143,12 +5145,14 @@ function pzLine(){
    every other tab keeps "team · record" */
 function pzHead(){var el=document.querySelector('#lhead .lh-sub');if(!el)return;
   var html=UI.view==='today'?(function(){var sh=bfShown(),n=pzFirst(pzName()),l=sh&&bfHas('week')?'':pzLine();
-    var re=bfItems().length&&!sh?' <button type="button" class="bf-re" data-bfre="1">'+RR_IC+'Brief</button>':'';
+    var nw=!sh&&bfNew(),re=bfItems().length&&!sh?' <button type="button" class="bf-re'+(nw?' new':'')+'" data-bfre="1"'
+      +(nw?' aria-label="Brief, '+nw+' new"':'')+'>'+RR_IC+'Brief</button>':'';
     return '<span class="pz-hi"><b>'+esc(pzHello()+(n?', '+n:''))+re+'</b>'+(l?'<span>'+esc(l)+'</span>':'')+'</span>';})():esc(D.me)+' &middot; '+esc(D.rec);
   if(el.innerHTML!==html)el.innerHTML=html;}
 var PZ_ME=0;
 function pzSync(){if(PZ_ME)return;PZ_ME=1;
   fetch('/api/me',{cache:'no-store',credentials:'same-origin'}).then(function(r){return r.ok?r.json():null;}).then(function(j){
+    if(j&&j.user&&j.user.brief&&bfMerge(j.user.brief)&&UI.view==='today'){if(!bfShown())document.querySelectorAll('.bf').forEach(bfFold);pzHead();}
     var n=j&&j.user&&j.user.name;if(!n||n===pzName())return;
     try{localStorage.setItem('fh_name',n);}catch(e){}
     pzHead();
@@ -5168,10 +5172,32 @@ function pzRank(t){var P=D.playoffs||{},sd=P.seeds||{},T=(D.teams||[]).slice();i
 function bfItems(){var B=D.brief;return (B&&B.items)||[];}
 function bfHas(k){return bfItems().some(function(x){return x.k===k;});}
 /* read once (user, 2026-12-16: "I don't really need the brief to stay there. More of a read it once then ok I got it"):
-   "Got it" folds the card away until a brief with something new (a new day, a different free agent or roster note);
-   a small "Brief" capsule after the greeting brings it back. Remembered per phone. */
-function bfKey(){var B=D.brief;if(!B||!B.items)return '';return nyIso(B.at)+'|'+B.items.map(function(x){return x.k+(x.id||'');}).join(',');}
-function bfSeen(){try{return localStorage.getItem('fh_brief_seen')===bfKey();}catch(e){return false;}}
+   "Got it" folds the card away for the rest of the day (Eastern). It used to come back whenever the brief's lines
+   changed, and the free agent pick and the roster note change with almost every update, so it kept reopening (user,
+   2026-12-18: "i have closed the brief like 20 times tonight and it keeps opening"). Now nothing reopens it before
+   tomorrow; a line that is genuinely new and matters (one of your players due back, imp) only puts a small dot on
+   the "Brief" capsule after the greeting. What you've seen is kept on the phone and on your account (/api/brief/seen),
+   so the web app and the iPhone app agree, and the iPhone app keeps it even if iOS clears the page's storage. */
+function bfSig(x){return x.k+':'+(x.id||'')+(x.imp?'!':'');}
+function bfToday(){return nyIso();}
+function bfLoad(){var o=null;
+  try{o=JSON.parse(localStorage.getItem('fh_brief_seen2')||'null');}catch(e){}
+  if(!o){try{var v=localStorage.getItem('fh_brief_seen')||'',m=/^(\d{4}-\d\d-\d\d)\|(.*)$/.exec(v);   /* the old key (PR 150) */
+    if(m)o={d:m[1],s:m[2]?m[2].split(',').map(function(k){var r=/^(week|look|news)(.*)$/.exec(k);return r?r[1]+':'+r[2]:k;}):[]};}catch(e){}}
+  return o&&typeof o.d==='string'&&Array.isArray(o.s)?o:{d:'',s:[]};}
+var BFS=bfLoad();
+function bfMerge(o){   /* a newer day wins; the same day keeps everything either side has seen */
+  if(!o||typeof o.d!=='string'||!Array.isArray(o.s)||o.d<BFS.d)return false;
+  var s=o.d===BFS.d?BFS.s.slice():[],ch=o.d!==BFS.d;
+  o.s.forEach(function(k){if(typeof k==='string'&&s.indexOf(k)<0){s.push(k);ch=true;}});
+  if(ch){BFS={d:o.d,s:s};try{localStorage.setItem('fh_brief_seen2',JSON.stringify(BFS));}catch(e){}}
+  return ch;}
+function bfMark(){   /* everything in today's brief counts as seen, here and on the account */
+  var t=bfToday(),o={d:t,s:bfItems().map(bfSig)};bfMerge(o);
+  try{fetch('/api/brief/seen',{method:'POST',credentials:'same-origin',headers:{'Content-Type':'application/json'},
+    body:JSON.stringify({d:BFS.d,s:BFS.s})}).catch(function(){});}catch(e){}}
+function bfSeen(){return BFS.d===bfToday();}
+function bfNew(){if(!bfSeen())return 0;return bfItems().filter(function(x){return x.imp&&BFS.s.indexOf(bfSig(x))<0;}).length;}
 var BF={open:false};
 function bfShown(){return bfItems().length&&(BF.open||!bfSeen());}
 function bfHtml(){
@@ -5189,17 +5215,19 @@ function bfHtml(){
   return h+'</div></div>';
 }
 function bfDismiss(btn){
-  try{localStorage.setItem('fh_brief_seen',bfKey());}catch(e){}
+  bfMark();
   BF.open=false;
   var sec=btn.closest('.bf');pzHead();
-  if(!sec)return;
+  if(sec)bfFold(sec);
+}
+function bfFold(sec){
   var h=sec.offsetHeight,cs=getComputedStyle(sec),mb=parseFloat(cs.marginBottom)||0;
   sec.style.overflow='hidden';
   var a=sec.animate([{height:h+'px',marginBottom:mb+'px',opacity:1,transform:'scale(1)'},{height:'0px',marginBottom:'0px',opacity:0,transform:'scale(.97)'}],
     {duration:matchMedia('(prefers-reduced-motion: reduce)').matches?1:380,easing:'cubic-bezier(.32,.72,0,1)',fill:'forwards'});
   a.onfinish=function(){sec.remove();};
 }
-function bfReopen(){BF.open=true;if(UI.view==='today')uiToday();var s=document.querySelector('.bf');if(s){s.animate([{opacity:0,transform:'translateY(-8px)'},{opacity:1,transform:'none'}],{duration:320,easing:'cubic-bezier(.32,.72,0,1)'});}}
+function bfReopen(){BF.open=true;if(bfSeen())bfMark();if(UI.view==='today')uiToday();var s=document.querySelector('.bf');if(s){s.animate([{opacity:0,transform:'translateY(-8px)'},{opacity:1,transform:'none'}],{duration:320,easing:'cubic-bezier(.32,.72,0,1)'});}}
 document.addEventListener('click',function(e){var t=e.target;if(!t||!t.closest)return;
   var b=t.closest('[data-bfok]');if(b){bfDismiss(b);return;}
   if(t.closest('[data-bfre]'))bfReopen();});
@@ -5501,6 +5529,11 @@ document.addEventListener('click',function(e){
         CFG.del=0;CFG.delErr=(j&&j.error)||'That didn’t work.';cfgRepaint();}).catch(function(){CFG.del=0;CFG.delErr='No connection.';cfgRepaint();});
     return;}
   if(k==='out'){updForget();fetch('/api/logout',{method:'POST',credentials:'same-origin',headers:{'Content-Type':'application/json'},body:'{}'}).then(function(){location.replace('/login');}).catch(function(){});return;}
+  if(k==='alon'){if(CFG.alBusy)return;CFG.alBusy=1;CFG.alAsk='';var o=document.getElementById('stAlOn');if(o)o.textContent='Asking…';
+    /* an ask the phone never answers gives up after 10 s instead of hanging */
+    Promise.race([alertsAsk(),new Promise(function(r){setTimeout(function(){r(false);},10000);})]).then(function(ok){
+      CFG.alBusy=0;CFG.alAsk=ok?'':(cfgAlerts()==='Blocked'?'':'Didn’t turn on. Try again');cfgRepaint();});
+    return;}
   if(k==='test'){var m=document.getElementById('stTest');if(m)m.textContent='Sending…';
     fetch('api/alerts/test',{method:'POST',headers:{'Content-Type':'application/json'},body:'{}'}).then(function(r){return r.json();}).then(function(j){
       if(m)m.textContent=j.ok?'Sent':'Didn’t arrive';}).catch(function(){if(m)m.textContent='No connection';});}
@@ -5920,7 +5953,8 @@ function shlPush(label,aria,fill){
   s.y=prev?prev.y:bx.scrollTop;
   if(!bx._shlsc){bx._shlsc=1;bx.addEventListener('scroll',function(){var q=bx._shs;if(q&&q.length&&bx.scrollTop!==q[0].y)bx.scrollTop=q[0].y;},{passive:true});}
   st.push(s);bx._shl=s;bx.classList.add('shl-on');
-  fill();s.fresh=0;
+  L.addEventListener('scroll',function(){shlHy(L);},{passive:true});
+  fill();s.fresh=0;shlHy(L);
   if(RM){L.classList.remove('pushing');shlSet(bx,1);return;}
   shlSet(bx,0);void L.offsetWidth;
   requestAnimationFrame(function(){if(bx._shl===s)shlSet(bx,1,0.5);});
@@ -5932,9 +5966,14 @@ function shlShow(bx,h){
   while(bk.nextSibling)L.removeChild(bk.nextSibling);
   bk.insertAdjacentHTML('afterend',h);
   var x=L.querySelector('#mx');if(x){x.innerHTML=SF.xmark;x.className='x gbtn glass';x.setAttribute('aria-label','Close');x.addEventListener('click',closeModal);}
-  if(!s.fresh){L.scrollTop=0;L.classList.remove('sw-in');void L.offsetWidth;L.classList.add('sw-in');}
+  if(!s.fresh){L.scrollTop=0;L.classList.remove('sw-in');void L.offsetWidth;L.classList.add('sw-in');shlHy(L);}
   SH.dir=null;
   return L;
+}
+/* where a pushed layer's sticky header sits right now (62 px down at rest, 20 px once pinned), so its glow lines up with the layer's */
+function shlHy(L){
+  var h=L._hd&&L._hd.parentNode===L?L._hd:(L._hd=L.querySelector(':scope>.mhead'));if(!h)return;
+  var y=Math.max(20,h.offsetTop-L.scrollTop);if(y!==L._hy){L._hy=y;L.style.setProperty('--hy',y+'px');}
 }
 /* p = how far the top layer is in (1 = covering the page). The page underneath slides a little to the left and dims, like iOS. */
 function shlSet(bx,p,dur){
@@ -7807,7 +7846,7 @@ function gfFire(hit){
    care about is on and the app is open. Points use your league's scoring for goals, assists, shots, hits, blocks,
    penalty minutes, plus/minus, faceoffs, saves, goals against, wins and shutouts, plus power-play and short-handed points
    from the scoring plays. */
-var LIVE={ev:[],pts:{},done:{},fin:{},bx:{},at:0,tm:null,err:0};
+var LIVE={ev:[],pts:{},done:{},fin:{},end:{},bx:{},at:0,tm:null,err:0};
 var LV_URL='https://site.api.espn.com/apis/site/v2/sports/hockey/nhl/';
 var LV_AL={LA:'LAK',NJ:'NJD',SJ:'SJS',TB:'TBL',UTAH:'UTA',WAS:'WSH',MON:'MTL',CLB:'CBJ',CLS:'CBJ',NAS:'NSH',NSH:'NSH',VEG:'VGK',WIN:'WPG'};
 /* skater box score columns and the ESPN fantasy stat each one scores as. PIM, +/- and faceoffs were added 2026-12-11 so a
@@ -7889,6 +7928,11 @@ function lvBox(e,sm){
     });
   });
   if(e.st==='post'&&!LIVE.fin[e.id])LIVE.fin[e.id]=Date.now();
+  if(e.st==='post'&&!LIVE.end[e.id]){         /* when the final horn really sounded: ESPN stamps each play with the wall clock */
+    var pls=(sm&&sm.plays)||[],wc=0;
+    for(var q=pls.length-1;q>=0&&q>=pls.length-5;q--){var t=Date.parse(pls[q].wallclock||'');if(t>wc)wc=t;}
+    if(wc>e.start)LIVE.end[e.id]=wc;
+  }
 }
 /* was this scoring play short-handed? (not an empty-net or shootout goal) */
 function lvSH(pl){
@@ -7931,9 +7975,22 @@ function gmStr(pl){
    our live count from the box score; once ESPN's own total for the day is in (the update after the final horn), ESPN's number
    wins, so the app always ends on exactly what ESPN fantasy shows. Anything ESPN counts that the box score lacks becomes its
    own line, so the breakdown still adds up. Returns null when there is no live entry for this player in a game on the slate. */
+/* Was the last update built after this game ended, so ESPN's number is its final one? 2026-12-17: TOR at NJD started at 7 PM
+   and ended near 10:30 PM. The old "3 hours after puck drop" guess took a 10:15 PM update, built mid third period before ESPN
+   had given Hellebuyck the win, as final: the card showed ESPN's 2.0 with an "Other scoring -4.0" line to make it add up.
+   Now: ESPN's own wall clock on the last play (plus 5 minutes for fantasy to catch up), or the moment this app saw the game
+   go final, and only without either a cautious 4.5 hours. */
 function lvBuiltAfter(e){
-  var b=(D.clock&&D.clock.built)||0,f=LIVE.fin[e.id];
-  return b>e.start+3*3600e3||(f&&b>f);
+  var b=(D.clock&&D.clock.built)||0,f=LIVE.fin[e.id],end=LIVE.end[e.id];
+  if(f&&b>f)return true;
+  return end?b>end+5*60e3:b>e.start+4.5*3600e3;
+}
+/* ESPN's day total is short by exactly the win (and shutout) the box score gives this goalie: ESPN's number is from before
+   the final horn, because a win is never taken back. Keep our own count until an update has it. */
+function lvNoDecision(L,d){
+  if(!L.gk||!(d<0))return false;
+  var w=0;L.ln.forEach(function(l){if(l.l==='Win'||l.l==='Shutout'||l.l==='Overtime loss')w+=l.pts;});
+  return w>0&&Math.abs(d+w)<0.05;
 }
 function lvGet(id){
   var L=LIVE.pts[id];if(!L)return null;
@@ -7941,7 +7998,9 @@ function lvGet(id){
   if(!e)return null;
   var S=D.sb,sp=S&&S.pt?S.pt[id]:null;
   if(e.st!=='post'||sp==null||!S.dates||muEtd(e.start)!==S.dates[Math.min(S.today,S.dates.length-1)]||!lvBuiltAfter(e))return L;
-  var d=Math.round((sp-L.p)*100)/100,ln=bdFix(L.ln,d,L.gk),st=L.s,c=L.c;
+  var d=Math.round((sp-L.p)*100)/100;
+  if(lvNoDecision(L,d))return L;
+  var ln=bdFix(L.ln,d,L.gk),st=L.s,c=L.c;
   if(!L.gk&&c){                              /* a goal or assist ESPN took back (or added) changes the stat line under the name too */
     var cnt=function(lb){var o=ln.filter(function(l){return l.l===lb;})[0];return o?o.n:0;};
     var g=lvW('13')?cnt('Goals'):c.g,a=lvW('14')?cnt('Assists'):c.a;
@@ -7972,6 +8031,13 @@ function bdFix(lines,d,gk){
   var fits=function(lb,k){if(k>0)return true;var i=at(lb);return i>=0&&ln[i].n>=-k;};
   if(gk){
     if(lvW('9')&&Math.abs(d-lvW('9'))<0.01){ln.push({l:'Overtime loss',n:1,pts:d});return ln;}
+    /* a save or goal against changed after review (a shot taken off his count, a goal moved to the other goalie) */
+    var gl=[['6','Saves'],['4','Goals against']];
+    for(var g=0;g<gl.length;g++){
+      var wg=lvW(gl[g][0]);if(!wg)continue;
+      var kg=Math.round(d/wg);
+      if(kg&&Math.abs(kg)<=3&&Math.abs(d-kg*wg)<0.01&&fits(gl[g][1],kg)){bump(gl[g][1],kg,d);return ln;}
+    }
   }else{
     var list=d>0?BD_FIX_UP:BD_FIX_DN;
     for(var i=0;i<list.length;i++){
@@ -8160,7 +8226,10 @@ function gmPaint(force){
   uiMorph(b,gmHtml(e));var sb=document.getElementById('gmSub');if(sb)sb.textContent=gmSub(e);
 }
 function gmMine(e){return lvIn(lvMe(lvSlDay(e)),e);}
-function gmEspn(e){return e.st==='post'&&!!(D.sb&&D.sb.pt)&&lvBuiltAfter(e);}
+function gmEspn(e){
+  if(!(e.st==='post'&&!!(D.sb&&D.sb.pt)&&lvBuiltAfter(e)))return false;
+  return !gmMine(e).concat(gmTheirs(e)).some(function(p){var L=lvGet(p.id);return L&&!L.espn&&L.g===e.id;});   /* someone still on our count */
+}
 function gmTheirs(e){return lvStarters(lvIn(lvOpp(lvSlDay(e)),e));}
 function gmCounts(p){return lvPlays(p)&&!lvSt(p).np;}
 function gmPts(p,e){var L=lvGet(p.id);return e.st==='pre'?(gmCounts(p)?(p.out||0):0):(L&&p.slot!=='BN'&&p.slot!=='IR'?L.p:0);}

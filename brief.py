@@ -90,7 +90,8 @@ def _news(site_data, now_ms):
     if back:
         n, d, p = min(back, key=lambda x: x[0])
         when = "tomorrow" if n == 1 else d.strftime("%A")
-        return {"k": "news", "b": f"{_last(p['n'])} is due back {when}", "id": p["id"],
+        # imp: news worth a nudge after you've tapped Got it (a small dot on the Brief capsule, never reopening it)
+        return {"k": "news", "b": f"{_last(p['n'])} is due back {when}", "id": p["id"], "imp": True,
                 "t": "The plan already counts him from then, a little lower in case the date slips.",
                 "s": f"{_last(p['n'])} is due back {when}."}
     runs = []

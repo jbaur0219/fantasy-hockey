@@ -48,7 +48,12 @@ S.AU.ensure_owner("jake", "owner password")
 S.AU.add_user("sam", "sam password", open_=True)
 site = tmp / "sites" / "1"
 site.mkdir(parents=True)
-site_builder.write_site(json.loads(DATA_JSON.read_text().replace("<\\/", "</")), site)
+SD = json.loads(DATA_JSON.read_text().replace("<\\/", "</"))
+if not SD.get("brief"):                     # the Nov 20 snapshot predates the brief: give Today one to test Got it on
+    SD["brief"] = {"at": int(time.time() * 1000), "items": [
+        {"k": "week", "b": "Even on games left, 12 to 12", "t": "This one comes down to who's hot."},
+        {"k": "look", "b": "Worth a look: " + SD["fas"][0]["n"], "t": "Your call.", "id": SD["fas"][0]["id"]}]}
+site_builder.write_site(SD, site)
 S.LIVE.parent.mkdir(parents=True, exist_ok=True)
 S.LIVE.symlink_to(site)
 espn_link.discover = lambda s2, swid, get=None: [
@@ -173,6 +178,23 @@ with sync_playwright() as pw:
     pg.goto(APPURL + "/")
     pg.wait_for_function("window.FH_UP===1", timeout=20000)
     step("reopen stays signed in", "login" not in pg.url)
+    # 3b. the brief's Got it holds on the account, even if iOS clears the app's page storage (user, 2026-12-18: "i have
+    # closed the brief like 20 times tonight and it keeps opening")
+    pg.click("#bn-today")
+    pg.wait_for_timeout(800)
+    had = bool(pg.query_selector(".sec.bf [data-bfok]"))
+    if had:
+        pg.click(".sec.bf [data-bfok]")
+        pg.wait_for_timeout(800)
+    seen = S.brief_seen(None, "jake")
+    pg.evaluate("localStorage.removeItem('fh_brief_seen2');localStorage.removeItem('fh_brief_seen')")
+    pg.goto(APPURL + "/")
+    pg.wait_for_function("window.FH_UP===1", timeout=20000)
+    pg.wait_for_timeout(1500)
+    step("brief: Got it is kept on the account and holds after storage is cleared",
+         had and bool(seen and seen.get("s")) and not pg.query_selector(".sec.bf") and bool(pg.query_selector(".bf-re")),
+         json.dumps(seen))
+    shot("3b-brief-closed")
     # 4. Ryft Control (owner only) opens from Settings, from the server with the token, and Back returns to Settings
     # (user, 2026-12-18: it turned black and froze in the TestFlight app)
     pg.wait_for_timeout(600)

@@ -147,6 +147,7 @@ ERR_KEEP = 40
 BOOT_AT = time.time()
 _ERRS = {"rows": None}
 _ERR_LOCK = threading.Lock()
+BRIEF_LOCK = threading.Lock()                # brief_seen.json: one Got it write at a time
 
 
 def note_error(text):
@@ -241,6 +242,40 @@ def okey(ref):
     pf = (ref.get("platform") or "espn").lower()
     raw = f"{ref.get('league')}-{ref.get('team')}" if pf == "espn" else f"{pf}-{ref.get('league')}-{ref.get('team')}"
     return re.sub(r"[^A-Za-z0-9._-]", "_", raw)[:120]
+
+
+BRIEF_SEEN = "brief_seen.json"
+
+
+def brief_seen(team, name):
+    """What this person has seen of today's brief ({"d": ET date, "s": ["kind:id", ...]}), so Got it holds on every
+    device (web app and iPhone app) and survives iOS clearing the app's page storage."""
+    st = read_json(tdir(team) / BRIEF_SEEN, {}) or {}
+    v = st.get(str(name or "")) if isinstance(st, dict) else None
+    return v if isinstance(v, dict) and isinstance(v.get("d"), str) and isinstance(v.get("s"), list) else None
+
+
+def brief_seen_save(team, name, body):
+    """Got it on the brief: same day adds to what was seen, a newer day replaces it, an older day is ignored."""
+    d, s = body.get("d"), body.get("s")
+    if not isinstance(d, str) or not re.fullmatch(r"\d{4}-\d\d-\d\d", d) or not isinstance(s, list):
+        return {"ok": False, "error": "bad request"}
+    s = [str(x)[:40] for x in s if isinstance(x, (str, int))][:20]
+    path = tdir(team) / BRIEF_SEEN
+    with BRIEF_LOCK:
+        st = read_json(path, {}) or {}
+        if not isinstance(st, dict):
+            st = {}
+        key = str(name or "")
+        cur = st.get(key) if isinstance(st.get(key), dict) else None
+        if cur and cur.get("d") == d:
+            s = list(dict.fromkeys(list(cur.get("s") or []) + s))[:20]
+        elif cur and str(cur.get("d") or "") > d:
+            return {"ok": True, "brief": cur}
+        st[key] = {"d": d, "s": s}
+        path.parent.mkdir(parents=True, exist_ok=True)
+        write_atomic(path, json.dumps(st))
+    return {"ok": True, "brief": st[key]}
 
 
 def tdir(team=None):
@@ -2509,7 +2544,7 @@ class Handler(BaseHTTPRequestHandler):
                          "/api/team/remove", "/api/connect/yahoo/teams", "/api/connect/espn", "/api/connect/espn/teams",
                          "/api/connect/espn/forget", "/api/signups", "/api/client-error", "/api/league-kind",
                          "/api/connect/espn/public", "/api/connect/espn/public/teams", "/api/handoff",
-                         "/api/account/delete", "/api/live/token"):
+                         "/api/account/delete", "/api/brief/seen", "/api/live/token"):
             return self.json({"error": "not found"}, 404)
         try:
             n = int(self.headers.get("Content-Length") or 0)
@@ -2679,6 +2714,8 @@ class Handler(BaseHTTPRequestHandler):
             return self.json({"ok": add_sub(body, me and me["name"])})
         if route == "/api/alerts/test":
             return self.json(send_test(self.team(me)))
+        if route == "/api/brief/seen":                            # Today's brief: Got it, kept per person per team
+            return self.json(brief_seen_save(self.team(me), me and me["name"], body))
         if route == "/api/alerts/prefs":                          # Settings > Alerts switches
             team = self.team(me)
             if me and not AUTHM.is_operator(me) and team is None:
@@ -2760,6 +2797,9 @@ class Handler(BaseHTTPRequestHandler):
                 u["signups"] = signups()                     # Settings > Friends > Open sign-ups
             if u:
                 u["espn"] = EL.info(me["name"])              # Connect ESPN: linked or not, and since when
+                bs = brief_seen(self.team(me), me["name"])
+                if bs:
+                    u["brief"] = bs                          # what Got it hid today (Today's brief, every device)
             return self.json({"user": u,
                               "auth": AUTH_ON,
                               "espn": ESPN_WRITES, "owner": AU.has_owner(), "connect": connect_options(),
