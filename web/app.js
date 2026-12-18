@@ -4654,11 +4654,13 @@ function trTipClick(e){
   var k=b.getAttribute('data-tq'),s=TR.st;
   if(k==='skip'){tourClose();return;}
   if(k==='lvl'){if(TR.busy)return;TR.busy=1;hlSet(TR.lv||'coach');trGo(TR.i+1);return;}
-  if(k==='noal'){if(TR.busy)return;TR.busy=1;trGo(TR.i+1);return;}
-  if(k==='brief'){if(TR.busy)return;TR.busy=1;var hr=TR.hr,ft=document.getElementById('tqAl');
+  if(k==='noal'){if(TR.busy&&!TR.asking)return;TR.asking=0;TR.busy=1;trGo(TR.i+1);return;}   /* works even while an alerts ask hangs */
+  if(k==='brief'){if(TR.busy)return;TR.busy=1;var hr=TR.hr,ft=document.getElementById('tqAl'),tk0=TR.tok,i0=TR.i;
     var go=function(){hlHour(hr);var tk=TR.tok,i=TR.i;setTimeout(function(){if(TR.open&&TR.tok===tk&&TR.i===i)trGo(i+1);},RM?0:260);};
     if(cfgAlerts()==='On'){go();return;}
-    alertsAsk().then(function(ok){if(!TR.open)return;if(ok){TR.al=1;go();return;}
+    /* an ask the phone never answers gives up after 10 s, so the step can't stay stuck */
+    TR.asking=1;Promise.race([alertsAsk(),new Promise(function(r){setTimeout(function(){r(false);},10000);})]).then(function(ok){
+      if(!TR.open||!TR.asking||TR.tok!==tk0||TR.i!==i0)return;TR.asking=0;if(ok){TR.al=1;go();return;}
       TR.busy=0;if(ft)ft.textContent=cfgAlerts()==='Blocked'?'Alerts are blocked. Turn them on in iPhone Settings, Notifications, Ryft.':'Alerts didn’t turn on. You can try again in Settings.';
       var b=document.querySelector('#tour [data-tq="brief"]');if(b)b.innerHTML='Next'+TR_ARW;});
     return;}
