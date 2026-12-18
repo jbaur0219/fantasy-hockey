@@ -2858,9 +2858,9 @@ html.nu-on .wrap:not(.nu-w){background:transparent!important}
 .glc-sc.glc-many.glc-l{-webkit-mask-image:linear-gradient(90deg,transparent,#000 14px);mask-image:linear-gradient(90deg,transparent,#000 14px)}
 .glc-sc.glc-many.glc-r{-webkit-mask-image:linear-gradient(90deg,#000 calc(100% - 14px),transparent);mask-image:linear-gradient(90deg,#000 calc(100% - 14px),transparent)}
 .glc-sc.glc-many.glc-l.glc-r{-webkit-mask-image:linear-gradient(90deg,transparent,#000 14px,#000 calc(100% - 14px),transparent);mask-image:linear-gradient(90deg,transparent,#000 14px,#000 calc(100% - 14px),transparent)}
-.glc-pg{flex:0 0 100%;position:relative;overflow:hidden;scroll-snap-align:start;scroll-snap-stop:always}
+.glc-pg{flex:0 0 100%;position:relative;overflow:clip}  /* not a scroll box, so the bars inside are the snap points */
 .glc-pg:not(.glc-old0) .glc rect{animation:none}
-.glc-hit{position:absolute;top:0;bottom:0;width:10%;padding:0;margin:0;border:0;background:none;border-radius:8px;
+.glc-hit{position:absolute;top:0;bottom:0;width:10%;scroll-snap-align:start;padding:0;margin:0;border:0;background:none;border-radius:8px;
   -webkit-tap-highlight-color:transparent;-webkit-touch-callout:none;-webkit-user-select:none;user-select:none}
 .glc-sc.glc-scrub{touch-action:none}
 .glc [data-gb]{transition:opacity .2s ease}

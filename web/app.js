@@ -6121,53 +6121,71 @@ function glOpp(r){return (r[2]?'':'@')+esc(r[1]);}
 function glPts(x){return (Math.round(x*10)/10).toFixed(1);}
 /* ---------- Game log chart: swipe back through every game he played (2026-12-17, Jack: "scroll this tab to the left to see
    more games played"; "build it the most intuitive and advanced you can. Maybe some haptics") ----------
-   Pages of 10 games side by side in a native scroller with paging snap, the way Apple Health pages a chart: it opens
-   on the latest 10, older games sit to the left, and dragging the chart to the right brings the 10 before them in.
-   Every page shares one scale, so a bar on an old page reads against the same projection line as today's.
-   The row on top shows that page's average and dates; tapping a bar shows that game there instead, and touch-and-hold
-   then sliding scrubs across the bars like Stocks. "Latest" (shown once you've swiped back) slides home.
-   Haptics: a tick at each page and each bar while scrubbing, in the iPhone app (RYFT.tick) and on Android. The iPhone
+   One continuous strip of every game in a native scroller that moves freely and settles on whole bars (user,
+   2026-12-18: "what if i could scroll to what i want and just show the average for those shown"; it used to page 10
+   at a time). It opens on the latest 10; the row on top always shows the average and dates of the 10 games in view.
+   The strip is built from blocks of 10 (glc-pg) only so a season's worth of SVG stays light; they sit edge to edge.
+   The bars in view are scaled to those 10 games, as before the chart scrolled, and ease to the next window's scale (glcFit).
+   Tapping a bar shows that game on top instead, and touch-and-hold then sliding scrubs across the bars like Stocks.
+   "Latest" (shown once you've scrolled back) slides home. GLC.pg = games scrolled back from the latest.
+   Haptics: a tick at each bar that scrolls in and each bar while scrubbing, in the iPhone app (RYFT.tick) and on Android. The iPhone
    web app only allows a haptic from a real tap, so there it ticks on tapping a bar or Latest, never on a swipe. */
 var GLC={id:null,pg:0,sel:-1,cr:null,p:null,n:0};
-/* Top of a game chart's scale. One huge night must not flatten every other bar (user, 2026-12-18: a 6.4 game made
-   every 0.5 to 2.5 night look the same). The scale tops out a little above the player's usual good night (the 90th
-   percentile) or the projection; a game far past that is drawn clipped, with a slanted break and its real number. */
-function glcTop(vals,proj){
-  var pos=vals.filter(function(v){return v>0;}).sort(function(a,b){return a-b;}),hi=pos.length?pos[pos.length-1]:0;
-  var full=Math.max(hi,(proj||0)*1.4,1);if(pos.length<3)return full;
-  var cap=Math.max(pos[Math.floor(.9*(pos.length-1))]*1.25,(proj||0)*1.3,1);
-  return hi>cap*1.2?cap:full;
-}
-/* a bar that ran past the scale: it pokes 4px over the top and a slanted gap near its top says "taller than drawn" */
+/* The bars look the way they did before the chart scrolled (user, 2026-12-18: "ideally nothing at all. And just
+   returning the way the bars looked before adding the scroll feature today"; no break marks: "I don't really understand
+   what the slash is"): plain bars, sized so the tallest of the 10 games in view (or 1.4x the projection) reaches the
+   top. As you scroll, the bars ease to the new window's scale, like Apple Health's axis. Everything is drawn once at
+   a base scale (the season's tallest game) times the window's stretch k; glcFit eases k and moves every bar, number,
+   line gap and the projection line with it. */
 var GLB=0;
-function glcBrk(X,Y,bw){var id='glb'+(++GLB),b=Y+11;
-  return {id:id,d:'<mask id="'+id+'" maskUnits="userSpaceOnUse"><rect x="'+(X-2)+'" y="0" width="'+(bw+4)+'" height="400" fill="#fff"/>'
-    +'<path d="M'+(X-2)+' '+(b+4)+'L'+(X+bw+2)+' '+(b-3)+'v3L'+(X-2)+' '+(b+7)+'z" fill="#000"/></mask>'};}
+function glcWinTop(cr,off,proj){var v=cr.slice(off,off+10).map(function(x){return x[3];});return Math.max.apply(null,v.concat([(proj||0)*1.4,1]));}
+function glcFit(sc,off){
+  var G=sc&&sc._g;if(!G)return;var k1=G.mx/glcWinTop(GLC.cr,off,G.proj),k0=sc._k||1;
+  if(Math.abs(k1-k0)<1e-6)return;sc._k=k1;
+  var els=sc._els||(sc._els=[].slice.call(sc.querySelectorAll('[data-v]')));
+  cancelAnimationFrame(sc._raf);
+  if(RM){glcPaintK(els,G,k1);return;}
+  var t0=0,D=380;
+  (function step(t){if(!t0)t0=t;var u=Math.min(1,(t-t0)/D),e=1-Math.pow(1-u,3);
+    glcPaintK(els,G,k0+(k1-k0)*e);if(u<1)sc._raf=requestAnimationFrame(step);})(0);
+}
+/* lay out every bar, number, line gap and the projection line at stretch k (geometry, never a CSS scale, so the
+   rounded tops keep their shape) */
+function glcPaintK(els,G,k){
+  for(var i=0;i<els.length;i++){var e=els[i],v=+e.getAttribute('data-v'),w=e.getAttribute('data-w'),bh=Math.max(2,Math.abs(v)*G.sc*k),Y=v>=0?G.y0-bh:G.y0;
+    if(w==='b'){e.setAttribute('y',Y);e.setAttribute('height',bh);}
+    else if(w==='t')e.setAttribute('y',v>=0?Y-5:Y+bh+11);
+    else if(w==='m')e.setAttribute('y',(v>=0?Y-5:Y+bh+11)-10);
+    else{var py=G.y0-v*G.sc*k;e.setAttribute('y1',py);e.setAttribute('y2',py);}}
+}
 function glcPages(cr,proj,isG){
   var N=10,pages=Math.max(1,Math.ceil(cr.length/N)),vals=cr.map(function(x){return x[3];}),neg=Math.min.apply(null,vals)<0;
   var W=330,H=neg?140:128,top=18,bot=neg?36:22,ch=H-top-bot,sl=W/N,bw=Math.min(26,sl-6);
-  var mx=glcTop(vals,proj),mn=Math.min.apply(null,vals.concat([0]));
+  var mx=Math.max.apply(null,vals.concat([(proj||0)*1.4,1])),mn=Math.min.apply(null,vals.concat([0]));
   var span=mx-mn||1,y0=top+ch*(mx/span),sc=ch/span,h='';
-  for(var k=pages-1;k>=0;k--){                                   /* oldest page first: the scroller opens at its right end */
-    var s='<svg class="glc" viewBox="0 0 '+W+' '+H+'" aria-hidden="true">';
-    s+='<line x1="0" x2="'+W+'" y1="'+y0+'" y2="'+y0+'" class="glc-base"/>';
-    var hits='',lab='';                                          /* lab: holes in the projection line behind each number */
-    for(var i=0;i<N;i++){
-      var gi=k*N+(N-1-i),x=cr[gi];if(!x)continue;              /* slot i, left to right = older to newer */
-      var v=x[3],cut=v>mx,bh=cut?(y0-top)+4:Math.max(2,Math.abs(v)*sc),X=i*sl+(sl-bw)/2,Y=v>=0?y0-bh:y0;
-      var c=x.lv?'live':(v<0?'neg':(proj!=null&&v>=proj?'hi':'lo')),bk=cut?glcBrk(X,Y,bw):null;
-      s+='<g data-gb="'+gi+'"'+(cut?' class="glc-cut"':'')+'>'+(bk?bk.d:'')+'<rect x="'+X+'" y="'+Y+'" width="'+bw+'" height="'+bh+'" rx="'+Math.min(6,bw/3)+'" class="glc-'+c+'"'+(bk?' mask="url(#'+bk.id+')"':'')+(k?'':' style="animation-delay:'+(i*35)+'ms"')+'/>';
+  var k=mx/glcWinTop(cr,GLC.pg,proj);
+  for(var p=pages-1;p>=0;p--){                                   /* oldest block first: the scroller opens at its right end */
+    var m=Math.min(N,cr.length-p*N),Wk=m*sl;                     /* the oldest block holds only its m games: no empty slots */
+    var s='<svg class="glc" viewBox="0 0 '+Wk+' '+H+'" aria-hidden="true">';
+    s+='<line x1="0" x2="'+Wk+'" y1="'+y0+'" y2="'+y0+'" class="glc-base"/>';
+    var hits='',lab='';                                          /* lab: gaps in the projection line behind each number */
+    for(var i=0;i<m;i++){
+      var gi=p*N+(m-1-i),x=cr[gi];if(!x)continue;              /* slot i, left to right = older to newer */
+      var v=x[3],bh=Math.max(2,Math.abs(v)*sc*k),X=i*sl+(sl-bw)/2,Y=v>=0?y0-bh:y0;
+      var c=x.lv?'live':(v<0?'neg':(proj!=null&&v>=proj?'hi':'lo'));
+      s+='<g data-gb="'+gi+'"><rect data-v="'+v+'" data-w="b" x="'+X+'" y="'+Y+'" width="'+bw+'" height="'+bh+'" rx="'+Math.min(6,bw/3)+'" class="glc-'+c+'"'+(p?'':' style="animation-delay:'+(i*35)+'ms"')+'/>';
       var ty=v>=0?Y-5:Y+bh+11,tw=glPts(v).length*5.6+6;
-      s+='<text x="'+(X+bw/2)+'" y="'+ty+'" class="glc-v'+(x.lv?' glc-lv':'')+'">'+glPts(v)+'</text>';
-      lab+='<rect x="'+(X+bw/2-tw/2)+'" y="'+(ty-10)+'" width="'+tw+'" height="13" rx="3" fill="#000"/>';
+      s+='<text x="'+(X+bw/2)+'" y="'+ty+'" class="glc-v'+(x.lv?' glc-lv':'')+'" data-v="'+v+'" data-w="t">'+glPts(v)+'</text>';
+      lab+='<rect x="'+(X+bw/2-tw/2)+'" y="'+(ty-10)+'" width="'+tw+'" height="13" rx="3" fill="#000" data-v="'+v+'" data-w="m"/>';
       s+='<text x="'+(X+bw/2)+'" y="'+(H-6)+'" class="glc-d'+(x.lv?' glc-lv':'')+'">'+(x.lv?'Live':esc(glFmt(x[0],{month:'numeric',day:'numeric'})))+'</text></g>';
-      hits+='<button type="button" class="glc-hit" data-gi="'+gi+'" style="left:'+(i*10)+'%" aria-label="'+esc(glFmt(x[0],{month:'short',day:'numeric'}))+', '+glPts(v)+' points"></button>';
+      hits+='<button type="button" class="glc-hit" data-gi="'+gi+'" style="left:'+(i*100/m)+'%;width:'+(100/m)+'%" aria-label="'+esc(glFmt(x[0],{month:'short',day:'numeric'}))+', '+glPts(v)+' points"></button>';
     }
-    if(proj!=null&&proj>0){var py=y0-proj*sc,pm='glp'+(++GLB);
-      s+='<mask id="'+pm+'" maskUnits="userSpaceOnUse"><rect width="'+W+'" height="'+H+'" fill="#fff"/>'+lab+'</mask>'
-        +'<line x1="0" x2="'+W+'" y1="'+py+'" y2="'+py+'" class="glc-proj" mask="url(#'+pm+')"/>';}
-    h+='<div class="glc-pg'+(k?'':' glc-old0')+'" data-pg="'+k+'">'+s+'</svg>'+hits+'</div>';
+    if(proj!=null&&proj>0){var py=y0-proj*sc*k,pm='glp'+(++GLB);
+      s+='<mask id="'+pm+'" maskUnits="userSpaceOnUse"><rect y="-400" width="'+Wk+'" height="'+(H+800)+'" fill="#fff"/>'+lab+'</mask>'
+        +'<line x1="0" x2="'+Wk+'" y1="'+py+'" y2="'+py+'" class="glc-proj" mask="url(#'+pm+')" data-v="'+proj+'" data-w="p"/>';}
+    h+='<div class="glc-pg'+(p?'':' glc-old0')+'" data-pg="'+p+'" style="flex-basis:'+(m*10)+'%">'+s+'</svg>'+hits+'</div>';
   }
+  GLC.g0={mx:mx,proj:proj,k:k,y0:y0,sc:sc};
   return '<div class="glc-sc'+(pages>1?' glc-many':'')+'" data-pages="'+pages+'">'+h+'</div>';
 }
 /* what the row on top says: a page's average and dates, or the game under your finger */
@@ -6178,28 +6196,31 @@ function glcTopHtml(cr,pg,sel,isG){
     else{ln=[];if(r[4])ln.push(r[4]+' G');if(r[5])ln.push(r[5]+' A');ln.push(r[6]+' SOG');if(r[7])ln.push(r[7]+' HIT');if(r[8])ln.push(r[8]+' BLK');ln=ln.join(' · ');}
     return '<b class="glc-big">'+glPts(r[3])+'</b><span class="glc-cap"><b>'+(r.lv?'Live':esc(glFmt(r[0],{weekday:'short',month:'short',day:'numeric'})))+' '+glOpp(r)+'</b><br>'+esc(ln)+'</span>';
   }
-  var a=cr.slice(pg*10,pg*10+10).filter(function(x){return !x.lv;});
-  if(!a.length)a=cr.slice(pg*10,pg*10+10);
+  var a=cr.slice(pg,pg+10).filter(function(x){return !x.lv;});      /* pg = games scrolled back from the latest */
+  if(!a.length)a=cr.slice(pg,pg+10);
   var av=a.reduce(function(t,x){return t+x[3];},0)/(a.length||1),o=a[a.length-1],n=a[0];
   var rng=o&&n?(o===n?glFmt(o[0],{month:'short',day:'numeric'}):glFmt(o[0],{month:'short',day:'numeric'})+' – '+glFmt(n[0],{month:'short',day:'numeric'})):'';
   return '<b class="glc-big">'+glPts(av)+'</b><span class="glc-cap"><b>Average</b><br>'+esc(rng)+'</span>';
 }
 function glcHtml(cr,p,isG){
-  var pages=Math.max(1,Math.ceil(cr.length/10));if(GLC.pg>=pages)GLC.pg=pages-1;
-  GLC.cr=cr;GLC.p=p;GLC.g=isG;GLC.n=pages;if(GLC.sel>=cr.length)GLC.sel=-1;
+  var mxo=Math.max(0,cr.length-10);if(GLC.pg>mxo)GLC.pg=mxo;
+  GLC.cr=cr;GLC.p=p;GLC.g=isG;GLC.n=mxo;if(GLC.sel>=cr.length)GLC.sel=-1;
   return '<div class="glc-top"><div class="glc-say" aria-live="polite">'+glcTopHtml(cr,GLC.pg,GLC.sel,isG)+'</div>'
     +'<button type="button" class="glc-now"'+(GLC.pg?'':' hidden')+' aria-label="Back to the latest games">Latest'+SF.chev+'</button></div>'
     +glcPages(cr,p.out,isG);
 }
-/* after the pane is drawn: put the scroller on the page you were on (the latest unless you'd swiped back) */
+/* after the pane is drawn: put the scroller where you were (the latest unless you'd scrolled back) */
 function glcMount(root){
   var sc=root&&root.querySelector('.glc-sc');if(!sc)return;
+  if(!sc._g&&GLC.g0){sc._g=GLC.g0;sc._k=GLC.g0.k;}
   var w=sc.clientWidth;if(!w)return;
   if(sc._pg!=null){glcEdges(sc);glcSelPaint(sc);return;}   /* a live repaint kept this scroller: never yank it mid-swipe */
-  sc.scrollLeft=sc.lastElementChild.offsetLeft-GLC.pg*w;sc._pg=GLC.pg;
+  sc.scrollLeft=sc.scrollWidth-w-GLC.pg*w/10;sc._pg=GLC.pg;
   glcEdges(sc);glcSelPaint(sc);
 }
-function glcEdges(sc){sc.classList.toggle('glc-l',sc._pg<GLC.n-1);sc.classList.toggle('glc-r',sc._pg>0);}
+/* how many games back the window starts: the scroller moves freely (snapping to whole bars), not a page at a time */
+function glcOff(sc){var w=sc.clientWidth||1;return Math.max(0,Math.min(GLC.n,Math.round((sc.scrollWidth-w-sc.scrollLeft)/(w/10))));}
+function glcEdges(sc){sc.classList.toggle('glc-l',sc._pg<GLC.n);sc.classList.toggle('glc-r',sc._pg>0);}
 function glcSay(){var t=document.querySelector('#pcGl .glc-say');if(t&&GLC.cr)t.innerHTML=glcTopHtml(GLC.cr,GLC.pg,GLC.sel,GLC.g);}
 function glcSelPaint(sc){
   sc=sc||document.querySelector('#pcGl .glc-sc');if(!sc)return;
@@ -6213,9 +6234,9 @@ function glcPick(i){
 function glcTick(){hap('sel');}
 document.addEventListener('scroll',function(e){
   var sc=e.target;if(!sc||!sc.classList||!sc.classList.contains('glc-sc'))return;
-  var w=sc.clientWidth||1,pg=Math.max(0,Math.min(GLC.n-1,Math.round((sc.lastElementChild.offsetLeft-sc.scrollLeft)/w)));
+  var pg=glcOff(sc);
   if(pg===sc._pg)return;
-  sc._pg=pg;GLC.pg=pg;if(GLC.sel>=0){GLC.sel=-1;glcSelPaint(sc);}
+  sc._pg=pg;GLC.pg=pg;glcFit(sc,pg);if(GLC.sel>=0){GLC.sel=-1;glcSelPaint(sc);}
   glcSay();glcEdges(sc);glcTick();
   var b=document.querySelector('#pcGl .glc-now');if(b)b.hidden=!pg;
 },{passive:true,capture:true});
@@ -6223,22 +6244,22 @@ document.addEventListener('scroll',function(e){
 document.addEventListener('click',function(e){
   var t=e.target;if(!t||!t.closest||!t.closest('#pcGl'))return;
   if(t.closest('.glc-now')){var sc=document.querySelector('#pcGl .glc-sc');if(sc){GLC.sel=-1;glcSelPaint(sc);
-    var L=sc.lastElementChild.offsetLeft;try{sc.scrollTo({left:L,behavior:RM?'auto':'smooth'});}catch(x){sc.scrollLeft=L;}}return;}
+    var L=sc.scrollWidth-sc.clientWidth;try{sc.scrollTo({left:L,behavior:RM?'auto':'smooth'});}catch(x){sc.scrollLeft=L;}}return;}
   var h=t.closest('.glc-hit');
   if(h){var i=+h.getAttribute('data-gi');glcPick(i===GLC.sel?-1:i);return;}
   if(t.closest('.glc-sc')&&GLC.sel>=0)glcPick(-1);
 });
-/* touch-and-hold, then slide: scrub across the bars on this page like Stocks (the swipe between pages is untouched:
+/* touch-and-hold, then slide: scrub across the bars in view like Stocks (scrolling the strip is untouched:
    moving before the hold lands is an ordinary swipe) */
 (function(){
   var S=null;
-  function at(x){var pg=S.pg,r=pg.getBoundingClientRect(),i=Math.max(0,Math.min(9,Math.floor((x-r.left)/(r.width/10))));
-    var b=pg.querySelectorAll('.glc-hit'),best=-1,d=1e9;
-    [].forEach.call(b,function(h){var j=Math.round((parseFloat(h.style.left)||0)/10),dd=Math.abs(j-i);if(dd<d){d=dd;best=+h.getAttribute('data-gi');}});
+  function at(x){var r0=S.sc.getBoundingClientRect(),best=-1,d=1e9;x=Math.max(r0.left,Math.min(r0.right-1,x));
+    [].forEach.call(S.sc.querySelectorAll('.glc-hit'),function(h){var r=h.getBoundingClientRect(),dd=Math.abs((r.left+r.right)/2-x);
+      if(dd<d){d=dd;best=+h.getAttribute('data-gi');}});
     return best;}
   document.addEventListener('touchstart',function(e){
     S=null;var t=e.target,h=t&&t.closest&&t.closest('#pcGl .glc-hit');if(!h||e.touches.length!==1)return;
-    var p=e.touches[0];S={x:p.clientX,y:p.clientY,pg:h.closest('.glc-pg'),on:false,sc:h.closest('.glc-sc')};
+    var p=e.touches[0];S={x:p.clientX,y:p.clientY,on:false,sc:h.closest('.glc-sc')};
     S.tm=setTimeout(function(){if(!S)return;S.on=true;S.sc.classList.add('glc-scrub');var i=at(S.x);hap('tap');if(i>=0&&i!==GLC.sel)glcPick(i);},280);
   },{passive:true});
   document.addEventListener('touchmove',function(e){
@@ -6581,12 +6602,11 @@ function cmpForm(a,b){
   var ra=glRows(a.id).slice(0,8).reverse(),rb=glRows(b.id).slice(0,8).reverse();
   if(!ra.length&&!rb.length)return '';
   var n=Math.max(ra.length,rb.length),W=330,H=118,top=14,bot=18,ch=H-top-bot;
-  var all=ra.concat(rb).map(function(r){return r[3];}),mx=glcTop(all,0),mn=Math.min.apply(null,all.concat([0])),span=mx-mn||1,y0=top+ch*mx/span,sc=ch/span;
+  var all=ra.concat(rb).map(function(r){return r[3];}),mx=Math.max.apply(null,all.concat([1])),mn=Math.min.apply(null,all.concat([0])),span=mx-mn||1,y0=top+ch*mx/span,sc=ch/span;
   var slot=(W-8)/n,bw=Math.min(14,(slot-6)/2);
   var s='<svg class="glc" viewBox="0 0 '+W+' '+H+'" role="img" aria-label="Last games side by side"><line x1="0" x2="'+W+'" y1="'+y0+'" y2="'+y0+'" class="glc-base"/>';
-  function bars(rr,off,cls){rr.forEach(function(r,i){var j=i+(n-rr.length),v=r[3],cut=v>mx,h=cut?(y0-top)+4:Math.max(2,Math.abs(v)*sc),X=4+j*slot+slot/2+off,Y=v>=0?y0-h:y0,bk=cut?glcBrk(X,Y,bw):null;
-    if(bk)s+=bk.d+'<text x="'+(X+bw/2)+'" y="'+(Y-4)+'" class="glc-v">'+glPts(v)+'</text>';
-    s+='<rect x="'+X+'" y="'+Y+'" width="'+bw+'" height="'+h+'" rx="'+Math.min(5,bw/3)+'" class="'+cls+'"'+(bk?' mask="url(#'+bk.id+')"':'')+' style="animation-delay:'+(j*30)+'ms"><title>'+glPts(v)+' '+(r[2]?'vs ':'@ ')+esc(r[1])+'</title></rect>';});}
+  function bars(rr,off,cls){rr.forEach(function(r,i){var j=i+(n-rr.length),v=r[3],h=Math.max(2,Math.abs(v)*sc),X=4+j*slot+slot/2+off,Y=v>=0?y0-h:y0;
+    s+='<rect x="'+X+'" y="'+Y+'" width="'+bw+'" height="'+h+'" rx="'+Math.min(5,bw/3)+'" class="'+cls+'" style="animation-delay:'+(j*30)+'ms"><title>'+glPts(v)+' '+(r[2]?'vs ':'@ ')+esc(r[1])+'</title></rect>';});}
   bars(ra,-bw-1,'cmc-a');bars(rb,1,'cmc-b');
   s+='<text x="4" y="'+(H-4)+'" class="glc-d" style="text-anchor:start">Older</text><text x="'+(W-4)+'" y="'+(H-4)+'" class="glc-d" style="text-anchor:end">Latest</text></svg>';
   return '<div class="pc-h">Last '+n+' games</div><div class="cm-lg"><span><i class="cmc-a"></i>'+esc(shortName(a.n))+' '+f(glAvg(glRows(a.id),n),1)+'/g</span><span><i class="cmc-b"></i>'+esc(shortName(b.n))+' '+f(glAvg(glRows(b.id),n),1)+'/g</span></div><div class="glc-w">'+s+'</div>';
