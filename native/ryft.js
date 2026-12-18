@@ -89,7 +89,19 @@
   var tickOn = false;
   function tick() {
     if (!HAP) return;
-    try { if (!tickOn) { tickOn = true; HAP.selectionStart(); } HAP.selectionChanged(); } catch (e) {}
+    try { if (!tickOn) { tickOn = true; quiet(HAP.selectionStart()); } quiet(HAP.selectionChanged()); } catch (e) {}
+  }
+  /* every haptic the app asks for, by name (app.js hap()): 'sel' a picker's tick, 'tap' a light impact,
+     'ok' / 'warn' / 'err' Apple's success, warning and error */
+  var NOTE = { ok: 'SUCCESS', warn: 'WARNING', err: 'ERROR' };
+  function quiet(p) { if (p && p.catch) p.catch(function () {}); }
+  function hap(k) {
+    if (!HAP) return;
+    try {
+      if (k === 'sel') tick();
+      else if (NOTE[k]) quiet(HAP.notification({ type: NOTE[k] }));
+      else quiet(HAP.impact({ style: 'LIGHT' }));
+    } catch (e) {}
   }
   navigator.setAppBadge = function (n) { return RN ? RN.setBadge({ count: Math.max(0, n | 0) }).catch(function () {}) : Promise.resolve(); };
   navigator.clearAppBadge = function () { return navigator.setAppBadge(0); };
@@ -140,7 +152,7 @@
   };
 
   window.RYFT = {
-    native: true, api: API, code: BUNDLE, push: push, live: live, tick: tick,
+    native: true, api: API, code: BUNDLE, push: push, live: live, tick: tick, hap: hap,
     srv: srv,
     dataGet: function () { return kvGet('data'); },
     signOut: function () { kvDel('data').catch(function () {}); return setTok(''); },
