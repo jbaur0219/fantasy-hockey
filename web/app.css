@@ -2929,3 +2929,27 @@ html.nu-on .wrap:not(.nu-w){background:transparent!important}
 .ds-g:not(.ez):not(.hd){box-shadow:inset 0 0 0 .5px var(--sep)}
 .ds-off{display:block;width:100%;height:28px;border-radius:8px;background:var(--fill4)}
 .ds-by{margin-left:auto;color:var(--label3)}
+/* Deep stats, premium pass (2026-12-18, Jack: "Build all four"): team-color chart with a soft fade, scrub cursor,
+   percentile bars. --tc is the player's team color, set on the sheet by pcTeamLook. */
+.ds-c{--dc:color-mix(in srgb,var(--tc,var(--tint)) 82%,var(--label))}
+@media (prefers-color-scheme:dark){.ds-c{--dc:color-mix(in srgb,var(--tc,var(--tint)) 55%,#fff)}}
+.ds-ln{stroke:var(--dc)}
+.ds-dot{background:var(--dc);transition:top .12s ease}
+.ds-lg i{border-top-color:var(--dc)}
+.ds-ar{fill:url(#dsFill)}
+.ds-f0{stop-color:var(--dc);stop-opacity:.28}.ds-f1{stop-color:var(--dc);stop-opacity:0}
+.ds-ch{touch-action:pan-y;cursor:crosshair;-webkit-user-select:none;user-select:none}
+.ds-cur{position:absolute;top:-4px;bottom:0;width:1px;margin-left:-.5px;background:var(--label3);pointer-events:none}
+.ds-sw button.on{background:var(--grad,var(--tint))}
+.ds-rks{border-top:.5px solid var(--sep)}
+.ds-rk{display:grid;grid-template-columns:118px 1fr 52px;align-items:center;gap:12px;padding:10px 0;border-bottom:.5px solid var(--sep);font-size:14px}
+.ds-rkl{color:var(--label)}
+.ds-rkv{text-align:right;font-weight:700;font-variant-numeric:tabular-nums}
+.ds-rkb{position:relative;height:6px;border-radius:3px;background:var(--fill3);margin:0 11px}
+.ds-rkb i{position:absolute;left:0;top:0;bottom:0;width:var(--p);border-radius:3px;background:var(--grad,var(--tint));opacity:.85}
+.ds-rkp{position:absolute;top:50%;left:var(--p);transform:translate(-50%,-50%);min-width:22px;height:22px;padding:0 4px;box-sizing:border-box;
+  border-radius:11px;background:var(--card);box-shadow:0 0 0 1.5px var(--tint),0 2px 6px rgba(0,0,0,.12);
+  font:700 11px/22px -apple-system,system-ui,sans-serif;text-align:center;color:var(--tint);font-variant-numeric:tabular-nums}
+.ds-rkp.hi{background:var(--tint);color:#fff}
+.ds-rkp.lo{box-shadow:0 0 0 1.5px var(--label3),0 2px 6px rgba(0,0,0,.1);color:var(--label2)}
+@media (prefers-color-scheme:dark){.ds-rkp{background:#2c2c2e}}
