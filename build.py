@@ -54,7 +54,7 @@ import streams as STR
 import weekplan as WK
 
 _base_slim = SB.slim
-EXTRA = ("toi", "pp", "ixg", "gx", "ogx", "xgf", "gs", "qs", "gsax", "h60", "b60", "own_chg", "age", "dpk")
+EXTRA = ("toi", "pp", "pps", "ixg", "gx", "ogx", "xgf", "gs", "qs", "gsax", "h60", "b60", "own_chg", "age", "dpk")
 
 
 NHL_OK = {"on": False}
@@ -810,6 +810,7 @@ def _main():
         if hid:
             print(f"  {len(hid)} small move(s) left off the list (logged privately): "
                   + "; ".join(f"{m['day']} add {m['add']['n']} drop {m['drop']['n']} ({m['net']:+.1f})" for m in hid))
+    site_data["dga"] = D.defense_ranks(standings) or None   # Deep stats tab: opponent defense by goals against
     try:
         site_data["edge"] = EDG.build(cfg, data, league, standings, now_ms, site_data)
     except Exception as e:                                  # the schedule matrix is an extra: never fail the build over it

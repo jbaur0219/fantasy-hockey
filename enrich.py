@@ -160,6 +160,7 @@ def load(season):
     _merge(sk, nhl_report("skater/summary", sid), "skaterFullName", {"gamesPlayed": "gp", "timeOnIcePerGame": "toi",
                                                                      "positionCode": "pos"})
     _merge(sk, nhl_report("skater/timeonice", sid), "skaterFullName", {"ppTimeOnIcePerGame": "pp"})
+    _pp_share(sk)
     _merge(sk, nhl_report("skater/realtime", sid), "skaterFullName", {"hitsPer60": "h60", "blockedShotsPer60": "b60"})
     _merge(gk, nhl_report("goalie/summary", sid), "goalieFullName", {"gamesStarted": "gs", "gamesPlayed": "gp",
                                                                      "goalsAgainstAverage": "gaa"})
@@ -183,6 +184,25 @@ def load(season):
     print(f"  NHL/MoneyPuck data: {len(sk)} skaters ({sum(1 for d in sk.values() if 'ixg' in d)} with xG), "
           f"{len(gk)} goalies ({sum(1 for d in gk.values() if 'gsax' in d)} with xG)")
     return {"sk": sk, "gk": gk}
+
+
+def _pp_share(sk):
+    """pps = his share of his team's power-play time a game (Deep stats tab). Each team's PP time is the sum of its
+    skaters' PP seconds over 5 (five skaters on the ice), per team game; a traded player counts for his current team."""
+    tot, tgp = {}, {}
+    for d in sk.values():
+        tm = (d.get("teams") or "").replace(" ", "").split(",")[-1]
+        pp, gp = fnum(d.get("pp")), d.get("gp") or 0
+        if not tm or pp is None or not gp:
+            continue
+        d["_tm"] = tm
+        tot[tm] = tot.get(tm, 0.0) + pp * gp / 5.0
+        tgp[tm] = max(tgp.get(tm, 0), gp)
+    for d in sk.values():
+        tm = d.pop("_tm", None)
+        pp = fnum(d.get("pp"))
+        if tm and pp is not None and tot.get(tm) and tgp.get(tm):
+            d["pps"] = min(1.0, pp / (tot[tm] / tgp[tm]))
 
 
 def _index(store):
@@ -218,6 +238,7 @@ def _enrich_skater(p, c):
     p["toi"] = toi / 60.0 if toi else None
     p["pp"] = pp / 60.0 if pp is not None else None
     p["h60"], p["b60"] = fnum(c.get("h60")), fnum(c.get("b60"))
+    p["pps"] = c.get("pps")
     p["xgf"] = c.get("xgf")
     ixg = c.get("ixg")
     gp, g, sog = p["gp"], p.get("g", 0), p.get("sog", 0)
