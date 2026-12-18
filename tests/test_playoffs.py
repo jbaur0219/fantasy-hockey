@@ -212,7 +212,9 @@ class Pushes(unittest.TestCase):
             po = {"key": "open-2027-02-01", "title": "t", "body": "b"}
             (work / "alerts_state.json").write_text(json.dumps({"lineup": None, "swing": None, "lookahead": None,
                                                                 "playoffs": po}))
-            T = lambda h: type("T", (), {"hour": h, "strftime": lambda s, f: "2027-02-01"})()
+            from datetime import datetime as _dt
+            from zoneinfo import ZoneInfo
+            T = lambda h: _dt(2027, 2, 1, h, 0, tzinfo=ZoneInfo("America/New_York"))
             with mock.patch.object(S, "alert", lambda t, b, tag="x", team=None: sent.append(tag)), \
                     mock.patch.object(S, "et_now") as now:
                 now.return_value = T(7)

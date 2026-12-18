@@ -5101,7 +5101,7 @@ function cfgPage(k){
     var hr=(CFG.apr&&CFG.apr.hour)||11;
     h+='<div class="st-t">Daily update</div>';
     h+=cfgSec('',PZ_HOURS.map(function(x){return cfgRow(esc(pzHour(x))+(x===11?' <span class="st-v">(default)</span>':''),hr===x?CFG_OK:'',{tag:'button',attr:' data-dh="'+x+'"'});}).join(''),
-      CFG.dhErr?'<span class="st-red">'+esc(CFG.dhErr)+'</span>':'Your score, last night and today’s moves, once a day at this time (Eastern). On days the first game starts earlier, it comes 90 minutes before puck drop.');
+      CFG.dhErr?'<span class="st-red">'+esc(CFG.dhErr)+'</span>':'Your score, last night, today’s moves and any lineup fix, once a day at this time (Eastern). Ryft stays quiet until then, except for injury news. If the first game starts earlier, it comes 90 minutes before puck drop.');
   }else if(k==='lvl'){
     var cl=hlLevel();
     h+='<div class="st-t">Help level</div>';

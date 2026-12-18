@@ -198,9 +198,9 @@ def matchup_update(site_data, now_ms, pulse=None):
     """The daily matchup update (user, 2026-12-13, on ESPN's "Daily Matchup Update" with the score plus the league's top
     performers: "isn't very helpful"; then "condense the info"). Only YOUR matchup, in three short lines with the morning
     push's to-do between them:
-      title   : "Up 113.1–91.8 · 74% to win (was 61%)": the score, the chance, and the chance before last night's games
-      night   : "Last night 35.0–12.0 · Thompson 15.0, Hellebuyck 12.4": who won the night and your two best (their best
-                too, only when he beat yours)
+      title   : "Up 113.1–91.8 · 74% to win": the score and the chance, short enough for one Lock Screen line
+      night   : "Last night 35.0–12.0 (61% → 74%) · Thompson 15.0, Hellebuyck 12.4": who won the night, how it moved
+                the chance, and your two best (their best too, only when he beat yours)
       outlook : "Games left 18–14 · projected 168–141"
     None when there is no head-to-head points matchup to talk about (categories, total points, no matchup, dead days)."""
     m, sb = site_data.get("matchup"), site_data.get("sb") or {}
@@ -216,19 +216,21 @@ def matchup_update(site_data, now_ms, pulse=None):
         yday = (datetime.fromtimestamp(now_ms / 1000, D.et_zone()).date() - timedelta(days=1)).isoformat()
         base = (pulse.get("days") or {}).get(yday)
         if base is not None and abs(float(m["p_win"]) - base) >= PULSE_MIN_MOVE:
-            was = f" (was {round(base * 100)}%)"
+            was = f" ({round(base * 100)}% \u2192 {pct}%)"
+    # the title is what the Lock Screen shows on one line, so it stops at the win chance (user, 2026-12-18: "80% to
+    # win (w..." was cut off); where it was before last night rides on the night line instead: "(72% \u2192 80%)"
     if y < 0:
         title = f"New week vs {m.get('opp_name') or 'your opponent'} \u00b7 {pct}% to win"
     elif me == them:
-        title = f"Tied at {_pts(me)} \u00b7 {pct}% to win{was}"
+        title = f"Tied at {_pts(me)} \u00b7 {pct}% to win"
     else:
-        title = f"{'Up' if me > them else 'Down'} {_pts(me)}\u2013{_pts(them)} \u00b7 {pct}% to win{was}"
+        title = f"{'Up' if me > them else 'Down'} {_pts(me)}\u2013{_pts(them)} \u00b7 {pct}% to win"
     night = None
     if y >= 0:
         ad, bd = (g or {}).get("ad") or [], (g or {}).get("bd") or []
         a = ad[y] if y < len(ad) else None
         b = bd[y] if y < len(bd) else None
-        bits = [f"Last night {_pts(a)}\u2013{_pts(b)}"] if a is not None and b is not None else []
+        bits = [f"Last night {_pts(a)}\u2013{_pts(b)}{was}"] if a is not None and b is not None else []
         day = (sb.get("dp") or {}).get(str(y)) or {}
         count = lambda tid: sorted([r for r in day.get(str(tid), []) if r[1] not in ("BN", "IR") and (r[2] or 0) > 0],
                                    key=lambda r: -r[2])
@@ -297,6 +299,11 @@ def notify_texts(site_data, now_ms, pulse=None):
             parts.append(f"Next: {nxt['day'].split()[0]}, {line(nxt)}.")
     for m in claims[:1]:
         parts.append(f"Put in a waiver claim for {m['add']['n']} today.")
+    # today's lineup problems (a starter with no game, a goalie who isn't starting), the same ones the "Fix your lineup"
+    # push names; the daily update carries them so they never arrive on their own before it (user, 2026-12-18)
+    fixes = [i["text"] for i in lineup_items(site_data, now_ms)]
+    if fixes:
+        parts.insert(1, " ".join(fixes[:2]))
     m = site_data.get("matchup")
     if m and m.get("over") and not moves:          # dead days at the end of a matchup: nothing left to play or do
         res = "a win" if m["me_now"] > m["opp_now"] else "a loss" if m["opp_now"] > m["me_now"] else "a tie"
@@ -323,6 +330,11 @@ def notify_texts(site_data, now_ms, pulse=None):
         safe = float(m["p_win"]) >= C.SAFE_WIN and int(m.get("days_left", 99)) <= C.SAFE_DAYS   # ease off late, as the plan does
         nxt = None if today else next((x for x in moves if first_open is None or x.get("t", 0) > first_open), None)
         todo = _todo_line(today, claims, nxt, dl if is_today else None, safe)
+        if fixes:                                 # the lineup fix rides in the update, never a push of its own before it
+            fx = " ".join(fixes[:2])
+            todo = (todo + " " + fx if today else
+                    f"Today{' before ' + dl if dl else ''}: {fx}" + "".join(f" Claim {_last(x['add']['n'])} today."
+                                                                         for x in claims[:1]))
         if h.get("level") == "bad":
             todo += " Warning: " + " ".join(h.get("items", [])[:1])
         out = list(mu["outlook"])
@@ -337,6 +349,8 @@ def notify_texts(site_data, now_ms, pulse=None):
     nowd = datetime.fromtimestamp(now_ms / 1000, D.et_zone()).strftime("%Y-%m-%d")
     morning["badge"] = len(today) + len(claims) if is_today else 0   # Home Screen icon count (pwa.py service worker)
     morning["day"] = nowd                         # the server sends it at 11 AM that day (server.daily_tick)
+    if fixes:
+        morning["fix"] = [i["key"] for i in lineup_items(site_data, now_ms)]   # sent with it: no separate lineup push
     if clock and clock.get("dates") and clock["dates"][0] == nowd and clock.get("lock") and clock["lock"][0]:
         morning["lock"] = clock["lock"][0]        # ...or 90 minutes before an earlier first puck drop
     reminder = None
@@ -419,6 +433,15 @@ def injury_alerts(site_data, now_ms):
 SWING_DAYS = 2            # the matchup swing alert only runs in the last two days of the matchup
 
 
+def lineup_items(site_data, now_ms):
+    """Today's lineup problems, only before the day's first puck drop while you can still fix them: [{key, text}]."""
+    clock = site_data.get("clock")
+    today = datetime.fromtimestamp(now_ms / 1000, D.et_zone()).strftime("%Y-%m-%d")
+    if not (clock and clock.get("dates") and clock["dates"][0] == today and not D.day_locked(clock, 0, now_ms)):
+        return []
+    return [{"key": a["t"], "text": a["t"]} for a in site_data.get("alerts") or [] if a.get("k") == "warn"]
+
+
 def extra_alerts(site_data, now_ms):
     """What the server needs for the three 'stay up to date' alerts, as plain data (alerts_state.json):
       lineup    : today's lineup problems (a starter with no game while a bench player has one), only before the day's
@@ -428,10 +451,9 @@ def extra_alerts(site_data, now_ms):
     out = {"lineup": None, "swing": None, "lookahead": None}
     clock = site_data.get("clock")
     today = datetime.fromtimestamp(now_ms / 1000, D.et_zone()).strftime("%Y-%m-%d")
-    if clock and clock.get("dates") and clock["dates"][0] == today and not D.day_locked(clock, 0, now_ms):
-        items = [{"key": a["t"], "text": a["t"]} for a in site_data.get("alerts") or [] if a.get("k") == "warn"]
-        if items:
-            out["lineup"] = {"date": today, "items": items, "deadline": _deadline(clock, 0)}
+    items = lineup_items(site_data, now_ms)
+    if items:
+        out["lineup"] = {"date": today, "items": items, "deadline": _deadline(clock, 0)}
     m = site_data.get("matchup")
     if m and not m.get("over") and int(m.get("days_left", 99)) <= SWING_DAYS:   # a decided week has no swing to call
         out["swing"] = {"p": round(float(m["p_win"]), 4), "me": round(float(m["me_now"]), 1),
@@ -486,7 +508,7 @@ def promo_state(site_data):
     for p in sk:
         ev, ppu = p.get("ev"), int(p.get("ppu") or 0)
         fa[str(p["id"])] = {"n": p["n"], "tm": p.get("tm"), "pos": p.get("pos"), "top": promo_top(p["grp"], ev, ppu),
-                            "role": R.phrase(ev, ppu), "out": p.get("out") or 0, "ok": (p.get("out") or 0) >= bar,
+                            "role": R.phrase(ev, ppu), "tier": R.TIER.get(ev), "pp": ppu, "out": p.get("out") or 0, "ok": (p.get("out") or 0) >= bar,
                             "own": p.get("own"), "g7": p.get("g7") or 0, "plan": p["id"] in plan}
     return {"fa": fa}
 
