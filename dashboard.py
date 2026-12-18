@@ -140,7 +140,17 @@ def load_nhl_standings():
             pct = (s.get("points") or 0) / (2 * gp)
         if ab and gp and pct is not None:
             out[ab] = {"pct": float(pct), "gp": gp}
+            if s.get("goalAgainst") is not None:
+                out[ab]["ga"] = s["goalAgainst"] / gp      # goals against a game: the Deep stats tab ranks defenses by it
     return out
+
+
+def defense_ranks(standings):
+    """{ESPN abbrev: [rank, goals against a game]}; rank 1 = fewest goals against. For the player card's Deep stats
+    (splits vs top-10 defenses, next 7 opponents). {} when the standings have no goals against."""
+    inv = {v: k for k, v in NHL_ABBR.items()}
+    rows = sorted(((v["ga"], k) for k, v in (standings or {}).items() if v.get("ga") is not None))
+    return {inv.get(k, k): [i + 1, round(ga, 2)] for i, (ga, k) in enumerate(rows)}
 
 
 def team_strength(abbrev, standings):
