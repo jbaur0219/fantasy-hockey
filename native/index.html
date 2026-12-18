@@ -9,7 +9,9 @@ __HEAD__
      starts properly: if it fails to draw twice in a row, it is dropped and the built-in copy opens again.
    Both are written into this page, so the address stays capacitor://localhost/ and a reload comes back here. */
 (function(){
-  function open(html){document.open();document.write(html);document.close();}
+  /* The page written below loads ryft.js again. It must build a fresh RYFT: calls made through the old one (from before
+     document.open) reach the iPhone but their answers never come back, so alerts, sign-in and the Keychain hang. */
+  function open(html){try{delete window.RYFT;}catch(e){window.RYFT=undefined;}document.open();document.write(html);document.close();}
   function builtin(){return fetch('shell.html').then(function(r){return r.text();}).then(open);}
   if(!window.RYFT){builtin();return;}
   RYFT.live.get().then(function(o){
