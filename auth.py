@@ -47,6 +47,11 @@ MAX_FAILS = 8                      # wrong passwords allowed per address and per
 FAIL_WINDOW = 15 * 60              # ...in this many seconds
 SCRYPT = {"n": 2 ** 14, "r": 8, "p": 1}
 NAME_RE = re.compile(r"^[a-z0-9][a-z0-9_.-]{2,31}$")
+# New accounts sign in with their email (user, 2026-12-18: "will we have them put in their first and last name in addition
+# to a username? Because now that is a username."): the email is the account's key, the first name is what Ryft calls them.
+# Accounts made before keep their username, and either one signs in.
+EMAIL_RE = re.compile(r"^[a-z0-9._%+'-]{1,64}@[a-z0-9-]+(\.[a-z0-9-]+)*\.[a-z]{2,24}$")
+FIRST_RE = re.compile(r"^[^\W\d_][^\W\d_ .'-]*(?:[ .'-][^\W\d_]+)*$")
 MIN_PW, MAX_PW = 8, 200
 SEEN_EVERY = 3600                  # write an account's last use at most once an hour
 OPEN_PER_IP = 3                    # open sign-ups (no invite) allowed per address in FAIL_WINDOW
@@ -79,6 +84,14 @@ def _tok_hash(tok):
 
 def norm_name(name):
     return str(name or "").strip().lower()
+
+
+def clean_first(first):
+    """A first name as typed, tidied ("  mike " -> "Mike"), or "" when it isn't a name."""
+    f = re.sub(r"\s+", " ", str(first or "")).strip()[:30]
+    if not f or not FIRST_RE.match(f):
+        return ""
+    return f[:1].upper() + f[1:]
 
 
 def is_operator(u):
@@ -207,18 +220,28 @@ class Auth:
         return n
 
     # ------------------------------------------------------------ accounts
-    def add_user(self, name, pw, operator=False, teams=None, open_=False):
+    def add_user(self, name, pw, operator=False, teams=None, open_=False, first=None):
         name = norm_name(name)
-        if not NAME_RE.match(name):
+        mail = "@" in name
+        if mail and not (len(name) <= 120 and EMAIL_RE.match(name)):
+            raise ValueError("That email doesn’t look right.")
+        if not mail and not NAME_RE.match(name):
             raise ValueError("Names are 3 to 32 letters, numbers, dots, dashes or underscores.")
+        first = clean_first(first)
+        if mail and not first:
+            raise ValueError("Add your first name.")
         if not (MIN_PW <= len(pw or "") <= MAX_PW):
             raise ValueError(f"Passwords need at least {MIN_PW} characters.")
         with self.lock:
             us = self.users()
             if name in us:
-                raise ValueError("That name is taken.")
+                raise ValueError("That email already has an account. Sign in instead." if mail else "That name is taken.")
             us[name] = {"operator": bool(operator), "pw": hash_password(pw), "created": int(self.now()),
                         "teams": list(teams or [])}
+            if first:
+                us[name]["first"] = first
+            if mail:
+                us[name]["email"] = name
             if open_:
                 us[name]["open"] = True
             self._write("users.json", us)
@@ -338,7 +361,7 @@ class Auth:
                     self._write("users.json", us)
         op = is_operator(u)
         act = active_ref(u, self.home)
-        return {"name": s["user"], "operator": op, "role": "owner" if op else "member",
+        return {"name": s["user"], "first": u.get("first") or "", "operator": op, "role": "owner" if op else "member",
                 "teams": teams_of(u, self.home), "team": team_of(u, self.home.get("league")),
                 "active": act, "active_key": act and ref_key(act), "open": is_open_signup(u), "no_team": no_team(u)}
 
@@ -431,7 +454,7 @@ class Auth:
     def members(self):
         """Every account but the owner's: name, team (or None), when it was made and when it was last used."""
         return sorted(({"name": n, "team": team_of(u, self.home.get("league")), "created": int(u.get("created") or 0),
-                        "seen": int(u.get("seen") or 0), "open": is_open_signup(u),
+                        "seen": int(u.get("seen") or 0), "open": is_open_signup(u), "first": u.get("first") or "",
                         "teams": [str(t.get("name") or f"Team {t['team']}") for t in teams_of(u)] if is_open_signup(u) else []}
                        for n, u in self.users().items() if not is_operator(u)),
                       key=lambda m: m["name"])
@@ -470,7 +493,7 @@ class Auth:
             self._write("invites.json", inv)
         return code
 
-    def signup(self, code, name, pw, ip="?"):
+    def signup(self, code, name, pw, ip="?", first=None):
         """(token, None) or (None, message). The invite is used up only when the account is made."""
         if self._limited("ip:" + str(ip)):
             return None, "Too many tries. Wait a few minutes."
@@ -485,7 +508,7 @@ class Auth:
             return None, "That invite code isn't valid."
         team = row.get("team")
         try:
-            self.add_user(name, pw, teams=[self.team_ref(team)] if team is not None else None)
+            self.add_user(name, pw, teams=[self.team_ref(team)] if team is not None else None, first=first)
         except ValueError as e:                      # name taken, short password: the code still works
             with self.lock:
                 inv = self._read("invites.json", {})
@@ -495,7 +518,7 @@ class Auth:
         return self.login(name, pw, ip)[0], None
 
 
-    def signup_open(self, name, pw, ip="?", cap=0):
+    def signup_open(self, name, pw, ip="?", cap=0, first=None):
         """Open sign-up, no invite: (token, None) or (None, message). The account starts with no team and sees only
         the teams its own ESPN or Yahoo login connects. cap = most open accounts allowed (the operator's limit)."""
         key = "signup:" + str(ip)
@@ -504,7 +527,7 @@ class Auth:
         if self.open_count() >= cap:
             return None, "We’re full for now. Try again soon."
         try:
-            self.add_user(name, pw, open_=True)
+            self.add_user(name, pw, open_=True, first=first)
         except ValueError as e:
             return None, str(e)
         self._fail(key)                              # counts toward this address's sign-ups
@@ -535,7 +558,8 @@ def token_from(cookie_hdr):
 LOGIN_PAGE = r"""<!doctype html><html lang="en"><head><meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
 <meta name="apple-mobile-web-app-capable" content="yes"><meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
-<meta name="color-scheme" content="light dark"><title>Sign in · Ryft</title>
+<meta name="color-scheme" content="light dark"><meta name="apple-mobile-web-app-title" content="Ryft">
+<link rel="manifest" href="/manifest.webmanifest"><link rel="apple-touch-icon" href="/apple-touch-icon-v5.png"><title>Ryft</title>
 <style>__OBCSS__
 :root{--ff:#f2f2f7;--fr:rgba(60,60,67,.12);--glw:rgba(26,120,255,.20);--glw2:rgba(23,178,238,.14)}
 @media (prefers-color-scheme:dark){:root{--ff:#141416;--fr:rgba(255,255,255,.08);--glw:rgba(40,120,255,.34);--glw2:rgba(23,178,238,.20)}}
@@ -566,7 +590,18 @@ transition:transform .22s cubic-bezier(.2,.8,.2,1),color .22s}
 .fld input:focus+label{color:var(--acc)}
 .fld .eye{flex:none;width:52px;height:100%;border:0;background:none;color:var(--mut);display:flex;align-items:center;justify-content:center;cursor:pointer;padding:0}
 .fld .eye svg{width:22px;height:22px}.fld .eye:active{opacity:.4}.fld .eye .x{display:none}.fld .eye.on .x{display:block}
-#su{display:none}body.su #su{display:flex}
+#su,#fnf{display:none}body.code #su,body.su #fnf{display:flex}
+body.wt .hero,body.wt .flds,body.wt .dock{visibility:hidden}
+#hs{display:none}body.hs #hs{display:block}body.hs #f,body.hs .dock.mn,body.hs .hero.mn{display:none}
+.hsp{list-style:none;margin:0 0 14px;padding:4px 0;background:var(--ff);border-radius:22px;counter-reset:h;animation:siIn .7s .06s cubic-bezier(.2,.8,.2,1) both}
+.hsp li{display:flex;align-items:center;gap:14px;min-height:52px;padding:6px 18px;position:relative;counter-increment:h;font-size:16px}
+.hsp li+li:after{content:"";position:absolute;top:0;left:58px;right:0;height:.5px;background:var(--fr)}
+.hsp li:before{content:counter(h);flex:none;width:26px;height:26px;border-radius:13px;background:linear-gradient(120deg,#2f5bff,#1a8cff 52%,#17b2ee);color:#fff;font:600 14px/26px -apple-system,system-ui;text-align:center}
+.hsp b{font-weight:600}.hsp span{color:var(--mut)}.hsp svg{width:19px;height:19px;color:var(--acc);vertical-align:-3px;margin-left:6px}
+.hsc{margin:0 0 12px;padding:14px 18px;border-radius:18px;background:var(--ff);text-align:center;font-size:15px;color:var(--mut)}
+.hsc b{display:block;margin-top:4px;color:var(--tx);font:600 22px ui-monospace,SFMono-Regular,monospace;letter-spacing:2px}
+.hsw{position:fixed;left:50%;bottom:calc(env(safe-area-inset-bottom) + 6px);transform:translateX(-50%);width:16px;height:16px;color:var(--acc);animation:hsB 1.4s ease-in-out infinite;opacity:.8}
+@keyframes hsB{50%{transform:translate(-50%,6px)}}
 .flds.bad{animation:siShake .42s cubic-bezier(.36,.07,.19,.97)}
 .flds.bad .fld:not(:focus-within){box-shadow:inset 0 0 0 1.5px color-mix(in srgb,var(--bad) 70%,transparent)}
 .dock{background:linear-gradient(to bottom,transparent,var(--bg) 18px)}
@@ -574,44 +609,78 @@ transition:transform .22s cubic-bezier(.2,.8,.2,1),color .22s}
 .btn:active .ar{transform:translateX(3px)}
 @keyframes siIn{from{opacity:0;transform:translateY(10px)}to{opacity:1;transform:none}}
 @keyframes siShake{20%,60%{transform:translateX(-7px)}40%,80%{transform:translateX(7px)}}
-@media (prefers-reduced-motion:reduce){.hero,.flds,.flds.bad{animation:none}}
-__NAVCSS__</style></head><body>__NAV__<main class="ob"><div class="ob-body">
-<div class="hero"><div class="gl" style="background:none;box-shadow:0 18px 44px -14px rgba(26,120,255,.65),0 6px 16px -8px rgba(0,0,0,.5)"><img src="/apple-touch-icon-v5.png" alt=""></div>
-<p class="ey">RYFT</p><h1 id="t">Welcome back</h1><p id="s">Sign in to your account.</p></div>
+@media (prefers-reduced-motion:reduce){.hero,.flds,.flds.bad,.hsp,.hsw{animation:none}}
+__NAVCSS__</style></head><body class="wt">__NAV__<main class="ob"><div class="ob-body">
+<div class="hero mn"><div class="gl" style="background:none;box-shadow:0 18px 44px -14px rgba(26,120,255,.65),0 6px 16px -8px rgba(0,0,0,.5)"><img src="/apple-touch-icon-v5.png" alt=""></div>
+<p class="ey">RYFT</p><h1 id="t">Sign in to Ryft</h1><p id="s">Sign in to your account.</p></div>
 <form id="f" autocomplete="on" novalidate><div class="flds" id="fl">
 <div class="fld" id="su"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3.5 9.5V7a1.5 1.5 0 0 1 1.5-1.5h14A1.5 1.5 0 0 1 20.5 7v2.5a2.5 2.5 0 0 0 0 5V17a1.5 1.5 0 0 1-1.5 1.5H5A1.5 1.5 0 0 1 3.5 17v-2.5a2.5 2.5 0 0 0 0-5z"/><path d="M14.5 6v2M14.5 11v2M14.5 16v2"/></svg>
 <input id="ic" name="code" placeholder=" " autocomplete="one-time-code" autocapitalize="none" spellcheck="false"><label for="ic">Invite code</label></div>
-<div class="fld"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="8.5" r="3.8"/><path d="M4.5 20c.8-3.6 3.8-5.8 7.5-5.8s6.7 2.2 7.5 5.8"/></svg>
-<input id="in" name="name" placeholder=" " autocomplete="username" autocapitalize="none" spellcheck="false" required><label for="in">Name</label></div>
+<div class="fld" id="fnf"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="8.5" r="3.8"/><path d="M4.5 20c.8-3.6 3.8-5.8 7.5-5.8s6.7 2.2 7.5 5.8"/></svg>
+<input id="ifn" name="first" placeholder=" " autocomplete="given-name" autocapitalize="words" spellcheck="false" maxlength="30"><label for="ifn">First name</label></div>
+<div class="fld"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3.5" y="5.5" width="17" height="13" rx="2.5"/><path d="M4.5 7l7.5 6 7.5-6"/></svg>
+<input id="in" name="name" type="email" inputmode="email" placeholder=" " autocomplete="username" autocapitalize="none" autocorrect="off" spellcheck="false" required><label for="in">Email</label></div>
 <div class="fld"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="5" y="10.5" width="14" height="10" rx="2.5"/><path d="M8 10.5V8a4 4 0 0 1 8 0v2.5"/><path d="M12 14.5v2"/></svg>
 <input id="ip" name="pw" type="password" placeholder=" " autocomplete="current-password" required><label for="ip">Password</label>
 <button class="eye" id="ey" type="button" aria-label="Show password"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M2.5 12S6 5.5 12 5.5 21.5 12 21.5 12 18 18.5 12 18.5 2.5 12 2.5 12z"/><circle cx="12" cy="12" r="3"/><path class="x" d="M4 20L20 4"/></svg></button></div>
 </div><div class="msg" id="m" role="alert"></div>
-</form></div>
-<div class="dock"><button class="btn" id="go" type="submit" form="f"><span id="gt">Sign In</span><svg class="ar" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 12h14M13 6l6 6-6 6"/></svg></button>
+</form>
+<div id="hs"><div class="hero"><div class="gl" style="background:none;box-shadow:0 18px 44px -14px rgba(26,120,255,.65),0 6px 16px -8px rgba(0,0,0,.5)"><img src="/apple-touch-icon-v5.png" alt=""></div><p class="ey">RYFT</p><h1>Put Ryft on your Home Screen</h1><p>It opens like an app from there, and that’s where your alerts come. Then make your account in it.</p></div><ol class="hsp"><li><span><b>Share</b><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3v12M8 7l4-4 4 4"/><path d="M8 10H6.5A1.5 1.5 0 0 0 5 11.5v8A1.5 1.5 0 0 0 6.5 21h11a1.5 1.5 0 0 0 1.5-1.5v-8a1.5 1.5 0 0 0-1.5-1.5H16"/></svg> in Safari’s toolbar or ••• menu</span></li><li><b>Add to Home Screen</b></li><li><b>Add</b></li><li><span>Open <b>Ryft</b> from your Home Screen</span></li></ol><div class="hsc" id="hsc" hidden>Your invite code<b id="hsv"></b>You’ll type it in the app.</div></div></div>
+<div class="dock mn"><button class="btn" id="go" type="submit" form="f"><span id="gt">Sign In</span><svg class="ar" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 12h14M13 6l6 6-6 6"/></svg></button>
 <button class="lk" id="sw" type="button">Have an invite code?</button></div>
+<div class="dock" id="hsd" style="display:none"><button class="lk" id="hsx" type="button">Continue in Safari instead</button></div><svg class="hsw" id="hsa" style="display:none" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 4v15M6 13l6 6 6-6"/></svg>
 </main><script>
 (function(){var f=document.getElementById('f'),m=document.getElementById('m'),go=document.getElementById('go'),gt=document.getElementById('gt'),sw=document.getElementById('sw'),
-fl=document.getElementById('fl'),ey=document.getElementById('ey'),
-t=document.getElementById('t'),s=document.getElementById('s'),Q=new URLSearchParams(location.search),inv=Q.get('code'),su=false,open=false;
+fl=document.getElementById('fl'),ey=document.getElementById('ey'),B=document.body,
+t=document.getElementById('t'),s=document.getElementById('s'),Q=new URLSearchParams(location.search),inv=Q.get('code'),md='in',open=false;
+/* "Welcome back" only for someone who has signed in on this device before (user, 2026-12-18: "if its their first time
+   opening the app it shouldnt say welcome back. how can we address this to all users?"). Set on every sign-in. */
+function seen(){try{return localStorage.getItem('ryft_acct')==='1';}catch(e){return false;}}
+var ios=/iPhone|iPad|iPod/.test(navigator.userAgent)||(navigator.platform==='MacIntel'&&navigator.maxTouchPoints>1);
+var app=navigator.standalone===true||(window.matchMedia&&matchMedia('(display-mode: standalone)').matches);
+var NAT=!!(window.RYFT&&RYFT.native);
 function bad(msg){m.textContent=msg;fl.classList.remove('bad');void fl.offsetWidth;fl.classList.add('bad');go.disabled=false;}
 fl.addEventListener('animationend',function(e){if(e.animationName==='siShake')fl.classList.remove('bad');});
 ey.onclick=function(){var on=f.pw.type==='password';f.pw.type=on?'text':'password';ey.classList.toggle('on',on);
 ey.setAttribute('aria-label',on?'Hide password':'Show password');};
-function mode(on){su=on;document.body.classList.toggle('su',su&&(!open||!!inv));m.textContent='';
-t.textContent=su?(open&&!inv?'Create account':'Join Ryft'):'Welcome back';gt.textContent=su?'Create Account':'Sign In';
-s.textContent=su?(inv?'You’re invited. Pick a name and password.':(open?'Pick a name and password. Next, connect your ESPN or Yahoo league.':'Enter your invite code, then pick a name and password.')):'Sign in to your account.';
+/* in: sign in. new: open sign-up. join: an invite link (code filled in). code: type an invite code. */
+function mode(x,focus){md=x;var su=x!=='in';B.classList.toggle('su',su);B.classList.toggle('code',x==='code');m.textContent='';
+t.textContent=x==='in'?(seen()?'Welcome back':'Sign in to Ryft'):(x==='new'?'Welcome to Ryft':(x==='join'?'You’re invited':'Join Ryft'));
+s.textContent=x==='in'?'Sign in to your account.':(x==='code'?'Enter your invite code, then make your account.'
+  :'Your fantasy hockey assistant. Make your account, then connect your league.');
+gt.textContent=su?'Create Account':'Sign In';
 sw.textContent=su?'I already have an account':(open?'New here? Create an account':'Have an invite code?');
-f.pw.autocomplete=su?'new-password':'current-password';if(su)(inv||open?f.name:f.code).focus();}
-sw.onclick=function(){mode(!su);};
-if(inv){f.code.value=inv;mode(true);}
-fetch('api/me',{credentials:'same-origin',cache:'no-store'}).then(function(r){return r.json();}).then(function(j){
-if(j&&j.signup&&!inv){open=true;mode(su||Q.get('new')==='1');}}).catch(function(){});
-f.onsubmit=function(e){e.preventDefault();m.textContent='';go.disabled=true;
-var b={name:f.name.value,password:f.pw.value};if(su&&f.code.value)b.code=f.code.value;
-fetch(su?'api/signup':'api/login',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(b),credentials:'same-origin'})
-.then(function(r){return r.json().then(function(j){return [r,j];});}).then(function(x){if(x[0].ok){var n=Q.get('next')||'';location.replace(/^\/(?!\/)[^\\]*$/.test(n)?n:'./');}else{bad(x[1].error||'That didn’t work.');}})
-.catch(function(){bad('No connection. Try again.');});};})();
+f.pw.autocomplete=su?'new-password':'current-password';
+if(focus)(x==='code'?f.code:(su?f.first:f.name)).focus();}
+sw.onclick=function(){mode(md!=='in'?'in':(open?'new':'code'),true);};
+/* iPhone Safari, first time: put Ryft on the Home Screen BEFORE making the account, so the account, ESPN, the welcome and
+   alerts all happen in the app (a Home Screen app keeps its own sign-in, apart from Safari's). */
+function hsStep(){if(!ios||app||NAT)return false;try{if(sessionStorage.getItem('ryft_web')==='1')return false;}catch(e){}
+  B.classList.add('hs');document.getElementById('hsd').style.display='';document.getElementById('hsa').style.display='';
+  if(inv){document.getElementById('hsv').textContent=inv;document.getElementById('hsc').hidden=false;}return true;}
+document.getElementById('hsx').onclick=function(){try{sessionStorage.setItem('ryft_web','1');}catch(e){}
+  B.classList.remove('hs');document.getElementById('hsd').style.display='none';document.getElementById('hsa').style.display='none';mode(md,true);};
+function start(){
+  if(inv){f.code.value=inv;mode('join');}
+  else if(open&&(Q.get('new')==='1'||location.pathname==='/join'||!seen()))mode('new');
+  else mode('in');
+  if(md!=='in'&&!hsStep()&&!ios)f.first.focus();
+  B.classList.remove('wt');}
+var done=false;function once(){if(!done){done=true;start();}}
+setTimeout(once,900);   /* a slow answer never holds the page: it shows sign-in, then switches if sign-ups are open */
+fetch('/api/me',{credentials:'same-origin',cache:'no-store'}).then(function(r){return r.json();}).then(function(j){
+  open=!!(j&&j.signup);if(done){if(md==='in'&&!f.name.value)start();else mode(md);}once();}).catch(once);
+f.onsubmit=function(e){e.preventDefault();m.textContent='';var su=md!=='in',em=f.name.value.trim(),fn=f.first.value.trim();
+  if(su&&!fn){bad('Add your first name.');f.first.focus();return;}
+  if(su&&!/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(em)){bad('Enter your email.');f.name.focus();return;}
+  if(md==='code'&&!f.code.value.trim()){bad('Enter your invite code.');f.code.focus();return;}
+  go.disabled=true;
+  var b=su?{email:em,first:fn,password:f.pw.value}:{name:em,password:f.pw.value};if(su&&f.code.value)b.code=f.code.value.trim();
+  fetch(su?'/api/signup':'/api/login',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(b),credentials:'same-origin'})
+  .then(function(r){return r.json().then(function(j){return [r,j];});}).then(function(x){if(x[0].ok){
+      try{localStorage.setItem('ryft_acct','1');if(su)localStorage.setItem('fh_name',fn);}catch(e){}
+      var n=Q.get('next')||'';location.replace(/^\/(?!\/)[^\\]*$/.test(n)?n:'/');}else{bad(x[1].error||'That didn’t work.');}})
+  .catch(function(){bad('No connection. Try again.');});};})();
 </script></body></html>"""
 import pagenav as _PN  # noqa: E402  (Back bar only when the app opened this page, e.g. Settings > Sign in)
 import onboard as _OB  # noqa: E402  (the shared look of the setup pages)

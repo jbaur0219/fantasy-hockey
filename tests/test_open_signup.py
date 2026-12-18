@@ -51,6 +51,18 @@ class OpenAccounts(unittest.TestCase):
             self.assertTrue(self.au.signup_open(f"ip-{i}x", "a password", "1.1.1.1", cap=99)[0])
         self.assertIn("Too many", self.au.signup_open("ip-last", "a password", "1.1.1.1", cap=99)[1])
 
+    def test_email_accounts_with_a_first_name(self):
+        # user, 2026-12-18: sign up with an email and a first name, not a username
+        tok, err = self.au.signup_open("Mike.Smith@Example.com ", "a password", "1.1.1.1", cap=5, first=" mike ")
+        self.assertIsNone(err)
+        self.assertEqual(self.au.session(tok)["first"], "Mike")
+        self.assertTrue(self.au.login("mike.smith@example.com", "a password", "1.1.1.1")[0])
+        self.assertIn("already has an account", self.au.signup_open("mike.smith@example.com", "a password", "2.2.2.2",
+                                                                    cap=5, first="Mike")[1])
+        self.assertIn("first name", self.au.signup_open("no.name@example.com", "a password", "3.3.3.3", cap=5)[1])
+        self.assertIn("email", self.au.signup_open("bad@email", "a password", "4.4.4.4", cap=5, first="Al")[1])
+        self.assertEqual([m["first"] for m in self.au.members()], ["Mike"])
+
     def test_bad_name_does_not_use_a_spot(self):
         self.assertIn("Names", self.au.signup_open("!", "a password", "1.1.1.1", cap=5)[1])
         self.assertEqual(self.au.open_count(), 0)
@@ -153,6 +165,21 @@ class OpenSignupServer(unittest.TestCase):
         self.assertEqual(self.S.subs_for(None), [])                  # its phone could never get the owner's alerts
         me = json.loads(self.req("GET", "/api/me", cookie=ck)[1])["user"]
         self.assertEqual(me["teams"], [])
+        self.assertNotEqual(self.req("GET", "/apple-touch-icon-v5.png", cookie=ck)[0].status, 403)  # the page's icon loads
+
+    def test_signup_with_email_and_first_name(self):
+        self.set_open(True)
+        try:
+            r, b = self.req("POST", "/api/signup", {"email": "Pat@Example.com", "first": "pat", "password": "a password"})
+            self.assertEqual(r.status, 200, b)
+            ck = r.getheader("Set-Cookie").split(";")[0]
+            r, b = self.req("POST", "/api/signup", {"email": "x@example.com", "password": "a password"})
+            self.assertEqual((r.status, json.loads(b)["error"]), (400, "Add your first name."))
+        finally:
+            self.set_open(False)
+        me = json.loads(self.req("GET", "/api/me", cookie=ck)[1])["user"]
+        self.assertEqual((me["name"], me["first"]), ("pat@example.com", "Pat"))
+        self.assertEqual(self.req("POST", "/api/login", {"name": "PAT@example.com", "password": "a password"})[0].status, 200)
 
     def test_connect_refuses_the_owners_league_and_non_points_leagues(self):
         self.set_open(True)

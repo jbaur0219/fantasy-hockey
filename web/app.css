@@ -2054,6 +2054,10 @@ html.nocaret input,html.nocaret textarea{caret-color:transparent}
 .tq-chip{border:0;border-radius:999px;padding:9px 13px;background:var(--fill3);color:inherit;font:600 15px/20px -apple-system,system-ui,sans-serif;transition:transform .4s var(--spring),color .2s var(--ease)}
 .tq-chip:active{transform:scale(.94);transition:transform .12s var(--ease)}
 .tq-chip.on{background:var(--grad);color:var(--ink,#fff)}
+.tq-time{display:flex;width:100%;align-self:stretch;align-items:center;justify-content:space-between;gap:12px;max-height:0;opacity:0;overflow:hidden;margin:0 2px;padding:0 4px 0 16px;border-radius:16px;background:var(--fill3);font-size:15px;color:var(--label2);transition:max-height .35s var(--ease),opacity .25s var(--ease),margin .35s var(--ease)}
+.tq-time.on{max-height:56px;opacity:1;margin-top:12px}
+.tq-time input,.st-time{border:0;background:none;color:var(--tint);font:600 17px -apple-system,system-ui,sans-serif;padding:10px 8px;text-align:right;min-width:0;-webkit-appearance:none;appearance:none}
+.st-time{padding:0;font-size:17px}
 #tqAl:empty{display:none}
 .tq-who{display:flex;align-items:center;gap:7px;margin:0 0 7px;font-size:11.5px;font-weight:600;letter-spacing:.14em;text-transform:uppercase;color:var(--tint)}
 .tq-who img{width:20px;height:20px;border-radius:5px;box-shadow:0 0 10px var(--glow,rgba(40,140,255,.4))}

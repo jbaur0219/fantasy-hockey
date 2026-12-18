@@ -240,6 +240,21 @@ class SendsAt11(unittest.TestCase):
         self.assertFalse(self.S.daily_send(None, now=self.at(11, 29)))
         self.assertTrue(self.S.daily_send(None, now=self.at(11, 30)))
 
+    def test_two_hours_before_games(self):
+        # user, 2026-12-18: "2 hours before game start" moves with the schedule, even past 6 PM on a late night
+        (self.tmp / "alert_prefs.json").write_text(json.dumps({"hour": 11, "pre": 120}))
+        self.assertEqual(self.S.brief_label(self.S.alert_prefs()), "2 hrs before games")
+        self.keep(lock_h=21)                                 # 9 PM puck drop: due at 7 PM
+        self.assertFalse(self.S.daily_send(None, now=self.at(18, 59)))
+        self.assertTrue(self.S.daily_send(None, now=self.at(19, 0)))
+
+    def test_custom_quarter_hour(self):
+        (self.tmp / "alert_prefs.json").write_text(json.dumps({"hour": 10, "min": 15}))
+        self.assertEqual(self.S.brief_label(self.S.alert_prefs()), "10:15 AM")
+        self.keep()
+        self.assertFalse(self.S.daily_send(None, now=self.at(10, 14)))
+        self.assertTrue(self.S.daily_send(None, now=self.at(10, 15)))
+
     def test_bad_hour_falls_back_to_11(self):
         (self.tmp / "alert_prefs.json").write_text(json.dumps({"hour": 3}))
         self.assertEqual(self.S.alert_prefs()["hour"], 11)
