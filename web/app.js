@@ -1407,6 +1407,7 @@ function rrCard(o){
   if(o.pill)h+='<div class="rr-p">'+o.pill+'</div>';
   (o.why||[]).forEach(function(w){h+='<div class="rr-l"><i class="rr-d '+(w[0]||'g')+'"></i><div><b>'+esc(w[1])+'</b>'+(w[2]?'<span>'+esc(w[2])+'</span>':'')+'</div></div>';});
   if(o.risk)h+='<div class="rr-l rr-r"><i class="rr-d o"></i><div><b>What would change my mind</b><span>'+esc(o.risk)+'</span></div></div>';
+  if(o.ft)h+='<div class="rr-ft">'+o.ft+'</div>';
   return h+'</div>';
 }
 var RR_IC='<svg viewBox="0 0 24 24"><path d="M12 3l2.2 5.6L20 11l-5.8 2.4L12 19l-2.2-5.6L4 11l5.8-2.4z"/></svg>';
@@ -1991,41 +1992,49 @@ function marginalHtml(pl){
     +'<div>drop <a class="pl" data-id="'+m.drop.id+'">'+esc(m.drop.n)+'</a> <span class="muted">('+esc(m.drop.pos)+', '+esc(m.drop.tm)+') &middot; '+sgn(m.gain,1)+' pts this week, '+sgn(m.net,1)+' after what you give up (needs '+f(m.need,1)+')</span></div>'+reasonsHtml(m)+'</div></div>';});
   return h;
 }
-/* the open move row's one line of facts (user, 2026-12-15: "it gets pretty wordy"): next week, then long term, or for an
-   IR move that nobody is dropped. The long-term explanation itself lives in Full reasons. */
 function ltLines(m){return (!m.ir&&m.lt&&m.lt.lines)||[];}
-function mvFacts(m){
-  var L=[];
-  if(m.nxw>=0.5)L.push('<span>'+gT(m.nxw)+' next week</span>');
-  if(m.ir)L.push('<span>'+esc(String(m.drop.n).split(' ').slice(-1)[0])+' stays on your roster</span>');
-  else if(m.lt)L.push(m.lt.v==='none'?'<span>No long-term cost</span>':'<span class="'+(m.lt.v==='real'?'warn':'')+'">'+(m.lt.v==='small'?'Small':'Real')+' long-term cost ('+f(m.lt.pts,1)+')</span>');
-  return L.length?'<div class="rx-n mv-facts">'+L.join('')+'</div>':'';
-}
-/* Ryft's read on an add (2026-12-16, see tlRead): the reasons that decide the move as an advisor would say them, plus the
-   one thing that would change the call. The rest of the reasons stay one tap further, under More reasons. */
+/* Ryft's read on an add (2026-12-16, see tlRead), condensed (user, 2026-12-18: "dropping down simple adds fills up the
+   whole page... condense this with showing the necessary info"; picked the mockup in screens/move-card-condensed/): only
+   why this add and why this drop, each the specific story when there is one (dropwhy.py), the one thing that would
+   change the call, and one quiet line for the runner-up, long-term cost and how rostered he is. Everything else (the
+   old summary, games, role, ice time) is one tap further, under More reasons. */
+function lastN(n){return String(n||'').split(' ').pop();}
 function mvRead(m){
-  var A=(m.why_add||[]).slice(),Dr=(m.why_drop||[]).slice(),why=[],risk='',add=ALL[m.add.id]||m.add,last=String(m.drop.n).split(' ').pop();
-  /* lead with where the points come from (empty slots / games), then his role, then the drop's side */
+  var A=(m.why_add||[]).slice(),Dr=(m.why_drop||[]).slice(),why=[],risk='',add=ALL[m.add.id]||m.add,last=lastN(m.drop.n);
   var fill=A.filter(function(x){return /^Fills an empty|lineup spot you already fill/.test(x);})[0],
       gm=A.filter(function(x){return /left this week:/.test(x);})[0],
       role=A.filter(function(x){return x!==fill&&x!==gm;})[0];
-  function split(x){var i=x.indexOf(': ');return i>0&&i<40?[x.slice(0,i),x.slice(i+2)]:[x,''];}
-  if(gm)why.push(['g',split(gm)[0],fill||split(gm)[1]]);
-  else if(fill)why.push(['g',fill,'']);
   /* "Alex Ovechkin is on the second line and first power play for WSH (F2-PP1)." -> "On the second line and ..." */
-  if(role)why.push(['g',role.replace(/^.*? is on the /,'On the ').replace(/\s*\([^)]*\)\.?$/,'.'),'']);
+  if(role)why.push(['g','Why '+lastN(m.add.n),role.replace(/^.*? is on the /,'On the ').replace(/\s*\([^)]*\)\.?$/,'.')]);
   if(Dr[0])why.push(['n',m.ir?'Why IR':'Why drop '+last,Dr[0]]);
-  var used=[gm,fill,role,Dr[0]];
-  /* the flip side */
   var rd=retDays(ALL[m.drop.id]||m.drop),inj=add.inj&&add.inj!=='ACTIVE';
   if(inj)risk='He’s listed '+injLabel(add.inj).toLowerCase()+'. If he’s ruled out, skip this one.';
   else if(m.lt&&!m.ir&&m.lt.v==='real')risk='It costs about '+f(m.lt.pts,1)+' later on. If you care more about the coming weeks than this one, keep '+last+'.';
   else if(rd!=null&&rd>0&&!m.ir)risk=last+' is due back '+rrRet(ALL[m.drop.id]||m.drop)+'. If that date holds and you have room, think twice about dropping him.';
   var g=m.gain||0,conf=cMode()?'':(m.close?'Close call':(g>=3?'Clear call':(g>=1.5?'Fairly sure':'Close call')));
-  var rest=A.filter(function(x){return used.indexOf(x)<0;}).concat(Dr.slice(1)),lt=ltLines(m);
-  var more=(rest.length||lt.length)?'<details class="pc-det rr-more"><summary>More reasons</summary><ul class="why">'+rest.concat(lt).map(function(x){return '<li>'+esc(x)+'</li>';}).join('')+'</ul></details>':'';
-  if(!why.length)return more;
-  return rrCard({conf:conf,why:why,risk:risk})+more;
+  /* the quiet footer: runner-up, long-term cost, next week, how rostered he is */
+  var ft=[],c=m.close;
+  if(c&&c.id)ft.push('<span>Runner-up: <a class="pl" data-noav="1" data-id="'+c.id+'">'+esc(c.n)+'</a>'+(c.gap!=null?(c.gap<0.05?', dead even':', '+f(c.gap,1)+' behind'):'')+'</span>');
+  if(m.lt&&!m.ir)ft.push(m.lt.v==='none'?'<span>No long-term cost</span>':'<span class="'+(m.lt.v==='real'?'warn':'')+'">'+(m.lt.v==='small'?'Small':'Real')+' long-term cost ('+f(m.lt.pts,1)+')</span>');
+  if(m.ir)ft.push('<span>'+esc(last)+' stays on your roster</span>');
+  if(m.nxw>=0.5)ft.push('<span>'+gT(m.nxw)+' next week</span>');
+  if(add.own!=null)ft.push('<span>'+f(add.own,0)+'% rostered</span>');
+  var rest=(m.why1?[m.why1]:[]).concat(c&&c.id?['Close call: '+c.n+c.txt]:[]).concat(A.filter(function(x){return x!==role;}))
+        .concat(Dr.slice(1)).concat(ltLines(m));
+  var more=rest.length?'<details class="pc-det rr-more"><summary>More reasons</summary><ul class="why">'+rest.map(function(x){return '<li>'+esc(x)+'</li>';}).join('')+'</ul></details>':'';
+  if(!why.length)return (ft.length?'<div class="rx-n rr-ft">'+ft.join(' &middot; ')+'</div>':'')+more;
+  return rrCard({conf:conf,why:why,risk:risk,ft:ft.join(' &middot; ')})+more;
+}
+/* the one short line under a closed move: games for each side and the open lineup spot it fills */
+function gpShort(m){
+  var a=lastN(m.add.n),d=lastN(m.drop.n),ga=m.ga!=null?m.ga:m.games,gd=m.gd,
+      gw=function(n){return n===1?'1 game':n+' games';};
+  if(ga==null)return m.why1||'';
+  var s=gw(ga)+(m.ir?' left; '+d+' goes to IR':(gd!=null?' to '+d+'’s '+gd:' left'));
+  var fx=(m.why_add||[]).map(function(x){return /^Fills an empty (\w+) lineup slot on (\d+) of the (\d+) days/.exec(x);}).filter(Boolean)[0];
+  if(fx){var k=+fx[2],n=+fx[3];
+    s+=' · fills an empty '+fx[1]+' spot'+(k===n?(n===2?' both nights':n>2?' every night':''):' '+k+' of '+n+' nights');}
+  return s;
 }
 function reasonsHtml(m){
   var h='';
@@ -2886,7 +2895,6 @@ function wpMove(m,full){
   return '<li>'+wpPill(m)+'add <a class="pl" data-id="'+m.add.id+'">'+esc(m.add.n)+'</a> <span class="muted">('+esc(m.add.pos)+', '+esc(m.add.tm)+', '+m.games+' gm)</span>, drop <a class="pl" data-id="'+m.drop.id+'">'+esc(m.drop.n)+'</a> <span class="muted">('+esc(m.drop.pos)+', '+esc(m.drop.tm)+')</span> &middot; <span class="good">'+gT(m.gain)+'</span>'+(m.state==='done'?'':note)+why+'</li>';
 }
 /* ---------- Game plan: one list of moves to make (each one a "make this move"), the details behind a tap ---------- */
-function gpWhy(m){return m.why1||'';}
 /* the runner-up when another add was within half a point (core.close_call): one quiet line, his name opens his card */
 function ccLine(m,cls){var c=m.close;if(!c||!c.id)return '';
   return '<div class="cc '+(cls||'')+'"><span class="cc-k">Close call:</span> <a class="pl" data-noav="1" data-id="'+c.id+'">'+esc(c.n)+'</a>'+esc(c.txt)+'</div>';}
@@ -2898,15 +2906,12 @@ function gpRow(m,o){
     +'<div class="row-m"><div class="gpr-h"><div class="row-t">Add <a class="pl" data-noav="1" data-id="'+m.add.id+'">'+esc(m.add.n)+'</a></div>'
     +'<span class="gpr-p">'+gH(m.gain)+'</span></div>'
     +'<div class="gpr-d">'+(m.ir?'Move ':'Drop ')+'<a class="pl" data-noav="1" data-id="'+m.drop.id+'">'+esc(m.drop.n)+'</a>'+(m.ir?' to IR':'')+'</div>'
-    +(gpWhy(m)?'<div class="gpr-w">'+esc(gpWhy(m))+'</div>':'')
-    +ccLine(m)
-    +(ownLine(ALL[m.add.id]||m.add)?'<div class="gpr-o">'+ownLine(ALL[m.add.id]||m.add)+'</div>':'')
+    +(gpShort(m)?'<div class="gpr-w">'+esc(gpShort(m))+'</div>':'')
     +(ck&&!m.waiver?ewMove(m,m.t,ck,false):'')+'</div>'
     +'<span class="rchev">'+SF.chev+'</span></div>'
     +'<div class="rx'+(open?' open':'')+'" id="x-'+key+'"><div class="rxi">'
     +(m.swapped?'<div class="rx-n">Instead of dropping '+esc(m.swapped)+', who you chose to keep.</div>':'')
     +(m.waiver?'<div class="rx-n warn">He is on waivers: put the claim in the day before.</div>':'')
-    +mvFacts(m)
     +mvRead(m)
     +'<div class="rx-act">'+(m.ir?'':keepBtn(m.drop))+cmpBtn(m.add,m.drop)+(o.week?'<button type="button" class="gbtn2" data-go="moves/plan">Whole week</button>':'')+'</div>'
     +'</div></div>';

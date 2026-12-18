@@ -2681,6 +2681,15 @@ html.op-play #v-today .sb:before{content:'';position:absolute;inset:0;z-index:-1
 .rr-d{flex:none;align-self:flex-start;display:block;width:8px;height:8px;min-height:8px;max-height:8px;padding:0;border-radius:50%;margin-top:6px;background:var(--green)}
 .rr-d.o{background:var(--orange)}.rr-d.n{background:var(--gray)}
 .rr-more{margin-top:8px}
+.rr-ft{border-top:.5px solid var(--sep);padding:9px 0 9px;font-size:13px;line-height:18px;color:var(--label2)}
+.rr-ft a.pl{color:inherit}.rr-ft .warn{color:var(--orange)}
+.rx-n.rr-ft{border-top:0;padding-top:4px}
+/* condensed move row (2026-12-18): the read and the buttons use the card's full width, buttons share one row */
+.gpr+.rx>.rxi{padding-left:16px!important}
+.gpr+.rx .rx-act{flex-wrap:nowrap;margin:2px 0 14px}
+.gpr+.rx .rx-act>button{flex:1 1 0;min-width:0;justify-content:center;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;margin-left:0}
+.gpr+.rx .rr{margin-top:4px}.gpr+.rx .rr-more{margin:2px 0 4px;border-top:0!important}
+.gpr+.rx .rx-act>button{display:inline-flex;align-items:center;justify-content:center;text-align:center}
 /* Your brief (2026-12-16): the same card as Ryft's read, numbered like the mockup Jack picked; a free agent worth a look
    gets the orange tile (discovery, your call), roster news gray, the week the signature gradient */
 .bf .bf-c{margin-top:0;padding:15px 16px 4px;background:var(--card)}
