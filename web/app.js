@@ -2841,6 +2841,22 @@ function stChips(opps){
     return m?stChip(m[1],(m[2]==='@'?'@':'vs ')+m[3],m[4]):'<span class="sx-c">'+esc(x)+'</span>';}).join('');
 }
 var ST_KEY='<div class="sx-key"><span><i class="eg-k ez"></i>Easy opponent</span><span><i class="eg-k hd"></i>Tough</span></div>';
+/* Streams once every lineup of the week is locked (Jack, 2026-12-18: "not sure how i feel about entirely locking
+   sections. like people still may want to look at them"): a short Ryft note, then the free agents heating up, so the tab
+   stays something to browse for next week instead of an empty screen. */
+function stLocked(){
+  var R=ryNow(),h=rnHtml({k:'hold',t:R.over?'That\u2019s the week':'Pickups count from next week',
+    s:'Every lineup this week is locked, so nobody here can play for you until '+(mvReset()||'next week')+'. Here\u2019s who\u2019s heating up to keep an eye on.'},'rn-sm');
+  var L=(D.fas||[]).filter(function(p){return (p.grp==='F'||p.grp==='D')&&!isInj(p)&&p.rec!=null&&(p.rgp||0)>=3&&p.ppg!=null;})
+    .sort(function(a,b){return b.rec-a.rec;});
+  var hot=L.filter(function(p){return p.rec>p.ppg;});L=(hot.length>=5?hot:L).slice(0,10);
+  if(!L.length)return h;
+  h+='<div class="sgh sx-h"><span>Heating up</span><span>Pts/gm</span></div>';
+  L.forEach(function(p){
+    var sub=[];if(p.rl)sub.push(esc(rlTxt(p.rl)));sub.push(f(p.ppg,1)+' for the season');
+    h+=stRow(p,sub.join(' &middot; '),f(p.rec,1),'last 15 days','','').replace(/<button[^>]*sx-sw[^>]*>Swap<\/button>/,'');});   /* no Swap: it can't count until next week */
+  return h;
+}
 function uiStreams(){
   var S=D.streams,G=D.gameplan,Pl=D.planner;
   if(!S){return;}
@@ -2850,7 +2866,7 @@ function uiStreams(){
   h+='<div class="stchips"><button type="button" class="chip-btn'+(sel==='week'?' on':'')+'" data-st="week">Week</button><button type="button" class="chip-btn'+(sel==='goalies'?' on':'')+'" data-st="goalies">Goalies</button>'
     +open.map(function(i){return '<button type="button" class="chip-btn'+(String(i)===String(sel)?' on':'')+'" data-st="'+i+'">'+esc(dayShort(S.days[i]))+'</button>';}).join('')+'</div>';
   if(open.length)h+=mvOutNote('streams');
-  if(!open.length){var RS=ryNow();h+=emHero('clock',RS.over?'That\u2019s the week':'Nothing left to stream',(RS.over?'Nothing left to stream. ':'Pickups can\u2019t play for you again this week. ')+'Next week\u2019s best streams land here after the next update.','gy');uiPut('Streams',h,{v:'moves',s:'streams',c:0});return;}
+  if(!open.length){h=stLocked();uiPut('Streams',h,{v:'moves',s:'streams',c:0});return;}
   var inPlan={},top={};
   if(G&&G.moves)(lkPlan(G).moves||[]).forEach(function(m){inPlan[m.add.id]=1;});
   open.forEach(function(i){['F','D'].forEach(function(g){
