@@ -37,9 +37,8 @@ class DropStory(unittest.TestCase):
                      {"1": ("Dmitri Simashev", "UTA", "D"), "2": ("Mikhail Sergachev", "UTA", "D")})
         s = DW.story(sim())
         self.assertIn("Sergachev came back", s)
-        self.assertIn("Simashev slid to the second pair and PP2", s)
-        self.assertIn("(Sergachev has PP1)", s)
-        self.assertIn("down from 21.0", s)
+        self.assertIn("Simashev slid to the second pair and PP2 while Sergachev has PP1.", s)
+        self.assertIn("His ice time is down to 17.5 min a night from 21.0.", s)
 
     def test_forward_teammate_or_old_return_is_ignored(self):
         simashev = [row(d, 21.0) for d in range(30, 0, -1)]
@@ -73,9 +72,9 @@ class DropStory(unittest.TestCase):
                       "2": ("Mikhail Sergachev", "UTA", "D", "INJURY_RESERVE", "2026-12-17")})
         DW.STATE["now"] = DW._ret_ms("2026-12-17") + 3600 * 1000
         s = DW.story(sim())
-        self.assertTrue(s.startswith("Sergachev came back Dec 17 and Simashev slid to the second pair"), s)
+        self.assertTrue(s.startswith("Sergachev came back Dec 17, and Simashev slid to the second pair"), s)
         DW.STATE["now"] = DW._ret_ms("2026-12-16")
-        self.assertIn("Sergachev is due back Dec 17 and Simashev slides", DW.story(sim()))
+        self.assertIn("Sergachev is due back Dec 17, and Simashev slides to", DW.story(sim()))
 
     def test_still_hurt_teammate_is_not_back(self):
         simashev = [row(d, 20.0) for d in range(8, 0, -1)]
@@ -93,8 +92,21 @@ class DropStory(unittest.TestCase):
                       "6": ("Matt Boldy", "MIN", "F", "INJURY_RESERVE", "2027-01-10")})
         s = DW.add_story({"id": 5, "n": "Ryan Hartman", "tm": "MIN", "grp": "F", "ev": "F2", "ppu": 1})
         self.assertTrue(s.startswith("Boldy went out"), s)
-        self.assertIn("Hartman moved up to the second line and PP1. 19.5 min a night since, up from 16.0.", s)
+        self.assertIn("Boldy went out Dec 16, and Hartman moved up to the second line and PP1. His ice time is up to 19.5 min a night from 16.0.", s)
         self.assertNotIn(" is on the ", s)
+
+    def test_power_play_unit_is_a_whole_number(self):
+        """The page data stores ppu as a float: the card said "PP2.0" (2026-12-18)."""
+        self.assertEqual(DW._role(sim(ppu=2.0))[2], "the second pair and PP2")
+        self.assertEqual(DW._role(sim(ev=None, ppu=1.0))[2], "PP1")
+        self.assertIsNone(DW._role(sim(ev=None, ppu=0.0))[2])
+        simashev = [row(d, 20.0) for d in range(8, 0, -1)]
+        self.install({"1": simashev, "2": [row(d, 23.0) for d in (2, 1)]},
+                     {"1": ("Dmitri Simashev", "UTA", "D", "ACTIVE", None),
+                      "2": ("Mikhail Sergachev", "UTA", "D", "ACTIVE", None)})
+        s = DW.story(sim(ppu=2.0))
+        self.assertEqual(s, "Sergachev is back, and Simashev has slid to the second pair and PP2 while Sergachev has PP1.")
+        self.assertNotIn(".0 ", s.replace("min", ""))
 
     def test_add_heating_up_and_nothing(self):
         self.install({}, {})

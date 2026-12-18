@@ -57,6 +57,20 @@ def _toi(rows):
     return sum(t) / len(t) if t else None
 
 
+def _role(p):
+    """(ev, pp, short role like "the second pair and PP2" or "PP1", or None). The page data rounds ppu to a float, so
+    it is made a whole number here: "PP2.0" showed on Jack's card (2026-12-18)."""
+    ev = p.get("ev")
+    try:
+        pp = int(round(float(p.get("ppu") or 0)))
+    except (TypeError, ValueError):
+        pp = 0
+    parts = ([R.TIER[ev]] if ev in R.TIER else []) + ([f"PP{pp}"] if pp in (1, 2) else [])
+    if not parts:
+        return ev, pp, None
+    return ev, pp, ("the " if ev in R.TIER else "") + " and ".join(parts)
+
+
 def _line(tm, name):
     """(ev, pp) on his team's current lines, or (None, 0)."""
     team = R.STATE["teams"].get(tm) or {}
@@ -111,8 +125,7 @@ def story(p):
     if p.get("grp") not in ("F", "D"):
         return None
     me, rows = _last(p.get("n")), STATE["logs"].get(str(p.get("id"))) or []
-    ev, pp = p.get("ev"), p.get("ppu") or 0
-    role = " and ".join(([R.TIER[ev]] if ev in R.TIER else []) + ([f"PP{pp}"] if pp else [])) or None
+    ev, pp, role = _role(p)
     back = returned(p)
     if back:
         n, at = back
@@ -122,27 +135,28 @@ def story(p):
         tev, tpp = _line(p.get("tm"), n)
         fell = a is not None and b is not None and b - a >= TOI_FALL
         lost_pp = tpp == 1 and pp != 1
-        if fell or lost_pp:
+        if role and (fell or lost_pp) or fell:
+            t = _last(n)
             if at is None:
-                out = f"{_last(n)} is back and {me} slid"
+                out, moved = f"{t} is back, and {me}", "has slid to"
             elif at > (STATE["now"] or 0):
-                out = f"{_last(n)} is due back {_day(at)} and {me} slides"
+                out, moved = f"{t} is due back {_day(at)}, and {me}", "slides to"
             else:
-                out = f"{_last(n)} came back {_day(at)} and {me} slid"
+                out, moved = f"{t} came back {_day(at)}, and {me}", "slid to"
             if role:
-                out += f" to the {role}" if ev in R.TIER else f" to {role}"
-            if lost_pp:
-                out += f" ({_last(n)} has PP1)"
-            out += "."
-            if fell:
-                out += f" {a:.1f} min a night since, down from {b:.1f}."
+                out += f" {moved} {role}" + (f" while {t} has PP1." if lost_pp else ".")
+                if fell:
+                    out += f" His ice time is down to {a:.1f} min a night from {b:.1f}."
+            else:
+                out += f"'s ice time is down to {a:.1f} min a night from {b:.1f}."
             return out
     if len(rows) >= 5:
         a, b = _toi(rows[:3]), _toi(rows[3:8])
         if a is not None and b is not None and b - a >= TREND_FALL:
             return f"His ice time has dropped: {a:.1f} min a night over his last 3 games, down from {b:.1f}."
     if p.get("tr") is not None and p["tr"] <= -TREND_FALL and p.get("toi5") is not None:
-        return f"His ice time has dropped: {p['toi5']:.1f} min a night over his last 5 games ({p['tr']:+.1f} vs his season)."
+        return (f"His ice time has dropped: {p['toi5']:.1f} min a night over his last 5 games, "
+                f"{-p['tr']:.1f} min under his season average.")
     try:
         import league as L
         cats = L.cats()
@@ -179,25 +193,24 @@ def add_story(p):
     if p.get("grp") not in ("F", "D"):
         return None
     me, rows = _last(p.get("n")), STATE["logs"].get(str(p.get("id"))) or []
-    ev, pp = p.get("ev"), p.get("ppu") or 0
-    role = " and ".join(([R.TIER[ev]] if ev in R.TIER else []) + ([f"PP{pp}"] if pp else [])) or None
-    the = (" the " if ev in R.TIER else " ") + (role or "")
+    ev, pp, role = _role(p)
     out = went_out(p)
     if out and role:
         n, at = out
         since, before = [r for r in rows if r[0] > at], [r for r in rows if r[0] <= at][:5]
         a, b = _toi(since), _toi(before)
         if a is not None and b is not None and a - b >= TOI_FALL:
-            return (f"{_last(n)} went out {_day(at)} and {me} moved up to{the}. "
-                    f"{a:.1f} min a night since, up from {b:.1f}.")
+            return (f"{_last(n)} went out {_day(at)}, and {me} moved up to {role}. "
+                    f"His ice time is up to {a:.1f} min a night from {b:.1f}.")
         if not since and R.is_top(p.get("grp"), ev, pp):
-            return f"With {_last(n)} out since {_day(at)}, {me} has moved onto{the}."
+            return f"With {_last(n)} out since {_day(at)}, {me} has moved up to {role}."
     if len(rows) >= 5:
         a, b = _toi(rows[:3]), _toi(rows[3:8])
         if a is not None and b is not None and a - b >= TREND_FALL:
             return f"His ice time is climbing: {a:.1f} min a night over his last 3 games, up from {b:.1f}."
     if p.get("tr") is not None and p["tr"] >= TREND_FALL and p.get("toi5") is not None:
-        return f"His ice time is climbing: {p['toi5']:.1f} min a night over his last 5 games, {p['tr']:+.1f} on his season."
+        return (f"His ice time is climbing: {p['toi5']:.1f} min a night over his last 5 games, "
+                f"{p['tr']:.1f} min over his season average.")
     try:
         import league as L
         cats = L.cats()
