@@ -2810,3 +2810,27 @@ html.nu-on .wrap:not(.nu-w){background:transparent!important}
 .glc [data-gb]{transition:opacity .2s ease}
 .glc-sel .glc [data-gb]:not(.on){opacity:.32}
 .glc [data-gb].on .glc-v{font-weight:800}
+
+/* Player card in its team's colors (pcTeamLook in app.js; user, 2026-12-17). The surface holding a team-colored header gets
+   the team glow + a faint team logo in place of the ice glow. The logo is a background layer under a card-colored veil, so
+   it stays faint and, like the glow, sits still at the top while the card scrolls; the grab strip and the sticky header
+   repeat every layer at their own rest offsets (header 20 px down in the sheet, 62 px in a pushed layer) so nothing bands. */
+#modal .box:has(>.mhead.pc-tmh),#modal .shl:has(>.mhead.pc-tmh),#modal .shl:has(>.gm-bk+.mhead.pc-tmh){
+  --tg1:color-mix(in srgb,var(--tc) 34%,transparent);--tg2:color-mix(in srgb,var(--tc2) 16%,transparent);
+  --tvl:color-mix(in srgb,var(--card) 88%,transparent)}
+@media (prefers-color-scheme:dark){#modal .box:has(>.mhead.pc-tmh),#modal .shl:has(>.mhead.pc-tmh){
+  --tg1:color-mix(in srgb,var(--tc) 62%,transparent);--tg2:color-mix(in srgb,var(--tc2) 30%,transparent);
+  --tvl:color-mix(in srgb,var(--card) 80%,transparent)}}
+#modal .box:has(>.mhead.pc-tmh),#modal .box:has(>.mhead.pc-tmh)>.grab,#modal .shl:has(>.mhead.pc-tmh){
+  background-image:radial-gradient(120% 400px at 78% -60px,var(--tg1),transparent 72%),radial-gradient(70% 300px at -5% -20px,var(--tg2),transparent 70%),
+    linear-gradient(var(--tvl),var(--tvl)),var(--tlg,none);
+  background-size:auto,auto,290px 290px,290px 290px;background-position:0 0,0 0,right -70px top -40px,right -70px top -40px;background-repeat:no-repeat}
+#modal .box>.mhead.pc-tmh{
+  background-image:radial-gradient(120% 400px at 78% -80px,var(--tg1),transparent 72%),radial-gradient(70% 300px at -5% -40px,var(--tg2),transparent 70%),
+    linear-gradient(var(--tvl),var(--tvl)),var(--tlg,none);
+  background-size:auto,auto,290px 290px,290px 290px;background-position:0 0,0 0,right -70px top -60px,right -70px top -60px;background-repeat:no-repeat}
+#modal .shl>.mhead.pc-tmh,#modal .gm-bk+.mhead.pc-tmh{
+  background-image:radial-gradient(120% 400px at 78% -122px,var(--tg1),transparent 72%),radial-gradient(70% 300px at -5% -82px,var(--tg2),transparent 70%),
+    linear-gradient(var(--tvl),var(--tvl)),var(--tlg,none);
+  background-size:auto,auto,290px 290px,290px 290px;background-position:0 0,0 0,right -70px top -102px,right -70px top -102px;background-repeat:no-repeat}
+#modal .mhead.pc-tmh .av{box-shadow:0 0 0 3px var(--tc),0 6px 18px color-mix(in srgb,var(--tc) 40%,transparent)}

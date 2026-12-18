@@ -5543,7 +5543,7 @@ function modal(p){
   var own=p.slot!=='FA'?ownerTeam(p.id):null;
   if(own&&!own.me)slot='On '+own.name;                    /* someone else's player (opened from search or a matchup) */
   var sub=[esc(p.pos),esc(p.tm),esc(slot)];if(p.own!=null)sub.push(f(p.own,0)+'% rostered'+(pcTrend(p)?' '+pcTrend(p):''));
-  var h='<div class="mhead">'+(typeof avHtml==='function'?avHtml(p.id,p.tm):'')
+  var h='<div class="mhead'+(pcTeamCol(p.tm)?' pc-tmh':'')+'">'+(typeof avHtml==='function'?avHtml(p.id,p.tm):'')
     +'<div class="pc-id"><b>'+esc(p.n)+'</b><div class="muted">'+sub.join(' &middot; ')+'</div></div>'
     +'<button class="x" id="mx">&times;</button></div>';
   h+=injBox(p,'pc-inj');
@@ -5614,6 +5614,7 @@ function modal(p){
   if(p.fl&&p.fl.length)h+='<div class="pc-h">Notes</div><ul class="pc-fl">'+p.fl.map(function(x){return '<li>'+esc(String(x).replace(' - ',', '))+'</li>';}).join('')+'</ul>';
   h+='</div><div id="pcGl" data-id="'+p.id+'"'+(pct==='gl'?'':' hidden')+'></div>';
   shOver(function(){sheetShow(h);});                       /* from inside another card: slides in over it, with Back */
+  pcTeamLook(p);
   if(pct==='gl')pcTabSet('gl');
   var rg=$('#rkGo');
   if(rg)rg.addEventListener('click',function(){rkvOpen(p);});
@@ -5624,6 +5625,29 @@ function modal(p){
     if(typeof wiPick==='function'){wiPick('drop',String(wk.id));wiPick('add',String(p.id));}
     setTimeout(function(){var o=document.getElementById('wiOut');if(o&&o.scrollIntoView){try{o.scrollIntoView({block:'center'});}catch(e){}}glReset();},120);
   });
+}
+
+/* Player cards wear their NHL team (user, 2026-12-17: "the light faded hue influenced by team going well with the logo in
+   the back"; picked the stronger "A" mockup, /mnt/project-files/screens/player-card-team/). The sheet's glow comes from the
+   team's main color with its second color in the top-left corner, and the team logo sits big and faint in the top-right.
+   Only the glow changes: layout, numbers and the green/red of good/bad stay as they are. The colors and logo are set as
+   variables on the card's own scroll surface (the sheet, or the layer pushed over a matchup or game); app.css paints them
+   on that surface, its grab strip and its sticky header at the same offsets, like the normal glow. */
+var NHL_TC2={BUF:'#FFB81C',CGY:'#F1BE48',CAR:'#A2AAAD',CHI:'#FF671B',COL:'#236192',CBJ:'#CE1126',DAL:'#8F8F8C',EDM:'#041E42',
+  FLA:'#B9975B',MIN:'#A6192E',MTL:'#192168',NSH:'#041E42',NYI:'#F47D30',NYR:'#CE1126',OTT:'#C2912C',SJS:'#EA7200',SEA:'#99D9D9',
+  STL:'#FCB514',VAN:'#00843D',VGK:'#C8102E',WSH:'#041E42',WPG:'#AC162C',ANA:'#B9975B'};
+var NHL_TAL={LA:'LAK',NJ:'NJD',SJ:'SJS',TB:'TBL',UTAH:'UTA',WAS:'WSH',VEG:'VGK'};
+function pcTeamCol(tm){
+  var k=String(tm||'').toUpperCase();k=NHL_TAL[k]||k;
+  var t=typeof NHL_ACC!=='undefined'?NHL_ACC.filter(function(x){return x[0]===k;})[0]:null;
+  return t?[t[2],NHL_TC2[k]||t[2]]:null;
+}
+function pcTeamLook(p){
+  var hs=document.querySelectorAll('#modal .mhead.pc-tmh'),hd=hs[hs.length-1],c=pcTeamCol(p.tm);
+  if(!hd||!c)return;
+  var sf=hd.parentElement,lp='/i/teamlogos/nhl/500/'+String(p.tm).toLowerCase()+'.png';
+  sf.style.setProperty('--tc',c[0]);sf.style.setProperty('--tc2',c[1]);
+  sf.style.setProperty('--tlg','url("'+ESPN_RS+lp+'&w=300&h=300")');
 }
 
 SF.compare='<svg viewBox="0 0 28 28"><path class="s" d="M8.5 22V12M14 22V6.5M19.5 22v-7.5"/></svg>';
