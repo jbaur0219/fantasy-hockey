@@ -13,6 +13,12 @@ final class ESPNSignInViewController: UIViewController, WKNavigationDelegate, WK
 
     // ESPN's sign-in page; after signing in, ESPN sends the person on to Fantasy Hockey (which also sets espn_s2)
     private static let start = URL(string: "https://www.espn.com/login?redirectUrl=https%3A%2F%2Ffantasy.espn.com%2Fhockey%2F")!
+    // ESPN often ignores redirectUrl and lands on its home page after sign-in. espn_s2 is only set once a Fantasy page
+    // loads, so from anywhere else on espn.com we go to Fantasy Hockey ourselves (once), behind a "Finishing" cover.
+    private static let fantasy = URL(string: "https://fantasy.espn.com/hockey/")!
+    private var sawLogin = false
+    private var hopped = false
+    private let cover = UIView()
 
     private let done: (Result<Cookies, Failure>) -> Void
     private var finished = false
@@ -68,6 +74,30 @@ final class ESPNSignInViewController: UIViewController, WKNavigationDelegate, WK
             note.trailingAnchor.constraint(equalTo: view.layoutMarginsGuide.trailingAnchor),
             note.bottomAnchor.constraint(equalTo: view.safeAreaLayoutGuide.bottomAnchor, constant: -10),
         ])
+        cover.backgroundColor = .systemBackground
+        cover.isHidden = true
+        cover.translatesAutoresizingMaskIntoConstraints = false
+        let spin = UIActivityIndicatorView(style: .large)
+        spin.startAnimating()
+        let lbl = UILabel()
+        lbl.text = "Signed in. Finding your leagues…"
+        lbl.font = .preferredFont(forTextStyle: .headline)
+        lbl.textAlignment = .center
+        let stack = UIStackView(arrangedSubviews: [spin, lbl])
+        stack.axis = .vertical
+        stack.spacing = 14
+        stack.translatesAutoresizingMaskIntoConstraints = false
+        cover.addSubview(stack)
+        view.addSubview(cover)
+        NSLayoutConstraint.activate([
+            cover.topAnchor.constraint(equalTo: webView.topAnchor),
+            cover.bottomAnchor.constraint(equalTo: webView.bottomAnchor),
+            cover.leadingAnchor.constraint(equalTo: webView.leadingAnchor),
+            cover.trailingAnchor.constraint(equalTo: webView.trailingAnchor),
+            stack.centerXAnchor.constraint(equalTo: cover.centerXAnchor),
+            stack.centerYAnchor.constraint(equalTo: cover.centerYAnchor, constant: -40),
+            stack.leadingAnchor.constraint(greaterThanOrEqualTo: cover.leadingAnchor, constant: 24),
+        ])
         progressObs = webView.observe(\.estimatedProgress, options: [.new]) { [weak self] wv, _ in
             guard let self = self else { return }
             self.bar.setProgress(Float(wv.estimatedProgress), animated: true)
@@ -81,7 +111,24 @@ final class ESPNSignInViewController: UIViewController, WKNavigationDelegate, WK
 
     func cookiesDidChange(in cookieStore: WKHTTPCookieStore) { check() }
 
-    func webView(_ webView: WKWebView, didFinish navigation: WKNavigation!) { check() }
+    func webView(_ webView: WKWebView, didFinish navigation: WKNavigation!) {
+        check()
+        guard let url = webView.url, let host = url.host?.lowercased() else { return }
+        let onLogin = url.path.lowercased().contains("login") || host.contains("disney") || host.contains("go.com")
+        if onLogin { sawLogin = true; return }
+        let onFantasy = host == "fantasy.espn.com"
+        if onFantasy {
+            // signed in but no cookie yet: give ESPN a moment, then let them see the page (it may ask them to sign in)
+            DispatchQueue.main.asyncAfter(deadline: .now() + 4) { [weak self] in self?.cover.isHidden = true }
+            return
+        }
+        // signed in and dropped somewhere else on espn.com (often the home page): take them to Fantasy Hockey
+        if sawLogin, !hopped, host.hasSuffix("espn.com") {
+            hopped = true
+            cover.isHidden = false
+            webView.load(URLRequest(url: ESPNSignInViewController.fantasy))
+        }
+    }
 
     private func check() {
         guard !finished, let store = webView?.configuration.websiteDataStore.httpCookieStore else { return }
