@@ -6283,11 +6283,13 @@ function dsChart(p,rows){
   var same=m==='toi'?Math.abs(d)<1/60:(m==='sv'?Math.abs(d)<.0005:Math.abs(d)<.05),dv=m==='toi'?dsMmss(d):(m==='sv'?svTxt(Math.abs(d)):f(Math.abs(d),1));
   var sw='<div class="ds-sw" role="tablist">'+ks.map(function(k){return '<button type="button" role="tab" data-dsm="'+k+'"'+(k===m?' class="on" aria-selected="true"':'')+'>'+DS_M[k][0]+'</button>';}).join('')+'</div>';
   return '<div class="pc-h">Last '+r.length+' games</div><div class="ds-c">'+sw
-    +'<div class="ds-top"><span class="ds-big">'+M[3](l5)+'</span><span class="ds-k">last 5 avg</span>'
+    +'<div class="ds-top"><span class="ds-big" data-t="'+esc(M[3](l5))+'">'+M[3](l5)+'</span><span class="ds-k">last 5 avg</span>'
     +(same?'<span class="ds-pill">Same as season</span>':'<span class="ds-pill'+(d>0?' up':' dn')+'">'+(d>0?'+':'\u2212')+dv+' vs season</span>')+'</div>'
-    +'<div class="ds-ch"><svg viewBox="0 0 '+W+' '+H+'" preserveAspectRatio="none" aria-hidden="true">'
+    +'<div class="ds-ch" data-v="'+esc(JSON.stringify(v.map(function(y,i){return [M[3](y),glFmt(r[i][0],{month:'short',day:'numeric'})+' '+(r[i][2]?'vs ':'@ ')+r[i][1],+(Y(y)/H*100).toFixed(1)];})))+'">'
+    +'<svg viewBox="0 0 '+W+' '+H+'" preserveAspectRatio="none" aria-hidden="true"><defs><linearGradient id="dsFill" x1="0" y1="0" x2="0" y2="1"><stop offset="0" class="ds-f0"/><stop offset="1" class="ds-f1"/></linearGradient></defs>'
+    +'<polygon class="ds-ar" points="0,'+H+' '+pts+' '+W+','+H+'"/>'
     +'<line class="ds-avg" x1="0" x2="'+W+'" y1="'+Y(sea).toFixed(1)+'" y2="'+Y(sea).toFixed(1)+'"/>'
-    +'<polyline class="ds-ln" points="'+pts+'"/></svg><i class="ds-dot" style="top:'+(ly/H*100).toFixed(1)+'%"></i></div>'
+    +'<polyline class="ds-ln" points="'+pts+'"/></svg><i class="ds-cur" hidden></i><i class="ds-dot" style="top:'+(ly/H*100).toFixed(1)+'%"></i></div>'
     +'<div class="ds-ax"><span>'+dt(r[0])+'</span><span>'+dt(r[mid])+'</span><span>'+dt(r[r.length-1])+'</span></div>'
     +'<div class="ds-lg"><span><i class="ds-k1"></i>'+DS_M[m][0]+'</span><span><i class="ds-k2"></i>Season '+M[3](sea)+'</span></div></div>';
 }
@@ -6300,6 +6302,7 @@ function dsTiles(p,rows){
     if(p.qs!=null)t+=tile2(f(p.qs*100,0)+'%','Quality starts');
     else if(p.sp!=null)t+=tile2(Math.round(p.sp*100)+'%','Start chance');
     if(t)h+='<div class="pc-h">Usage</div><div class="pc-tiles ds-t">'+t+'</div>';
+    h+=dsRanks(p);
     if(p.gsax!=null)h+='<div class="pc-h">Luck</div>'+dsRow('Goals saved vs expected',sgn(p.gsax,1),'Above 0: stopping more than the shots he faced suggest');
     return h;
   }
@@ -6310,11 +6313,7 @@ function dsTiles(p,rows){
   var sg=n>=3?dsAvg(l10,function(r){return r[6];}):null,ss=p.gp?p.sog/p.gp:null;
   if(sg!=null||ss!=null)t+=tile2(f(sg!=null?sg:ss,1),sg!=null?'Shots/gm lately'+(ss!=null?'<br>'+f(ss,1)+' season':''):'Shots a game');
   if(t)h+='<div class="pc-h">Usage</div><div class="pc-tiles ds-t">'+t+'</div>';
-  /* per 60 minutes: production with ice time taken out, the way analysts compare a 3rd liner to a 1st liner */
-  var mins=p.toi&&p.gp?p.toi*p.gp:0,r60=[];
-  if(mins){var tot=p.tot!=null?p.tot:(p.ppg||0)*p.gp;r60.push([f(tot/mins*60,1),'Fantasy pts']);if(p.sog!=null)r60.push([f(p.sog/mins*60,1),'Shots']);}
-  if(p.h60!=null)r60.push([f(p.h60,1),'Hits']);if(p.b60!=null)r60.push([f(p.b60,1),'Blocks']);
-  if(r60.length>=2)h+='<div class="pc-h">Per 60 minutes</div><div class="ds-60">'+r60.map(function(x){return '<div><b>'+x[0]+'</b><span>'+x[1]+'</span></div>';}).join('')+'</div>';
+  h+=dsRanks(p);
   var L='';
   if(p.shp!=null){var ex=(p.ixg!=null&&p.sog)?p.ixg/p.sog:null;L+=dsRow('Shooting %',f(p.shp*100,1)+'%',ex!=null?f(ex*100,1)+'% expected from where he shoots':'');}
   if(p.gx!=null)L+=dsRow('Goals vs expected',sgn(p.gx,1),(p.ixg!=null?f(p.ixg,1)+' expected goals, '+(p.g||0)+' scored':''));
@@ -6322,6 +6321,36 @@ function dsTiles(p,rows){
   if(p.xgf!=null)L+=dsRow('On-ice expected goals',f(p.xgf*100,0)+'%','His team&rsquo;s share of the chances while he plays');
   if(L)h+='<div class="pc-h">Luck</div>'+L;
   return h;
+}
+/* Where he ranks: Savant-style percentile bars against every player of his group (forwards, defensemen or goalies with
+   10+ games) that Ryft has loaded: rostered players, free agents and, once Players has loaded it, the whole pool. */
+function dsMin(q){return q.toi&&q.gp?q.toi*q.gp:0;}
+var DS_RK={
+  F:[['Ice time',function(q){return q.toi;},function(v){return dsMmss(v);}],
+     ['PP share',function(q){return q.pps;},function(v){return f(v*100,0)+'%';}],
+     ['Fantasy pts / 60',function(q){var m=dsMin(q);return m?(q.tot!=null?q.tot:(q.ppg||0)*q.gp)/m*60:null;},function(v){return f(v,1);}],
+     ['Shots / 60',function(q){var m=dsMin(q);return m&&q.sog!=null?q.sog/m*60:null;},function(v){return f(v,1);}],
+     ['Hits / 60',function(q){return q.h60;},function(v){return f(v,1);}],
+     ['Blocks / 60',function(q){return q.b60;},function(v){return f(v,1);}]],
+  G:[['Save %',function(q){return q.svp;},function(v){return svTxt(v);}],
+     ['Saved vs exp.',function(q){return q.gsax;},function(v){return sgn(v,1);}],
+     ['GAA',function(q){return q.gaa;},function(v){return f(v,2);},1],
+     ['Quality starts',function(q){return q.qs;},function(v){return f(v*100,0)+'%';}]]};
+function dsRanks(p){
+  var L=DS_RK[p.grp==='G'?'G':'F'],pool=[];
+  Object.keys(ALL).forEach(function(k){var q=ALL[k];if(q&&q.grp===p.grp&&(q.gp||0)>=10)pool.push(q);});
+  if(pool.length<30||(p.gp||0)<5)return '';
+  var h='',n=0;
+  L.forEach(function(m){
+    var v=m[1](p);if(v==null||isNaN(v))return;
+    var xs=pool.map(m[1]).filter(function(x){return x!=null&&!isNaN(x);});if(xs.length<30)return;
+    var below=0,eq=0;xs.forEach(function(x){if(m[3]?x>v:x<v)below++;else if(x===v)eq++;});
+    var pc=Math.max(1,Math.min(99,Math.round((below+eq/2)/xs.length*100)));n=Math.max(n,xs.length);
+    h+='<div class="ds-rk"><span class="ds-rkl">'+m[0]+'</span><span class="ds-rkb"><i style="--p:'+pc+'%"></i><b class="ds-rkp'+(pc>=80?' hi':(pc<=20?' lo':''))+'" style="--p:'+pc+'%">'+pc+'</b></span><span class="ds-rkv">'+m[2](v)+'</span></div>';
+  });
+  if(!h)return '';
+  var gn={F:'forwards',D:'defensemen',G:'goalies'}[p.grp]||'players';
+  return '<div class="pc-h">Where he ranks &middot; vs '+n+' '+gn+'</div><div class="ds-rks">'+h+'</div>';
 }
 /* last 5, last 10, season, home, away and against the best and worst defenses, over every game he played this season */
 function dsSplits(p,rows){
@@ -6365,15 +6394,48 @@ function dsPane(p){
   return h.length>40?h:'<div class="gl-none">No deep stats for him yet.</div>';
 }
 /* fill a Deep stats container and redraw it when his games (and later his full season) arrive */
+/* the chart and numbers come alive once: the line draws in left to right, the big numbers roll up from zero (rlSet).
+   Touch and slide on the chart (or tap) shows that game's number and opponent, with a selection tick per game. */
+function dsMount(el,anim){
+  if(!el)return;
+  var ch=el.querySelector('.ds-ch');
+  if(ch&&!ch._m){ch._m=1;
+    var V=[],rd=function(){try{V=JSON.parse(ch.getAttribute('data-v')||'[]');}catch(e){V=[];}};
+    var top=ch.parentNode.querySelector('.ds-top'),big=top&&top.querySelector('.ds-big'),k=top&&top.querySelector('.ds-k'),pill=top&&top.querySelector('.ds-pill');
+    var cur=ch.querySelector('.ds-cur'),dot=ch.querySelector('.ds-dot'),on=false,last=-1,k0=k?k.textContent:'';
+    var show=function(x){
+      var b=ch.getBoundingClientRect();if(!b.width||!V.length)return;
+      var i=Math.max(0,Math.min(V.length-1,Math.round((x-b.left)/b.width*(V.length-1))));if(i===last)return;last=i;
+      var g=V[i],px=V.length>1?i/(V.length-1)*100:50;
+      cur.hidden=false;cur.style.left=px+'%';dot.style.left=px+'%';dot.style.right='auto';dot.style.marginLeft='-5px';dot.style.top=g[2]+'%';
+      big.textContent=g[0];k.textContent=g[1];if(pill)pill.style.visibility='hidden';
+      if(typeof hap==='function')hap('sel');
+    };
+    var end=function(){if(!on)return;on=false;last=-1;cur.hidden=true;var g=V[V.length-1];
+      dot.style.left='';dot.style.right='';dot.style.marginLeft='';dot.style.top=g?g[2]+'%':'';
+      big.textContent=big.getAttribute('data-t');k.textContent=k0;if(pill)pill.style.visibility='';};
+    ch.addEventListener('pointerdown',function(e){rd();on=true;show(e.clientX);});
+    ch.addEventListener('pointermove',function(e){if(on)show(e.clientX);});
+    ['pointerup','pointercancel','pointerleave'].forEach(function(t){ch.addEventListener(t,end);});
+  }
+  if(!anim||RM||!el.animate)return;
+  var sv=el.querySelector('.ds-ch svg');
+  if(sv)sv.animate([{clipPath:'inset(0 100% 0 0)'},{clipPath:'inset(0 0 0 0)'}],{duration:700,easing:'cubic-bezier(.3,.7,.2,1)'});
+  var d=el.querySelector('.ds-ch .ds-dot');if(d)d.animate([{opacity:0,transform:'scale(.4)'},{opacity:1,transform:'none'}],{duration:260,delay:620,easing:'ease-out',fill:'backwards'});
+  [].forEach.call(el.querySelectorAll(anim==='chart'?'.ds-big':'.ds-big,.ds-rkv,.ds-t .pc-tv'),function(n){
+    var t=n.getAttribute('data-t')||n.textContent;if(!/\d/.test(t))return;n.textContent=t.replace(/\d/g,'0');rlSet(n,t);});
+  if(anim!=='chart')[].forEach.call(el.querySelectorAll('.ds-rkb i,.ds-rkp'),function(n){
+    n.animate(n.tagName==='I'?[{width:'0%'},{width:n.style.getPropertyValue('--p')}]:[{left:'0%'},{left:n.style.getPropertyValue('--p')}],{duration:800,easing:'cubic-bezier(.3,.7,.2,1)'});});
+}
 function dsLoad(el){
   if(!el)return;var id=el.getAttribute('data-id'),p=ALL[id];if(!p)return;
-  var redraw=function(){var g=document.getElementById(el.id);if(g&&g.getAttribute('data-id')===id)uiMorph(g,dsPane(p));};
+  var redraw=function(){var g=document.getElementById(el.id);if(g&&g.getAttribute('data-id')===id){var had=!!g.querySelector('.ds-ch');uiMorph(g,dsPane(p));dsMount(g,!had&&g.querySelector('.ds-ch')?'all':0);}};
   if(!el._dsk){el._dsk=1;el.addEventListener('click',function(e){
     var b=e.target.closest&&e.target.closest('[data-dsm]');if(!b||b.classList.contains('on'))return;
     UI.dsm=b.getAttribute('data-dsm');var c=el.querySelector('.ds-chw'),q=ALL[el.getAttribute('data-id')];
-    if(c&&q){var rows=GLG.d?glDone(glWithLive(q)):[];c.innerHTML=dsChart(q,rows);}});}
+    if(c&&q){var rows=GLG.d?glDone(glWithLive(q)):[];c.innerHTML=dsChart(q,rows);dsMount(el,'chart');}});}
   if(GLG.x[id]==='f')delete GLG.x[id];
-  el.innerHTML=dsPane(p);
+  el.innerHTML=el._h=dsPane(p);dsMount(el,el.querySelector('.ds-ch')?'all':0);
   glLoad().then(function(){GLG.done=true;if(!glHave(id))glNeed([id],redraw);redraw();glFull(id,redraw);});
 }
 
