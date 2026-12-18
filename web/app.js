@@ -4857,11 +4857,13 @@ function cfgHtml(){
       :'Off: only people you invite can join. On: anyone can sign up with their own league. Yours stays invite-only.'));}
   var al=cfgAlerts();
   var pr=CFG.apr;
-  h+=cfgSec('Alerts',cfgRow('Alerts on this phone','<span class="st-v">'+esc(al)+'</span>',{ic:cfgIc('bell')})
+  h+=cfgSec('Alerts',(al==='Off'   /* Off: the row itself turns them on (user, 2026-12-18: "What do I do") */
+      ?cfgRow('Alerts on this phone','<span class="st-blue" id="stAlOn">'+(CFG.alAsk?esc(CFG.alAsk):'Turn on')+'</span>',{tag:'button',attr:' data-set="alon"',ic:cfgIc('bell')})
+      :cfgRow('Alerts on this phone','<span class="st-v">'+esc(al)+'</span>',{ic:cfgIc('bell')}))
     +(al==='On'&&pr&&pr.hour!=null?cfgRow('Daily update','<span class="st-v">'+esc(pzHour(pr.hour))+'</span>',{tag:'button',attr:' data-set="dhour"',go:1,ic:cfgIc('clock')}):'')
     +(al==='On'&&pr?'<label class="row st-r st-hi">'+cfgIc('up')+'<div class="row-m"><div class="row-t">Line promotions</div></div><input type="checkbox" id="prSw"'+(pr.promo?' checked':'')+'></label>':'')
     +(al==='On'?cfgRow('<span class="st-blue">Send a test alert</span>','<span class="st-v" id="stTest"></span>',{tag:'button',attr:' data-set="test"',cls:'st-ind'}):''),
-    al==='Blocked'?'Turn them back on in iPhone Settings, Notifications, Ryft.':(al==='Off'?'Turn them on from the card on Today.':(al==='Not set up'?'Add the app to your Home Screen (Share, Add to Home Screen) and open it from there to get alerts.'
+    al==='Blocked'?'Turn them back on in iPhone Settings, Notifications, Ryft.':(al==='Off'?'Tap Turn on, then Allow.':(al==='Not set up'?'Add the app to your Home Screen (Share, Add to Home Screen) and open it from there to get alerts.'
       :(pr?(pr.daily&&pr.daily.state==='missed'?'<span class="st-red">Today’s update didn’t go out: '+esc(pr.daily.why||'unknown')+'.</span> ':'')+'Line promotions: one alert when a good free agent moves up to a top-six line or the first power-play unit, so you can take a look. At most one a day.'+(CFG.prErr?' <span class="st-red">'+esc(CFG.prErr)+'</span>':''):''))));
   h+=cfgSec('League',cfgRow('League type','<span class="st-v">'+esc(lkName(lkNow()))+'</span>',{tag:'button',attr:' data-set="kind"',go:1,ic:cfgIc('hour')}),
     lkNow()==='redraft'?'':'The app also looks at the next seasons for this league.');
@@ -5527,6 +5529,11 @@ document.addEventListener('click',function(e){
         CFG.del=0;CFG.delErr=(j&&j.error)||'That didn’t work.';cfgRepaint();}).catch(function(){CFG.del=0;CFG.delErr='No connection.';cfgRepaint();});
     return;}
   if(k==='out'){updForget();fetch('/api/logout',{method:'POST',credentials:'same-origin',headers:{'Content-Type':'application/json'},body:'{}'}).then(function(){location.replace('/login');}).catch(function(){});return;}
+  if(k==='alon'){if(CFG.alBusy)return;CFG.alBusy=1;CFG.alAsk='';var o=document.getElementById('stAlOn');if(o)o.textContent='Asking…';
+    /* an ask the phone never answers gives up after 10 s instead of hanging */
+    Promise.race([alertsAsk(),new Promise(function(r){setTimeout(function(){r(false);},10000);})]).then(function(ok){
+      CFG.alBusy=0;CFG.alAsk=ok?'':(cfgAlerts()==='Blocked'?'':'Didn’t turn on. Try again');cfgRepaint();});
+    return;}
   if(k==='test'){var m=document.getElementById('stTest');if(m)m.textContent='Sending…';
     fetch('api/alerts/test',{method:'POST',headers:{'Content-Type':'application/json'},body:'{}'}).then(function(r){return r.json();}).then(function(j){
       if(m)m.textContent=j.ok?'Sent':'Didn’t arrive';}).catch(function(){if(m)m.textContent='No connection';});}
