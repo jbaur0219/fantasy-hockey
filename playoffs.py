@@ -156,6 +156,30 @@ def _row(p, gm, avg, owner=None, block=False):
     return r
 
 
+def season_weeks(league, games, abbr, start_sp=None):
+    """Every matchup week from next week to the end of the league's playoffs, with each NHL team's games in it, for the
+    Trade lab's week-by-week chart (help levels, 2026-12-18: Scout gets "both sides charted week by week"):
+    {"w": [[matchup, first day (ISO), playoff 0/1], ...], "t": {team: [games a week]}}. None if it can't be read."""
+    ss = (league.get("settings") or {}).get("scheduleSettings") or {}
+    reg = ss.get("matchupPeriodCount")
+    periods = {int(k): max(1, len(v or [1])) for k, v in (ss.get("matchupPeriods") or {}).items()}
+    mp_now, sp_now = current_start(league, start_sp)
+    anchor = sp_dates(games)
+    if not reg or not periods or not mp_now or sp_now is None or not anchor:
+        return None
+    a_sp, a_date = anchor
+    weeks, sp0 = [], sp_now + 7 * periods.get(mp_now, 1)
+    for mp in sorted(m for m in periods if m > mp_now):
+        days = 7 * periods[mp]
+        weeks.append({"mp": mp, "sp0": sp0, "days": days, "po": int(mp > reg)})
+        sp0 += days
+    if not weeks:
+        return None
+    gm = team_games(games, abbr, weeks)
+    return {"w": [[w["mp"], (a_date + timedelta(days=w["sp0"] - a_sp)).isoformat(), w["po"]] for w in weeks],
+            "t": gm}
+
+
 def build(league, site_data, games, abbr, now_ms, me, start_sp=None, season=None):
     """The page data for the planner, or None when the league has no playoffs left to plan for."""
     weeks = playoff_weeks(league, start_sp)
