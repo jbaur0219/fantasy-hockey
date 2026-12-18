@@ -29,7 +29,9 @@ CSS = (
     ".hero .gl{width:80px;height:80px;border-radius:22px;margin:0 auto 22px;display:flex;align-items:center;"
     "justify-content:center;color:#fff;background:linear-gradient(160deg,var(--g1,#3d9bff),var(--g2,#0057e0));"
     "box-shadow:0 10px 24px -10px var(--g2,#0057e0)}"
-    ".hero .gl svg{width:44px;height:44px}.hero .gl img{width:80px;height:80px;border-radius:22px;display:block}"
+    ".hero .gl svg{width:44px;height:44px}.hero .gl.br-espn svg{width:46px;height:46px;transform:translate(1px,1px)}"
+    ".hero .gl.br-yahoo svg{width:42px;height:42px}"
+    ".hero .gl img{width:80px;height:80px;border-radius:22px;display:block}"
     ".hero.sm{padding-bottom:20px}.hero.sm .gl{width:60px;height:60px;border-radius:16px;margin-bottom:16px}"
     ".hero.sm .gl svg{width:32px;height:32px}.hero.sm .gl img{width:60px;height:60px;border-radius:16px}"
     ".hero h1{font-size:30px;line-height:1.15;font-weight:700;letter-spacing:-.4px;margin:0 0 10px;overflow-wrap:break-word}"
@@ -45,6 +47,8 @@ CSS = (
     ".row .s{font-size:15px;color:var(--mut);margin-top:1px;overflow-wrap:break-word}"
     ".tile{flex:none;width:40px;height:40px;border-radius:11px;display:flex;align-items:center;justify-content:center;"
     "color:#fff;font:700 19px/1 -apple-system,system-ui;background:var(--acc)}.tile svg{width:22px;height:22px}"
+    ".tile.br{width:44px;height:44px;border-radius:12px;box-shadow:inset 0 0 0 .5px rgba(255,255,255,.18),0 6px 14px -8px rgba(0,0,0,.45)}"
+    ".tile.br svg{width:24px;height:24px}.br-espn svg{width:25px;height:25px;transform:translate(.5px,.5px)}"
     ".chev{flex:none;width:9px;height:9px;border:solid var(--mut);border-width:2.2px 2.2px 0 0;transform:rotate(45deg);"
     "margin-right:4px;opacity:.7}"
     ".ck{flex:none;width:24px;height:24px;border-radius:12px;border:1.5px solid var(--mut);display:flex;"
@@ -106,6 +110,21 @@ GLYPHS = {
 TINTS = {"blue": ("#3d9bff", "#0057e0"), "green": ("#4cd964", "#1fa83a"), "orange": ("#ffb340", "#f07800"),
          "purple": ("#b36bff", "#6a2ee0"), "red": ("#ff6b5e", "#d9241a"), "gray": ("#a1a1a6", "#6c6c70")}
 APP_ICON = "<img src='/apple-touch-icon-v5.png' alt=''>"
+# Platform marks (user, 2026-12-18, on "E" / "Y" letter tiles: "this section looks too basic. can we get real logos?").
+# ESPN's E mark and Yahoo's Y! mark, white on each brand's own color, the way their app icons wear them.
+BRAND = {
+    "espn": ("#e4002b", "<svg viewBox='0 0 24 24' aria-hidden='true'><path fill='#fff' d='M3.481 9.786L2 21.873h17.574l.649-5.247H9.221"
+             "l.268-2.256h11.016l.564-4.584Zm.945-7.659L3.749 7.67h17.574L22 2.127Z'/></svg>"),
+    "yahoo": ("#6001d2", "<svg viewBox='0 0 512 512' aria-hidden='true'><path fill='#fff' d='M223.69 141.06L167 284.23l-56-143.17H14.93"
+              "l105.83 249.13L82.19 480h94.17l140.91-338.94Zm105.4 135.79a58.22 58.22 0 1 0 58.22 58.22a58.22 58.22 0 0 0-58.22-58.22"
+              "M394.65 32l-93 223.47h104.79L499.07 32Z'/></svg>"),
+}
+
+
+def brand_tile(k):
+    """A platform's logo tile for a row (.tile.br)."""
+    bg, svg = BRAND[k]
+    return f"<span class='tile br br-{k}' style='background:{bg}'>{svg}</span>"
 
 
 def hero(glyph, title, sub="", tint="blue", small=False):
@@ -117,9 +136,17 @@ def hero(glyph, title, sub="", tint="blue", small=False):
             + (f"<p>{sub}</p>" if sub else "") + "</div>")
 
 
+def brand_hero(k, title, sub=""):
+    """The centered top of a setup page that belongs to one platform (Connect ESPN): its logo tile, big."""
+    bg, svg = BRAND[k]
+    return (f"<div class='hero'><div class='gl br-{k}' style='background:{bg};box-shadow:0 14px 30px -12px {bg}'>{svg}</div>"
+            f"<h1>{title}</h1>" + (f"<p>{sub}</p>" if sub else "") + "</div>")
+
+
 def js_kit():
     """The same hero builder for pages that draw themselves in script: H(glyph,title,sub,tint,small)."""
-    return ("var OBG=" + json.dumps(GLYPHS) + ",OBT=" + json.dumps(TINTS) + ";"
+    return ("var OBG=" + json.dumps(GLYPHS) + ",OBT=" + json.dumps(TINTS) + ",OBB=" + json.dumps(BRAND) + ";"
+            "function HB(k,t,s){var b=OBB[k];return '<div class=\"hero\"><div class=\"gl br-'+k+'\" style=\"background:'+b[0]+';box-shadow:0 14px 30px -12px '+b[0]+'\">'+b[1]+'</div><h1>'+t+'</h1>'+(s?'<p>'+s+'</p>':'')+'</div>';}"
             "function H(g,t,s,c,sm){var k=OBT[c||'blue']||OBT.blue;return '<div class=\"hero'+(sm?' sm':'')+'\"><div class=\"gl\" "
             "style=\"--g1:'+k[0]+';--g2:'+k[1]+'\">'+(OBG[g]||'')+'</div><h1>'+t+'</h1>'+(s?'<p>'+s+'</p>':'')+'</div>';}")
 

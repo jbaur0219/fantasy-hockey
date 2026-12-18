@@ -377,9 +377,9 @@ function signin(){show('signin',H('lock','Sign in first','Sign in to the app, th
   '<a class="btn" href="/login?next='+encodeURIComponent('/connect/espn')+'">Sign In</a>');}
 /* iPhone app: one tap opens ESPN's real sign-in page in a sheet; the app picks up the sign-in by itself (no bookmark) */
 function natIntro(dir,err){
-  show('intro',H('link','Add your ESPN team','Sign in to ESPN like you always do. Then pick your team.'),
+  show('intro',HB('espn','Add your ESPN team','Sign in to ESPN like you always do. Then pick your team.'),
     '<button class="btn" id="es">Sign in with ESPN</button><button class="lk" id="pub">Public league? Use its link</button>'
-    +'<a class="lk" href="/connect/yahoo">Use Yahoo instead</a>'
+    +(S.yahoo?'<a class="lk" href="/connect/yahoo">Use Yahoo instead</a>':'')
     +'<p class="note">'+LOCK+'Ryft reads your ESPN league with your permission. Your password goes to ESPN, never to Ryft, and nothing changes in ESPN unless you say so.</p>',dir);
   on('es',function(){msg('');RYFT.espnSignIn().then(function(c){if(c&&c.s2&&c.swid)send(c.s2,c.swid);},
     function(e){if(!/cancel/i.test(e&&(e.code||e.message)||''))msg('ESPN sign-in didn’t finish. Try again.');});});
@@ -417,7 +417,7 @@ function intro(dir,err){
   if(S.linked&&!NAT)return linked(dir);
   if(NAT)return S.linked&&!err?linked(dir):natIntro(dir,err);
   var app=navigator.standalone;
-  show('intro',H('link','Connect ESPN','Let the app set your lineup and make moves in your ESPN team. It takes a minute, once.'),
+  show('intro',HB('espn','Connect ESPN','So I can read your league and build your plan. It takes a minute, once.'),
     (app?'<a class="btn" href="'+esc(S.page)+'" target="_blank" rel="noopener">Continue in Safari</a>'
         :'<button class="btn" id="go">Get Started</button>')
     +(ios?'<button class="lk" id="sh">Use a computer instead</button>':'')
@@ -482,7 +482,7 @@ function pick(j){
     var n=Object.keys(sel).length,h=H('list','Pick your teams','Switch between them anytime in Settings.','blue',true)+'<div class="card">';
     now.forEach(function(t){var k=t.league+'-'+t.team,in_=have[k];
       h+='<button class="row'+(sel[k]||in_?' on':'')+(t.why?' off':'')+'" data-k="'+esc(k)+'"'+(in_||t.why?' disabled':'')+'><span class="ck"></span><div class="m"><div class="t">'+esc(t.team_name)+'</div><div class="s">'+esc(t.league_name)+(t.why?' · '+esc(t.why)+', not supported yet':'')+'</div></div>'+(in_?'<span class="tag">Added</span>':'')+'</button>';});
-    h+='</div>'+(now.some(function(t){return t.why;})?'<p class="note">Only head-to-head points leagues work for now, because every bit of advice is built on points.</p>':'');
+    h+='</div>'+(now.some(function(t){return t.why;})?'<p class="note">Head-to-head points and categories leagues work for now. Roto is next.</p>':'');
     var sy=window.pageYOffset;
     show('pick',h,'<button class="btn" id="go"'+(n?'':' disabled')+'>'+(n?'Add '+n+' Team'+(n>1?'s':''):'Nothing New to Add')+'</button><a class="lk" href="/">Skip for Now</a>',first?1:0);
     if(!first)window.scrollTo(0,sy);first=false;
@@ -493,10 +493,10 @@ function pick(j){
   }
   draw();
 }
-function done(n,pubOnly){show('done',H('check','You’re all set',(n?'Added '+n+' team'+(n>1?'s':'')+'. ':'')
-  +(pubOnly?'Ryft reads your league and builds your plan. To make moves in ESPN from Ryft, sign in with ESPN anytime in Settings.'
-    :'The app can now make changes in your ESPN team when you tap one, and Autopilot can set your lineup.')
-  +(ios&&!navigator.standalone&&!NAT?' Open Ryft from your Home Screen to carry on.':''),'green'),'<a class="btn" href="/">Open the App</a>',1);}
+function done(n,pubOnly){var away=ios&&!navigator.standalone&&!NAT;
+  show('done',H('check','You’re all set',(n?'Added '+n+' team'+(n>1?'s':'')+'. ':'')+'I’m building your plan now. It takes about a minute.'
+  +(pubOnly?' To make moves in ESPN from Ryft, sign in with ESPN anytime in Settings.':'')
+  +(away?' Open Ryft from your Home Screen to see it.':''),'green'),away?'<a class="lk" href="/">Open it here in Safari instead</a>':'<a class="btn" href="/">Open Ryft</a>',1);}
 var hs=new URLSearchParams(location.hash.replace(/^#/,''));
 if(hs.get('s2')&&hs.get('swid')){var s2=hs.get('s2'),sw=hs.get('swid');history.replaceState(null,'',location.pathname+location.search);send(s2,sw);}
 else{show('wait',H('link','Connect ESPN',''),'');

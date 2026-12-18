@@ -57,7 +57,7 @@ import subprocess
 import sys
 import threading
 import time
-from datetime import datetime
+from datetime import datetime, timedelta
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 from urllib.parse import parse_qs, unquote, urlparse
@@ -749,14 +749,31 @@ ALERT_PREFS = "alert_prefs.json"
 
 
 DAILY_HOURS = (8, 9, 10, 11, 12, 13, 14)   # Settings > Alerts > Daily update: when the morning push may arrive
+# Brief time (user, 2026-12-18: "we need better options for when should i brief. Maybe like 9, 11, 2 hours before game
+# start, or custom?"): a set time (BRIEF_FIRST to BRIEF_LAST, quarter hours), or a lead before the day's first puck drop.
+BRIEF_FIRST, BRIEF_LAST, BRIEF_MINS = 6, 17, (0, 15, 30, 45)
+BRIEF_PRE = (60, 90, 120, 180)
 
 
 def alert_prefs(team=None):
     """Settings > Alerts switches for this team. Line promotions are on unless turned off; the daily update comes at
     the hour picked in Settings (user, 2026-12-16: "a choice of when the daily alert arrives"), 11 AM unless changed."""
     st = read_json(tdir(team) / ALERT_PREFS, {}) or {}
-    hr = st.get("hour")
-    return {"promo": st.get("promo", True) is not False, "hour": hr if hr in DAILY_HOURS else DAILY_HOUR}
+    hr, mn, pre = st.get("hour"), st.get("min"), st.get("pre")
+    ok = isinstance(hr, int) and BRIEF_FIRST <= hr <= BRIEF_LAST and mn in BRIEF_MINS
+    return {"promo": st.get("promo", True) is not False, "hour": hr if ok or hr in DAILY_HOURS else DAILY_HOUR,
+            "min": mn if ok else 0, "pre": pre if pre in BRIEF_PRE else None}
+
+
+def brief_label(p):
+    """'9 AM', '10:30 AM', 'Noon' or '2 hrs before games': the brief time as Settings and Ryft Control show it."""
+    if p.get("pre"):
+        h = p["pre"] / 60
+        return f"{h:g} hr{'s' if h != 1 else ''} before games"
+    hr, mn = p.get("hour", DAILY_HOUR), p.get("min") or 0
+    if hr == 12 and not mn:
+        return "Noon"
+    return f"{(hr % 12) or 12}{f':{mn:02d}' if mn else ''} {'AM' if hr < 12 else 'PM'}"
 
 
 def promo_alert(pr, seen, team=None, quiet=False):
@@ -817,19 +834,45 @@ def daily_keep(work, team=None):
         log(f"daily push not kept: {type(e).__name__}: {e}")
 
 
+def _pref(hour):
+    """daily_at/daily_due take the team's alert_prefs (or, as before, just an hour)."""
+    return hour if isinstance(hour, dict) else {"hour": DAILY_HOUR if hour is None else hour, "min": 0, "pre": None}
+
+
+def _lock(pl, now):
+    """Today's first puck drop as a datetime, or None."""
+    if isinstance(pl, dict) and pl.get("day") == now.strftime("%Y-%m-%d") and pl.get("lock"):
+        return datetime.fromtimestamp(pl["lock"] / 1000, now.tzinfo)
+    return None
+
+
 def daily_due(pl, now, hour=None):
-    """Is this morning text due now? It must be today's; due at the team's chosen hour (DAILY_HOUR unless changed in
-    Settings), or DAILY_LEAD_MIN before an earlier first puck; never after DAILY_LAST_HOUR."""
-    if not isinstance(pl, dict) or pl.get("day") != now.strftime("%Y-%m-%d") or now.hour >= DAILY_LAST_HOUR:
+    """Is this morning text due now? It must be today's; due at the team's chosen time (DAILY_HOUR unless changed in
+    Settings), or DAILY_LEAD_MIN before an earlier first puck; never after DAILY_LAST_HOUR. "N hrs before games" is due
+    that long before the first puck, and good until the puck drops (a 10 PM night brings it at 8)."""
+    if not isinstance(pl, dict) or pl.get("day") != now.strftime("%Y-%m-%d"):
+        return False
+    p, lock = _pref(hour), _lock(pl, now)
+    if p.get("pre") and lock:
+        if now >= lock:
+            return False
+    elif now.hour >= DAILY_LAST_HOUR:
         return False
     return now >= daily_at(pl, now, hour)
 
 
 def daily_at(pl, now, hour=None):
-    """When today's daily update is due: the hour picked in Settings, or DAILY_LEAD_MIN before an earlier first puck."""
-    due = now.replace(hour=DAILY_HOUR if hour is None else hour, minute=0, second=0, microsecond=0)
-    if isinstance(pl, dict) and pl.get("day") == now.strftime("%Y-%m-%d") and pl.get("lock"):
-        due = min(due, datetime.fromtimestamp(pl["lock"] / 1000 - DAILY_LEAD_MIN * 60, now.tzinfo))
+    """When today's daily update is due: the time picked in Settings, or DAILY_LEAD_MIN before an earlier first puck;
+    with "N hrs before games", N hours before the first puck (DAILY_HOUR on a day with no games)."""
+    p, lock = _pref(hour), _lock(pl, now)
+    if p.get("pre") and lock:
+        return lock - timedelta(minutes=p["pre"])
+    due = now.replace(hour=p.get("hour") or DAILY_HOUR, minute=0 if p.get("pre") else (p.get("min") or 0),
+                      second=0, microsecond=0)
+    if p.get("pre"):
+        due = due.replace(hour=DAILY_HOUR)
+    if lock:
+        due = min(due, lock - timedelta(minutes=DAILY_LEAD_MIN))
     return due
 
 
@@ -849,7 +892,7 @@ def alerts_open(team=None, now=None):
     if daily_went(team, now):
         return True
     rec = read_json(tdir(team) / DAILY_FILE)
-    return now >= daily_at(rec.get("p") if isinstance(rec, dict) else None, now, alert_prefs(team)["hour"])
+    return now >= daily_at(rec.get("p") if isinstance(rec, dict) else None, now, alert_prefs(team))
 
 
 def daily_send(team, now=None):
@@ -859,7 +902,7 @@ def daily_send(team, now=None):
     an earlier first puck moves it up, to 90 minutes before. Today's lineup fixes ride in it ("fix")."""
     now = now or et_now()
     rec = read_json(tdir(team) / DAILY_FILE)
-    if not isinstance(rec, dict) or not daily_due(rec.get("p"), now, alert_prefs(team)["hour"]):
+    if not isinstance(rec, dict) or not daily_due(rec.get("p"), now, alert_prefs(team)):
         return False
     sent_f = DATA / DAILY_SENT
     sent = read_json(sent_f, {}) or {}
@@ -896,8 +939,8 @@ def daily_status(team=None, now=None):
         return {"state": "sent", "why": None}
     rec = read_json(tdir(team) / DAILY_FILE)
     pl = rec.get("p") if isinstance(rec, dict) else None
-    hour = alert_prefs(team)["hour"]
-    if now.hour < hour and not (isinstance(pl, dict) and pl.get("day") == today and daily_due(pl, now, hour=hour)):
+    hour = alert_prefs(team)
+    if now < daily_at(pl, now, hour) and not (isinstance(pl, dict) and pl.get("day") == today and daily_due(pl, now, hour=hour)):
         return {"state": "waiting", "why": None}
     if not SEND_ALERTS:
         why = "alerts are switched off on the server (SEND_ALERTS)"
@@ -906,7 +949,7 @@ def daily_status(team=None, now=None):
     elif not isinstance(pl, dict) or pl.get("day") != today:
         err = ST["last_error"] if team is None else None
         why = "today's update hasn't been built yet" + (f" (last error: {err})" if err else "")
-    elif now.hour >= DAILY_LAST_HOUR:
+    elif now.hour >= DAILY_LAST_HOUR and not hour.get("pre"):
         why = "it's past 6 PM, so it was skipped"
     else:
         why = "it's due and will go out within a minute"
@@ -1849,9 +1892,57 @@ class Server(ThreadingHTTPServer):
 
 
 TEXT = {".html", ".js", ".css", ".json", ".webmanifest", ".svg"}
-WAIT = (b"<!doctype html><meta charset=utf-8><meta name=viewport content='width=device-width,initial-scale=1'>"
-        b"<meta http-equiv=refresh content=10><body style='font-family:-apple-system,sans-serif;padding:40px;"
-        b"background:#0b1d3a;color:#fff'><h2>Getting your team ready&hellip;</h2><p>This takes about a minute. The page opens by itself when it is done.</p>")
+RR_MARK = ("<svg viewBox='0 0 24 24' aria-hidden='true'><path fill='#fff' d='M3.28 4.65C3.26 4.68 3.25 4.67 3.73 4.91C4.33 5.21 4.94 5.59 "
+           "5.67 6.13C7.83 7.74 8.08 7.92 8.25 8.02L8.38 8.11 12.95 8.13C16.16 8.14 17.59 8.16 17.73 8.19C18.88 8.38 19.36 9.8 18.53 "
+           "10.59C18.08 11.02 18.44 10.99 13.57 10.99C8.46 10.99 8.46 10.99 7.48 11.31C6.25 11.72 5.48 12.34 4.14 14C4.04 14.12 3.86 "
+           "14.34 3.75 14.48C3.63 14.63 3.29 15.06 2.98 15.46C2.47 16.1 2.29 16.34 1.71 17.07C1.6 17.2 1.36 17.51 1.17 17.77C.97 18.02 "
+           ".67 18.42.48 18.66C.05 19.23-.01 19.31.01 19.35C.04 19.39 6.51 19.4 6.59 19.37C6.65 19.34 6.81 19.15 8.67 16.86C10.6 14.48 "
+           "11.11 13.95 11.76 13.6C12.13 13.4 12.43 13.32 12.82 13.3L13.16 13.28 13.45 13.55C13.61 13.69 14.01 14.1 14.34 14.45C14.67 "
+           "14.8 15.05 15.21 15.18 15.35C15.32 15.5 15.56 15.76 15.73 15.94C15.89 16.12 16.27 16.53 16.57 16.86C16.87 17.19 17.47 17.84 "
+           "17.89 18.31C18.32 18.77 18.7 19.2 18.76 19.25L18.86 19.35 21.4 19.35C22.81 19.35 23.97 19.34 23.99 19.33C24.02 19.31 23.28 "
+           "18.56 21.77 17.04C20.52 15.8 19.49 14.76 19.47 14.73C19.42 14.64 19.49 14.59 19.82 14.51C21.13 14.18 22.2 12.96 22.61 "
+           "11.32C23.17 9.15 22.28 6.95 20.32 5.62C19.5 5.07 18.57 4.73 17.59 4.65C17.17 4.61 3.3 4.61 3.28 4.65'/></svg>")
+
+
+def wait_page():
+    """A team's very first build (about a minute). User, 2026-12-18, on the old plain navy "Getting your team ready" page:
+    it is the first thing a new player sees after connecting, so it is Ryft at work: the assistant's Ice halo mark breathing,
+    and the real steps of a first build ticking off as they happen in time. It checks every few seconds and opens the app
+    the moment the build is done (no full-page reload flashes while it waits)."""
+    import onboard
+    css = ("<style>.wo{width:92px;height:92px;margin:6px auto 26px;border-radius:50%;position:relative;display:flex;align-items:center;"
+           "justify-content:center;background:radial-gradient(circle at 34% 28%,#6fc3ff,#1a8cff 46%,#2f5bff 100%);"
+           "box-shadow:0 18px 40px -14px rgba(26,120,255,.75),inset 0 1px 0 rgba(255,255,255,.45)}"
+           ".wo svg{width:50px;height:50px}.wo:before,.wo:after{content:'';position:absolute;inset:-10px;border-radius:50%;"
+           "border:1.5px solid rgba(74,163,255,.55);animation:woP 2.4s cubic-bezier(.2,.8,.2,1) infinite}"
+           ".wo:after{animation-delay:1.2s}@keyframes woP{0%{transform:scale(.9);opacity:.9}100%{transform:scale(1.45);opacity:0}}"
+           ".wt{text-align:center}.wt h1{font-size:30px;line-height:1.15;font-weight:700;letter-spacing:-.4px;margin:0 0 10px}"
+           ".wt p{color:var(--mut);margin:0 auto 26px;max-width:320px}"
+           ".ws{list-style:none;margin:0;padding:6px 0;background:var(--fill);border-radius:22px}"
+           ".ws li{display:flex;align-items:center;gap:14px;min-height:54px;padding:8px 18px;position:relative;color:var(--mut);"
+           "transition:color .4s}.ws li+li:before{content:'';position:absolute;top:0;left:56px;right:0;height:.5px;background:var(--sep)}"
+           ".ws i{flex:none;width:24px;height:24px;border-radius:12px;border:1.5px solid var(--sep);position:relative;transition:all .4s}"
+           ".ws li.on{color:var(--tx)}.ws li.on i{border-color:transparent;border-top-color:var(--acc);border-right-color:var(--acc);"
+           "animation:wsS .9s linear infinite}@keyframes wsS{to{transform:rotate(360deg)}}"
+           ".ws li.ok{color:var(--tx)}.ws li.ok i{border:0;background:linear-gradient(120deg,#2f5bff,#1a8cff 52%,#17b2ee);animation:none}"
+           ".ws li.ok i:after{content:'';position:absolute;left:8.5px;top:5px;width:5px;height:10px;border:solid #fff;border-width:0 2.2px 2.2px 0;"
+           "transform:rotate(45deg)}"
+           "@media (prefers-reduced-motion:reduce){.wo:before,.wo:after,.ws li.on i{animation:none}}</style>")
+    steps = ["Reading your league", "Scoring every player your way", "Lining up the week’s schedule", "Writing your first brief"]
+    body = (css + "<div class=wt><div class=wo>" + RR_MARK + "</div><h1>Building your plan</h1>"
+            "<p>I’m going through your league for the first time. It takes about a minute, and I’ll open it the moment it’s ready.</p>"
+            "<ol class=ws>" + "".join(f"<li><i></i>{x}</li>" for x in steps) + "</ol></div>"
+            "<noscript><meta http-equiv=refresh content=10></noscript>")
+    js = ("var L=document.querySelectorAll('.ws li'),T=[0,14,28,44],t0;try{t0=+sessionStorage.getItem('ryft_w0')||0;}catch(e){}"
+          "if(!t0||Date.now()-t0>6e5){t0=Date.now();try{sessionStorage.setItem('ryft_w0',t0);}catch(e){}}"
+          "function draw(){var s=(Date.now()-t0)/1000;for(var i=0;i<L.length;i++){var n=i+1<T.length?T[i+1]:1e9;"
+          "L[i].className=s>=n?'ok':(s>=T[i]?'on':'');}}draw();setInterval(draw,500);"
+          "function poll(){fetch(location.pathname,{method:'HEAD',cache:'no-store',credentials:'same-origin'}).then(function(r){"
+          "if(r.status!==503){for(var i=0;i<L.length;i++)L[i].className='ok';try{sessionStorage.removeItem('ryft_w0');}catch(e){}"
+          "setTimeout(function(){location.reload();},450);}else setTimeout(poll,4000);}).catch(function(){setTimeout(poll,6000);});}"
+          "setTimeout(poll,4000);")
+    return onboard.page("Building your plan", body, "", js, nav=False).encode()
+
 
 
 # ------------------------------------------------------------ "Do it in ESPN" (espn_write.py)
@@ -1996,7 +2087,7 @@ def autopilot_info(me, team=None):
     elif not me:
         can, why = False, "Sign in to turn on Autopilot."
     elif team is not None and not isinstance(team, int):
-        can, why = False, "Autopilot works for teams in the app’s main league for now."
+        can, why = False, "Coming soon for your league. I’ll flag every move until then."
     elif not AUTHM.is_operator(me) and (team is None or not friend_cookies(me)):
         can, why, connect = False, "Connect your ESPN account (Settings, Your teams) to turn on Autopilot.", True
     elif AUTHM.is_operator(me) and team is not None and not friend_cookies(me):
@@ -2139,8 +2230,7 @@ def control_facts():
     sf = DATA / "daily_send.json"
     if d["state"] == "sent" and sf.exists():
         d["sent_at"] = sf.stat().st_mtime
-    hour = alert_prefs(None)["hour"]
-    d["hour_text"] = "Noon" if hour == 12 else f"{(hour % 12) or 12} {'AM' if hour < 12 else 'PM'}"
+    d["hour_text"] = brief_label(alert_prefs(None))
     bst = BK._state(DATA)
 
     def utc(s):
@@ -2317,16 +2407,16 @@ def cant_read_page(why, teams):
 def onboard_page(connect):
     """The only page an open sign-up sees until it connects a team: pick ESPN or Yahoo (onboard.py look)."""
     import onboard
-    ya = (f"<a class='row' href='{connect['yahoo']}'><span class=tile style='background:#6a2ee0'>Y</span><div class='m'>"
-          "<div class='t'>Yahoo</div><div class='s'>Sign in with Yahoo</div></div><span class='chev'></span></a>"
+    ya = (f"<a class='row' href='{connect['yahoo']}'>{onboard.brand_tile('yahoo')}<div class='m'>"
+          "<div class='t'>Yahoo Fantasy</div><div class='s'>Sign in with Yahoo</div></div><span class='chev'></span></a>"
           if connect.get("yahoo") else
-          "<div class='row off'><span class=tile style='background:#6a2ee0'>Y</span><div class='m'><div class='t'>Yahoo"
+          f"<div class='row off'>{onboard.brand_tile('yahoo')}<div class='m'><div class='t'>Yahoo Fantasy"
           "</div><div class='s'>Coming soon</div></div></div>")
-    body = (onboard.hero("app", "Add your team", "Connect the league you play in. Your plan is ready in about a minute.")
-            + "<div class=card><a class='row' href='" + connect.get("espn", "/connect/espn") + "'><span class=tile "
-            "style='background:#d9241a'>E</span><div class='m'><div class='t'>ESPN</div><div class='s'>Sign in to ESPN "
-            "once</div></div><span class='chev'></span></a>" + ya + "</div>"
-            "<p class=note>Head-to-head points and categories leagues for now. Roto leagues are next.</p>")
+    body = (onboard.hero("app", "Add your team", "Connect the league you play in. I’ll have your plan ready about a minute later.")
+            + "<div class=card><a class='row' href='" + connect.get("espn", "/connect/espn") + "'>" + onboard.brand_tile("espn")
+            + "<div class='m'><div class='t'>ESPN Fantasy</div><div class='s'>Sign in to ESPN once</div></div>"
+            "<span class='chev'></span></a>" + ya + "</div>"
+            "<p class=note>Head-to-head points and categories leagues for now. Roto is next.</p>")
     js = ("document.getElementById('out').onclick=function(){fetch('/api/logout',{method:'POST',credentials:'same-origin',"
           "headers:{'Content-Type':'application/json'},body:'{}'}).then(function(){location.replace('/login');});};")
     return onboard.page("Add your team", body, "<button class=lk id=out type=button>Sign Out</button>", js,
@@ -2530,7 +2620,7 @@ class Handler(BaseHTTPRequestHandler):
             return self.json(res, 400 if res.get("error") else 200)
         tok = EL.token(name)
         page = f"{self.origin()}/connect/espn?t={tok}"
-        return self.json(dict(EL.info(name), name=name, t=tok, page=page,
+        return self.json(dict(EL.info(name), name=name, t=tok, page=page, yahoo=bool(connect_options().get("yahoo")),
                               bookmarklet=ELM.bookmarklet(self.origin(), tok)))
 
     def connect_post(self, route, body, me):
@@ -2648,20 +2738,22 @@ class Handler(BaseHTTPRequestHandler):
             MON.client_error(body)
             return self.json({"ok": True})
         if route == "/api/login":
-            tok, why = AU.login(str(body.get("name") or "")[:64], str(body.get("password") or "")[:200],
+            tok, why = AU.login(str(body.get("name") or "")[:120], str(body.get("password") or "")[:200],
                                 self.client_ip())
             if not tok:
-                msg = "Too many tries. Wait a few minutes." if why == "slow down" else "Wrong name or password."
+                msg = "Too many tries. Wait a few minutes." if why == "slow down" else "That email and password don’t match."
                 return self.json({"error": msg}, 429 if why == "slow down" else 401)
             return self.json(self.signed_in(tok), extra={"Set-Cookie": AUTHM.cookie_header(tok, self.https())})
         if route == "/api/signup":
-            name, pw = str(body.get("name") or "")[:64], str(body.get("password") or "")[:200]
+            # new accounts: email + first name (the email signs in); an older client may still send a username
+            name = str(body.get("email") or body.get("name") or "")[:120]
+            pw, first = str(body.get("password") or "")[:200], str(body.get("first") or "")[:60]
             if str(body.get("code") or "").strip():
-                tok, msg = AU.signup(body.get("code"), name, pw, self.client_ip())
+                tok, msg = AU.signup(body.get("code"), name, pw, self.client_ip(), first=first)
             elif not signups()["open"]:
                 tok, msg = None, "Joining is by invite for now. Ask someone who uses the app for a link."
             else:
-                tok, msg = AU.signup_open(name, pw, self.client_ip(), SIGNUP_CAP)
+                tok, msg = AU.signup_open(name, pw, self.client_ip(), SIGNUP_CAP, first=first)
             if not tok:
                 return self.json({"error": msg}, 400)
             log(f"new account: {AUTHM.norm_name(name)}{'' if body.get('code') else ' (open sign-up)'}")
@@ -2805,14 +2897,23 @@ class Handler(BaseHTTPRequestHandler):
             st = read_json(tdir(team) / ALERT_PREFS, {}) or {}
             if "promo" in body:
                 st["promo"] = bool(body.get("promo"))
-            if "hour" in body:
+            if body.get("pre") is not None:                          # "2 hrs before games"
                 try:
-                    hr = int(body.get("hour"))
+                    pre = int(body.get("pre"))
                 except (TypeError, ValueError):
-                    hr = None
-                if hr not in DAILY_HOURS:
+                    pre = None
+                if pre not in BRIEF_PRE:
                     return self.json(dict(alert_prefs(team), ok=False, error="Pick one of the listed times."), 400)
-                st["hour"] = hr
+                st["pre"] = pre
+            elif "hour" in body:                                     # a set time: 9 AM, 11 AM or Custom (quarter hours)
+                try:
+                    hr, mn = int(body.get("hour")), int(body.get("min") or 0)
+                except (TypeError, ValueError):
+                    hr, mn = None, None
+                if not (isinstance(hr, int) and BRIEF_FIRST <= hr <= BRIEF_LAST and mn in BRIEF_MINS):
+                    return self.json(dict(alert_prefs(team), ok=False, error="Pick a time between 6 AM and 5:45 PM."), 400)
+                st.update(hour=hr, min=mn)
+                st.pop("pre", None)
             d = tdir(team)
             d.mkdir(parents=True, exist_ok=True)
             write_atomic(d / ALERT_PREFS, json.dumps(st))
@@ -2872,7 +2973,7 @@ class Handler(BaseHTTPRequestHandler):
             return self.yahoo_get(path)
         if path == "/api/me":
             me = self.user()
-            u = me and {"name": me["name"], "role": me["role"], "operator": me["operator"], "team": me.get("team"),
+            u = me and {"name": me["name"], "first": me.get("first") or "", "role": me["role"], "operator": me["operator"], "team": me.get("team"),
                         "teams": my_teams(me)}
             if u and AUTHM.is_operator(me):
                 u["friends"] = sorted(AU.teams())            # teams that already have an account (Refer a friend)
@@ -2915,7 +3016,9 @@ class Handler(BaseHTTPRequestHandler):
                 return self.json({"error": "Add your team first.", "onboard": True}, 403)
             if path == "/" or path.endswith(".html"):
                 return self.send(200, onboard_page(connect_options()), "text/html; charset=utf-8", {"Cache-Control": "no-store"})
-            return self.send(404, b"Not found", "text/plain")
+            if not is_open(path):                         # the app icon, manifest and service worker still load (the
+                return self.send(404, b"Not found", "text/plain")    # icon on this page was a broken image, 2026-12-18)
+            me = None                                     # ...from the public copy every signed-out visitor gets
         team = self.team(me)
         if path == "/api/autopilot":
             return self.json(autopilot_info(self.user(), team))
@@ -2948,7 +3051,7 @@ class Handler(BaseHTTPRequestHandler):
             why = isinstance(team, str) and ST["team_why"].get(team)
             if why and (path == "/" or path.endswith(".html")):
                 return self.send(200, cant_read_page(why, my_teams(self.user())), "text/html; charset=utf-8", {"Cache-Control": "no-store"})
-            return self.send(503, WAIT, "text/html; charset=utf-8", {"Cache-Control": "no-store", "Retry-After": "10"})
+            return self.send(503, wait_page(), "text/html; charset=utf-8", {"Cache-Control": "no-store", "Retry-After": "10"})
         rel = path.lstrip("/") or "index.html"
         if rel.endswith("/"):
             rel += "index.html"

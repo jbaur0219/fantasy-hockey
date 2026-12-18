@@ -4530,10 +4530,9 @@ function trSteps(){
     {hero:'end'}
   ];
 }
-var TR_HRS=[8,9,11,12];
 function trHasBrief(){var a=cfgAlerts();return a==='On'||a==='Off';}
 function trEndLine(){
-  var l=hlLevel(),pr=CFG.apr,hr=(cfgAlerts()==='On'||TR.al)&&pr&&pr.hour!=null?' Your brief comes at '+pzHour(pr.hour)+'.':'';
+  var l=hlLevel(),pr=CFG.apr,hr=(cfgAlerts()==='On'||TR.al)&&pr&&pr.hour!=null?(pr.pre?' Your brief comes '+briefLbl(pr)+'.':' Your brief comes at '+briefLbl(pr)+'.'):'';
   return (l==='scout'?'Scout mode. Every number is yours to dig into, and every call is yours.'
     :l==='auto'?'Autopilot is on. I’ll set your lineup each day; adds and drops wait for you.'
     :'Coach mode. I’ll flag anything worth a move. You make the calls.')+hr;
@@ -4569,11 +4568,25 @@ function hlSet(l,cb){
     .then(function(j){if(j&&j.ok)CFG.ap=j;else try{localStorage.setItem('fh_lvl',was);}catch(e){}if(cb)cb(!!(j&&j.ok),j&&j.error);})
     .catch(function(){try{localStorage.setItem('fh_lvl',was);}catch(e){}if(cb)cb(false,'No connection.');});
 }
-function hlHour(h){
-  if(h==null||(CFG.apr&&CFG.apr.hour===h))return;
-  CFG.apr=Object.assign({},CFG.apr||{},{hour:h});
-  fetch('/api/alerts/prefs',{method:'POST',credentials:'same-origin',headers:{'Content-Type':'application/json'},body:JSON.stringify({hour:h})})
-    .then(function(r){return r.json();}).then(function(j){if(j&&j.ok)CFG.apr={promo:j.promo,hour:j.hour};}).catch(function(){});
+/* Brief time (user, 2026-12-18: "we need better options for when should i brief. Maybe like 9, 11, 2 hours before game
+   start, or custom?"): 9 AM, 11 AM, two hours before the day's first puck drop, or any quarter hour from 6 AM to 5:45 PM.
+   CFG.apr = {promo, hour, min, pre}; pre (minutes before the first game) wins over hour when set. */
+var BR_OPTS=[['9','9 AM'],['11','11 AM'],['pre','2 hrs before games'],['custom','Custom']];
+function aprOf(j){return {promo:j.promo,hour:j.hour,min:j.min||0,pre:j.pre||null};}
+function briefKey(p){p=p||{hour:11};return p.pre?'pre':(!p.min&&(p.hour===9||p.hour===11)?String(p.hour):'custom');}
+function briefTime(h,m){return (m?((h%12)||12)+':'+(m<10?'0':'')+m+(h<12?' AM':' PM'):pzHour(h));}
+function briefLbl(p){p=p||{hour:11};if(p.pre){var h=p.pre/60;return h+' hr'+(h===1?'':'s')+' before games';}return briefTime(p.hour==null?11:p.hour,p.min||0);}
+function briefOf(k,tv){if(k==='pre')return {pre:120};if(k==='9'||k==='11')return {hour:+k,min:0};
+  var m=/^(\d{1,2}):(\d{2})/.exec(tv||'')||[0,10,0];return {hour:Math.min(17,Math.max(6,+m[1])),min:Math.round(+m[2]/15)*15%60};}
+function briefHHMM(p){var h=p&&p.hour!=null&&!p.pre?p.hour:10,m=p&&!p.pre?p.min||0:0;return (h<10?'0':'')+h+':'+(m<10?'0':'')+m;}
+document.addEventListener('change',function(e){var t=e.target;if(!t||t.id!=='dhTm')return;
+  briefSave(briefOf('custom',t.value),function(ok,err){CFG.dhK=null;CFG.dhErr=ok?'':(err||'Couldn’t change it.');pzPaint('dhour');cfgRepaint();});});
+function briefSave(b,cb){
+  if(!b)return;var was=CFG.apr;CFG.apr=Object.assign({},CFG.apr||{},{hour:b.pre?(CFG.apr&&CFG.apr.hour)||11:b.hour,min:b.pre?0:b.min,pre:b.pre||null});
+  fetch('/api/alerts/prefs',{method:'POST',credentials:'same-origin',headers:{'Content-Type':'application/json'},body:JSON.stringify(b)})
+    .then(function(r){return r.json().catch(function(){return {ok:false,error:'The server didn’t answer properly.'};});})
+    .then(function(j){if(j&&j.ok)CFG.apr=aprOf(j);else CFG.apr=was;if(cb)cb(!!(j&&j.ok),j&&j.error);})
+    .catch(function(){CFG.apr=was;if(cb)cb(false,'No connection.');});
 }
 /* Turn on alerts from a tap (the tour's brief step). On iPhone Safari the permission prompt only shows from a real tap,
    so it is asked first, before anything waits on the network. Resolves true once this phone gets alerts. */
@@ -4598,7 +4611,7 @@ function trV(x,e){return typeof x==='function'?x(e):x;}
 function tourShow(){
   if(TR.open||!document.body)return;
   if(trSheet()&&typeof sheetCloseNow==='function')sheetCloseNow();
-  TR.open=true;TR.i=-1;TR.lv=null;TR.hr=null;TR.al=0;hlApLoad();TR.st=null;TR.e=null;TR.busy=0;TR.steps=trSteps();TR.tok++;
+  TR.open=true;TR.i=-1;TR.lv=null;TR.br=null;TR.al=0;hlApLoad();TR.st=null;TR.e=null;TR.busy=0;TR.steps=trSteps();TR.tok++;
   TR.ctx=null;TR.cur=null;TR.key=null;TR.a=null;TR.t0=0;TR.tipY=null;TR.tipKey=0;TR.tipK=-1;TR.tpk=TR.rk=TR.blk=null;TR.ringOn=TR.up=null;TR.pg=0;TR.radE=null;
   if(UI.view!=='today')showTab('today');window.scrollTo(0,0);
   var el=document.createElement('div');el.id='tour';el.className='tq';el.setAttribute('role','dialog');el.setAttribute('aria-modal','true');el.setAttribute('aria-label','Quick tour');
@@ -4656,10 +4669,11 @@ function trTip(s,e,again){
           +'<span class="tq-om"><b>'+o[1]+'</b><span>'+esc(off&&CFG.ap&&CFG.ap.why?CFG.ap.why:o[2])+'</span></span><span class="tq-rd"></span></button>';}).join('')+'</div>'
       +'<button type="button" class="tq-go" data-tq="lvl">Next'+TR_ARW+'</button></div>';
   }else if(s.hero==='brief'){
-    var on=cfgAlerts()==='On';if(TR.hr==null)TR.hr=(CFG.apr&&CFG.apr.hour)||11;
+    var on=cfgAlerts()==='On';if(!TR.br)TR.br={k:briefKey(CFG.apr),t:briefHHMM(CFG.apr)};
     h='<div class="tq-hero">'+dots(2)+'<div class="tq-mark sm"><span class="rr-ic">'+RR_IC+'</span></div><div class="tq-ht sm">When should I brief you?</div>'
       +'<div class="tq-hs">One short note a day, plus anything urgent, like a goalie scratch.</div>'
-      +'<div class="tq-chips">'+TR_HRS.map(function(x){return '<button type="button" class="tq-chip'+(TR.hr===x?' on':'')+'" data-tqhr="'+x+'">'+esc(pzHour(x))+'</button>';}).join('')+'</div>'
+      +'<div class="tq-chips">'+BR_OPTS.map(function(x){return '<button type="button" class="tq-chip'+(TR.br.k===x[0]?' on':'')+'" data-tqbr="'+x[0]+'">'+esc(x[1])+'</button>';}).join('')+'</div>'
+      +'<label class="tq-time'+(TR.br.k==='custom'?' on':'')+'"><span>Brief me at</span><input type="time" id="tqTm" step="900" min="06:00" max="17:45" value="'+TR.br.t+'"></label>'
       +'<button type="button" class="tq-go" data-tq="brief">'+(on?'Next':'Turn on alerts')+TR_ARW+'</button>'
       +(on?'':'<button type="button" class="tq-lnk" data-tq="noal">No alerts</button>')+'<div class="tq-ft" id="tqAl"></div></div>';
   }else if(s.hero==='end'){
@@ -4799,15 +4813,16 @@ function trTipClick(e){
   var lv=e.target.closest('[data-tqlv]');
   if(lv){if(lv.disabled)return;TR.lv=lv.getAttribute('data-tqlv');glcTick();
     $$('#tour .tq-opt').forEach(function(o){o.classList.toggle('on',o===lv);});return;}
-  var hc=e.target.closest('[data-tqhr]');
-  if(hc){TR.hr=+hc.getAttribute('data-tqhr');glcTick();$$('#tour .tq-chip').forEach(function(o){o.classList.toggle('on',o===hc);});return;}
+  var hc=e.target.closest('[data-tqbr]');
+  if(hc){TR.br.k=hc.getAttribute('data-tqbr');glcTick();$$('#tour .tq-chip').forEach(function(o){o.classList.toggle('on',o===hc);});
+    var tl=document.querySelector('#tour .tq-time');if(tl){tl.classList.toggle('on',TR.br.k==='custom');trFrame();}return;}
   var b=e.target.closest('[data-tq]');if(!b)return;
   var k=b.getAttribute('data-tq'),s=TR.st;
   if(k==='skip'){tourClose();return;}
   if(k==='lvl'){if(TR.busy)return;TR.busy=1;hlSet(TR.lv||'coach');trGo(TR.i+1);return;}
   if(k==='noal'){if(TR.busy&&!TR.asking)return;TR.asking=0;TR.busy=1;trGo(TR.i+1);return;}   /* works even while an alerts ask hangs */
-  if(k==='brief'){if(TR.busy)return;TR.busy=1;var hr=TR.hr,ft=document.getElementById('tqAl'),tk0=TR.tok,i0=TR.i;
-    var go=function(){hlHour(hr);var tk=TR.tok,i=TR.i;setTimeout(function(){if(TR.open&&TR.tok===tk&&TR.i===i)trGo(i+1);},RM?0:260);};
+  if(k==='brief'){if(TR.busy)return;TR.busy=1;var tm=document.getElementById('tqTm'),hr=briefOf(TR.br.k,tm&&tm.value),ft=document.getElementById('tqAl'),tk0=TR.tok,i0=TR.i;
+    var go=function(){briefSave(hr);var tk=TR.tok,i=TR.i;setTimeout(function(){if(TR.open&&TR.tok===tk&&TR.i===i)trGo(i+1);},RM?0:260);};
     if(cfgAlerts()==='On'){go();return;}
     /* an ask the phone never answers gives up after 10 s, so the step can't stay stuck */
     TR.asking=1;Promise.race([alertsAsk(),new Promise(function(r){setTimeout(function(){r(false);},10000);})]).then(function(ok){
@@ -5026,7 +5041,7 @@ function cfgHtml(){
   h+=cfgSec('Alerts',(al==='Off'   /* Off: the row itself turns them on (user, 2026-12-18: "What do I do") */
       ?cfgRow('Alerts on this phone','<span class="st-blue" id="stAlOn">'+(CFG.alAsk?esc(CFG.alAsk):'Turn on')+'</span>',{tag:'button',attr:' data-set="alon"',ic:cfgIc('bell')})
       :cfgRow('Alerts on this phone','<span class="st-v">'+esc(al)+'</span>',{ic:cfgIc('bell')}))
-    +(al==='On'&&pr&&pr.hour!=null?cfgRow('Daily update','<span class="st-v">'+esc(pzHour(pr.hour))+'</span>',{tag:'button',attr:' data-set="dhour"',go:1,ic:cfgIc('clock')}):'')
+    +(al==='On'&&pr&&pr.hour!=null?cfgRow('Daily brief','<span class="st-v">'+esc(briefLbl(pr))+'</span>',{tag:'button',attr:' data-set="dhour"',go:1,ic:cfgIc('clock')}):'')
     +(al==='On'&&pr?'<label class="row st-r st-hi">'+cfgIc('up')+'<div class="row-m"><div class="row-t">Line promotions</div></div><input type="checkbox" id="prSw"'+(pr.promo?' checked':'')+'></label>':'')
     +(al==='On'?cfgRow('<span class="st-blue">Send a test alert</span>','<span class="st-v" id="stTest"></span>',{tag:'button',attr:' data-set="test"',cls:'st-ind'}):''),
     al==='Blocked'?'Turn them back on in iPhone Settings, Notifications, Ryft.':(al==='Off'?'Tap Turn on, then Allow.':(al==='Not set up'?'Add the app to your Home Screen (Share, Add to Home Screen) and open it from there to get alerts.'
@@ -5278,10 +5293,12 @@ function cfgPage(k){
       CFG.lkErr?'<span class="st-red">'+esc(CFG.lkErr)+'</span>':(CFG.lk&&CFG.lk!==(R.set?R.kind:'auto')?'Updating your advice. It takes a minute or two.'
         :'Keeper and dynasty leagues also count the next seasons, from age and draft pick: players worth keeping are never suggested as stream drops, and the Trade lab weighs the long run.'));
   }else if(k==='dhour'){
-    var hr=(CFG.apr&&CFG.apr.hour)||11;
-    h+='<div class="st-t">Daily update</div>';
-    h+=cfgSec('',PZ_HOURS.map(function(x){return cfgRow(esc(pzHour(x))+(x===11?' <span class="st-v">(default)</span>':''),hr===x?CFG_OK:'',{tag:'button',attr:' data-dh="'+x+'"'});}).join(''),
-      CFG.dhErr?'<span class="st-red">'+esc(CFG.dhErr)+'</span>':'Your score, last night, today’s moves and any lineup fix, once a day at this time (Eastern). Ryft stays quiet until then, except for injury news. If the first game starts earlier, it comes 90 minutes before puck drop.');
+    var bk=CFG.dhK||briefKey(CFG.apr);
+    h+='<div class="st-t">Daily brief</div>';
+    h+=cfgSec('',BR_OPTS.map(function(x){var cu=x[0]==='custom';
+      return cfgRow(esc(x[0]==='pre'?'2 hours before games':x[1]),cu&&bk==='custom'?'<input type="time" class="st-time" id="dhTm" step="900" min="06:00" max="17:45" value="'+briefHHMM(CFG.apr)+'">':(bk===x[0]?CFG_OK:''),
+        {tag:'button',attr:' data-dh="'+x[0]+'"',sub:x[0]==='pre'?'5 PM on a 7 PM night':(cu?'6 AM to 5:45 PM':'')});}).join(''),
+      CFG.dhErr?'<span class="st-red">'+esc(CFG.dhErr)+'</span>':'Your score, last night, today’s moves and any lineup fix, once a day (Eastern time). I stay quiet until then, except for injury news.'+(bk==='pre'?'':' If the first game starts earlier, it comes 90 minutes before puck drop.'));
   }else if(k==='lvl'){
     var cl=hlLevel();
     h+='<div class="st-t">Help level</div>';
@@ -5334,7 +5351,7 @@ var PZ_ME=0;
 function pzSync(){if(PZ_ME)return;PZ_ME=1;
   fetch('/api/me',{cache:'no-store',credentials:'same-origin'}).then(function(r){return r.ok?r.json():null;}).then(function(j){
     if(j&&j.user&&j.user.brief&&bfMerge(j.user.brief)&&UI.view==='today'){if(!bfShown())document.querySelectorAll('.bf').forEach(bfFold);pzHead();}
-    var n=j&&j.user&&j.user.name;if(!n||n===pzName())return;
+    var n=j&&j.user&&(j.user.first||j.user.name);if(!n||n===pzName())return;   /* email accounts: their first name */
     try{localStorage.setItem('fh_name',n);}catch(e){}
     pzHead();
   }).catch(function(){});}
@@ -5616,7 +5633,7 @@ function cfgWire(){
   if(ps&&!ps._w){ps._w=1;ps.addEventListener('change',function(){var on=ps.checked;ps.disabled=true;CFG.prErr='';
     fetch('/api/alerts/prefs',{method:'POST',credentials:'same-origin',headers:{'Content-Type':'application/json'},body:JSON.stringify({promo:on})})
       .then(function(r){return r.json().catch(function(){return {error:'The server didn’t answer properly.'};});})
-      .then(function(j){ps.disabled=false;if(j&&j.ok){CFG.apr={promo:j.promo,hour:j.hour};}else{ps.checked=!on;hap('err');CFG.prErr=(j&&j.error)||'Couldn’t change it.';}cfgRepaint();})
+      .then(function(j){ps.disabled=false;if(j&&j.ok){CFG.apr=aprOf(j);}else{ps.checked=!on;hap('err');CFG.prErr=(j&&j.error)||'Couldn’t change it.';}cfgRepaint();})
       .catch(function(){ps.disabled=false;ps.checked=!on;hap('err');CFG.prErr='No connection.';cfgRepaint();});});}
   var sw=document.getElementById('phSw');
   if(sw&&!sw._w){sw._w=1;sw.addEventListener('change',function(){UI.photos=sw.checked;try{localStorage.setItem('fh_photos',UI.photos?'on':'off');}catch(x){}uiPhotos();});}
@@ -5667,11 +5684,9 @@ document.addEventListener('click',function(e){
   var rvb=e.target&&e.target.closest&&e.target.closest('#modal [data-rv]');
   if(rvb){var rid=rvb.getAttribute('data-rv');pzRivalSet(rid===''?null:+rid);pzPaint('rival');uiToday();return;}
   var dh=e.target&&e.target.closest&&e.target.closest('#modal [data-dh]');
-  if(dh){var hv=+dh.getAttribute('data-dh'),was0=CFG.apr?CFG.apr.hour:11;CFG.apr=Object.assign({},CFG.apr||{},{hour:hv});CFG.dhErr='';pzPaint('dhour');
-    fetch('/api/alerts/prefs',{method:'POST',credentials:'same-origin',headers:{'Content-Type':'application/json'},body:JSON.stringify({hour:hv})})
-      .then(function(r){return r.json().catch(function(){return {ok:false,error:'The server didn’t answer properly.'};});})
-      .then(function(j){if(j&&j.ok){CFG.apr={promo:j.promo,hour:j.hour};}else{CFG.apr.hour=was0;CFG.dhErr=(j&&j.error)||'Couldn’t change it.';}pzPaint('dhour');})
-      .catch(function(){CFG.apr.hour=was0;CFG.dhErr='No connection.';pzPaint('dhour');});
+  if(dh){if(e.target.closest('input'))return;var dk=dh.getAttribute('data-dh');CFG.dhErr='';
+    if(dk==='custom'){CFG.dhK='custom';pzPaint('dhour');var ti=document.getElementById('dhTm');if(ti){try{ti.showPicker();}catch(_){ti.focus();}}return;}
+    CFG.dhK=null;briefSave(briefOf(dk),function(ok,err){if(!ok)CFG.dhErr=err||'Couldn’t change it.';pzPaint('dhour');cfgRepaint();});pzPaint('dhour');
     return;}
   var lk=e.target&&e.target.closest&&e.target.closest('#modal [data-lk]');
   if(lk){var kd=lk.getAttribute('data-lk'),was=CFG.lk;CFG.lk=kd;CFG.lkErr='';lkPaint();
