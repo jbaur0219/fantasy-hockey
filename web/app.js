@@ -2450,7 +2450,11 @@ function appCheck(){   /* stays hidden while alerts work; says what is wrong (an
 /* The iPhone app (native/, window.RYFT): alerts come from Apple's own push (apns.py on the server) instead of Web Push.
    Same card on Today while they're off; once allowed, the phone's device token is linked every time the app opens. */
 function appNative(){
-  RYFT.push.state().then(function(st){
+  var seen=false;
+  if(!appNative.on){appNative.on=1;     /* checked again each time the app comes back, so the card can't stay missing */
+    document.addEventListener('visibilitychange',function(){if(!document.hidden)appNative();});}
+  setTimeout(function(){if(!seen&&!appNative.retried){appNative.retried=1;appNative();}},3000);  /* a startup check the phone never answered */
+  RYFT.push.state().then(function(st){seen=true;
     if(st==='denied'){appBox('<span class="muted">Alerts are blocked. On iPhone: Settings, Notifications, Ryft.</span>');return;}
     if(st!=='granted'){
       appBox('<b>Daily alerts:</b> get the day\'s best move on your phone each morning. <button class="chip-btn" id="appOn" style="margin-left:6px">Turn on alerts</button><span id="appMsg" class="muted"></span>');
