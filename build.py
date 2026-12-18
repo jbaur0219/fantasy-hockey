@@ -248,16 +248,21 @@ def _short_time(t):
     return t.replace(":00", "") if t else t
 
 
-def _act_line(today, claims, nxt, by, safe):
+def _act_line(today, claims, nxt, by, safe, gp=None):
     """The update's first line, what to do, short enough for one Lock Screen line: "Add Hartman for Simashev by 1 PM
-    (+2.1)", "3 moves by 7 PM (+4.0): add Fiala, Hill + 1", "Nothing to do, you're safely ahead", or None."""
+    (+2.1)", "3 moves by 7 PM (+4.0): add Fiala, Hill + 1". A quiet day says what it means for you, not a stock line
+    (user, 2026-12-18: "less robotic and more situational"): out of moves, safely ahead, holding the last move."""
     when = f" by {by}" if by else ""
+    gp = gp or {}
+    ml = gp.get("moves_left")
+    capped = ml is not None and not gp.get("unlimited")
     if today:
         gain = sum(float(x.get("gain") or 0) for x in today)
         g = f" (+{gain:.1f})" if gain > 0 else ""
         if len(today) == 1:
             x = today[0]
             s = (f"Move {_last(x['drop']['n'])} to IR, add {_last(x['add']['n'])}{when}{g}" if x.get("ir")
+                 else f"Last move: add {_last(x['add']['n'])} for {_last(x['drop']['n'])}{when}" if capped and ml == 1
                  else f"Add {_last(x['add']['n'])} for {_last(x['drop']['n'])}{when}{g}")
         else:
             names = [_last(x["add"]["n"]) for x in today]
@@ -268,11 +273,16 @@ def _act_line(today, claims, nxt, by, safe):
         return s
     if claims:
         return f"Claim {_last(claims[0]['add']['n'])} today"
+    if capped and ml == 0:
+        return f"All {gp['limit']} moves in. It's down to who plays" if gp.get("limit") else \
+            "All moves in. It's down to who plays"
     if safe:
-        return "Nothing to do, you're safely ahead"
+        return "Nothing to do. You're safely ahead"
     if nxt:
         return f"Nothing today. Next: add {_last(nxt['add']['n'])} {nxt['day'].split()[0]}"
-    return None
+    if capped and ml == 1:
+        return "Nothing today. Saving your last move"
+    return "Nothing today. No pickup beats your lineup"
 
 
 def _fix_line(text, by):
@@ -289,21 +299,54 @@ def _fix_line(text, by):
     return text
 
 
-def _todo_line(today, claims, nxt, dl, safe):
-    """The matchup update's to-do line, short: "Today before 7:00 PM: add Kartye, drop Nazar (+2.1)"."""
+def _left(gp):
+    """'3 moves left', 'last move left', 'all 7 moves used' for the push's outlook line."""
+    ml = gp["moves_left"]
+    if ml == 0:
+        return f"all {gp['limit']} moves used" if gp.get("limit") else "all moves used"
+    return "last move left" if ml == 1 else f"{ml} moves left"
+
+
+def _quiet(gp):
+    """The plain morning alert on a day with no move: what that means, not a stock 'no move to make'."""
+    if gp.get("no_matchup"):
+        return "You're off this week, so a pickup wouldn't score. I'll have a plan ready for your next matchup."
+    ml = gp.get("moves_left")
+    if ml == 0 and not gp.get("unlimited"):
+        return "Your moves are in for the week, so today is about who plays."
+    if ml == 1 and not gp.get("unlimited"):
+        return "Nothing to do today. I'm holding your last move for an injury or a goalie change."
+    return "Nothing to do today. No pickup beats your lineup yet."
+
+
+def _todo_line(today, claims, nxt, dl, safe, gp=None):
+    """The matchup update's to-do line, short: "Today before 7:00 PM: add Kartye, drop Nazar (+2.1)". With nothing to do,
+    it says what the quiet day means for you (user, 2026-12-18: "less robotic and more situational"): out of moves,
+    holding the last one, safely ahead, or when the next move is."""
     def mv(x):
         return (f"{_last(x['drop']['n'])} to IR, add {_last(x['add']['n'])}" if x.get("ir")
                 else f"add {_last(x['add']['n'])}, drop {_last(x['drop']['n'])}")
+    gp = gp or {}
+    ml, lim = gp.get("moves_left"), gp.get("limit")
+    capped = ml is not None and not gp.get("unlimited")
     if today:
         gain = sum(float(x.get("gain") or 0) for x in today)
         s = (f"Today{' before ' + dl if dl else ''}: " + "; ".join(mv(x) for x in today[:3])
              + (f" (+{gain:.1f})" if gain > 0 else "") + ".")
         if safe and any("optional" in (x.get("ahead") or "") for x in today):
             s += " Optional, you're safely ahead."
+        elif capped and ml == len(today):
+            s += " That's your last move this week." if ml == 1 else " That uses the rest of your moves."
+    elif capped and ml == 0:
+        s = f"All {lim} moves are in, so it's down to who plays." if lim else "Your moves are in, so it's down to who plays."
     elif safe:
-        s = "Today: nothing to do, you're safely ahead."
+        s = "Today: nothing to do, you're safely ahead. I'm saving your moves."
+    elif nxt:
+        s = f"Today: nothing to do. Next up {nxt['day'].split()[0]}: {mv(nxt)}."
+    elif capped and ml == 1:
+        s = "Today: nothing to do. I'm holding your last move for an injury or a goalie change."
     else:
-        s = "Today: nothing to do." + (f" Next: {nxt['day'].split()[0]}, {mv(nxt)}." if nxt else "")
+        s = "Today: nothing to do. No pickup beats your lineup yet; I'll flag one if that changes."
     for x in claims[:1]:
         s += f" Claim {_last(x['add']['n'])} today."
     return s
@@ -334,7 +377,7 @@ def notify_texts(site_data, now_ms, pulse=None):
         parts.append(f"Make {'this move' if len(today) == 1 else f'these {len(today)} moves'} {when}: "
                      + "; ".join(line(m) for m in today[:3]) + ".")
     else:
-        parts.append("No matchup this week, so no move to make." if gp.get("no_matchup") else "No move to make today.")
+        parts.append(_quiet(gp))
         nxt = next((m for m in moves if first_open is None or m.get("t", 0) > first_open), None)
         if nxt:
             parts.append(f"Next: {nxt['day'].split()[0]}, {line(nxt)}.")
@@ -362,7 +405,7 @@ def notify_texts(site_data, now_ms, pulse=None):
     if not mu and m and not (m.get("over") and not moves):
         parts.append(f"Win chance {m['p_win'] * 100:.0f}%.")
     if gp.get("moves_left") is not None and not gp.get("unlimited") and not (m and m.get("over") and not moves):
-        parts.append(f"{gp['moves_left']} move{'s' if gp['moves_left'] != 1 else ''} left this week.")
+        parts.append(_left(gp).capitalize() + " this week.")
     h = site_data.get("health") or {}
     if h.get("level") == "bad":
         parts.append("Warning: " + " ".join(h.get("items", [])[:1]))
@@ -375,7 +418,8 @@ def notify_texts(site_data, now_ms, pulse=None):
         # an iPhone: what to do (moves, then a lineup fix), then last night. Games left, projections, moves left and
         # the brief stay in the app, one tap away.
         by = _short_time(dl) if is_today else None
-        acts = [_act_line(today, claims, nxt, by, safe)] + [_fix_line(t, by) for t in fixes[:1]]
+        act = _act_line(today, claims, nxt, by, safe, gp) if today or claims or not fixes else None  # a fix is the to-do
+        acts = [act] + [_fix_line(t, by) for t in fixes[:1]]
         if h.get("level") == "bad":
             acts.append("Ryft's data is stale. Check before you move.")
         body = [a for a in acts if a][:2] + [mu["night"]]

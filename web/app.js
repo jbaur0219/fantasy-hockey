@@ -1410,7 +1410,9 @@ function rrCard(o){
   if(o.ft)h+='<div class="rr-ft">'+o.ft+'</div>';
   return h+'</div>';
 }
-var RR_IC='<svg viewBox="0 0 24 24"><path d="M12 3l2.2 5.6L20 11l-5.8 2.4L12 19l-2.2-5.6L4 11l5.8-2.4z"/></svg>';
+/* Ryft the assistant's own mark (user, 2026-12-18: not the app icon, "another premium personal assistant logo"; picked the
+   logo's R, flat, in the round ice Halo). The R is traced from the app icon's R; .rr-ic draws the orb and its light trail. */
+var RR_IC='<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M 3.28 4.65 C 3.26 4.68, 3.25 4.67, 3.73 4.91 C 4.33 5.21, 4.94 5.59, 5.67 6.13 C 7.83 7.74, 8.08 7.92, 8.25 8.02 L 8.38 8.11 12.95 8.13 C 16.16 8.14, 17.59 8.16, 17.73 8.19 C 18.88 8.38, 19.36 9.8, 18.53 10.59 C 18.08 11.02, 18.44 10.99, 13.57 10.99 C 8.46 10.99, 8.46 10.99, 7.48 11.31 C 6.25 11.72, 5.48 12.34, 4.14 14 C 4.04 14.12, 3.86 14.34, 3.75 14.48 C 3.63 14.63, 3.29 15.06, 2.98 15.46 C 2.47 16.1, 2.29 16.34, 1.71 17.07 C 1.6 17.2, 1.36 17.51, 1.17 17.77 C 0.97 18.02, 0.67 18.42, 0.48 18.66 C 0.05 19.23, -0.01 19.31, 0.01 19.35 C 0.04 19.39, 6.51 19.4, 6.59 19.37 C 6.65 19.34, 6.81 19.15, 8.67 16.86 C 10.6 14.48, 11.11 13.95, 11.76 13.6 C 12.13 13.4, 12.43 13.32, 12.82 13.3 L 13.16 13.28 13.45 13.55 C 13.61 13.69, 14.01 14.1, 14.34 14.45 C 14.67 14.8, 15.05 15.21, 15.18 15.35 C 15.32 15.5, 15.56 15.76, 15.73 15.94 C 15.89 16.12, 16.27 16.53, 16.57 16.86 C 16.87 17.19, 17.47 17.84, 17.89 18.31 C 18.32 18.77, 18.7 19.2, 18.76 19.25 L 18.86 19.35 21.4 19.35 C 22.81 19.35, 23.97 19.34, 23.99 19.33 C 24.02 19.31, 23.28 18.56, 21.77 17.04 C 20.52 15.8, 19.49 14.76, 19.47 14.73 C 19.42 14.64, 19.49 14.59, 19.82 14.51 C 21.13 14.18, 22.2 12.96, 22.61 11.32 C 23.17 9.15, 22.28 6.95, 20.32 5.62 C 19.5 5.07, 18.57 4.73, 17.59 4.65 C 17.17 4.61, 3.3 4.61, 3.28 4.65"/></svg>';
 function tlRead(t,give,get,mine,theirs,b1,a1,myAfter,kA,c1,c2,k,u){
   var G=give.map(function(id){return mine.filter(function(p){return p.id===id;})[0];}).filter(Boolean),
       R=get.map(function(id){return theirs.filter(function(p){return p.id===id;})[0];}).filter(Boolean),why=[],risk='';
@@ -1482,7 +1484,7 @@ function blockRender(){
         +'<b class="tb-v">'+f(p.out)+'</b><span class="tb-v tb-g">'+(gm==null?'&ndash;':gm)+'</span><span class="tf-chev"></span></button>';});
     h+='</div>';
   });
-  if(!n)h=emHero('swap','The trading block is empty','Nobody in your league is shopping players right now.','gy');
+  if(!n)h=emHero('swap','Quiet on the trading block','Nobody in your league has listed a player. They show up here the moment someone does.','gy');
   else h+='<div class="rd-note" style="padding:10px 2px 0">Players other managers marked as available in '+pfN()+'. Gms = games in the next '+(g28?'4 weeks':'7 days')+'. Tap one to see trades that help you without hurting them.</div>';
   $('#blockOut').innerHTML=h;
 }
@@ -1698,7 +1700,7 @@ function finderRender(){
   if(lt)t+='<div class="lk-why lk-sel"><b class="'+(lt.good?'good':'')+'">'+lt.w+':</b> he has '+esc(lt.why)+'</div>';
   if(S.mine)t+='<div class="tl-partner"><label for="tfTeam">Trade partner</label><select id="tfTeam"><option value="">Any team</option>'+D.teams.filter(function(x){return !x.me;}).map(function(x){return '<option value="'+x.id+'"'+(String(x.id)===String(TF.team)?' selected':'')+'>'+esc(x.name)+'</option>';}).join('')+'</select></div>';
   if(S.wins.length){t+='<div class="tfh">Win-win swaps (help both lineups)</div>'+S.wins.map(sugRow).join('');}
-  else if(!S.near.length)t+='<div class="tf-none">No trade helps both lineups right now.</div>';
+  else if(!S.near.length)t+='<div class="tf-none">No deal helps both lineups today. Rosters change every week, so I keep checking.</div>';
   if(S.near.length){
     var who=(S.mine&&TF.team)?esc((D.teams.filter(function(x){return String(x.id)===String(TF.team);})[0]||{}).name||''):'';
     t+='<div class="tfh">Closest to a fair deal'+(who?' with '+who:'')+'</div><div class="tf-sub">Nothing helps both lineups, so these are the deals where the side that comes out worse loses the least. Ask for the first one.</div>'+S.near.map(sugRow).join('');
@@ -1809,7 +1811,7 @@ function needsHtml(tid){
   var w=N.weak,x=w&&N.g[w],t=tid&&D.teams.filter(function(q){return String(q.id)===String(tid);})[0];
   if(w)h+='<div class="tf-ndl">Your '+NEED_W[w]+' is your thinnest spot ('+pcOrd(x.rank)+' of '+x.n+')'+(-x.gap>=1?': '+f(-x.gap,1)+' points a week behind the middle of the league.':', though only about level with the middle of the league.')
     +(t&&x.rk[t.id]?' '+esc(t.name)+(x.rk[t.id]<=3?' is '+pcOrd(x.rk[t.id])+' in '+NEED_W[w]+', so they have depth to trade.':' is '+pcOrd(x.rk[t.id])+' in '+NEED_W[w]+'.'):'')+'</div>';
-  else h+='<div class="tf-ndl">No clear hole: every part of your lineup is in the top half of the league.</div>';
+  else h+='<div class="tf-ndl">No weak spot to patch: every part of your lineup is in the league\u2019s top half, so a trade here is an upgrade, not a repair.</div>';
   return h;
 }
 function ndToggle(g){
@@ -2174,7 +2176,7 @@ function wiPicker(kind){
 function whatifHtml(){
   var W=(D.streams&&D.streams.whatif)||null;
   if(!W)return '';
-  var h='<div class="card"><h2>Try a swap</h2><div class="muted">Search or pick a free agent and one of your players. It re-scores your best daily lineup for the rest of the week with and without the swap. Players your plan suggests are listed first. Injured free agents are not listed.</div>';
+  var h='<div class="card"><h2>Try a swap</h2><div class="muted">Search or pick a free agent and one of your players. It re-scores your best daily lineup for the rest of the week with and without the swap. Players your plan suggests are listed first. Injured free agents are not listed.</div>'+mvOutNote('swap');
   h+=wiPicker('drop')+wiPicker('add');
   h+='<div style="margin-top:10px"><label class="muted">Starting <select id="wiDay">'
     +W.days.map(function(x,i){if(LK.closed(i))return '';return '<option value="'+i+'"'+(i===Math.max(WI.day,LK.first())?' selected':'')+'>'+esc(x)+'</option>';}).join('')
@@ -2275,8 +2277,8 @@ function weekHtml(){
 function auditHtml4(){
   var A2=(D.streams&&D.streams.audit)||[];
   var h='<div class="card"><h2>Your roster: who to look at this week</h2>';
-  h+='<div class="muted">Skaters who are underperforming for their role, have a light schedule, or may be losing ice time. Not automatic drops: the move plan only suggests them when a replacement clearly pays off.</div>';
-  if(!A2.length)h+='<div class="good" style="margin-top:6px">No skater on your roster is underperforming, on a light schedule, or losing role right now.</div>';
+  if(A2.length)h+='<div class="muted">Skaters who are underperforming for their role, have a light schedule, or may be losing ice time. Not automatic drops: the move plan only suggests them when a replacement clearly pays off.</div>';
+  else h+=rnHtml({k:'hold',t:'Every skater is earning his spot',s:'Nobody is slipping down the lineup, cooling off or sitting out a light week. If that changes, he shows up here with who could replace him.'},'rn-sm');
   /* matchup-sheet style (2026-12-13): one row per flagged player with his points this week in a right-hand column,
      the reason as one plain line, and the better options as small rows whose points sit in the same column */
   function auRl(t){return String(t).replace(/\b[FD]\d(?: - PP\d)?\b/g,function(m){return rlTxt(m);});}
@@ -2373,7 +2375,10 @@ var LK=(function(){
     /* one quiet line, not a warning card (2026-12-10 polish pass: an amber card with a lock emoji showed every evening, and its
        "this was made before puck drop, it updates itself" sentence was the kind of updating banner the rules rule out) */
     var ti=C.dates.indexOf(etDate(Date.now())),started=ti>=0&&closed(ti);
-    var msg=fi>=n?'Every game day left in this matchup week has started.':(started?'Today\u2019s games have started, so adds are locked. ':'')+'Moves and streams are for '+esc(C.labels[fi])+' onward.';
+    /* out of moves, it says so instead of pointing you at moves you can't make (2026-12-18) */
+    var R=typeof ryNow==='function'?ryNow():{},out=R.ml===0;
+    var msg=fi>=n?'Every lineup this week is locked.':out?(started?'Today\u2019s games have started, and your moves are in for the week. From here it\u2019s about who plays.':'Your moves are in for the week. From here it\u2019s about who plays.')
+      :(started?'Today\u2019s games have started, so adds are locked. ':'')+'Moves and streams are for '+esc(C.labels[fi])+' onward.';
     el.innerHTML='<div class="lk-ln">'+msg+'</div>';
   }
   function start(){
@@ -2836,6 +2841,22 @@ function stChips(opps){
     return m?stChip(m[1],(m[2]==='@'?'@':'vs ')+m[3],m[4]):'<span class="sx-c">'+esc(x)+'</span>';}).join('');
 }
 var ST_KEY='<div class="sx-key"><span><i class="eg-k ez"></i>Easy opponent</span><span><i class="eg-k hd"></i>Tough</span></div>';
+/* Streams once every lineup of the week is locked (Jack, 2026-12-18: "not sure how i feel about entirely locking
+   sections. like people still may want to look at them"): a short Ryft note, then the free agents heating up, so the tab
+   stays something to browse for next week instead of an empty screen. */
+function stLocked(){
+  var R=ryNow(),h=rnHtml({k:'hold',t:R.over?'That\u2019s the week':'Pickups count from next week',
+    s:'Every lineup this week is locked, so nobody here can play for you until '+(mvReset()||'next week')+'. Here\u2019s who\u2019s heating up to keep an eye on.'},'rn-sm');
+  var L=(D.fas||[]).filter(function(p){return (p.grp==='F'||p.grp==='D')&&!isInj(p)&&p.rec!=null&&(p.rgp||0)>=3&&p.ppg!=null;})
+    .sort(function(a,b){return b.rec-a.rec;});
+  var hot=L.filter(function(p){return p.rec>p.ppg;});L=(hot.length>=5?hot:L).slice(0,10);
+  if(!L.length)return h;
+  h+='<div class="sgh sx-h"><span>Heating up</span><span>Pts/gm</span></div>';
+  L.forEach(function(p){
+    var sub=[];if(p.rl)sub.push(esc(rlTxt(p.rl)));sub.push(f(p.ppg,1)+' for the season');
+    h+=stRow(p,sub.join(' &middot; '),f(p.rec,1),'last 15 days','','').replace(/<button[^>]*sx-sw[^>]*>Swap<\/button>/,'');});   /* no Swap: it can't count until next week */
+  return h;
+}
 function uiStreams(){
   var S=D.streams,G=D.gameplan,Pl=D.planner;
   if(!S){return;}
@@ -2844,7 +2865,8 @@ function uiStreams(){
   if(sel!=='week'&&sel!=='goalies'&&open.indexOf(+sel)<0)sel=UI.st.sel='week';
   h+='<div class="stchips"><button type="button" class="chip-btn'+(sel==='week'?' on':'')+'" data-st="week">Week</button><button type="button" class="chip-btn'+(sel==='goalies'?' on':'')+'" data-st="goalies">Goalies</button>'
     +open.map(function(i){return '<button type="button" class="chip-btn'+(String(i)===String(sel)?' on':'')+'" data-st="'+i+'">'+esc(dayShort(S.days[i]))+'</button>';}).join('')+'</div>';
-  if(!open.length){h+=emHero('clock','No streams left this week','Every game day has started. Next week\u2019s streams appear after the next update.','gy');uiPut('Streams',h,{v:'moves',s:'streams',c:0});return;}
+  if(open.length)h+=mvOutNote('streams');
+  if(!open.length){h=stLocked();uiPut('Streams',h,{v:'moves',s:'streams',c:0});return;}
   var inPlan={},top={};
   if(G&&G.moves)(lkPlan(G).moves||[]).forEach(function(m){inPlan[m.add.id]=1;});
   open.forEach(function(i){['F','D'].forEach(function(g){
@@ -2864,7 +2886,7 @@ function uiStreams(){
   }else if(sel==='goalies'){
     var T=(G&&G.targets&&G.targets.G)||[];
     h+='<div class="sgh sx-h"><span>Best goalie pickups for the week</span><span>Pts</span></div>';
-    if(!T.length)h+='<div class="muted">No free-agent goalie clears the starter filter right now.</div>';
+    if(!T.length)h+='<div class="muted">Every free-agent goalie is a backup right now, so none is worth a move. Watch the daily list below for a spot start.</div>';
     T.forEach(function(r){h+=stRow(r,esc(r.role||'')+' &middot; from '+esc(String(r.first).split(' ')[0]),f(r.total,1),r.games+' gm','',[r.waiver?'<span class="warn">Waivers</span>':'',inPlan[r.id]?'<span class="good">In your game plan</span>':''].filter(Boolean).join(' &middot; '));});
     h+='<div class="sgh">Goalie streams by day</div>';
     open.forEach(function(i){
@@ -2963,15 +2985,110 @@ function gpPendingRows(P){
   }).join('');
 }
 function gpLockTxt(i){var C=D.clock,l=C&&C.lock&&C.lock[i];return l?'Before '+etTime(l):'';}
+/* Ryft says what fits the moment, never one stock line (user, 2026-12-18, after using his last of 7 moves on a Friday
+   and still seeing "No move to make right now... Nothing available beats your lineup by enough to spend a move": "The app
+   needs to have better personalized tailored responses for all sorts of situations. Not just the same thing... Needs to
+   have that premium feel"; "less robotic and more situational. like explaining the simashev drop").
+   mvSit(P) reads the week (moves used, nights left, win chance, the move you just made, your help level) and returns the
+   one note for it: {k, t (bold line), s (one or two sentences, first person), c (small chips), o (one-line version for
+   Today's To do and the budget footer)}. Used by Game plan, Today's To do, Streams and Swap lab. Wording only. */
+var WKD=['Sunday','Monday','Tuesday','Wednesday','Thursday','Friday','Saturday'];
+function mvReset(){var C=D.clock,d=C&&C.dates&&C.dates[C.dates.length-1];if(!d)return '';
+  var t=new Date(d+'T12:00:00Z');t.setUTCDate(t.getUTCDate()+1);return WKD[t.getUTCDay()];}
+function mvJustAdded(){            /* the newest pickup on your roster today (ET), for "move 7 of 7 is in" */
+  var A=D.acq||{},td=etToday(),best=null;
+  (D.mine||[]).forEach(function(p){var a=A[p.id];if(!a||a[0]==='DRAFT'||a[0]==='TRADE'||!a[1])return;
+    var d;try{d=new Intl.DateTimeFormat('en-CA',{timeZone:'America/New_York',year:'numeric',month:'2-digit',day:'2-digit'}).format(new Date(a[1]));}catch(e){return;}
+    if(d===td&&(!best||a[1]>best.at))best={p:p,at:a[1]};});
+  return best;
+}
+/* The moment, for any status line or empty state (2026-12-18, Jack: "less robotic and more situational"): win chance,
+   nights left, moves left, week over, help level. Every note below reads it instead of saying one stock line. */
+function ryNow(){
+  var P=(typeof lkPlan==='function'&&D.gameplan)?lkPlan(D.gameplan):null,M=D.matchup||{},C=D.clock||{},N=null,nl=0;
+  try{N=(M.cats||M.solo)?null:muNowMine();}catch(e){}
+  var pw=N&&N.pw!=null?N.pw:(M.p_win!=null?M.p_win:null);
+  (C.labels||[]).forEach(function(x,i){if(!LK.closed(i))nl++;});
+  var cap=!!(P&&!P.unlimited&&P.moves_left!=null);
+  return {P:P,pw:pw,nl:nl,ml:cap?P.moves_left:null,lim:P?P.limit:null,over:!!(M.over||(N&&N.over)),lv:lvNow(),opp:M.opp_name||'',cats:!!M.cats};
+}
+function mvSit(P){
+  P=P||((typeof lkPlan==='function'&&D.gameplan)?lkPlan(D.gameplan):null);if(!P)return null;
+  var M=D.matchup||{},C=D.clock||{},WP=D.weekplan||{},mp=(D.gameplan&&D.gameplan.mp)||WP.mp;
+  var N=(M.cats||M.solo)?null:muNowMine(),pw=N&&N.pw!=null?N.pw:M.p_win,pc=pw!=null?Math.round(pw*100):null;
+  var nl=0;(C.labels||[]).forEach(function(x,i){if(!LK.closed(i))nl++;});
+  var lim=P.limit||0,ml=P.moves_left,rs=mvReset(),lv=lvNow(),wk=mp?'Week '+mp:'This week',ch=[];
+  var nlT=nl===1?'Tonight is the last night':nl+' nights left',
+      watch=lv==='scout'?'Lineup and goalie news stay on Today each night.':lv==='auto'?'Autopilot keeps your lineup set each night.':'I\u2019ll flag lineup and goalie calls each night.';
+  /* moves from your plan that you made this week, and what they were worth */
+  var dn=(WP.done||[]),dg=dn.reduce(function(s,m){return s+(m.gain||0);},0);
+  if(D.gameplan&&D.gameplan.no_matchup)
+    return {k:'bye',t:'No matchup this week',s:'You\u2019re off this week, so a pickup wouldn\u2019t score for you. I\u2019ll have a plan ready when your next matchup starts.',c:[],o:'No matchup this week'};
+  if(M.over||(N&&N.over)){
+    var me=N?N.me:M.me_now,op=N?N.opp:M.opp_now,sc=me!=null&&op!=null?f(me,1)+' to '+f(op,1):'',nx=rs?rs:'next week';
+    var pv=WP.preview&&WP.preview.now?' Your leftover moves can set up next week: see Next week preview.':'';
+    if(me>op)return {k:'won',t:wk+' is yours',s:(sc?'Won '+sc+'. ':'')+'Enjoy it. Moves reset '+nx+', and I\u2019ll have the new plan ready.'+pv,c:[],o:'Week won. Moves reset '+nx};
+    if(me<op)return {k:'lost',t:wk+' is done',s:(sc?'Lost '+sc+'. ':'')+'Clean slate '+nx+', and I\u2019ll have the new plan ready.'+pv,c:[],o:'Week done. Fresh start '+nx};
+    return {k:'tie',t:wk+' ended in a tie',s:(sc?sc+'. ':'')+'Moves reset '+nx+', and I\u2019ll have the new plan ready.'+pv,c:[],o:'Week done. Moves reset '+nx};
+  }
+  if(P.unlimited)return null;
+  var mood=pw==null?'':pw>=0.85?'You\u2019re '+pc+'% to win, so this roster should carry it home.':pw>=0.6?'You\u2019re '+pc+'% to win. The roster\u2019s set, so it comes down to who plays.'
+    :pw>0.4?'It\u2019s a coin flip at '+pc+'%, so every lineup call from here matters.':'You\u2019re '+pc+'% to win, so it\u2019s on the lineup now. Every start counts.';
+  if(nl)ch.push(nlT);
+  function wc(o){if(pc!=null&&!/%/.test(o.s))o.c.unshift(pc+'% to win');return o;}   /* the chance as a chip only when the note doesn't say it */
+  if(ml===0){
+    if(P.season_left===0)return {k:'season',t:'No moves left for the season',s:'Your league\u2019s season limit is used up, so it\u2019s lineups from here. '+watch,c:ch,o:'No moves left for the season'};
+    var jn=mvJustAdded();
+    if(dn.length&&dg>0.05)ch.unshift('+'+f(dg,1)+' pts from your moves');
+    return {k:'out',t:jn?'Move '+lim+' of '+lim+' is in':'All '+lim+' moves are in',
+      s:(jn?lastName(jn.p.n)+' was your last pickup. ':'')+(mood?mood+' ':'')+watch,
+      c:ch,tt:jn?'Move '+lim+' of '+lim+' is in':'All '+lim+' moves are in',o:pc!=null?pc+'% to win, '+(nl===1?'tonight is the last night':nl+' nights left'):'Your roster is set for the week'};
+  }
+  var bar=nl<=3?'half a point':'a full point';
+  if(ml===1)return wc({k:'last',t:'Holding your last move',s:'Nothing available beats your lineup by '+bar+'. An injury or a goalie change is worth more than forcing it now, so I\u2019m saving it.',c:ch,o:'Holding your last move'});
+  if(nl&&nl<=2)return wc({k:'late',t:'Your lineup is the best play',s:'Unused moves don\u2019t carry over, but with '+(nl===1?'one night':'two nights')+' left nobody available tops who you have, even by half a point. If a late scratch opens a spot, I\u2019ll flag a pickup.',c:ch,o:'Your lineup beats every pickup'});
+  if(pw!=null&&pw>=0.85)return {k:'ahead',t:'No need to force it',s:'You\u2019re '+pc+'% to win and nobody available beats your lineup by '+bar+'. Your '+ml+' moves stay ready for injuries and goalie news.',c:ch,o:'Ahead, and no pickup beats your lineup'};
+  if(pw!=null&&pw<0.35)return {k:'behind',t:'Nothing swings it yet',s:'You\u2019re '+pc+'% to win, so I\u2019m after a move that changes that. Nobody available beats your lineup by '+bar+' yet. I\u2019m watching lines, injuries and goalies for one that does.',c:ch,o:'No pickup swings it yet'};
+  return wc({k:'hold',t:'Your lineup is the best play',s:'Nobody available beats it by '+bar+' this week. Your '+ml+' moves stay ready for when lines, injuries or goalie news change that.',c:ch,o:'Your lineup beats every pickup right now'});
+}
+/* the note as a card: Ryft's mark, a bold line, what it means for you, and a few quiet facts */
+/* Streams and Swap lab when the week's moves are used up: one small note on top, so a list of pickups you can't make
+   doesn't read like advice */
+function mvOutNote(w){
+  var P=(typeof lkPlan==='function'&&D.gameplan)?lkPlan(D.gameplan):null,M=D.matchup||{};
+  if(!P||P.unlimited||P.moves_left!==0||M.over||(D.gameplan&&D.gameplan.no_matchup))return '';
+  var rs=mvReset(),sn=P.season_left===0;
+  return rnHtml({k:'out',t:sn?'No moves left for the season':'Out of moves until '+(rs||'next week'),
+    s:sn?'Nothing here can be added. It\u2019s here so you can see who\u2019s hot.'
+      :w==='swap'?'A swap can\u2019t be made until then, but you can still see what one would be worth.'
+      :'Nothing here can be added this week. Use it to scout who\u2019s heating up; I\u2019ll have next week\u2019s picks ready '+(rs||'when it starts')+'.'},'rn-sm');
+}
+/* Game plan with no move and no move limit (unlimited leagues): the same Ryft note, reading the week */
+function gpQuiet(){
+  var R=ryNow(),pc=R.pw!=null?Math.round(R.pw*100):null,c=[];
+  if(R.nl)c.push(R.nl===1?'Tonight is the last night':R.nl+' nights left');
+  if(pc!=null)c.unshift(pc+'% to win');
+  if(R.nl&&R.nl<=2)return {k:'late',t:'Your lineup is the best play',s:'Nobody available tops who you have for '+(R.nl===1?'tonight':'the last two nights')+'. If a late scratch opens a spot, I\u2019ll flag a pickup.',c:c};
+  if(R.pw!=null&&R.pw<0.35)return {k:'behind',t:'Nothing swings it yet',s:'I\u2019m after a pickup that changes this week, and none beats your lineup yet. I\u2019m watching lines, injuries and goalies for one that does.',c:c};
+  return {k:'hold',t:'Your lineup is the best play',s:'Nobody available beats it by enough to bother. I\u2019ll flag a pickup as soon as lines, injuries or goalie news change that.',c:c};
+}
+function rnHtml(S,cls){
+  if(!S)return '';
+  return '<div class="rn rn-'+S.k+(cls?' '+cls:'')+'"><div class="rr-h"><span class="rr-ic">'+RR_IC+'</span><span>Ryft</span></div><b class="rn-t">'+esc(S.t)+'</b><p class="rn-s">'+esc(S.s)+'</p>'
+    +(S.c&&S.c.length?'<div class="rn-c">'+S.c.map(function(x){return '<i>'+esc(x)+'</i>';}).join('')+'</div>':'')+'</div>';
+}
+/* the footer under the move dots: "3 of 7 moves left this week", "Last move left this week", "All 7 used · resets Monday" */
+function mvLeftTxt(ml,lim){if(ml===0){var rs=mvReset();return 'All '+lim+' used'+(rs?' \u00b7 moves reset '+rs:' this week');}
+  return ml===1?'Last move left this week':ml+' of '+lim+' moves left this week';}
 function gpBudget(P){
   if(P.unlimited)return '<div class="sec-f">Your league has no weekly move limit.</div>';
   var lim=P.limit,ml=P.moves_left,n=P.moves.length,res=Math.max(0,ml-n),dots='',note=[];
   if(lim>0&&lim<=14)for(var i=0;i<lim;i++)dots+='<i class="'+(i<lim-ml?'u':'')+'"></i>';
-  if(res&&ml)note.push('More show up here as soon as they\u2019re worth it.');
+  if(res&&ml&&n)note.push('More show up here as soon as they\u2019re worth it.');
   if(P.limit_known===false)note.push('Your league’s move limit couldn’t be read, so this assumes '+lim+'.');
   if(P.used_known===false)note.push(pfN()+' didn’t say how many you have used, so this assumes none yet.');
   if(P.season_left!=null&&P.season_left<=ml)note.push(P.season_left+' left for the season.');
-  return '<div class="sec-f gp-bud">'+(dots?'<span class="mdots">'+dots+'</span>':'')+'<span>'+ml+' of '+lim+' moves left this week'+(note.length?'<br><span class="gp-bn">'+esc(note.join(' '))+'</span>':'')+'</span></div>';
+  return '<div class="sec-f gp-bud">'+(dots?'<span class="mdots">'+dots+'</span>':'')+'<span>'+mvLeftTxt(ml,lim)+(note.length?'<br><span class="gp-bn">'+esc(note.join(' '))+'</span>':'')+'</span></div>';
 }
 function uiGamePlan(){
   var P=(typeof lkPlan==='function'&&D.gameplan)?lkPlan(D.gameplan):null,S=D.streams,WP=D.weekplan||{},C=D.clock;
@@ -3004,9 +3121,8 @@ function uiGamePlan(){
     h+='<div class="gp-day"><div class="gp-dh"><span>'+esc(lbl)+'</span>'+(lt?'<span class="sec-r">'+SF.clock+esc(lt)+'</span>':'')+'</div><div class="grp">'
       +cl.map(gpClaimRow).join('')+mv.map(function(m){return gpRow(m);}).join('')+'</div></div>';
   }
-  if(!any){
-    h+='<div class="grp gp-gap"><div class="row"><span class="ric ok">'+SF.check+'</span><div class="row-m"><div class="row-t">No move to make right now</div>'
-      +'<div class="row-s">'+(D.gameplan&&D.gameplan.no_matchup?'You have no matchup this week (a playoff bye, or your season is over), so nothing you add would score for you.':D.matchup&&D.matchup.over?'No NHL games are left this week, so nothing more can score.'+(D.weekplan&&D.weekplan.preview&&D.weekplan.preview.now?' Its leftover moves can set up next week: see Next week preview.':''):'Nothing available beats your lineup by enough to spend a move. The plan updates through the week as lines, injuries and goalie news change.')+'</div></div></div></div>';
+  if(!any){var SIT=mvSit(P);
+    h+=rnHtml(SIT||gpQuiet());
   }
   h+=gpBudget(P);
   var kh=keptHtml();if(kh)h+=kh;
@@ -3070,7 +3186,7 @@ function uiPlaybook(){
     var NOW='Make now, with this week\u2019s leftover moves';
     if(PV.now)g+='<div class="muted" style="margin:2px 0 6px">No NHL games are left this week, but '+PV.extra+' of its moves are still unused and expire Sunday. The first '+(PV.now===1?'move':PV.now+' moves')+' below can be made today with them, which saves next week\u2019s moves for later.</div>';
     PV.moves.forEach(function(m){var k=m.now?NOW:m.day;if(!byDay[k]){byDay[k]=[];order.push(k);}byDay[k].push(m);});
-    if(!order.length)g+='<div class="muted">No move clearly adds points next week yet.</div>';
+    if(!order.length)g+=rnHtml({k:'hold',t:'Your roster is ready for next week',s:'No pickup beats it for next week yet. I\u2019ll fill this in as lines and goalie news settle.'},'rn-sm');
     order.forEach(function(d){g+='<div class="pbh">'+esc(d)+'</div><ul class="pbl">'+byDay[d].map(function(m){return wpMove({add:m.add,drop:m.drop,games:m.games,gain:m.gain,tier:m.tier,conf:m.conf,why1:m.why1,why:m.why,state:'preview'});}).join('')+'</ul>';});
     uiPut('Next week preview',g,{v:'moves',s:'plan',c:0});
   }else{
@@ -3623,7 +3739,7 @@ function lvTonight(fi,si,S,isToday){
   gl.forEach(function(x){var r=x.r,sp=Math.round((r.sp||0)*100);
     var bd=r.started?['optional','Game started']:(r.sure?(sp>0?['start','Confirmed']:['risky','Not starting']):['optional',sp+'% to start']);
     h+='<div class="row">'+glAv(x.g)+'<div class="row-m"><div class="row-t"><a class="pl" data-noav="1" data-id="'+x.g.id+'">'+esc(x.g.n)+'</a></div><div class="row-s">'+(r.home?'vs ':'@ ')+esc(r.opp)+(r.p!=null?' &middot; '+Math.round(r.p*100)+'% to win':'')+'</div></div><span class="badge b-'+bd[0]+'">'+esc(bd[1])+'</span></div>';});
-  if(isToday&&!gl.length)h+='<div class="row"><span class="ric gy">'+SF.clock+'</span><div class="row-m"><div class="row-s">None of your goalies play</div></div></div>';
+  if(isToday&&!gl.length)h+='<div class="row"><span class="ric gy">'+SF.clock+'</span><div class="row-m"><div class="row-t">Your goalies are off tonight</div><div class="row-s">Your skaters carry the night</div></div></div>';
   return h+'</div><div class="sec-f">Facts only. Every call is yours &middot; updated '+esc(String(D.updated||'').replace(/^.*?,\s*/,''))+'</div></div>';
 }
 /* Scout: free agents scoring more lately than over the season, with the numbers (last 15 days vs season, role, games) */
@@ -3672,7 +3788,7 @@ function uiToday(){
   var warn=age>12?'This hasn\u2019t updated in '+Math.round(age)+' hours. Tap refresh, or check '+pfN()+' before making moves.'
     :((H.level&&H.level!=='ok'&&H.items&&H.items.length)?H.items[0]+(H.level==='bad'?' Double-check a move before you make it until it is back.':''):'');
   if(fi>=n){
-    h+='<div class="sec"><div class="grp"><div class="row"><span class="ric ok">'+SF.check+'</span><div class="row-m"><div class="row-t">You\'re set for this week</div><div class="row-s">Every game day has started. Next week\'s plan shows up after the next update.</div></div></div></div></div>';
+    h+=rnHtml(tdLocked(P));
     h=h.slice(0,nxAt)+(LV==='scout'?'':bfHtml())+h.slice(nxAt);
     h+=pzRivalHtml();uiPut('Today',h,{v:'today',s:'main',c:0});glCount(document.getElementById('s-today-main'));appBadge(0);return;
   }
@@ -3704,9 +3820,10 @@ function uiToday(){
     h+=ewAllBtn(ewk);
   }else{
     var nx=P?P.moves.filter(function(m){return m.t>fi;})[0]:null;
-    var setT=isToday&&TD.any(dk);   /* the list emptied because you did it (in ESPN or checked off): say so, the same card as tdAllDone */
-    h+='<button type="button" class="row'+(setT?' td-set':'')+'" data-go="moves/plan">'+(setT?'<span class="td-bd">'+KT_IC.ok+'</span>':'<span class="ric ok">'+SF.check+'</span>')+'<div class="row-m"><div class="row-t">'+(setT?'You\u2019re set for today':'Nothing to do '+(isToday?'today':'yet'))+'</div><div class="row-s">'
-      +(nx?'Next move: '+esc(dayShort(nx.day))+', add '+esc(nx.add.n)+' for '+esc(nx.drop.n):(D.gameplan&&D.gameplan.no_matchup?'No matchup this week':D.matchup&&D.matchup.over?'No NHL games left this week':'No move planned for the rest of this week'))+'</div></div><span class="rchev">'+SF.chev+'</span></button>';
+    var setT=isToday&&TD.any(dk);
+    var SIT=nx?null:mvSit(P);   /* the list emptied because you did it (in ESPN or checked off): say so, the same card as tdAllDone */
+    h+='<button type="button" class="row'+(setT?' td-set':'')+'" data-go="moves/plan">'+(setT?'<span class="td-bd">'+KT_IC.ok+'</span>':'<span class="ric ok">'+SF.check+'</span>')+'<div class="row-m"><div class="row-t">'+(setT?'You\u2019re set for today':nx?'Clear until '+esc(tdDayWord(nx.t)||dayShort(nx.day)).replace(/^Tomorrow$/,'tomorrow'):(SIT&&SIT.tt)||'Your lineup is the best play')+'</div><div class="row-s">'
+      +(nx?'Then add '+esc(nx.add.n)+' for '+esc(nx.drop.n):esc((SIT||{}).o||'I\u2019ll flag a pickup the moment one beats it'))+'</div></div><span class="rchev">'+SF.chev+'</span></button>';
     /* no games left this week: its leftover moves can set up next week today (weekplan.next_week, "now" moves) */
     var PVn=D.matchup&&D.matchup.over&&D.weekplan&&D.weekplan.preview,nw=PVn?PVn.moves.filter(function(m){return m.now;}):[];
     if(nw.length&&!nx)h+='<button type="button" class="row" data-go="moves/plan"><span class="ric">'+SF.swap+'</span><div class="row-m"><div class="row-t">Use this week\u2019s leftover moves for next week</div><div class="row-s">'
@@ -3721,7 +3838,7 @@ function uiToday(){
   if(P&&P.moves_left!=null&&!P.unlimited){
     var lim=P.limit||0,ml=P.moves_left,dots='';
     if(lim>0&&lim<=14)for(var i=0;i<lim;i++)dots+='<i class="'+(i<lim-ml?'u':'')+'"></i>';
-    ft=(dots?'<span class="mdots">'+dots+'</span>':'')+'<span>'+ml+' of '+lim+' moves left this week</span>';
+    ft=(dots?'<span class="mdots">'+dots+'</span>':'')+'<span>'+mvLeftTxt(ml,lim)+'</span>';
   }
   if(ft)h+='<div class="sec-f">'+ft+'</div>';
   h+='</div>';
@@ -3736,7 +3853,7 @@ function uiToday(){
     var L=rdLineup(),tot=L.F+L.D+L.UTIL+L.G,on=(D.mine||[]).filter(rdAct(si,S)).filter(function(p){return rdPlays(p,si,S);}).length;
     var after=Math.min(tot,on+fx.filter(function(x){return x.why!=='lower';}).length),full=after>=tot;
     h+='<button type="button" class="row" data-go="roster/team"><span class="ric '+(fx.length?'gy':(full?'ok':'gy'))+'">'+(fx.length?SF.roster:(full?SF.check:SF.roster))+'</span><div class="row-m"><div class="row-t">'
-      +(fx.length?'After the changes above':'Your lineup is set')+'</div><div class="row-s">'+after+' of '+tot+' spots have a game '+(isToday?'today':esc(dayShort(C.labels[fi])))+'</div></div><span class="rchev">'+SF.chev+'</span></button>';
+      +(fx.length?'After the changes above':tdLineT(after,tot,isToday?'tonight':tdDayWord(fi)==='Tomorrow'?'tomorrow':'on '+dayShort(C.labels[fi])))+'</div><div class="row-s">'+tdLineS(after,tot,isToday,fx.length,C.labels[fi])+'</div></div><span class="rchev">'+SF.chev+'</span></button>';
   }
   al.forEach(function(a){h+='<div class="row"><span class="ric '+(a.k==='bad'?'bd':'wn')+'">'+SF.warn+'</span><div class="row-m"><div class="row-s" style="color:var(--label)">'+esc(a.t)+'</div>'+(isToday?ewBack(a):'')+'</div></div>';});
   gl.forEach(function(x){
@@ -3746,7 +3863,7 @@ function uiToday(){
     var dr=dropT[x.g.id];if(dr){b='bench';v='drop';}
     h+='<div class="row">'+glAv(x.g)+'<div class="row-m"><div class="row-t"><a class="pl" data-noav="1" data-id="'+x.g.id+'">'+esc(x.g.n)+'</a></div><div class="row-s">'+(x.r.home?'vs ':'@ ')+esc(x.r.opp)+(dr?' &middot; today\u2019s move drops him':(x.r.conf?' &middot; '+esc(x.r.conf):''))+'</div></div><span class="badge b-'+b+'">'+esc(v.charAt(0).toUpperCase()+v.slice(1))+'</span></div>';
   });
-  if(isToday&&!gl.length)h+='<div class="row"><span class="ric gy">'+SF.clock+'</span><div class="row-m"><div class="row-s">None of your goalies play</div></div></div>';
+  if(isToday&&!gl.length)h+='<div class="row"><span class="ric gy">'+SF.clock+'</span><div class="row-m"><div class="row-t">Your goalies are off tonight</div><div class="row-s">Your skaters carry the night</div></div></div>';
   h+='</div><div class="sec-f">Lineup changes are made in '+pfN()+' &middot; updated '+esc(String(D.updated||'').replace(/^.*?,\s*/,''))+'</div></div>';
   h=h.slice(0,nxAt)+tdNext(cl.map(function(m){return 'Claim '+lastName(m.add.n);}).concat(all.map(function(m){return 'Add '+lastName(m.add.n);}),
     fx.map(function(x){return 'Start '+lastName(x.b.n);})),isToday,lk,tdDayWord(fi))+bfHtml()+h.slice(nxAt);
@@ -3755,6 +3872,34 @@ function uiToday(){
   try{tdAllDone(false);}catch(e){}
   glCount(document.getElementById('s-today-main'));
   tdBadge();
+}
+
+/* Today once every lineup of the week is locked: the week won or lost, or what's riding on the games still to play.
+   Never "You're set for this week" whatever the score (2026-12-18). The scoreboard right above shows the chance, so the
+   note doesn't repeat it. */
+/* Today's Lineup row says what the night looks like, not just a count (2026-12-18) */
+function tdLineT(after,tot,w){
+  return after>=tot?'Every spot plays '+w:after===0?'Nobody plays '+w:after+' of '+tot+' spots play '+w;}
+function tdLineS(after,tot,isToday,nfx,lb){
+  var w=isToday?'today':esc(dayShort(lb));
+  if(nfx)return after+' of '+tot+' spots have a game '+w;
+  if(after>=tot)return 'Nothing to change before puck drop';
+  if(after===0)return 'A night off for your whole lineup';
+  var R=ryNow();
+  if(R.lv==='scout')return 'Nobody on your bench plays';
+  if(R.ml===0)return 'Nobody on your bench plays, and your moves are in';
+  return 'Nobody on your bench plays, and no pickup is worth a move for one night';
+}
+function tdLocked(P){
+  var R=ryNow(),S=R.over?mvSit(P):null,nx=' I\u2019ll have next week\u2019s plan ready after the next update.';
+  if(S)return {k:S.k,t:S.t,s:S.s,c:[]};
+  var pw=R.pw;
+  if(R.lv==='scout'||pw==null)return {k:'hold',t:'Nothing left to set',s:'It\u2019s all on the games still to play.'+nx,c:[]};
+  if(pw>=0.85)return {k:'ahead',t:'This one\u2019s in hand',s:'Nothing left to set, and your lead should hold. Enjoy the games.'+nx,c:[]};
+  if(pw<=0.15)return {k:'behind',t:'It needs a big finish',s:'Nothing left to set. It takes a big night from your guys and a quiet one from theirs.'+nx,c:[]};
+  if(pw>=0.4&&pw<=0.6)return {k:'hold',t:'It comes down to the last games',s:'Nothing left to set and it\u2019s close, so every goal counts from here.'+nx,c:[]};
+  return pw>0.5?{k:'hold',t:'Your lineup has done its part',s:'You\u2019re in front with nothing left to set. The last games decide it.'+nx,c:[]}
+    :{k:'hold',t:'Still in reach',s:'You\u2019re chasing, but it\u2019s not out of reach. The last games decide it.'+nx,c:[]};
 }
 
 /* ---------- Move cards and the "Keep him" list ---------- */
@@ -4415,6 +4560,7 @@ function hlApLoad(){if(CFG.ap)return;
   fetch('/api/autopilot',{cache:'no-store',credentials:'same-origin'}).then(function(r){return r.ok?r.json():null;}).then(function(j){if(j)CFG.ap=j;}).catch(function(){});
   if(!CFG.apr)fetch('/api/alerts/prefs',{cache:'no-store',credentials:'same-origin'}).then(function(r){return r.ok?r.json():null;}).then(function(j){if(j)CFG.apr=j;}).catch(function(){});}
 function hlSet(l,cb){
+  var cb0=cb;cb=function(a,b){try{uiEdge();}catch(e){}if(cb0)cb0(a,b);};   /* the Schedule heatmap differs per level */
   var was=hlLevel();try{localStorage.setItem('fh_lvl',l);}catch(e){}
   var want=l==='auto';
   if(!CFG.ap||(!!CFG.ap.on===want)||(want&&!CFG.ap.can)){if(cb)cb(true);return;}
@@ -4499,7 +4645,7 @@ function trTip(s,e,again){
   var dots=function(k){return '<div class="tq-dots">'+[0,1,2].filter(function(j){return j!==2||trHasBrief();}).map(function(j){return '<i'+(j===k?' class="on"':'')+'></i>';}).join('')+'</div>';};
   if(s.hero==='hi'){
     var fn=pzFirst(pzName());
-    h='<div class="tq-hero">'+dots(0)+'<div class="tq-mark"><img src="'+apIconSrc(AP.icon)+'" alt=""></div>'
+    h='<div class="tq-hero">'+dots(0)+'<div class="tq-mark"><span class="rr-ic">'+RR_IC+'</span></div>'
       +'<div class="tq-ht">'+(fn?'Hi '+esc(fn)+'. ':'')+'I’m Ryft.</div><div class="tq-hs">I run the numbers on '+esc(D.me||'your team')+' every day. First, how do you like to play?</div>'
       +'<button type="button" class="tq-go" data-tq="next">Let’s set me up'+TR_ARW+'</button><button type="button" class="tq-lnk" data-tq="skip">Not now</button></div>';
   }else if(s.hero==='lvl'){
@@ -4511,7 +4657,7 @@ function trTip(s,e,again){
       +'<button type="button" class="tq-go" data-tq="lvl">Next'+TR_ARW+'</button></div>';
   }else if(s.hero==='brief'){
     var on=cfgAlerts()==='On';if(TR.hr==null)TR.hr=(CFG.apr&&CFG.apr.hour)||11;
-    h='<div class="tq-hero">'+dots(2)+'<div class="tq-mark sm"><img src="'+apIconSrc(AP.icon)+'" alt=""></div><div class="tq-ht sm">When should I brief you?</div>'
+    h='<div class="tq-hero">'+dots(2)+'<div class="tq-mark sm"><span class="rr-ic">'+RR_IC+'</span></div><div class="tq-ht sm">When should I brief you?</div>'
       +'<div class="tq-hs">One short note a day, plus anything urgent, like a goalie scratch.</div>'
       +'<div class="tq-chips">'+TR_HRS.map(function(x){return '<button type="button" class="tq-chip'+(TR.hr===x?' on':'')+'" data-tqhr="'+x+'">'+esc(pzHour(x))+'</button>';}).join('')+'</div>'
       +'<button type="button" class="tq-go" data-tq="brief">'+(on?'Next':'Turn on alerts')+TR_ARW+'</button>'
@@ -4783,7 +4929,7 @@ var CFG_IC={
   appicon:['#2c2c2e',CFG_G('<rect x="4.5" y="4.5" width="15" height="15" rx="4"/><path d="M9 15.5l3-7 3 7"/>')],
   moon:['#5856d6',CFG_G('<path d="M19 14.5A7.5 7.5 0 0 1 9.5 5a7.5 7.5 0 1 0 9.5 9.5z" fill="currentColor"/>')],
   espn:['#d9241a','<b>E</b>'],yahoo:['#6a2ee0','<b>Y</b>']};
-function cfgIc(k,bg){var c=CFG_IC[k];return '<span class="st-ic" style="background:'+(bg||(c?c[0]:'#8e8e93'))+'">'+(c?c[1]:'<b>'+esc(k)+'</b>')+'</span>';}
+function cfgIc(k,bg){var c=CFG_IC[k];return '<span class="st-ic'+(k==='espn'||k==='yahoo'?' st-own':'')+'" style="background:'+(bg||(c?c[0]:'#8e8e93'))+'">'+(c?c[1]:'<b>'+esc(k)+'</b>')+'</span>';}
 function cfgHue(s){var h=0;String(s||'').split('').forEach(function(c){h=(h*31+c.charCodeAt(0))%360;});return 'linear-gradient(160deg,hsl('+h+' 70% 58%),hsl('+((h+20)%360)+' 75% 42%))';}
 function cfgRow(t,right,o){o=o||{};
   return '<'+(o.tag||'div')+' class="row st-r'+(o.ic?' st-hi':'')+(o.cls?' '+o.cls:'')+'"'+(o.attr||'')+(o.tag==='button'?' type="button"':'')+'>'+(o.ic||'')+'<div class="row-m"><div class="row-t">'+t+'</div>'
@@ -4816,9 +4962,43 @@ function cfgHero(u,name,tn){
   if(P&&P.moves_left!=null&&!P.unlimited)st.push([P.moves_left,P.moves_left===1?'Move left':'Moves left']);
   else if(me&&me.pf!=null)st.push([f(me.pf,0),'Points for']);
   var sub=(u?[tn,D.league]:[D.league]).filter(Boolean).map(esc).join(' &middot; ');
-  return '<div class="sec st-sec"><div class="st-hero st-acct"><div class="st-id"><span class="st-av"><span style="background:'+cfgHue(name)+'">'+esc(initials(name))+'</span></span>'
+  /* your team's one color (teamHue) lights the card's corner and rings the avatar (2026-12-18, Jack picked "Ryft Blue") */
+  var hu=me?teamHue(me):null,tm=hu==null?'':' style="--tm:hsl('+hu+' 78% 50%);--tm2:hsl('+((hu+18)%360)+' 90% 60%)"';
+  return '<div class="sec st-sec"><div class="st-hero st-acct'+(hu==null?'':' st-tm')+'"'+tm+'><div class="st-id"><span class="st-av"><span'+(hu==null?' style="background:'+cfgHue(name)+'"':'')+'>'+esc(initials(name))+'</span></span>'
     +'<div class="row-m"><div class="row-t">'+esc(name)+'</div>'+(sub?'<div class="row-s">'+sub+'</div>':'')+(u&&u.operator?'<span class="st-chip">League owner</span>':'')+'</div></div>'
     +(st.length?'<div class="st-nums">'+st.map(function(x){return '<div><b>'+x[0]+'</b><span>'+esc(x[1])+'</span></div>';}).join('')+'</div>':'')+'</div></div>';
+}
+/* Your assistant (2026-12-18, Jack picked "Ryft Blue" for the Settings revamp): one Ryft card under your card. Ryft's mark,
+   a line in its own voice for the level you're on, and the three help levels as tiles (one tap switches; Autopilot is the
+   same switch as before, through hlSet). Rival and the tour sit inside the same card. */
+var CFG_LV={scout:['All the numbers','You’re on Scout. I keep every number in front of you and stay out of your calls.'],
+  coach:['I suggest, you decide','I build your week and flag every move worth making. You make the calls.'],
+  auto:['I set your lineup','I set your lineup before the first game every day. Adds and drops still wait for you.']};
+function cfgRyft(){
+  var ap=CFG.ap,cl=hlLevel(),rv=pzRivalTeam(),foot='',lt='';
+  if(ap&&ap.last){var lr=ap.last,at=String(lr.at||''),d0=at.slice(0,10),tm=at.slice(11,16),hh=+tm.slice(0,2);
+    lt=(d0===etToday()?'Today':esc(d0.slice(5).replace('-','/')))+' '+((hh%12)||12)+tm.slice(2)+(hh<12?' AM':' PM')+': '+esc(lr.ok?(lr.what||'Lineup set'):'ESPN didn’t take it ('+(lr.error||'no reason given')+')')+'.';}
+  if(ap&&!ap.can&&ap.why)foot=esc(ap.why);
+  if(cl==='auto'&&lt)foot+=(foot?'<br>':'')+'Last lineup '+lt.replace(/^Today/,'today')+'';
+  if(CFG.lvErr)foot+=(foot?' ':'')+'<span class="st-red">'+esc(CFG.lvErr)+'</span>';
+  var say=(cl==='auto'&&ap&&ap.last&&!ap.last.ok)?'ESPN didn’t take today’s lineup. I’ll try again before the next game; check it in ESPN if it’s close.':CFG_LV[cl][1];
+  return '<div class="sec st-sec"><div class="st-h">Your assistant</div><div class="grp st-ry"><div class="st-ryh"><span class="rr-ic">'+RR_IC+'</span>'
+    +'<div class="row-m"><div class="row-t">Ryft</div><div class="row-s">Your assistant</div></div></div>'
+    +'<p class="st-say">'+esc(say)+'</p>'
+    +'<div class="st-lv" role="radiogroup" aria-label="Help level">'+hlOpts().map(function(o){var on=cl===o[0],off=o[0]==='auto'&&ap&&!ap.can;
+      return '<button type="button" role="radio" aria-checked="'+on+'" class="'+(on?'on':'')+'" data-lv="'+o[0]+'"'+(off?' disabled':'')+'><b>'+esc(o[1])+'</b><span>'+esc(CFG_LV[o[0]][0])+'</span></button>';}).join('')+'</div>'
+    +((D.teams||[]).length>2?cfgRow('Rival','<span class="st-v">'+esc(rv?rv.name:'None')+'</span>',{tag:'button',attr:' data-set="rival"',go:1,ic:cfgIc('rival')}):'')
+    +cfgRow('Take the tour','',{tag:'button',attr:' data-set="tour"',go:1,ic:cfgIc('play')})
+    +'</div>'+(foot?'<div class="st-f">'+foot+'</div>':'')+'</div>';
+}
+/* Accent: the colors right in the row (tap one to switch), the row opens the full list with the NHL team colors */
+function cfgAccRow(){
+  var sw=AP_ACC.map(function(a){return a[0];});if(AP.acc==='nhl')sw=['nhl'].concat(sw.slice(0,3));
+  return '<div class="row st-r st-hi st-acc">'+cfgIc('palette')+'<button type="button" class="row-m" data-set="acc"><div class="row-t">Accent</div></button>'
+    +'<span class="st-sws">'+sw.map(function(k){var on=AP.acc===k,c=k==='nhl'?apColor('nhl',AP.nhl):apColor(k);
+      return '<button type="button" class="st-sw'+(on?' on':'')+'" aria-pressed="'+on+'" aria-label="'+esc(k==='nhl'?apName():(AP_ACC.filter(function(a){return a[0]===k;})[0]||[,''])[1])+'"'
+        +(k==='nhl'?' data-nhl="'+esc(AP.nhl)+'"':' data-acc="'+k+'"')+'><i style="background:'+apSwatch(c)+'"></i></button>';}).join('')+'</span>'
+    +'<button type="button" class="st-ch" data-set="acc" aria-label="All accent colors">'+SF.chev+'</button></div>';
 }
 function cfgHtml(){
   var me=null;(D.teams||[]).forEach(function(t){if(t.me)me=t;});
@@ -4826,27 +5006,12 @@ function cfgHtml(){
   var h='<div class="mhead"><div class="pc-id"><b>Settings</b></div><button class="x" id="mx">&times;</button></div><div class="st">';
   h+=cfgHero(u,name,tn);
   if(!u&&CFG.auth)h+=cfgSec('',cfgRow('<span class="st-blue">Sign in</span>','',{tag:'button',attr:' data-set="in"'}));
+  h+=cfgRyft();
   if(u&&u.teams)h+=cfgTeams(u.teams);
-  h+=cfgSec('Appearance',cfgRow('Accent color','<span class="st-v">'+esc(apName())+'</span><span class="st-dot" style="background:'+apSwatch(apColor(AP.acc,AP.nhl))+'"></span>',{tag:'button',attr:' data-set="acc"',go:1,ic:cfgIc('palette')})
+  h+=cfgSec('Appearance',cfgAccRow()
     +cfgRow('App icon','<span class="st-v">'+esc((ALT_ICONS.filter(function(i){return i[0]===AP.icon;})[0]||ALT_ICONS[0])[1])+'</span><img class="st-aic" src="'+apIconSrc(AP.icon)+'" alt="">',{tag:'button',attr:' data-set="icon"',go:1,ic:cfgIc('appicon')})
     +'<div class="row st-r st-hi st-look">'+cfgIc('moon')+'<div class="row-m"><div class="row-t">Look</div></div>'+apLookSeg()+'</div>'
     +'<label class="row st-r st-hi">'+cfgIc('photo')+'<div class="row-m"><div class="row-t">Player photos</div></div><input type="checkbox" id="phSw"'+(UI.photos?' checked':'')+'></label>');
-  /* Your assistant (user, 2026-12-18: the personal assistant theme through the whole app): how Ryft helps, in one group */
-  var ap=CFG.ap,apRow='',apFoot='';
-  if(ap){
-    var lr=ap.last,lt='';
-    if(lr){var at=String(lr.at||''),d0=at.slice(0,10),tm=at.slice(11,16),hh=+tm.slice(0,2);
-      lt=(d0===etToday()?'Today':esc(d0.slice(5).replace('-','/')))+' '+((hh%12)||12)+tm.slice(2)+(hh<12?' AM':' PM')+': '+esc(lr.ok?(lr.what||'Lineup set'):'ESPN didn’t take it ('+(lr.error||'no reason given')+')')+'.';}
-    apRow='<label class="row st-r st-hi">'+cfgIc('auto')+'<div class="row-m"><div class="row-t">Autopilot</div></div><input type="checkbox" id="apSw"'+(ap.on?' checked':'')+(ap.can?'':' disabled')+'></label>';
-    apFoot=(ap.can?'Autopilot sets today’s lineup before the first game: players who play start, players who don’t sit. Adds and drops always wait for you.':esc(ap.why))
-      +(lt?'<br><span id="apLast">Last: '+lt+'</span>':'')+'<span id="apMsg"></span>';
-  }
-  var rv=pzRivalTeam();
-  h+=cfgSec('Your assistant',cfgRow('Help level','<span class="st-v">'+esc(hlName())+'</span>',{tag:'button',attr:' data-set="lvl"',go:1,ic:cfgIc('tour')})
-    +apRow
-    +((D.teams||[]).length>2?cfgRow('Rival','<span class="st-v">'+esc(rv?rv.name:'None')+'</span>',{tag:'button',attr:' data-set="rival"',go:1,ic:cfgIc('rival')}):'')
-    +cfgRow('Take the tour','',{tag:'button',attr:' data-set="tour"',go:1,ic:cfgIc('play')}),
-    apFoot);
   /* Ryft Control (user, 2026-12-16): the owner's at-a-glance status page, a full page at /admin/control */
   if(u&&u.operator)h+=cfgSec('',cfgRow('Ryft Control','',{tag:'button',attr:' data-go="/admin/control" data-ret="main"',go:1,ic:cfgIc('pulse','#0b0d0e'),sub:'App status and connected services'}));
   if(u&&u.operator){var SU=u.signups||{};
@@ -4884,7 +5049,7 @@ var CFG_PF={espn:'ESPN',yahoo:'Yahoo',fantrax:'Fantrax'};
 function cfgTeams(T){
   return cfgSec('Your teams',T.map(function(t){
     var sub=[t.league,CFG_PF[t.platform]||t.platform,t.why?'Can’t read it yet':(t.ready?'':'Getting it ready')].filter(Boolean).map(esc).join(' &middot; ');
-    return cfgRow(esc(t.name),t.active?'<span class="st-ok"><svg viewBox="0 0 28 28"><path class="s" d="M7 14.6l4.6 4.6L21.2 9.2"/></svg></span>':(CFG.sw===t.key?'<span class="st-v">…</span>':''),{tag:'button',attr:' data-team="'+esc(t.key)+'"',sub:sub,ic:'<span class="st-ic" style="background:'+cfgHue(t.name)+'"><b>'+esc(initials(t.name))+'</b></span>'});
+    return cfgRow(esc(t.name),t.active?'<span class="st-ok"><svg viewBox="0 0 28 28"><path class="s" d="M7 14.6l4.6 4.6L21.2 9.2"/></svg></span>':(CFG.sw===t.key?'<span class="st-v">…</span>':''),{tag:'button',attr:' data-team="'+esc(t.key)+'"',sub:sub,ic:'<span class="st-ic st-own" style="background:'+cfgHue(t.name)+'"><b>'+esc(initials(t.name))+'</b></span>'});
   }).join('')+cfgRow('<span class="st-blue">Add a team</span>','',{tag:'button',attr:' data-set="add"',go:1,ic:cfgIc('plus')}),
   CFG.swErr?'<span class="st-red">'+esc(CFG.swErr)+'</span>':(T.length>1?'Tap a team to switch. Alerts follow the team you’re looking at.':''));
 }
@@ -4896,12 +5061,12 @@ function cfgTeams(T){
 var AP={acc:'ice',nhl:'',icon:'ice',look:'auto'};
 var AP_ACC=[['ice','Ice'],['team','Your team'],['gold','Gold','#f29a00'],['graphite','Graphite','#6d7686']];
 var NHL_ACC=[['ANA','Anaheim Ducks','#F47A38'],['BOS','Boston Bruins','#FFB81C'],['BUF','Buffalo Sabres','#003087'],['CGY','Calgary Flames','#C8102E'],
-  ['CAR','Carolina Hurricanes','#CC0000'],['CHI','Chicago Blackhawks','#CF0A2C'],['COL','Colorado Avalanche','#6F263D'],['CBJ','Columbus Blue Jackets','#002654'],
+  ['CAR','Carolina Hurricanes','#CE1126'],['CHI','Chicago Blackhawks','#CF0A2C'],['COL','Colorado Avalanche','#6F263D'],['CBJ','Columbus Blue Jackets','#002654'],
   ['DAL','Dallas Stars','#006847'],['DET','Detroit Red Wings','#CE1126'],['EDM','Edmonton Oilers','#FF4C00'],['FLA','Florida Panthers','#C8102E'],
   ['LAK','Los Angeles Kings','#A2AAAD'],['MIN','Minnesota Wild','#154734'],['MTL','Montréal Canadiens','#AF1E2D'],['NSH','Nashville Predators','#FFB81C'],
-  ['NJD','New Jersey Devils','#CE1126'],['NYI','New York Islanders','#00539B'],['NYR','New York Rangers','#0038A8'],['OTT','Ottawa Senators','#C52032'],
+  ['NJD','New Jersey Devils','#CE1126'],['NYI','New York Islanders','#00539B'],['NYR','New York Rangers','#0038A8'],['OTT','Ottawa Senators','#DA1A32'],
   ['PHI','Philadelphia Flyers','#F74902'],['PIT','Pittsburgh Penguins','#FCB514'],['SJS','San Jose Sharks','#006D75'],['SEA','Seattle Kraken','#68A2B9'],
-  ['STL','St. Louis Blues','#002F87'],['TBL','Tampa Bay Lightning','#002868'],['TOR','Toronto Maple Leafs','#00205B'],['UTA','Utah Mammoth','#71AFE5'],
+  ['STL','St. Louis Blues','#002F87'],['TBL','Tampa Bay Lightning','#002868'],['TOR','Toronto Maple Leafs','#00205B'],['UTA','Utah Mammoth','#6CACE4'],
   ['VAN','Vancouver Canucks','#00205B'],['VGK','Vegas Golden Knights','#B4975A'],['WSH','Washington Capitals','#C8102E'],['WPG','Winnipeg Jets','#004C97']];
 var ALT_ICONS=[['ice','Ice','apple-touch-icon-v5.png'],['midnight','Midnight','icon-midnight-180.png'],['light','Light','icon-light-180.png'],
   ['chrome','Chrome','icon-chrome-180.png'],['gold','Gold','icon-gold-180.png']];
@@ -4924,16 +5089,31 @@ function apMe(){var me=null;((typeof D!=="undefined"&&D&&D.teams)||[]).forEach(f
 function apColor(k,nhl){
   if(k==='team'){var me=apMe();if(!me)return null;var h=teamHue(me);
     return [h,78,46];}
-  if(k==='nhl'){var t=NHL_ACC.filter(function(x){return x[0]===nhl;})[0];return t?apHsl(t[2]):null;}
+  if(k==='nhl'){var t=NHL_ACC.filter(function(x){return x[0]===nhl;})[0];if(!t)return null;var c=apHsl(t[2]);c.hex=t[2];return c;}
   var a=AP_ACC.filter(function(x){return x[0]===k;})[0];return a&&a[2]?apHsl(a[2]):null;
 }
+/* NHL teams wear their exact official color (user, 2026-12-18: "i want the exact color for each team... if the hurricanes
+   and blackhawks use different reds, i want all of them"): fills are the true hex with only a soft sheen; just the small
+   tinted text moves lighter or darker, and only as far as it takes to stay readable (apRead). */
+function apLum(h,s,l){s/=100;l/=100;var k=function(n){return (n+h/30)%12;},a=s*Math.min(l,1-l),
+  f=function(n){var v=l-a*Math.max(-1,Math.min(k(n)-3,Math.min(9-k(n),1)));return v<=.03928?v/12.92:Math.pow((v+.055)/1.055,2.4);};
+  return .2126*f(0)+.7152*f(8)+.0722*f(4);}
+function apCon(a,b){return (Math.max(a,b)+.05)/(Math.min(a,b)+.05);}
+function apRead(c,bgL,min){var l=c[2],up=bgL<.2;
+  while(apCon(apLum(c[0],c[1],l),bgL)<min&&l>2&&l<98)l+=up?2:-2;return l;}
 function apSwatch(c){
   if(!c)return 'linear-gradient(135deg,#2f5bff,#1a8cff 52%,#17b2ee)';
+  if(c.hex)return 'linear-gradient(135deg,'+c.hex+' 0%,'+c.hex+' 55%,hsl('+c[0]+' '+c[1]+'% '+Math.min(c[2]+9,92)+'%))';
   var h=c[0],s=c[1],l=Math.max(34,Math.min(50,c[2]));
   return 'linear-gradient(135deg,hsl('+h+' '+s+'% '+(l-4)+'%),hsl('+h+' '+s+'% '+(l+4)+'%) 52%,hsl('+((h+6)%360)+' '+s+'% '+Math.min(66,l+10)+'%))';
 }
 function apCss(c){
   if(!c)return '';
+  if(c.hex){var H=c[0],S=c[1],L=c[2],hs=function(ll,a){return 'hsl('+H+' '+S+'% '+ll+'%'+(a!=null?' / '+a:'')+')';},
+      ink=apCon(apLum(H,S,L),1)>=2.6?'#fff':'#0b0d12';            /* white on the fill, or near-black on golds and silvers */
+    return ':root{--tint:'+hs(apRead(c,1,3))+';--grad:'+apSwatch(c).replace('135deg','120deg')+';--ink:'+ink+';--glow:'+hs(L,.4)
+      +';--si-glw:'+hs(L,.16)+';--si-glw2:'+hs(L,.11)+'}'
+      +'@media (prefers-color-scheme:dark){:root{--tint:'+hs(apRead(c,apLum(240,3,11),3.2))+';--glow:'+hs(Math.max(L,40),.45)+';--si-glw:'+hs(Math.max(L,30),.3)+';--si-glw2:'+hs(Math.max(L,30),.16)+'}}';}
   var h=c[0],s=Math.max(c[1],8),l=Math.max(34,Math.min(48,c[2])),ld=Math.max(60,Math.min(70,l+20)),h2=(h+6)%360,
       hsl=function(hh,ss,ll,a){return 'hsl('+hh+' '+ss+'% '+ll+'%'+(a!=null?' / '+a:'')+')';};
   return ':root{--tint:'+hsl(h,s,l)+';--grad:'+apSwatch(c).replace('135deg','120deg')+';--glow:'+hsl(h,s,50,.4)
@@ -5056,7 +5236,7 @@ document.addEventListener('click',function(e){
     CFG.icMsg=appStandalone()?'To put it on your Home Screen: tap Copy link for Safari, open Safari and paste it, tap Share, then Add to Home Screen. Then press and hold the old Ryft icon and remove it.'
       :'To put it on your Home Screen: tap Share, then Add to Home Screen. If Ryft is already there, press and hold the old icon and remove it.';}
   apSave();apApply();
-  if(t.hasAttribute('data-lookm'))cfgRepaint();else apPaint(t.hasAttribute('data-nhl')?'nhl':t.hasAttribute('data-icon')?'icon':'acc');
+  if(t.hasAttribute('data-lookm')||t.closest('.st-sws'))cfgRepaint();else apPaint(t.hasAttribute('data-nhl')?'nhl':t.hasAttribute('data-icon')?'icon':'acc');
 });
 apLoad();
 try{apApply();}catch(e){}
@@ -5594,34 +5774,90 @@ window.addEventListener('pageshow',function(e){if(!e.persisted)return;var pop=0;
 UI.edgeWin=UI.edgeWin||0;
 function uiEdge(){
   var E=D.edge;if(!E||!E.length)return;
-  var w=E[Math.min(UI.edgeWin,E.length-1)],h='<div class="stchips">',mineBy={};
-  (D.mine||[]).forEach(function(p){if(p.slot!=='IR'&&!isInj(p))mineBy[p.tm]=(mineBy[p.tm]||0)+1;});
+  var w=E[Math.min(UI.edgeWin,E.length-1)],h='<div class="stchips">',lv=lvNow(),scout=lv==='scout';
   E.forEach(function(x,i){h+='<button type="button" class="chip-btn'+(i===UI.edgeWin?' on':'')+'" data-ew="'+i+'">'+esc(x.label)+'</button>';});
-  h+='</div><div class="eg-in">Teams with the most games and easiest opponents first. Your players&rsquo; teams are in blue.</div>';
+  h+='</div>';
   /* a day with no games left for any team (today after puck drop) is an empty column: leave it out */
   var used={};w.rows.forEach(function(r){r.opps.forEach(function(o){used[o.d]=1;});});
   /* a day that has already passed (Eastern date) never shows, even on data saved before midnight (user, 2026-12-17) */
   var td=etToday(),gone={};(w.dates||[]).forEach(function(x,i){if(td&&x<td)gone[w.days[i]]=1;});
   var days=w.days.filter(function(d){return used[d]&&!gone[d];});if(!days.length)days=w.days.filter(function(d){return !gone[d];});if(!days.length)days=w.days;
-  var hd='<th>Team</th><th class="eg-gp">GP</th>';
-  days.forEach(function(d){hd+='<th>'+esc(d)+'</th>';});
-  hd+='<th>Best adds</th>';
+  var di=days.map(function(d){return w.days.indexOf(d);});
+  /* the off night: the quietest night of the window, when well under half the league plays (the classic streaming edge) */
+  var nhl=w.nhl||[],nn=di.map(function(i){return nhl[i]||0;}),mx=Math.max.apply(null,nn.concat([0])),off=-1;
+  if(mx){var lo=Math.min.apply(null,nn.filter(function(v){return v>0;}));if(lo<=Math.min(6,mx*0.6))off=nn.indexOf(lo);}
+  var mineBy={};(D.mine||[]).forEach(function(p){if(p.slot!=='IR'&&!isInj(p))mineBy[p.tm]=(mineBy[p.tm]||0)+1;});
+  var GA=D.dga||{},gaOf=function(t){var x=GA[t];return x?x[1]:null;};
+  /* Heat grid (user, 2026-12-18, picked direction A): every game is a tile tinted by how many goals that opponent
+     allows a game, red (stingy) through clear to green (leaky). Falls back to ESPN's easy/tough tag with no NHL table. */
+  var tile=function(o){if(!o)return '<td class="hm-c"></td>';
+    var g=gaOf(o.o),st='';
+    if(g!=null){var x=Math.max(-1,Math.min(1,(g-3.15)/0.72)),ax=Math.abs(x);
+      if(ax>=0.16)st=' style="--hm-a:'+(0.1+0.26*ax).toFixed(3)+'"';
+      var k=ax<0.16?'':(x>0?'ez':'hd')+(ax>0.42?' hm-s':'');}
+    else var k=o.t==='weak'?'ez hm-s':o.t==='strong'?'hd hm-s':'';
+    return '<td class="hm-c"><span class="hm-t '+k+'"'+st+'>'+(o.h?'':'<i class="eg-at">@</i>')+esc(o.o)+(o.ob?'<i class="hm-ob" title="Played the night before"></i>':'')+'</span></td>';};
+  var hdr=function(gp,ga){var x='<th>Team</th>';days.forEach(function(d,j){x+='<th class="hm-d'+(j===off?' off':'')+'">'+esc(d)+'</th>';});
+    return x+(gp?'<th class="hm-n">GP</th>':'')+(ga?'<th class="hm-n hm-ga">Opp GA</th>':'');};
+  var keys='<div class="hm-keys"><span class="hm-lg"><span>Tough D</span><i></i><span>Soft D</span></span><span><i class="hm-ob"></i>Opp. B2B</span>'
+    +(off>=0?'<span class="hm-offk">'+esc(days[off])+' is the off night</span>':'')+(scout?'':'<span>Tap a team for Ryft&rsquo;s adds</span>')+'</div>';
+  var rows=w.rows.slice(),nm=function(n){return String(n||'').split(' ')[0];};
+  if(scout){
+    /* Scout: the facts. Your starters next to your opponent's, night by night, then every team's week. No picks. */
+    if(w.me){
+      var sum=function(a,k){return di.reduce(function(s,i){return s+((a[i]||[])[k]||0);},0);};
+      var nh='<div class="hm-ns"><table><thead><tr><th></th>'+days.map(function(d,j){return '<th class="'+(j===off?'off':'')+'">'+esc(d)+'</th>';}).join('')+'<th>All</th></tr></thead><tbody>';
+      nh+='<tr class="hm-nhl"><td>NHL games</td>'+di.map(function(i,j){return '<td class="'+(j===off?'off':'')+'">'+(nhl[i]||0)+'</td>';}).join('')+'<td>'+nn.reduce(function(a,b){return a+b;},0)+'</td></tr>';
+      nh+='<tr class="hm-me"><td>You</td>'+di.map(function(i){return '<td>'+(w.me[i]||[0])[0]+'</td>';}).join('')+'<td>'+sum(w.me,0)+'</td></tr>';
+      if(w.op)nh+='<tr class="hm-op"><td>'+esc(nm(w.opn)||'Them')+'</td>'+di.map(function(i){return '<td>'+(w.op[i]||[0])[0]+'</td>';}).join('')+'<td>'+sum(w.op,0)+'</td></tr>';
+      nh+='<tr class="hm-open"><td>Open</td>'+di.map(function(i){var v=(w.me[i]||[0,0])[1];return '<td class="'+(v?'':'z')+'">'+v+'</td>';}).join('')+'<td class="'+(sum(w.me,1)?'':'z')+'">'+sum(w.me,1)+'</td></tr>';
+      h+='<div class="hm-sec">Starters by night</div>'+nh+'</tbody></table></div>';
+    }
+    rows.sort(function(a,b){var ga=function(r){var s=0,n=0;r.opps.forEach(function(o){var g=gaOf(o.o);if(g!=null){s+=g;n++;}});return n?s/n:0;};
+      return (b.g-a.g)||(ga(b)-ga(a))||(a.tm<b.tm?-1:1);});
+  }else{
+    /* Coach and Autopilot: Ryft's read on the week, then the best schedules with Ryft's add on each team */
+    if(w.me){
+      var op=di.map(function(i){return (w.me[i]||[0,0])[1];}),tot=op.reduce(function(a,b){return a+b;},0),
+          big=di.filter(function(i,j){return op[j]>=3;}).sort(function(a,b){return op[di.indexOf(b)]-op[di.indexOf(a)];}).slice(0,2)
+            .sort(function(a,b){return a-b;}).map(function(i){return w.days[i];});
+      /* best fit: the team (in schedule order) whose games land on the most of your emptiest nights, with a free agent */
+      var fit=null,fs=-1;rows.forEach(function(r){if(!r.fa.length)return;
+        var c=r.opps.filter(function(o){return big.indexOf(o.d)>=0;}).length;if(c>fs){fs=c;fit=r;}});
+      var soft=function(r){return r.opps.filter(function(o){var x=GA[o.o];return x&&x[0]>=23;}).length;};
+      var lead,sub='';
+      if(tot>=3&&big.length){lead='You have '+tot+' open spot'+(tot===1?'':'s')+', most of them '+big.join(' and ')+'.';}
+      else lead='Your lineup is full almost every night'+(w.label==='Next week'?' next week':'')+'.';
+      if(fit&&tot>=3){var s=soft(fit);sub=esc(fit.tm)+' plays '+fit.g+(big.length?', including '+fit.opps.filter(function(o){return big.indexOf(o.d)>=0;}).map(function(o){return o.d;}).join(' and '):'')+(s?'; '+s+' against bottom\u201110 defenses':'')+'.';}
+      else if(tot<3)sub='Adds only help if they replace someone who plays less.';
+      h+='<div class="rr hm-rr"><div class="rr-h"><span class="rr-ic">'+RR_IC+'</span><span>Ryft&rsquo;s read</span><em>'+esc(w.label)+'</em></div>'
+        +'<div class="hm-lead">'+lead+'</div>'+(sub?'<div class="hm-sub">'+sub+'</div>':'')
+        +(fit&&tot>=3?'<a class="hm-fit pl" data-id="'+fit.fa[0].id+'" data-noav="1"><span class="hm-fn">Best fit: <b>'+esc(fit.fa[0].n)+'</b></span><span class="hm-fm">'+esc(fit.fa[0].pos+' · '+fit.tm+' · '+fit.g+' games')+'</span><span class="hm-go">'+(fit.fa[0].w?'On waivers':'See why')+'</span></a>':'')
+        +(lv==='auto'?'<div class="hm-ap">Autopilot sets your lineup each night. Adds and drops still wait for you.</div>':'')+'</div>';
+    }
+    rows=rows.slice(0,10);
+  }
+  var ga=scout&&days.length<=5;
+  h+='<div class="hm-sec">'+(scout?'Every team&rsquo;s week':'Best schedules')+'</div>'+keys;
+  var hd=hdr(true,ga);
   /* pinned copy of the header row (see edgeStick): sits exactly over the real header at rest, stays under the nav bar when scrolling */
-  h+='<div class="edge-wrap"><div class="edge-sent"></div><div class="edge-sh" aria-hidden="true"><div class="edge-shbg"><div class="edge-shin scroll"><table class="edge"><thead><tr>'+hd+'</tr></thead></table></div></div></div>';
-  h+='<div class="scroll"><table class="edge"><thead><tr>'+hd+'</tr></thead><tbody>';
-  /* bold team, games in one right-aligned column. No dot on every game (user, 2026-12-16): easy games are a soft green
-     chip, tough ones a soft red chip, average plain text. A team's own back-to-back shows as two games in a row, so the
-     orange dot marks the OPPONENT that played the night before instead (likely backup goalie, softer game). */
-  w.rows.forEach(function(r){
+  h+='<div class="edge-wrap hm"><div class="edge-sent"></div><div class="edge-sh" aria-hidden="true"><div class="edge-shbg"><div class="edge-shin scroll"><table class="edge hm-tb"><thead><tr>'+hd+'</tr></thead></table></div></div></div>';
+  h+='<div class="scroll"><table class="edge hm-tb"><thead><tr>'+hd+'</tr></thead><tbody>';
+  rows.forEach(function(r){
     var by={};r.opps.forEach(function(o){by[o.d]=o;});
-    var n=mineBy[r.tm]||0;
-    h+='<tr><td><b class="eg-tm'+(n?' own':'')+'">'+esc(r.tm)+'</b></td><td class="eg-gp">'+r.g+'</td>';
-    days.forEach(function(d){var o=by[d];
-      h+='<td>'+(o?'<span class="eg-g '+(o.t==='weak'?'ez':o.t==='strong'?'hd':'md')+'">'+(o.h?'':'<i class="eg-at">@</i>')+esc(o.o)+(o.ob?'<i class="eg-ob" title="Played the night before"></i>':'')+'</span>':'')+'</td>';});
-    h+='<td>'+(r.fa.length?r.fa.map(function(p){return '<div class="eg-fa"><a class="pl" data-id="'+p.id+'" data-noav="1">'+esc(shortName(p.n))+'</a>'+(p.w?'<i class="eg-w">W</i>':'')+'</div>';}).join(''):'<span class="eg-none">None</span>')+'</td></tr>';
+    var n=mineBy[r.tm]||0,s=0,c=0;r.opps.forEach(function(o){var g=gaOf(o.o);if(g!=null){s+=g;c++;}});
+    var op=!scout&&r.fa.length&&UI.hmOpen===r.tm;
+    h+='<tr'+(!scout&&r.fa.length?' class="hm-tap'+(op?' on':'')+'" data-hmt="'+esc(r.tm)+'"':'')+'><td><b class="eg-tm'+(n?' own':'')+'">'+esc(r.tm)+'</b></td>';
+    days.forEach(function(d){h+=tile(by[d]);});
+    h+='<td class="hm-gp">'+r.g+'</td>';
+    if(ga){var a=c?s/c:null;h+='<td class="hm-sos'+(a==null?'':a>=3.45?' ez':a<=2.8?' hd':'')+'">'+(a==null?'':a.toFixed(2))+'</td>';}
+    h+='</tr>';
+    /* Ryft's adds for a team show only when you tap it (user, 2026-12-18: a line under every team "looks cluttered") */
+    if(op)h+='<tr class="hm-add"><td></td><td colspan="'+(days.length+1)+'"><span class="rr-ic">'+RR_IC+'</span>Add '
+      +r.fa.map(function(p){return '<a class="pl" data-id="'+p.id+'" data-noav="1">'+esc(shortName(p.n).replace(/^[A-Z]\. /,''))+'</a>'+(p.w?'<i class="eg-w">W</i>':'');}).join(' or ')+'</td></tr>';
   });
   h+='</tbody></table></div></div>';
-  h+='<div class="sx-key"><span><i class="eg-k ez"></i>Easy</span><span><i class="eg-k hd"></i>Tough</span><span><i class="eg-ob"></i>Opponent played the night before</span><span><i class="eg-w">W</i>On waivers</span></div>';
+  if(scout)h+='<div class="hm-foot">Tint = goals the opponent allows a game. Opp GA = the average across the week. Your players&rsquo; teams are in blue.</div>';
   uiPut('Schedule advantage',h,{v:'roster',s:'week',c:0});
   edgeStick();
 }
@@ -5700,6 +5936,8 @@ function uiStart(){uiModalWatch();
     if(b){var np=b.getAttribute('data-stpos'),chp=np!==UI.st.pos;UI.st.pos=np;uiStreams();if(chp)stSwIn();return;}
     b=t.closest('[data-ew]');
       if(b){UI.edgeWin=+b.getAttribute('data-ew');uiEdge();return;}
+    b=!t.closest('a.pl')&&t.closest('[data-hmt]');
+      if(b){var tm=b.getAttribute('data-hmt');UI.hmOpen=UI.hmOpen===tm?'':tm;if(typeof hap==='function')hap('sel');uiEdge();return;}
       b=t.closest('[data-sw]');
     if(b){WI.add=b.getAttribute('data-sw');WI.addQ='';if(typeof streamsRender==='function')streamsRender();showTab('moves/swap');return;}
     var h=t.closest('.card.collapsible > h2');
@@ -7167,7 +7405,7 @@ function muTopFill(g,S){
     var A=muTeam(g.a),B=muTeam(g.b);
     function top(T){return T.players.map(function(p){return {p:p,T:T,v:score(p,T)};}).filter(function(x){return x.v!=null&&x.v!==0;}).sort(function(x,y){return y.v-x.v;}).slice(0,5);}
     var ta=top(A),tb=top(B),n=Math.max(ta.length,tb.length),h='';
-    if(!n){skPut(el,'<div class="muted" style="padding:8px 2px">No points scored yet this week.</div>');return;}
+    if(!n){skPut(el,'<div class="muted" style="padding:8px 2px">Nobody has scored yet. The week starts with the first puck drop.</div>');return;}
     function tc(x,right){return x?'<div class="mu-c'+(right?' r':'')+'">'+muName(x.p,right)+'<span class="mu-g">'+esc(x.p.pos)+((D.sb&&D.sb.dates?muSl(x.T,x.p,D.sb):x.p.slot)==='BN'?' &middot; bench':'')+'</span></div>':'<div class="mu-c'+(right?' r':'')+'"></div>';}
     for(var i=0;i<n;i++){var a=ta[i],b=tb[i];
       h+=muRow(tc(a,false),a?muNum(a.p.id,a.v,'w'):'',b?muNum(b.p.id,b.v,'w'):'',tc(b,true));}
@@ -7587,7 +7825,7 @@ function updPw(){var b=document.querySelector('#s-today-main .sb .wp-bar[data-pw
 function updToast(s){
   if(s.k==='code'){kpToast('Ryft was just updated',{ic:'spark'});return;}
   var a=s.pw,b=updPw();
-  kpToast('Up to date',{sub:a!=null&&b!=null&&a!==b?'Win chance '+a+'% \u2192 '+b+'%':'Latest from '+pfN()});
+  kpToast('Up to date',{sub:a!=null&&b!=null&&a!==b?'Win chance '+a+'% \u2192 '+b+'%':b!=null?'Still '+b+'% to win':'Latest from '+pfN()});
 }
 function updStart(){
   ['pointerdown','touchstart','keydown','scroll'].forEach(function(ev){document.addEventListener(ev,function(){UPD.t=Date.now();},{passive:true,capture:true});});
@@ -8977,7 +9215,7 @@ function hap(k){
 }
 /* which tap gets which haptic (capture phase, so the control's own handler hasn't changed what is selected yet) */
 var HAP_SEL='#bnav button[data-go],.tbsearch,#snav button,.pcseg button,[role="tab"],[role="option"],[role="menuitemradio"],'
-  +'[data-rday],button.mu-dr,[data-acc],[data-icon],[data-lookm],[data-rv],button.glc-hit,button.glc-now';
+  +'[data-rday],button.mu-dr,[data-acc],[data-icon],[data-lookm],[data-rv],[data-lv],button.glc-hit,button.glc-now';
 function hapIsOn(b){
   return b.classList.contains('on')||b.classList.contains('sel')||b.getAttribute('aria-selected')==='true'
     ||b.getAttribute('aria-checked')==='true'||b.getAttribute('aria-current')==='page';

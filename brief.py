@@ -29,6 +29,31 @@ def _last(n):
     return str(n or "").split()[-1] if n else ""
 
 
+def _out_day(site_data):
+    """The weekday the next matchup week starts ("Monday"), or ""."""
+    ds = (site_data.get("clock") or {}).get("dates") or []
+    try:
+        from datetime import date, timedelta
+        return (date.fromisoformat(ds[-1]) + timedelta(days=1)).strftime("%A") if ds else ""
+    except ValueError:
+        return ""
+
+
+def _out(site_data):
+    """(True, "Monday") when this week's moves are all used (user, 2026-12-18, after his last of 7 moves: "personalized
+    tailored responses for all sorts of situations. Not just the same thing"), so no line tells him to make a move."""
+    g = site_data.get("gameplan") or {}
+    if g.get("unlimited") or g.get("moves_left") != 0:
+        return False, ""
+    ds = (site_data.get("clock") or {}).get("dates") or []
+    try:
+        from datetime import date, timedelta
+        nx = (date.fromisoformat(ds[-1]) + timedelta(days=1)).strftime("%A") if ds else ""
+    except ValueError:
+        nx = ""
+    return True, nx
+
+
 def _week(site_data):
     m, sb = site_data.get("matchup"), site_data.get("sb") or {}
     if not m or m.get("solo") or m.get("over") or m.get("cats") or m.get("opp_id") is None:
@@ -38,6 +63,7 @@ def _week(site_data):
         return None
     al, bl, opp = int(g["al"]), int(g["bl"]), m.get("opp_name") or "Your opponent"
     lead = float(m["me_now"]) - float(m["opp_now"])
+    out, _ = _out(site_data)
     if int(m.get("days_left") or 0) <= 0:
         return None
     if al - bl >= 3:
@@ -46,15 +72,26 @@ def _week(site_data):
              else "That's enough to come back if your lineup stays full.")
     elif bl - al >= 3:
         b = f"{opp} has {bl - al} more games left than you"
-        t = ("Expect your lead to shrink. Every start you add counts." if lead >= 0
-             else "Your moves are how you close the gap.")
+        t = (("Expect your lead to shrink, so start everyone who plays." if lead >= 0
+              else "Your moves are used, so closing the gap comes down to starting everyone who plays.") if out
+             else ("Expect your lead to shrink. Every start you add counts." if lead >= 0
+                   else "Your moves are how you close the gap."))
     else:
         b = f"Even on games left, {al} to {bl}"
         t = "This one comes down to who's hot, so start your best every night."
     return {"k": "week", "b": b, "t": t}
 
 
-def _look(site_data):
+def _done(site_data, now_ms):
+    """True once every lineup day of this week is locked: a pickup can't play for you again until next week."""
+    c = site_data.get("clock") or {}
+    try:
+        return bool(c.get("dates")) and now_ms is not None and all(D.day_locked(c, i, now_ms) for i in range(len(c["dates"])))
+    except Exception:
+        return False
+
+
+def _look(site_data, now_ms=None):
     plan = {(x.get("add") or {}).get("id") for x in (site_data.get("gameplan") or {}).get("moves") or []}
     sk = [p for p in site_data.get("fas") or [] if p.get("grp") in ("F", "D") and p.get("inj") not in BAD]
     best = sorted((p.get("out") or 0 for p in sk), reverse=True)
@@ -67,7 +104,14 @@ def _look(site_data):
     role = R.phrase(p.get("ev"), int(p.get("ppu") or 0))
     own = p.get("own")
     t = (f"On {p['tm']}'s {role}, and his ice time is up {p['tr']:.1f} minutes a game over his last 5."
-         + (f" {round(own)}% rostered." if own is not None else "") + " Your call.")
+         + (f" {round(own)}% rostered." if own is not None else ""))
+    out, nx = _out(site_data)
+    if out or _done(site_data, now_ms):
+        nx = nx or _out_day(site_data)
+        t += (f" You're out of moves, so he's one to remember {('for ' + nx) if nx else 'next week'}." if out
+              else f" Every lineup this week is locked, so he's one to remember {('for ' + nx) if nx else 'next week'}.")
+    else:
+        t += " Your call."
     return {"k": "look", "b": f"Worth a look: {p['n']}", "t": t, "id": p["id"],
             "s": f"Worth a look: {_last(p['n'])}, ice time up {p['tr']:.1f} min on the {role.split(' and ')[0]}."}
 
@@ -125,7 +169,7 @@ def brief(site_data, now_ms):
     """{"items": [...], "at": build time} or None when there's nothing worth saying. Each piece is an extra: one that
     fails is left out, never the whole brief."""
     items = []
-    for fn in (lambda: _week(site_data), lambda: _look(site_data), lambda: _news(site_data, now_ms)):
+    for fn in (lambda: _week(site_data), lambda: _look(site_data, now_ms), lambda: _news(site_data, now_ms)):
         try:
             x = fn()
         except Exception as e:

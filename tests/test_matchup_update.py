@@ -107,11 +107,26 @@ class MatchupUpdate(unittest.TestCase):
 
     def test_ease_off_when_safely_ahead_late(self):
         now, s = site(p=0.93, days_left=3)
-        self.assertEqual(self.morning(now, s)["body"].split("\n")[0], "Nothing to do, you're safely ahead")
+        self.assertEqual(self.morning(now, s)["body"].split("\n")[0], "Nothing to do. You're safely ahead")
         now, s = site(p=0.93, days_left=3, moves=[mv(ahead="You're 93% to win already, so this one is optional.")])
         self.assertIn("(+2.1), optional", self.morning(now, s)["body"])
-        now, s = site(p=0.93, days_left=5)                   # early in the week 93% isn't safe, and nothing to say
-        self.assertEqual(self.morning(now, s)["body"], "Won last night 35.0\u201312.0 \u00b7 Thompson 15.0")
+        now, s = site(p=0.93, days_left=5)                   # early in the week 93% isn't safe
+        self.assertEqual(self.morning(now, s)["body"].split("\n")[0], "Nothing today. No pickup beats your lineup")
+
+    def test_quiet_day_reads_the_moment(self):
+        # user, 2026-12-18: used his last move and the app still talked like nothing happened. The push reads it.
+        now, s = site()
+        s["gameplan"].update(moves_left=0, limit=7)
+        body = self.morning(now, s)["body"]
+        self.assertIn("All 7 moves in. It's down to who plays", body)
+        self.assertNotIn("0 moves left", body)
+        now, s = site()
+        s["gameplan"].update(moves_left=1, limit=7)
+        body = self.morning(now, s)["body"]
+        self.assertIn("Nothing today. Saving your last move", body)
+        now, s = site(moves=[mv()])
+        s["gameplan"].update(moves_left=1, limit=7)
+        self.assertIn("Last move: add Kartye for Nazar by 7 PM", self.morning(now, s)["body"])
 
     def test_trailing_and_monday(self):
         now, s = site(me=80.0, them=95.5, p=0.31)

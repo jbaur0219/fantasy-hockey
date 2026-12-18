@@ -221,7 +221,7 @@ class Alerts(unittest.TestCase):
         with mock.patch.object(D, "day_locked", return_value=False):
             morning, reminder = B.notify_texts({"clock": clock, "gameplan": {"moves": []}}, now)
         self.assertIsNone(reminder)
-        self.assertIn("No move to make today.", morning["body"])
+        self.assertIn("Nothing to do today.", morning["body"])
         self.assertEqual(morning["badge"], 0)                    # nothing today clears the icon count
 
 
