@@ -2958,10 +2958,13 @@ var ST_KEY='<div class="sx-key"><span><i class="eg-k ez"></i>Easy opponent</span
 /* Streams once every lineup of the week is locked (Jack, 2026-12-18: "not sure how i feel about entirely locking
    sections. like people still may want to look at them"): a short Ryft note, then the free agents heating up, so the tab
    stays something to browse for next week instead of an empty screen. */
+/* free agents Ryft may put in front of you: never one you just dropped unless something truly changed (recentdrops.py
+   sets drp; user, 2026-12-18: "I just dropped [Simashev] based on the move it told me to make") */
+function faPitch(){return (D.fas||[]).filter(function(p){return !p.drp;});}
 function stLocked(){
   var R=ryNow(),h=rnHtml({k:'hold',t:R.over?'That\u2019s the week':'Pickups count from next week',
     s:'Every lineup this week is locked, so nobody here can play for you until '+(mvReset()||'next week')+'. Here\u2019s who\u2019s heating up to keep an eye on.'},'rn-sm');
-  var L=(D.fas||[]).filter(function(p){return (p.grp==='F'||p.grp==='D')&&!isInj(p)&&p.rec!=null&&(p.rgp||0)>=3&&p.ppg!=null;})
+  var L=faPitch().filter(function(p){return (p.grp==='F'||p.grp==='D')&&!isInj(p)&&p.rec!=null&&(p.rgp||0)>=3&&p.ppg!=null;})
     .sort(function(a,b){return b.rec-a.rec;});
   var hot=L.filter(function(p){return p.rec>p.ppg;});L=(hot.length>=5?hot:L).slice(0,10);
   if(!L.length)return h;
@@ -3870,7 +3873,7 @@ function lvTonight(fi,si,S,isToday){
 }
 /* Scout: free agents scoring more lately than over the season, with the numbers (last 15 days vs season, role, games) */
 function lvHot(){
-  var L=(D.fas||[]).filter(function(p){return p.grp!=='G'&&!isInj(p)&&p.rec!=null&&(p.rgp||0)>=3&&p.ppg!=null&&p.rec>p.ppg;})
+  var L=faPitch().filter(function(p){return p.grp!=='G'&&!isInj(p)&&p.rec!=null&&(p.rgp||0)>=3&&p.ppg!=null&&p.rec>p.ppg;})
     .sort(function(a,b){return b.rec-a.rec;}).slice(0,3);
   if(!L.length)return '';
   var h='<div class="sec"><div class="sec-h"><span>Free agents heating up</span><span class="sec-r">Pts a game</span></div><div class="grp">';
@@ -5628,7 +5631,7 @@ function akQ(id){var o=akQs().filter(function(x){return x.id===id;})[0];return o
 function akAdd(){
   var P=akPlan(),sc=akSc(),C=D.clock||{};
   if(sc){
-    var L=(D.fas||[]).filter(function(p){return p.grp!=='G'&&!isInj(p)&&(p.gl||0)>0&&p.rec!=null&&(p.rgp||0)>=3;})
+    var L=faPitch().filter(function(p){return p.grp!=='G'&&!isInj(p)&&(p.gl||0)>0&&p.rec!=null&&(p.rgp||0)>=3;})
       .sort(function(a,b){return b.rec-a.rec;}).slice(0,4);
     var R=ryNow();
     return {cls:'fact',note:'<b>Free agents with games left this week</b>, by points a game over the last 15 days in your league\u2019s scoring.',
@@ -5693,7 +5696,7 @@ function akWeek(){
     why:why.slice(0,3),risk:risk,strip:strip,acts:acts,fu:R.ml===0?['goalie','hot']:['add','goalie']};
 }
 function akHot(){
-  var sc=akSc(),L=(D.fas||[]).filter(function(p){return p.grp!=='G'&&!isInj(p)&&p.rec!=null&&(p.rgp||0)>=3&&p.ppg!=null&&p.rec>p.ppg;})
+  var sc=akSc(),L=faPitch().filter(function(p){return p.grp!=='G'&&!isInj(p)&&p.rec!=null&&(p.rgp||0)>=3&&p.ppg!=null&&p.rec>p.ppg;})
     .sort(function(a,b){return b.rec-a.rec;}).slice(0,4);
   if(!L.length)return {v:sc?'':'Nobody yet',cls:sc?'fact':'even',note:'No free agent is scoring clearly above his season pace right now.',fu:['add']};
   var look=((D.brief&&D.brief.items)||[]).filter(function(x){return x.k==='look'&&x.id;})[0],lp=look&&ALL[look.id];
@@ -5702,7 +5705,7 @@ function akHot(){
     return [akPl(p),s.join(' \u00b7 '),f(p.rec,1)+'<small>'+f(p.ppg,1)+'</small>'];});
   var o={cls:sc?'fact':'good',rh:['Last 15 days','Pts/gm \u00b7 season'],rows:rows,fu:sc?['add','luck']:['add','luck']};
   if(sc){o.note='<b>Free agents scoring above their season pace</b>, last 15 days in your league\u2019s scoring.';return o;}
-  if(lp){o.v='Worth a look: '+lastName(lp.n);o.note=esc(look.t);}
+  if(lp){o.v=(/another/.test(look.b)?'Worth another look: ':'Worth a look: ')+lastName(lp.n);o.note=esc(look.t+(look.d?' '+look.d:''));}
   else{o.v=lastName(L[0].n)+' is hottest';o.note='Free agents scoring above their season pace. Hot runs cool off, so role and ice time matter more than the last week.';}
   return o;
 }
@@ -5961,9 +5964,15 @@ function bfHtml(){
   var at=D.brief.at?'As of '+etTime(D.brief.at):'';
   var h='<div class="sec bf"><div class="rr bf-c"><div class="rr-h"><span class="rr-ic">'+RR_IC+'</span><span>Your brief</span></div>';
   I.forEach(function(x,i){
-    var b=esc(x.b);
-    if(x.id&&ALL[x.id])b=b.replace(esc(ALL[x.id].n),'<a class="pl" data-noav="1" data-id="'+x.id+'">'+esc(ALL[x.id].n)+'</a>');
-    h+='<div class="rr-l bf-l"><span class="bf-n bf-'+esc(x.k)+'">'+(i+1)+'</span><div><b>'+b+'</b>'+(x.t?'<span>'+esc(x.t)+'</span>':'')+'</div></div>';});
+    var b=esc(x.b),pc='';
+    /* the whole item opens its story; his card is a link inside the story, so a tap never does two different things */
+    if(x.id&&ALL[x.id]){if(x.d)pc='<a class="pl bf-pc" data-noav="1" data-id="'+x.id+'">'+esc(lastName(ALL[x.id].n))+'\u2019s card \u203a</a>';
+      else b=b.replace(esc(ALL[x.id].n),'<a class="pl" data-noav="1" data-id="'+x.id+'">'+esc(ALL[x.id].n)+'</a>');}
+    /* brief means brief (user, 2026-12-18: "This explanation is long and this 'brief' isn't so brief"): a headline and
+       one short line; the rest of the story (x.d) opens in place when you tap the item */
+    var dx=x.d?' data-bfx="1" role="button" tabindex="0" aria-expanded="false"':'';
+    h+='<div class="rr-l bf-l'+(x.d?' bf-x':'')+'"'+dx+'><span class="bf-n bf-'+esc(x.k)+'">'+(i+1)+'</span><div class="bf-m"><b>'+b+'</b>'+(x.t?'<span>'+esc(x.t)+'</span>':'')
+      +(x.d?'<div class="bf-d"><div><span>'+esc(x.d)+pc+'</span></div></div>':'')+'</div>'+(x.d?'<span class="rchev bf-cv" aria-hidden="true">'+SF.chev+'</span>':'')+'</div>';});
   /* the foot is one row, like the rows above it (user, 2026-12-18: a lone "Got it" left "lotta dead space"): when it was
      written on the left, Got it on the right */
   h+='<div class="bf-ft"><span class="bf-at">'+esc(at)+'</span><button type="button" class="bf-ok" data-bfok="1">'
@@ -5986,7 +5995,11 @@ function bfFold(sec){
 function bfReopen(){BF.open=true;if(bfSeen())bfMark();if(UI.view==='today')uiToday();var s=document.querySelector('.bf');if(s){s.animate([{opacity:0,transform:'translateY(-8px)'},{opacity:1,transform:'none'}],{duration:320,easing:'cubic-bezier(.32,.72,0,1)'});}}
 document.addEventListener('click',function(e){var t=e.target;if(!t||!t.closest)return;
   var b=t.closest('[data-bfok]');if(b){bfDismiss(b);return;}
+  var x=t.closest('[data-bfx]');if(x&&!t.closest('a.pl')){bfToggle(x);return;}
   if(t.closest('[data-bfre]'))bfReopen();});
+document.addEventListener('keydown',function(e){var x=e.target&&e.target.closest&&e.target.closest('[data-bfx]');
+  if(x&&(e.key==='Enter'||e.key===' ')){e.preventDefault();bfToggle(x);}});
+function bfToggle(x){var o=!x.classList.contains('open');x.classList.toggle('open',o);x.setAttribute('aria-expanded',o?'true':'false');}
 function pzRivalHtml(){
   var t=pzRivalTeam(),me=apMe();if(!t)return '';
   var S=D.sb,gi=-1;if(S&&S.games)S.games.forEach(function(g,i){if(gi<0&&(g.a===t.id||g.b===t.id))gi=i;});
@@ -7375,7 +7388,7 @@ function cmpDefault(a){
   var mv=cmpPlanMoves(),m;
   if(cmpMine(a)){
     m=mv.filter(function(x){return x.drop.id===a.id;})[0];if(m&&ALL[m.add.id])return ALL[m.add.id];
-    var fa=(D.fas||[]).filter(function(x){return x.grp===a.grp&&!isInj(x)&&x.id!==a.id;}).sort(function(x,y){return cmpWeek(y)-cmpWeek(x)||y.out-x.out;});
+    var fa=faPitch().filter(function(x){return x.grp===a.grp&&!isInj(x)&&x.id!==a.id;}).sort(function(x,y){return cmpWeek(y)-cmpWeek(x)||y.out-x.out;});
     return fa[0]||null;
   }
   m=mv.filter(function(x){return x.add.id===a.id;})[0];if(m&&ALL[m.drop.id])return ALL[m.drop.id];

@@ -697,7 +697,8 @@ def promo_state(site_data):
         ev, ppu = p.get("ev"), int(p.get("ppu") or 0)
         fa[str(p["id"])] = {"n": p["n"], "tm": p.get("tm"), "pos": p.get("pos"), "top": promo_top(p["grp"], ev, ppu),
                             "role": R.phrase(ev, ppu), "tier": R.TIER.get(ev), "pp": ppu, "out": p.get("out") or 0, "ok": (p.get("out") or 0) >= bar,
-                            "own": p.get("own"), "g7": p.get("g7") or 0, "plan": p["id"] in plan}
+                            "own": p.get("own"), "g7": p.get("g7") or 0, "plan": p["id"] in plan,
+                            "drp": bool(p.get("drp"))}   # you just dropped him, nothing changed: no alert
     return {"fa": fa}
 
 
@@ -972,6 +973,14 @@ def _main():
             print(f"  drop stories skipped ({type(e).__name__}: {e})")
     except Exception as e:                                  # the game log is an extra: never fail the build over it
         print(f"  game logs skipped ({type(e).__name__}: {e})")
+    try:                                                # players you just dropped are never pitched back (recentdrops.py)
+        import recentdrops as RD
+        _rd = RD.update(site_data, data.get("pending"), cfg["team"], now_ms, logs=(gamelog or {}).get("p"))
+        if _rd:
+            print("  recent drops: " + ", ".join(f"{d.get('n') or k}{' (Ryft)' if d.get('ryft') else ''}"
+                                                   for k, d in _rd.items()))
+    except Exception as e:
+        print(f"  recent drops skipped ({type(e).__name__}: {e})")
     real_mine, plan_mine = site_data["mine"], None
     try:                                                # today locked: plan from tomorrow's ESPN roster (nextroster.py)
         if NR.locked_today(data, now_ms):

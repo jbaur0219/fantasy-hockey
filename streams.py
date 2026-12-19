@@ -417,6 +417,8 @@ def drop_rule(p, gl, ref):
 def add_ok(p):
     if p["inj"] in A.BAD_INJURY:
         return False
+    if p.get("drp"):
+        return False                                       # you just dropped him and nothing changed (recentdrops.py)
     if p["grp"] == "G":
         return (p.get("sp") or 0) >= 0.3
     if not R.STATE["teams"]:

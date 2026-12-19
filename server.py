@@ -838,7 +838,7 @@ def promo_alert(pr, seen, team=None, quiet=False):
     fa = pr["fa"]
     if isinstance(base, dict) and seen.get("promo_day") != today and alert_prefs(team)["promo"]:
         up = [(pid, x) for pid, x in fa.items() if x.get("top") and pid in base and not base[pid][0]
-              and x.get("ok") and not x.get("plan") and pid not in sent]
+              and x.get("ok") and not x.get("plan") and not x.get("drp") and pid not in sent]
         if up:
             pid, x = max(up, key=lambda kv: kv[1].get("out") or 0)
             facts = [f"Free agent ({x['tm']} {x['pos']})"]     # two short lines (user, 2026-12-18: "hard to look at")
