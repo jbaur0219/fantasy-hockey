@@ -3859,8 +3859,17 @@ function lvTonight(fi,si,S,isToday){
   if(si>=0&&S){
     var L=rdLineup(),tot=L.F+L.D+L.UTIL+L.G,act=(D.mine||[]).filter(rdAct(si,S)),on=act.filter(function(p){return rdPlays(p,si,S);});
     h+='<button type="button" class="row" data-go="roster/team"><span class="ric gy">'+SF.roster+'</span><div class="row-m"><div class="row-t">'+on.length+' of '+tot+' spots have a game</div><div class="row-s">Your '+pfN()+' lineup as it stands</div></div><span class="rchev">'+SF.chev+'</span></button>';
-    var off=act.filter(function(p){return p.grp!=='G'&&!rdPlays(p,si,S);});
-    if(off.length)h+='<div class="row"><span class="ric wn">'+SF.clock+'</span><div class="row-m"><div class="row-t">No game: '+off.slice(0,4).map(function(p){return '<a class="pl" data-noav="1" data-id="'+p.id+'">'+esc(lastName(p.n))+'</a>';}).join(', ')+(off.length>4?' and '+(off.length-4)+' more':'')+'</div><div class="row-s">In your lineup with no game '+(isToday?'tonight':'that day')+'</div></div></div>';
+    /* a starter with no game only matters when a bench skater with a game could take his spot (user, 2026-12-19: "Does
+       this even matter if they aren't taking up someone else's spot??"). The same swaps Coach's To do lists (rdFixes),
+       told as facts: who sits idle, and who on the bench plays. */
+    var fx=rdFixes(si,S).filter(function(x){return x.a&&x.why==='no game';});
+    if(fx.length){
+      var nm=function(p){return '<a class="pl" data-noav="1" data-id="'+p.id+'">'+esc(lastName(p.n))+'</a>';},
+          off=fx.map(function(x){return x.a;}),by=fx.map(function(x){return x.b;}),wn=isToday?'tonight':'that day',
+          bs=by.length===1?nm(by[0])+', on your bench, plays '+wn
+            :(by.length===2?nm(by[0])+' and '+nm(by[1])+',':nm(by[0])+', '+nm(by[1])+' and '+(by.length-2)+' more')+' on your bench'+(by.length===2?',':'')+' play '+wn;
+      h+='<div class="row"><span class="ric wn">'+SF.clock+'</span><div class="row-m"><div class="row-t">No game: '+off.slice(0,3).map(nm).join(', ')+(off.length>3?' and '+(off.length-3)+' more':'')+'</div><div class="row-s">'+bs+'</div></div></div>';
+    }
   }
   (D.alerts||[]).filter(function(a){return /injur|\bout\b|day-to-day/i.test(a.t);}).forEach(function(a){
     h+='<div class="row"><span class="ric '+(a.k==='bad'?'bd':'wn')+'">'+SF.warn+'</span><div class="row-m"><div class="row-s" style="color:var(--label)">'+esc(a.t)+'</div></div></div>';});
