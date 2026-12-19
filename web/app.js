@@ -3789,8 +3789,8 @@ function glCount(root){
   $$('[data-cu]',root).forEach(function(el){
     var v=parseFloat(el.getAttribute('data-cu')),dec=+(el.getAttribute('data-dec')||0),suf=el.getAttribute('data-suf')||'';
     if(RM||isNaN(v)){el.textContent=v.toFixed(dec)+suf;return;}
-    var t0=null,dur=900;
-    function step(ts){if(el._cuStop)return;if(!t0)t0=ts;var k=Math.min(1,(ts-t0)/dur),e=1-Math.pow(1-k,4);el.textContent=(v*e).toFixed(dec)+suf;if(k<1)requestAnimationFrame(step);}
+    var t0=null,dur=RL_DUR+40;   /* same feel as the roll-ins (RL_DUR, rlSet) */
+    function step(ts){if(el._cuStop)return;if(!t0)t0=ts;var k=Math.min(1,(ts-t0)/dur),e=1-Math.pow(1-k,5);el.textContent=(v*e).toFixed(dec)+suf;if(k<1)requestAnimationFrame(step);}
     requestAnimationFrame(step);
   });
 }
@@ -3907,8 +3907,17 @@ function lvTonight(fi,si,S,isToday){
   if(si>=0&&S){
     var L=rdLineup(),tot=L.F+L.D+L.UTIL+L.G,act=(D.mine||[]).filter(rdAct(si,S)),on=act.filter(function(p){return rdPlays(p,si,S);});
     h+='<button type="button" class="row" data-go="roster/team"><span class="ric gy">'+SF.roster+'</span><div class="row-m"><div class="row-t">'+on.length+' of '+tot+' spots have a game</div><div class="row-s">Your '+pfN()+' lineup as it stands</div></div><span class="rchev">'+SF.chev+'</span></button>';
-    var off=act.filter(function(p){return p.grp!=='G'&&!rdPlays(p,si,S);});
-    if(off.length)h+='<div class="row"><span class="ric wn">'+SF.clock+'</span><div class="row-m"><div class="row-t">No game: '+off.slice(0,4).map(function(p){return '<a class="pl" data-noav="1" data-id="'+p.id+'">'+esc(lastName(p.n))+'</a>';}).join(', ')+(off.length>4?' and '+(off.length-4)+' more':'')+'</div><div class="row-s">In your lineup with no game '+(isToday?'tonight':'that day')+'</div></div></div>';
+    /* a starter with no game only matters when a bench skater with a game could take his spot (user, 2026-12-19: "Does
+       this even matter if they aren't taking up someone else's spot??"). The same swaps Coach's To do lists (rdFixes),
+       told as facts: who sits idle, and who on the bench plays. */
+    var fx=rdFixes(si,S).filter(function(x){return x.a&&x.why==='no game';});
+    if(fx.length){
+      var nm=function(p){return '<a class="pl" data-noav="1" data-id="'+p.id+'">'+esc(lastName(p.n))+'</a>';},
+          off=fx.map(function(x){return x.a;}),by=fx.map(function(x){return x.b;}),wn=isToday?'tonight':'that day',
+          bs=by.length===1?nm(by[0])+', on your bench, plays '+wn
+            :(by.length===2?nm(by[0])+' and '+nm(by[1])+',':nm(by[0])+', '+nm(by[1])+' and '+(by.length-2)+' more')+' on your bench'+(by.length===2?',':'')+' play '+wn;
+      h+='<div class="row"><span class="ric wn">'+SF.clock+'</span><div class="row-m"><div class="row-t">No game: '+off.slice(0,3).map(nm).join(', ')+(off.length>3?' and '+(off.length-3)+' more':'')+'</div><div class="row-s">'+bs+'</div></div></div>';
+    }
   }
   (D.alerts||[]).filter(function(a){return /injur|\bout\b|day-to-day/i.test(a.t);}).forEach(function(a){
     h+='<div class="row"><span class="ric '+(a.k==='bad'?'bd':'wn')+'">'+SF.warn+'</span><div class="row-m"><div class="row-s" style="color:var(--label)">'+esc(a.t)+'</div></div></div>';});
@@ -7377,14 +7386,16 @@ function dsRank(ab){var m=D.dga&&D.dga[ab];return m?m[0]:null;}
 function dsTone(ab,tag){var k=dsRank(ab);if(k!=null)return k<=10?'hd':(k>=23?'ez':'');return tag==='weak'?'ez':(tag==='strong'?'hd':'');}
 function dsMmss(m){return glToi(Math.round(Math.abs(m)*60));}
 function dsAvg(a,fn){return a.length?a.reduce(function(s,r){return s+fn(r);},0)/a.length:null;}
-/* one chart, three things a diehard tracks game to game: ice time, shots and fantasy points (goalies: points and save %),
-   last 15 games, his season average dashed behind it. The pills switch it in place (UI.dsm). */
+/* one chart, last 15 games, his season average dashed behind it. Fantasy points come first and open by default (Jack,
+   2026-12-19); ice time and shots are the leading signs behind them. Goalies: points, saves (what a start scores on) and
+   save %. The pills switch it in place (UI.dsm). */
 var DS_M={toi:['Ice time',function(r){return r[9]>0?r[9]/60:null;},function(p){return p.toi;},function(v){return dsMmss(v);}],
   sog:['Shots',function(r){return r[6];},function(p){return p.gp?p.sog/p.gp:null;},function(v){return f(v,1);}],
   pts:['Fantasy pts',function(r){return r[3];},function(p){return p.ppg;},function(v){return f(v,1);}],
+  svs:['Saves',function(r){return r[7]?r[6]:null;},function(p){return p.gp&&p.svp&&p.svp<1?(p.ga/p.gp)*p.svp/(1-p.svp):null;},function(v){return f(v,1);}],   /* season saves a game from GA and save % (SV = GA x sv%/(1 - sv%)) */
   sv:['Save %',function(r){return r[7]?r[6]/r[7]:null;},function(p){return p.svp;},function(v){return svTxt(v);}]};
 function dsChart(p,rows){
-  var ks=p.grp==='G'?['pts','sv']:['toi','sog','pts'],m=ks.indexOf(UI.dsm)>=0?UI.dsm:ks[0],M=DS_M[m];
+  var ks=p.grp==='G'?['pts','svs','sv']:['pts','toi','sog'],m=ks.indexOf(UI.dsm)>=0?UI.dsm:ks[0],M=DS_M[m];
   var r=rows.filter(function(x){return M[1](x)!=null;}).slice(0,15).reverse();if(r.length<3)return '';
   var v=r.map(M[1]),avg=function(a){return dsAvg(a,function(x){return x;});},sea=M[2](p);if(sea==null)sea=avg(v);
   var l5=avg(v.slice(-5)),d=l5-sea,span=Math.max.apply(null,v.concat([sea]))-Math.min.apply(null,v.concat([sea]));
@@ -7533,12 +7544,12 @@ function dsMount(el,anim){
   }
   if(!anim||RM||!el.animate)return;
   var sv=el.querySelector('.ds-ch svg');
-  if(sv)sv.animate([{clipPath:'inset(0 100% 0 0)'},{clipPath:'inset(0 0 0 0)'}],{duration:700,easing:'cubic-bezier(.3,.7,.2,1)'});
-  var d=el.querySelector('.ds-ch .ds-dot');if(d)d.animate([{opacity:0,transform:'scale(.4)'},{opacity:1,transform:'none'}],{duration:260,delay:620,easing:'ease-out',fill:'backwards'});
+  if(sv)sv.animate([{clipPath:'inset(0 100% 0 0)'},{clipPath:'inset(0 0 0 0)'}],{duration:560,easing:'cubic-bezier(.3,.7,.2,1)'});
+  var d=el.querySelector('.ds-ch .ds-dot');if(d)d.animate([{opacity:0,transform:'scale(.4)'},{opacity:1,transform:'none'}],{duration:220,delay:480,easing:'ease-out',fill:'backwards'});
   [].forEach.call(el.querySelectorAll(anim==='chart'?'.ds-big':'.ds-big,.ds-rkv,.ds-t .pc-tv'),function(n){
     var t=n.getAttribute('data-t')||n.textContent;if(!/\d/.test(t))return;n.textContent=t.replace(/\d/g,'0');rlSet(n,t);});
   if(anim!=='chart')[].forEach.call(el.querySelectorAll('.ds-rkb i,.ds-rkp'),function(n){
-    n.animate(n.tagName==='I'?[{width:'0%'},{width:n.style.getPropertyValue('--p')}]:[{left:'0%'},{left:n.style.getPropertyValue('--p')}],{duration:800,easing:'cubic-bezier(.3,.7,.2,1)'});});
+    n.animate(n.tagName==='I'?[{width:'0%'},{width:n.style.getPropertyValue('--p')}]:[{left:'0%'},{left:n.style.getPropertyValue('--p')}],{duration:RL_MAX,easing:RL_EASE});});   /* lands with its number */
 }
 function dsLoad(el){
   if(!el)return;var id=el.getAttribute('data-id'),p=ALL[id];if(!p)return;
@@ -8831,6 +8842,7 @@ function uiMorph(el,html){
    between slides up (down for a correction) inside a softly masked window, one transform per digit, all digits together.
    Digits that stay put don't move. When the roll ends the number goes back to plain text. Reduced motion, a hidden page or
    a first value just set it. Used by every live team score: Today's scoreboard, the matchup sheet and League > Matchups. */
+var RL_DUR=380,RL_MAX=460,RL_EASE='cubic-bezier(.16,1,.3,1)';   /* every number roll-in and count-up in the app uses this timing */
 var RL_DIG='0123456789',RL_BL=' ';      /* a figure space: the empty place a new leading digit rolls in from */
 function rlPad(s,n){while(s.length<n)s=RL_BL+s;return s;}
 function rlSet(el,txt){
@@ -8853,10 +8865,13 @@ function rlSet(el,txt){
     h+='<span class="rl-c rl-m"><span class="rl-s">'+seq.map(function(x){return '<span>'+esc(x)+'</span>';}).join('')+'</span></span>';
   }
   el.innerHTML=h;
-  var dur=Math.min(1200,680+long*60),k=0;
+  /* quick and crisp (Jack, 2026-12-19: the roll "takes a while" and the number "compresses" when it settles): about 400 ms
+     with a strong ease-out, a touch longer only for a long run of digits. The host is set in tabular figures with no
+     kerning (.rl-n in app.css), so every digit column is the same width during the roll and after it: nothing shifts. */
+  var dur=Math.min(RL_MAX,RL_DUR+long*8),k=0;
   [].forEach.call(el.querySelectorAll('.rl-s'),function(s){
     var len=runs[k++],end='translate3d(0,'+(-(len-1)/len*100)+'%,0)',beg='translate3d(0,0,0)';
-    s.animate(up?[{transform:beg},{transform:end}]:[{transform:end},{transform:beg}],{duration:dur,easing:'cubic-bezier(.3,.7,.2,1)',fill:'forwards'});
+    s.animate(up?[{transform:beg},{transform:end}]:[{transform:end},{transform:beg}],{duration:dur,easing:RL_EASE,fill:'forwards'});
   });
   el._rlT=setTimeout(function(){if(el._rl===txt)el.textContent=txt;},dur+40);
 }
@@ -9758,7 +9773,8 @@ var RKS={
      lk:['Shooting luck','GAx','Goals above expected, from where he shoots',function(p){return p.gx;},function(v){return sgn(v,1);}]},
   G:{pts:['Points','Pts/st','Fantasy points a start this season',function(p){return p.gp?p.ppg:null;},function(v){return f(v,2);}],
      l15:['Last 15 days','L15','Fantasy points a start, last 15 days',function(p){return (p.rgp||0)>=2?p.rec:null;},function(v){return f(v,2);}],
-     sv:['Save %','SV%','Saves per shot faced',function(p){return p.svp;},function(v){return svTxt(v);}],
+     svs:['Saves',function(r){return r[7]?r[6]:null;},function(p){return p.gp&&p.svp&&p.svp<1?(p.ga/p.gp)*p.svp/(1-p.svp):null;},function(v){return f(v,1);}],   /* season saves a game from GA and save % (SV = GA x sv%/(1 - sv%)) */
+  sv:['Save %','SV%','Saves per shot faced',function(p){return p.svp;},function(v){return svTxt(v);}],
      gsax:['Saved vs expected','GSAx','Goals saved above what his shots faced suggest',function(p){return p.gsax;},function(v){return sgn(v,1);}],
      qs:['Quality starts','QS%','Share of starts that kept his team in it',function(p){return p.qs;},function(v){return f(v*100,0)+'%';}],
      sp:['Start share','Starts','Share of his team’s starts he’s expected to get',function(p){return p.sp;},function(v){return Math.round(v*100)+'%';}]}};
