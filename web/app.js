@@ -7531,36 +7531,184 @@ function dsRank(ab){var m=D.dga&&D.dga[ab];return m?m[0]:null;}
 function dsTone(ab,tag){var k=dsRank(ab);if(k!=null)return k<=10?'hd':(k>=23?'ez':'');return tag==='weak'?'ez':(tag==='strong'?'hd':'');}
 function dsMmss(m){return glToi(Math.round(Math.abs(m)*60));}
 function dsAvg(a,fn){return a.length?a.reduce(function(s,r){return s+fn(r);},0)/a.length:null;}
-/* one chart, last 15 games, his season average dashed behind it. Fantasy points come first and open by default (Jack,
-   2026-12-19); ice time and shots are the leading signs behind them. Goalies: points, saves (what a start scores on) and
-   save %. The pills switch it in place (UI.dsm). */
-var DS_M={toi:['Ice time',function(r){return r[9]>0?r[9]/60:null;},function(p){return p.toi;},function(v){return dsMmss(v);}],
-  sog:['Shots',function(r){return r[6];},function(p){return p.gp?p.sog/p.gp:null;},function(v){return f(v,1);}],
-  pts:['Fantasy pts',function(r){return r[3];},function(p){return p.ppg;},function(v){return f(v,1);}],
-  svs:['Saves',function(r){return r[7]?r[6]:null;},function(p){return p.gp&&p.svp&&p.svp<1?(p.ga/p.gp)*p.svp/(1-p.svp):null;},function(v){return f(v,1);}],   /* season saves a game from GA and save % (SV = GA x sv%/(1 - sv%)) */
-  sv:['Save %',function(r){return r[7]?r[6]/r[7]:null;},function(p){return p.svp;},function(v){return svTxt(v);}]};
-function dsChart(p,rows){
-  var ks=p.grp==='G'?['pts','svs','sv']:['pts','toi','sog'],m=ks.indexOf(UI.dsm)>=0?UI.dsm:ks[0],M=DS_M[m];
-  var r=rows.filter(function(x){return M[1](x)!=null;}).slice(0,15).reverse();if(r.length<3)return '';
-  var v=r.map(M[1]),avg=function(a){return dsAvg(a,function(x){return x;});},sea=M[2](p);if(sea==null)sea=avg(v);
-  var l5=avg(v.slice(-5)),d=l5-sea,span=Math.max.apply(null,v.concat([sea]))-Math.min.apply(null,v.concat([sea]));
-  var pad=Math.max(span*.12,m==='sv'?.01:(m==='toi'?.8:.3)),lo=Math.min.apply(null,v.concat([sea]))-pad,hi=Math.max.apply(null,v.concat([sea]))+pad,W=320,H=88;
-  if(m!=='toi'&&m!=='sv'&&lo>0&&lo<pad*2)lo=0;
-  var X=function(i){return i*W/(v.length-1);},Y=function(y){return H-(y-lo)/(hi-lo)*H;};
-  var pts=v.map(function(y,i){return X(i).toFixed(1)+','+Y(y).toFixed(1);}).join(' '),ly=Y(v[v.length-1]);
-  var mid=Math.floor((r.length-1)/2),dt=function(x){return esc(glFmt(x[0],{month:'short',day:'numeric'}));};
-  var same=m==='toi'?Math.abs(d)<1/60:(m==='sv'?Math.abs(d)<.0005:Math.abs(d)<.05),dv=m==='toi'?dsMmss(d):(m==='sv'?svTxt(Math.abs(d)):f(Math.abs(d),1));
-  var sw='<div class="ds-sw" role="tablist">'+ks.map(function(k){return '<button type="button" role="tab" data-dsm="'+k+'"'+(k===m?' class="on" aria-selected="true"':'')+'>'+DS_M[k][0]+'</button>';}).join('')+'</div>';
-  return '<div class="pc-h">Last '+r.length+' games</div><div class="ds-c">'+sw
-    +'<div class="ds-top"><span class="ds-big" data-t="'+esc(M[3](l5))+'">'+M[3](l5)+'</span><span class="ds-k">last 5 avg</span>'
-    +(same?'<span class="ds-pill">Same as season</span>':'<span class="ds-pill'+(d>0?' up':' dn')+'">'+(d>0?'+':'\u2212')+dv+' vs season</span>')+'</div>'
-    +'<div class="ds-ch" data-v="'+esc(JSON.stringify(v.map(function(y,i){return [M[3](y),glFmt(r[i][0],{month:'short',day:'numeric'})+' '+(r[i][2]?'vs ':'@ ')+r[i][1],+(Y(y)/H*100).toFixed(1)];})))+'">'
-    +'<svg viewBox="0 0 '+W+' '+H+'" preserveAspectRatio="none" aria-hidden="true"><defs><linearGradient id="dsFill" x1="0" y1="0" x2="0" y2="1"><stop offset="0" class="ds-f0"/><stop offset="1" class="ds-f1"/></linearGradient></defs>'
-    +'<polygon class="ds-ar" points="0,'+H+' '+pts+' '+W+','+H+'"/>'
-    +'<line class="ds-avg" x1="0" x2="'+W+'" y1="'+Y(sea).toFixed(1)+'" y2="'+Y(sea).toFixed(1)+'"/>'
-    +'<polyline class="ds-ln" points="'+pts+'"/></svg><i class="ds-cur" hidden></i><i class="ds-dot" style="top:'+(ly/H*100).toFixed(1)+'%"></i></div>'
-    +'<div class="ds-ax"><span>'+dt(r[0])+'</span><span>'+dt(r[mid])+'</span><span>'+dt(r[r.length-1])+'</span></div>'
-    +'<div class="ds-lg"><span><i class="ds-k1"></i>'+DS_M[m][0]+'</span><span><i class="ds-k2"></i>Season '+M[3](sea)+'</span></div></div>';
+/* ---------- Ryft card (user, 2026-12-19: the old "Last 15 games" line "is just the same info as game log"; after eight
+   rounds he picked a collectible card: "make this all as custom as possible I don't want any of this to feel cookie cutter").
+   Six ratings 0-99, each his percentile against every player of his group (forwards, defensemen or goalies with 10+ games)
+   that Ryft has loaded. They're drawn as a faceted ice shard: the solid shard is his last 10 games, the dashed frost line
+   is his season, so a shard that grows past the frost line is heating up. The overall leans on fantasy points (that's what
+   wins weeks); the archetype is named from the shape. Facts only, no pick: fine on Scout. ---------- */
+var RQ={c:{},sel:null};
+function rqNum(v){return v!=null&&!isNaN(v)&&isFinite(v);}
+function rqPg(q,k){return q.gp&&rqNum(q[k])?q[k]/q.gp:null;}
+/* season rate per rating, for any player of the pool; recent rate from his game log rows (null = no game-by-game version) */
+var RQ_SK=[
+  {k:'Scoring',s:function(q){return q.ppg;},r:function(a){return dsAvg(a,function(r){return r[3];});},
+   t:function(v){return f(v,1)+' fantasy pts a game';}},
+  {k:'Shooting',s:function(q){return rqPg(q,'sog');},r:function(a){return dsAvg(a,function(r){return r[6];});},
+   t:function(v){return f(v,1)+' shots a game';}},
+  {k:'Playmaking',s:function(q){return rqPg(q,'a');},r:function(a){return dsAvg(a,function(r){return r[5];});},
+   t:function(v){return f(v,2)+' assists a game';}},
+  {k:'Physical',s:function(q){var h=rqPg(q,'hit'),b=rqPg(q,'blk');return h!=null||b!=null?(h||0)+(b||0):null;},r:function(a){return dsAvg(a,function(r){return (r[7]||0)+(r[8]||0);});},
+   t:function(v){return f(v,1)+' hits + blocks a game';}},
+  {k:'Power play',s:function(q){return rqPg(q,'ppp');},r:function(a){return dsAvg(a,function(r){return r[10]||0;});},
+   t:function(v){return f(v,2)+' power play pts a game';}},
+  {k:'Ice time',s:function(q){return q.toi;},r:function(a){var x=a.filter(function(r){return r[9]>0;});return x.length?dsAvg(x,function(r){return r[9]/60;}):null;},
+   t:function(v){return dsMmss(v)+' a game';}}];
+var RQ_G=[
+  {k:'Scoring',s:function(q){return q.ppg;},r:function(a){return dsAvg(a,function(r){return r[3];});},t:function(v){return f(v,1)+' fantasy pts a start';}},
+  {k:'Save %',s:function(q){return q.svp;},r:function(a){var s=0,t=0;a.forEach(function(r){s+=r[6]||0;t+=r[7]||0;});return t?s/t:null;},t:function(v){return svTxt(v)+' save %';}},
+  {k:'Wins',s:function(q){return rqPg(q,'w');},r:function(a){return dsAvg(a,function(r){return r[4]?1:0;});},t:function(v){return Math.round(v*100)+'% of starts won';}},
+  {k:'Steals',s:function(q){return q.gsax;},r:null,t:function(v){return sgn(v,1)+' goals saved vs expected';}},
+  {k:'Quality',s:function(q){return q.qs;},r:null,t:function(v){return Math.round(v*100)+'% quality starts';}},
+  {k:'Workload',s:function(q){return q.sp!=null?q.sp:null;},r:null,t:function(v){return Math.round(v*100)+'% start chance';}}];
+/* the pool's sorted season values per rating, cached per group until the pool changes size */
+function rqPool(grp){
+  var keys=Object.keys(ALL),c=RQ.c[grp];if(c&&c.n===keys.length)return c;
+  var L=grp==='G'?RQ_G:RQ_SK,pool=[];
+  keys.forEach(function(k){var q=ALL[k];if(q&&q.grp===grp&&(q.gp||0)>=10)pool.push(q);});
+  c={n:keys.length,pool:pool,v:L.map(function(m){return pool.map(m.s).filter(rqNum).sort(function(a,b){return a-b;});})};
+  RQ.c[grp]=c;return c;
+}
+function rqPct(v,xs){
+  if(!rqNum(v)||xs.length<20)return null;
+  var lo=0,hi=xs.length;while(lo<hi){var m=(lo+hi)>>1;if(xs[m]<v)lo=m+1;else hi=m;}var below=lo,eq=0;
+  while(lo+eq<xs.length&&xs[lo+eq]===v)eq++;
+  return Math.max(1,Math.min(99,Math.round((below+eq/2)/xs.length*100)));
+}
+/* overall: fantasy points carry most of it, role and the rest round it out */
+function rqOvr(R,grp){
+  var w=grp==='G'?[.55,.15,.1,.1,.05,.05]:[.6,.1,.1,0,.1,.1],s=0,t=0;
+  R.forEach(function(v,i){if(v!=null&&w[i]){s+=v*w[i];t+=w[i];}});
+  return t?Math.max(1,Math.min(99,Math.round(s/t))):null;
+}
+function rqArch(R,p){
+  var g=function(i){return R[i]==null?0:R[i];},S=g(0);
+  if(p.grp==='G'){var sv=g(1),st=g(3),wn=g(2),wk=g(5);
+    if(R[5]!=null&&wk<35)return 'Backup';if(sv>=80&&st>=70)return 'Brick wall';if(wn>=80)return 'Win machine';if(wk>=80)return 'Workhorse';return 'Steady hand';}
+  var Sh=g(1),Pm=g(2),Ph=g(3),PP=g(4),IT=g(5);
+  if(p.grp==='D'){
+    if(PP>=75&&(Pm>=65||S>=70))return 'Power play QB';
+    if(S>=75&&Sh>=70)return 'Offensive D';
+    if(Ph>=75&&S<55)return 'Shutdown';
+    if(IT>=85)return 'Workhorse';
+    if(S<35)return 'Depth';
+    return 'Two-way';
+  }
+  if(Ph>=75&&S<40)return 'Banger';
+  if(Sh>=75&&Pm>=75)return 'Dual threat';
+  if(Sh>=65&&Sh>=Pm+8)return 'Sniper';
+  if(Pm>=65&&Pm>=Sh+8)return 'Playmaker';
+  if(PP>=80&&IT<55)return 'Power play specialist';
+  if(Ph>=80)return S>=50?'Power forward':'Banger';
+  if(IT>=80)return 'Workhorse';
+  if(S<35)return 'Depth';
+  return 'All-around';
+}
+function rqData(p,rows){
+  var grp=p.grp,L=grp==='G'?RQ_G:RQ_SK,P=rqPool(grp);
+  if(P.pool.length<30||(p.gp||0)<5)return null;
+  var r10=rows.slice(0,10),hasR=r10.length>=5;
+  var sea=L.map(function(m,i){return rqPct(m.s(p),P.v[i]);});
+  if(sea.filter(function(v){return v!=null;}).length<4)return null;
+  /* recent: the game-log version where there is one; ratings with no per-game data stay at the season value */
+  var rv=L.map(function(m){return hasR&&m.r?m.r(r10):null;});
+  var now=L.map(function(m,i){var v=rv[i];return v!=null?rqPct(v,P.v[i]):sea[i];});
+  var idx=[];L.forEach(function(m,i){if(sea[i]!=null)idx.push(i);});
+  var dl=idx.map(function(i){return rv[i]!=null&&now[i]!=null?now[i]-sea[i]:0;});
+  var dS=dl[idx.indexOf(0)]||0,dm=dl.reduce(function(s,x){return s+x;},0)/Math.max(1,dl.filter(function(x,j){return rv[idx[j]]!=null;}).length);
+  var form=!hasR?null:(dS>=8||dm>=5?'up':(dS<=-8||dm<=-5?'dn':'eq'));
+  var big=-1,bv=0;idx.forEach(function(i,j){if(Math.abs(dl[j])>Math.abs(bv)){bv=dl[j];big=i;}});
+  return {L:L,idx:idx,sea:sea,now:now,rv:rv,hasR:hasR,ovr:rqOvr(sea,grp),arch:rqArch(sea,p),form:form,big:Math.abs(bv)>=4?big:-1,n:P.pool.length};
+}
+function rqGrp(p){return {F:'forwards',D:'defensemen',G:'goalies'}[p.grp]||'players';}
+/* the line under the card: the biggest move, or the tapped rating */
+/* the default line answers the question that changes a decision: is the move real? A rise or slide in fantasy points
+   that comes with more (or less) ice time, power play and shots is a role change; one that doesn't is a streak. */
+function rqReal(p,Dd){
+  if(!Dd.hasR||!Dd.form||p.grp==='G')return null;
+  var d=function(i){return Dd.rv[i]!=null&&Dd.now[i]!=null&&Dd.sea[i]!=null?Dd.now[i]-Dd.sea[i]:0;};
+  var sc=d(0),use=[[5,'ice time'],[4,'power play'],[1,'shots']],up=[],dn=[];
+  use.forEach(function(u){var x=d(u[0]);if(x>=5)up.push(u[1]);else if(x<=-5)dn.push(u[1]);});
+  var j=function(a){return a.length>1?a.slice(0,-1).join(', ')+' and '+a[a.length-1]:a[0];};
+  if(Dd.form==='up'||sc>=8){
+    if(up.length>=2)return ['Rising, and it&rsquo;s real','More '+j(up)+' than his season. The bigger role is behind the points.'];
+    if(up.length===1)return ['Rising, partly real','More '+up[0]+', but the rest of his usage hasn&rsquo;t moved. Some of this is a hot streak.'];
+    return ['Rising on a hot streak','Same ice time, power play and shots as his season. The points are running ahead of his role.'];
+  }
+  if(Dd.form==='dn'||sc<=-8){
+    if(dn.length>=2)return ['Falling, and it&rsquo;s real','Less '+j(dn)+' than his season. His role has shrunk, not just his luck.'];
+    if(dn.length===1)return ['Falling, partly real','Less '+dn[0]+', but the rest of his usage is steady. Part of this is a cold streak.'];
+    return ['Falling on a cold streak','Same ice time, power play and shots as his season. The role is intact, so the points usually come back.'];
+  }
+  if(up.length>=2)return ['Steady points, bigger role','More '+j(up)+' lately. The points haven&rsquo;t caught up yet.'];
+  if(dn.length>=2)return ['Steady points, smaller role','Less '+j(dn)+' lately. Worth watching before the points follow.'];
+  return ['Playing like his season','His last 10 games match his season. Tap any rating to see it.'];
+}
+function rqLine(p,D_,i){
+  if(i==null||i<0){var rr=rqReal(p,D_);if(rr)return '<b>'+rr[0]+'</b><span>'+rr[1]+'</span>';if(D_.big>=0)i=D_.big;}
+  var m=i>=0?D_.L[i]:null,sv=m&&m.s(p),rv=m&&D_.rv[i],d=m?D_.now[i]-D_.sea[i]:0;
+  if(i==null||i<0)return D_.hasR?'<b>Nothing moved much lately</b><span>His last 10 games look like his season. Tap any rating to see it.</span>':'<b>Not enough games lately</b><span>The frost line shows once he has 5 recent games. Tap any rating to see it.</span>';
+  var head=m.k+' '+D_.now[i]+(rv!=null&&d?' <i class="'+(d>0?'up':'dn')+'">'+(d>0?'\u25B2':'\u25BC')+Math.abs(d)+'</i>':'');
+  var why=(rv!=null?m.t(rv)+' lately, '+m.t(sv).split(' ')[0]+' on the season':m.t(sv)+' this season')+'. Better than '+D_.now[i]+'% of '+rqGrp(p)+'.';
+  return '<b>'+head+'</b><span>'+why+'</span>';
+}
+var RQ_ARR='<svg viewBox="0 0 20 20" aria-hidden="true"><path d="M5 15 L15 5 M7 5 H15 V13"/></svg>';
+function rqCard(p,rows){
+  var Dd=rqData(p,rows);if(!Dd)return '';
+  var tc=pcTeamCol(p.tm),fm=Dd.form,fl={up:'Rising',eq:'Steady',dn:'Falling'}[fm];
+  var sub=Dd.idx.slice().sort(function(a,b){return (Dd.now[b]||0)-(Dd.now[a]||0);}).slice(0,1).map(function(i){var v=Dd.now[i],w=Dd.L[i].k.toLowerCase();return 'Top '+Math.max(1,100-v)+'% '+w;}).join('')+' among '+rqGrp(p);
+  RQ.d=Dd;RQ.p=p;RQ.sel=null;
+  return '<div class="pc-h">Ryft card</div>'
+    +'<div class="rq"'+(tc?' style="--tc:'+tc[0]+'"':'')+'>'
+    +'<div class="rq-top"><div class="rq-ovr"><b class="rq-on" data-t="'+Dd.ovr+'">'+Dd.ovr+'</b><span>OVR</span></div>'
+    +'<div class="rq-ar"><span class="rq-k">'+esc(p.pos)+' &middot; Archetype</span><b>'+Dd.arch+'</b><span class="rq-s">'+sub+'</span></div>'
+    +(fm?'<div class="rq-fm '+fm+'">'+RQ_ARR+fl+'</div>':'')+'</div>'
+    +'<div class="rq-sh" role="img" aria-label="'+esc(Dd.idx.map(function(i){return Dd.L[i].k+' '+Dd.now[i];}).join(', '))+'"></div>'
+    +'<div class="rq-ft"><span><i class="k1"></i>'+(Dd.hasR?'Last 10 games':'This season')+'</span>'+(Dd.hasR?'<span><i class="k2"></i>Frost line: his season</span>':'')+'<span class="rq-brand">RYFT</span></div>'
+    +'</div><div class="rq-why" aria-live="polite">'+rqLine(p,Dd,-1)+'</div>';
+}
+/* draw the shard at a given blend t between the frost line (season, t=0) and the shard (last 10, t=1) */
+function rqDraw(host,Dd,t,sel){
+  var W=host.clientWidth,H=286,cx=W/2,cy=146,R=Math.min(84,W*.25),ix=Dd.idx,N=ix.length;
+  var P=function(j,v){var a=-Math.PI/2+j*2*Math.PI/N;return [cx+R*v/100*Math.cos(a),cy+R*v/100*Math.sin(a)];};
+  var val=function(j){var i=ix[j],s=Dd.sea[i],n=Dd.now[i];return Math.max(6,s+(n-s)*t);};
+  var q=function(x){return x[0].toFixed(1)+','+x[1].toFixed(1);};
+  var pts=ix.map(function(i,j){return P(j,val(j));}),fac='';
+  ix.forEach(function(i,j){var k=(j+1)%N,a=pts[j],b=pts[k],m=[(a[0]+b[0])/2,(a[1]+b[1])/2];
+    var lt=function(x,y){var g=Math.atan2((x[1]+y[1])/2-cy,(x[0]+y[0])/2-cx);return Math.round(8+(.5+.5*Math.cos(g+2.3))*84);};
+    var on=sel===j||sel===k?' on':'';
+    fac+='<polygon class="rq-f'+(sel===j?' on':'')+'" data-rc="'+j+'" style="fill:color-mix(in srgb,#eaf6ff '+lt(a,m)+'%,#1a3fc4)" points="'+cx+','+cy+' '+q(a)+' '+q(m)+'"/>'
+       +'<polygon class="rq-f'+(sel===k?' on':'')+'" data-rc="'+k+'" style="fill:color-mix(in srgb,#eaf6ff '+Math.max(0,lt(m,b)-14)+'%,#1a3fc4)" points="'+cx+','+cy+' '+q(m)+' '+q(b)+'"/>';});
+  var line=pts.map(q).join(' '),frost=ix.map(function(i,j){return q(P(j,Math.max(6,Dd.sea[i])));}).join(' '),guide=ix.map(function(i,j){return q(P(j,100));}).join(' ');
+  var svg='<svg width="'+W+'" height="'+H+'" aria-hidden="true"><defs><radialGradient id="rqH"><stop offset="0" stop-color="#4aa3ff" stop-opacity=".5"/><stop offset="1" stop-color="#4aa3ff" stop-opacity="0"/></radialGradient>'
+    +'<filter id="rqB" x="-50%" y="-50%" width="200%" height="200%"><feGaussianBlur stdDeviation="8"/></filter></defs>'
+    +'<circle cx="'+cx+'" cy="'+cy+'" r="'+(R*1.2)+'" fill="url(#rqH)"/><polygon class="rq-g" points="'+guide+'"/>'
+    +'<polygon class="rq-glow" points="'+line+'" filter="url(#rqB)"/>'+fac
+    +ix.map(function(i,j){return '<line class="rq-e" x1="'+cx+'" y1="'+cy+'" x2="'+pts[j][0].toFixed(1)+'" y2="'+pts[j][1].toFixed(1)+'"/>';}).join('')
+    +'<polygon class="rq-o" points="'+line+'"/>'+(Dd.hasR?'<polygon class="rq-fr" points="'+frost+'"/>':'')
+    +pts.map(function(x,j){return '<circle class="rq-v'+(sel===j?' on':'')+'" cx="'+x[0].toFixed(1)+'" cy="'+x[1].toFixed(1)+'" r="'+(sel===j?5:2.6)+'"/>';}).join('')+'</svg>';
+  var lab=ix.map(function(i,j){var p=P(j,124),d=Dd.now[i]-Dd.sea[i],al=Math.abs(p[0]-cx)<10?'c':(p[0]<cx?'r':'l');
+    if(al!=='c'){p=P(j,140);var lw=Math.max(Dd.L[i].k.length*8.4,60)+6;      /* side labels sit clear of the corner dot, but never past the card edge */
+      if(al==='r')p[0]=Math.max(p[0],lw);else p[0]=Math.min(p[0],W-lw);}
+    return '<button type="button" class="rq-lb '+al+(sel===j?' on':'')+'" data-rc="'+j+'" style="left:'+p[0].toFixed(1)+'px;top:'+p[1].toFixed(1)+'px"><b><span class="rq-n">'+Dd.now[i]+'</span>'
+      +(Dd.rv[i]!=null&&d?'<i class="'+(d>0?'up':'dn')+'">'+(d>0?'\u25B2':'\u25BC')+Math.abs(d)+'</i>':'')+'</b><span>'+Dd.L[i].k+'</span></button>';}).join('');
+  host.innerHTML=svg+lab;
+}
+/* the shard grows out of the frost line when the card first shows; tap a facet or a rating to light it and read why */
+function rqMount(el,anim){
+  var host=el&&el.querySelector('.rq-sh');if(!host||!RQ.d)return;
+  if(host._m){if(!host.querySelector('svg'))rqDraw(host,RQ.d,1,null);return;}   /* a redraw (uiMorph) emptied it: put it back, no replay */
+  host._m=1;var sel=null;
+  var why=function(){return el.querySelector('.rq-why');};
+  var pick=function(j){var Dd=RQ.d;sel=sel===j?null:j;rqDraw(host,Dd,1,sel);var w=why();if(w)w.innerHTML=rqLine(RQ.p,Dd,sel==null?-1:Dd.idx[sel]);if(typeof hap==='function')hap('sel');};
+  host.addEventListener('click',function(e){var b=e.target.closest&&e.target.closest('[data-rc]');if(b)pick(+b.getAttribute('data-rc'));});
+  var Dd=RQ.d;
+  if(!anim||RM||!Dd.hasR||typeof requestAnimationFrame!=='function'){rqDraw(host,Dd,1,null);return;}
+  rqDraw(host,Dd,0,null);var t0=null,dur=720;
+  var step=function(ts){if(!host.isConnected)return;if(t0==null)t0=ts;var k=Math.min(1,(ts-t0)/dur),e=1-Math.pow(1-k,3);
+    if(sel==null)rqDraw(host,Dd,e,null);if(k<1)requestAnimationFrame(step);};
+  setTimeout(function(){requestAnimationFrame(step);},180);
+  var o=el.querySelector('.rq-on');if(o&&typeof rlSet==='function'){var t=o.getAttribute('data-t');o.textContent=t.replace(/\d/g,'0');rlSet(o,t);}
 }
 function dsRow(k,v,note){return '<div class="pc-r"><div>'+k+(note?'<div class="pc-n">'+note+'</div>':'')+'</div><b>'+v+'</b></div>';}
 function dsTiles(p,rows){
@@ -7571,7 +7719,6 @@ function dsTiles(p,rows){
     if(p.qs!=null)t+=tile2(f(p.qs*100,0)+'%','Quality starts');
     else if(p.sp!=null)t+=tile2(Math.round(p.sp*100)+'%','Start chance');
     if(t)h+='<div class="pc-h">Usage</div><div class="pc-tiles ds-t">'+t+'</div>';
-    h+=dsRanks(p);
     if(p.gsax!=null)h+='<div class="pc-h">Luck</div>'+dsRow('Goals saved vs expected',sgn(p.gsax,1),'Above 0: stopping more than the shots he faced suggest');
     return h;
   }
@@ -7582,7 +7729,6 @@ function dsTiles(p,rows){
   var sg=n>=3?dsAvg(l10,function(r){return r[6];}):null,ss=p.gp?p.sog/p.gp:null;
   if(sg!=null||ss!=null)t+=tile2(f(sg!=null?sg:ss,1),sg!=null?'Shots/gm lately'+(ss!=null?'<br>'+f(ss,1)+' season':''):'Shots a game');
   if(t)h+='<div class="pc-h">Usage</div><div class="pc-tiles ds-t">'+t+'</div>';
-  h+=dsRanks(p);
   var L='';
   if(p.shp!=null){var ex=(p.ixg!=null&&p.sog)?p.ixg/p.sog:null;L+=dsRow('Shooting %',f(p.shp*100,1)+'%',ex!=null?f(ex*100,1)+'% expected from where he shoots':'');}
   if(p.gx!=null)L+=dsRow('Goals vs expected',sgn(p.gx,1),(p.ixg!=null?f(p.ixg,1)+' expected goals, '+(p.g||0)+' scored':''));
@@ -7590,36 +7736,6 @@ function dsTiles(p,rows){
   if(p.xgf!=null)L+=dsRow('On-ice expected goals',f(p.xgf*100,0)+'%','His team&rsquo;s share of the chances while he plays');
   if(L)h+='<div class="pc-h">Luck</div>'+L;
   return h;
-}
-/* Where he ranks: Savant-style percentile bars against every player of his group (forwards, defensemen or goalies with
-   10+ games) that Ryft has loaded: rostered players, free agents and, once Players has loaded it, the whole pool. */
-function dsMin(q){return q.toi&&q.gp?q.toi*q.gp:0;}
-var DS_RK={
-  F:[['Ice time',function(q){return q.toi;},function(v){return dsMmss(v);}],
-     ['PP share',function(q){return q.pps;},function(v){return f(v*100,0)+'%';}],
-     ['Fantasy pts / 60',function(q){var m=dsMin(q);return m?(q.tot!=null?q.tot:(q.ppg||0)*q.gp)/m*60:null;},function(v){return f(v,1);}],
-     ['Shots / 60',function(q){var m=dsMin(q);return m&&q.sog!=null?q.sog/m*60:null;},function(v){return f(v,1);}],
-     ['Hits / 60',function(q){return q.h60;},function(v){return f(v,1);}],
-     ['Blocks / 60',function(q){return q.b60;},function(v){return f(v,1);}]],
-  G:[['Save %',function(q){return q.svp;},function(v){return svTxt(v);}],
-     ['Saved vs exp.',function(q){return q.gsax;},function(v){return sgn(v,1);}],
-     ['GAA',function(q){return q.gaa;},function(v){return f(v,2);},1],
-     ['Quality starts',function(q){return q.qs;},function(v){return f(v*100,0)+'%';}]]};
-function dsRanks(p){
-  var L=DS_RK[p.grp==='G'?'G':'F'],pool=[];
-  Object.keys(ALL).forEach(function(k){var q=ALL[k];if(q&&q.grp===p.grp&&(q.gp||0)>=10)pool.push(q);});
-  if(pool.length<30||(p.gp||0)<5)return '';
-  var h='',n=0;
-  L.forEach(function(m){
-    var v=m[1](p);if(v==null||isNaN(v))return;
-    var xs=pool.map(m[1]).filter(function(x){return x!=null&&!isNaN(x);});if(xs.length<30)return;
-    var below=0,eq=0;xs.forEach(function(x){if(m[3]?x>v:x<v)below++;else if(x===v)eq++;});
-    var pc=Math.max(1,Math.min(99,Math.round((below+eq/2)/xs.length*100)));n=Math.max(n,xs.length);
-    h+='<div class="ds-rk"><span class="ds-rkl">'+m[0]+'</span><span class="ds-rkb"><i style="--p:'+pc+'%"></i><b class="ds-rkp'+(pc>=80?' hi':(pc<=20?' lo':''))+'" style="--p:'+pc+'%">'+pc+'</b></span><span class="ds-rkv">'+m[2](v)+'</span></div>';
-  });
-  if(!h)return '';
-  var gn={F:'forwards',D:'defensemen',G:'goalies'}[p.grp]||'players';
-  return '<div class="pc-h">Where he ranks &middot; vs '+n+' '+gn+'</div><div class="ds-rks">'+h+'</div>';
 }
 /* last 5, last 10, season, home, away and against the best and worst defenses, over every game he played this season */
 function dsSplits(p,rows){
@@ -7659,52 +7775,23 @@ function dsPane(p){
   else wait=!!(GLG.p&&!GLG.done)||!GLG.p;
   var gx=GLG.x[String(p.id)];if(!rows.length&&(gx==='w'||(GLG.d&&gx!=='y'&&gx!=='f'&&!glHave(p.id))))wait=true;
   var sk=wait&&!rows.length;
-  var h='<div class="ds-chw">'+(sk?skRows(2,false):dsChart(p,rows))+'</div>'+dsTiles(p,rows)+(sk?skRows(3,false):dsSplits(p,rows))+dsNext7(p);
+  var h='<div class="ds-chw">'+(sk?skRows(2,false):rqCard(p,rows))+'</div>'+dsTiles(p,rows)+(sk?skRows(3,false):dsSplits(p,rows))+dsNext7(p);
   return h.length>40?h:'<div class="gl-none">No deep stats for him yet.</div>';
 }
 /* fill a Deep stats container and redraw it when his games (and later his full season) arrive */
-/* the chart and numbers come alive once: the line draws in left to right, the big numbers roll up from zero (rlSet).
-   Touch and slide on the chart (or tap) shows that game's number and opponent, with a selection tick per game. */
+/* the card comes alive once: the shard grows out of the frost line, the overall and usage numbers roll up (rlSet) */
 function dsMount(el,anim){
   if(!el)return;
-  var ch=el.querySelector('.ds-ch');
-  if(ch&&!ch._m){ch._m=1;
-    var V=[],rd=function(){try{V=JSON.parse(ch.getAttribute('data-v')||'[]');}catch(e){V=[];}};
-    var top=ch.parentNode.querySelector('.ds-top'),big=top&&top.querySelector('.ds-big'),k=top&&top.querySelector('.ds-k'),pill=top&&top.querySelector('.ds-pill');
-    var cur=ch.querySelector('.ds-cur'),dot=ch.querySelector('.ds-dot'),on=false,last=-1,k0=k?k.textContent:'';
-    var show=function(x){
-      var b=ch.getBoundingClientRect();if(!b.width||!V.length)return;
-      var i=Math.max(0,Math.min(V.length-1,Math.round((x-b.left)/b.width*(V.length-1))));if(i===last)return;last=i;
-      var g=V[i],px=V.length>1?i/(V.length-1)*100:50;
-      cur.hidden=false;cur.style.left=px+'%';dot.style.left=px+'%';dot.style.right='auto';dot.style.marginLeft='-5px';dot.style.top=g[2]+'%';
-      big.textContent=g[0];k.textContent=g[1];if(pill)pill.style.visibility='hidden';
-      if(typeof hap==='function')hap('sel');
-    };
-    var end=function(){if(!on)return;on=false;last=-1;cur.hidden=true;var g=V[V.length-1];
-      dot.style.left='';dot.style.right='';dot.style.marginLeft='';dot.style.top=g?g[2]+'%':'';
-      big.textContent=big.getAttribute('data-t');k.textContent=k0;if(pill)pill.style.visibility='';};
-    ch.addEventListener('pointerdown',function(e){rd();on=true;show(e.clientX);});
-    ch.addEventListener('pointermove',function(e){if(on)show(e.clientX);});
-    ['pointerup','pointercancel','pointerleave'].forEach(function(t){ch.addEventListener(t,end);});
-  }
-  if(!anim||RM||!el.animate)return;
-  var sv=el.querySelector('.ds-ch svg');
-  if(sv)sv.animate([{clipPath:'inset(0 100% 0 0)'},{clipPath:'inset(0 0 0 0)'}],{duration:560,easing:'cubic-bezier(.3,.7,.2,1)'});
-  var d=el.querySelector('.ds-ch .ds-dot');if(d)d.animate([{opacity:0,transform:'scale(.4)'},{opacity:1,transform:'none'}],{duration:220,delay:480,easing:'ease-out',fill:'backwards'});
-  [].forEach.call(el.querySelectorAll(anim==='chart'?'.ds-big':'.ds-big,.ds-rkv,.ds-t .pc-tv'),function(n){
+  rqMount(el,anim);
+  if(!anim||RM)return;
+  [].forEach.call(el.querySelectorAll('.ds-t .pc-tv'),function(n){
     var t=n.getAttribute('data-t')||n.textContent;if(!/\d/.test(t))return;n.textContent=t.replace(/\d/g,'0');rlSet(n,t);});
-  if(anim!=='chart')[].forEach.call(el.querySelectorAll('.ds-rkb i,.ds-rkp'),function(n){
-    n.animate(n.tagName==='I'?[{width:'0%'},{width:n.style.getPropertyValue('--p')}]:[{left:'0%'},{left:n.style.getPropertyValue('--p')}],{duration:RL_MAX,easing:RL_EASE});});   /* lands with its number */
 }
 function dsLoad(el){
   if(!el)return;var id=el.getAttribute('data-id'),p=ALL[id];if(!p)return;
-  var redraw=function(){var g=document.getElementById(el.id);if(g&&g.getAttribute('data-id')===id){var had=!!g.querySelector('.ds-ch');uiMorph(g,dsPane(p));dsMount(g,!had&&g.querySelector('.ds-ch')?'all':0);}};
-  if(!el._dsk){el._dsk=1;el.addEventListener('click',function(e){
-    var b=e.target.closest&&e.target.closest('[data-dsm]');if(!b||b.classList.contains('on'))return;
-    UI.dsm=b.getAttribute('data-dsm');var c=el.querySelector('.ds-chw'),q=ALL[el.getAttribute('data-id')];
-    if(c&&q){var rows=GLG.d?glDone(glWithLive(q)):[];c.innerHTML=dsChart(q,rows);dsMount(el,'chart');}});}
+  var redraw=function(){var g=document.getElementById(el.id);if(g&&g.getAttribute('data-id')===id){var had=!!g.querySelector('.rq-sh svg');uiMorph(g,dsPane(p));dsMount(g,!had&&g.querySelector('.rq-sh')?'all':0);}};
   if(GLG.x[id]==='f')delete GLG.x[id];
-  el.innerHTML=el._h=dsPane(p);dsMount(el,el.querySelector('.ds-ch')?'all':0);
+  el.innerHTML=el._h=dsPane(p);dsMount(el,el.querySelector('.rq-sh')?'all':0);
   glLoad().then(function(){GLG.done=true;if(!glHave(id))glNeed([id],redraw);redraw();glFull(id,redraw);});
 }
 
