@@ -114,16 +114,21 @@ function availFrac(p){
 /* who can fill a lineup spot: week views drop anyone on IR or out; trade views keep anyone who will be back (availFrac) */
 function plays(p){return (VMODE==='ros'||VMODE==='po')?availFrac(p)>0:(p.slot!=='IR'&&!isInj(p));}
 function val(p){var g=VMODE==='po'?poWk(p.tm):(VMODE==='ros'&&D.gros&&D.gros[p.tm]!=null)?D.gros[p.tm]/(D.grosw||1):(D.g28&&D.g28[p.tm]!=null)?D.g28[p.tm]/4:p.g7;var o=dynPg(p)*availFrac(p);return p.grp==='G'?o*g*(p.sp||0.5):o*g;}
-function lineup(players){
-  var a=players.filter(plays);
-  function by(g){return a.filter(function(p){return p.grp===g;}).sort(function(x,y){return val(y)-val(x);});}
-  var F=by('F'),Dd=by('D'),G=by('G');
-  var used=F.slice(0,9).concat(Dd.slice(0,5));
-  var rest=F.slice(9).concat(Dd.slice(5)).sort(function(x,y){return val(y)-val(x);});
-  if(rest.length)used.push(rest[0]);
-  used=used.concat(G.slice(0,2));
-  return used.reduce(function(s,p){return s+val(p);},0);
+/* the best lineup: top 9 F, 5 D, the best F/D left as the utility spot, top 2 G. Each player's value is worked out once
+   here, never inside a sort (Trade lab and Ask Ryft run this ~30,000 times per team: a val() per comparison made the
+   league-wide trade search take 5 s on a phone, user 2026-12-19: Ask Ryft "pretty clunky and slows down the app") */
+function lnPick(players){
+  var F=[],Dd=[],G=[];
+  for(var i=0;i<players.length;i++){var p=players[i];if(p.grp!=='F'&&p.grp!=='D'&&p.grp!=='G')continue;if(!plays(p))continue;
+    (p.grp==='F'?F:p.grp==='D'?Dd:G).push({p:p,v:val(p)});}
+  function dn(x,y){return y.v-x.v;}
+  F.sort(dn);Dd.sort(dn);G.sort(dn);
+  var used=F.slice(0,9).concat(Dd.slice(0,5)),rest=F.slice(9).concat(Dd.slice(5)),u=null;
+  for(var j=0;j<rest.length;j++)if(!u||rest[j].v>u.v)u=rest[j];
+  if(u)used.push(u);
+  return used.concat(G.slice(0,2));
 }
+function lineup(players){var L=lnPick(players),s=0;for(var i=0;i<L.length;i++)s+=L[i].v;return s;}
 function flagsHtml(p){return (p.fl&&p.fl.length)?esc(p.fl.join('; ')):'';}
 
 /* ---------- generic sortable table ---------- */
@@ -1624,7 +1629,7 @@ function repFA(){
    scored 1.01. So a pickup counts at FA_REAL of his projection (user, 2026-12-16: 5 of his best players for an injured
    MacKinnon showed +0.8 a week, because four empty spots were refilled with free agents at full projection). */
 var FA_REAL=0.8;
-function faReal(f){if(f.fa)return f;var o={};for(var x in f)o[x]=f[x];o.out=(f.out||0)*FA_REAL;if(f.dv!=null)o.dv=f.dv*FA_REAL;o.fa=1;return o;}
+function faReal(f){if(f.fa)return f;var c=BC.fr||(BC.fr={});if(c[f.id]&&c[f.id].src===f)return c[f.id].o;var o={};c[f.id]={src:f,o:o};for(var x in f)o[x]=f[x];o.out=(f.out||0)*FA_REAL;if(f.dv!=null)o.dv=f.dv*FA_REAL;o.fa=1;return o;}
 function lineupWithFA(ps,k){
   var cur=ps.slice(),best=lineup(cur),used={};
   for(var n=0;n<k;n++){
@@ -1648,13 +1653,7 @@ function lineupWithFA(ps,k){
      a bench player doesn't play there. */
 var BENCH_FIT=0.85,STREAM_G=4,STREAM_REAL=0.7;
 function rosCap(){var R=D.rules||{},L=R.lineup;if(!L||R.bench==null)return 22;var n=0;for(var k in L)n+=+L[k]||0;return n+(+R.bench||0);}
-function lineupIds(players){
-  var a=players.filter(plays);
-  function by(g){return a.filter(function(p){return p.grp===g;}).sort(function(x,y){return val(y)-val(x);});}
-  var F=by('F'),Dd=by('D'),G=by('G'),used=F.slice(0,9).concat(Dd.slice(0,5)),rest=F.slice(9).concat(Dd.slice(5)).sort(function(x,y){return val(y)-val(x);});
-  if(rest.length)used.push(rest[0]);used=used.concat(G.slice(0,2));
-  var o={};used.forEach(function(p){o[p.id]=1;});return o;
-}
+function lineupIds(players){var o={};lnPick(players).forEach(function(e){o[e.p.id]=1;});return o;}
 function repPg(){var r=repFA().filter(function(f){return f.grp!=='G';});return r.length?r.reduce(function(a,f){return a+dynPg(f);},0)/r.length:0;}
 function streamVal(){return STREAM_G*repPg()*STREAM_REAL;}
 function rosterExtra(cur){
@@ -1826,21 +1825,43 @@ function finderRender(){
    A deal shows when it clearly helps you (1-for-1: +0.5 a week, uneven: +1.0), helps you more than them, and costs
    them at most about 1 point a week. "They'd likely say yes" = it doesn't cost them; "Leans your way" = small cost. */
 var TFC={};
-function teamDeals(t){var k=String(t.id)+(poOn()?'p':'');if(!TFC[k])TFC[k]=withROS(function(){return teamDealsIn(t);});return TFC[k];}
-function teamDealsIn(t){
-  var rows=[],seen={},myOk=D.mine.filter(okP);
+/* Every deal with one team (~1,400) is worth ~30 lineup builds each, so a whole league is real work. It runs as a job
+   that can stop and pick up again: teamDeals(t) finishes it in one go (Trade finder, one team), while tfWarm works
+   through every team in short slices between frames, so Ask Ryft's "Who should I trade for?" is ready without the app
+   ever freezing (user, 2026-12-19: Ask Ryft "pretty clunky and slows down the app"; its first open used to run the
+   whole league at once, 5 s on a phone). */
+var TFJ={};
+function tfKey(t){return String(t.id)+(poOn()?'p':'');}
+function teamDeals(t){var k=tfKey(t);if(!TFC[k])tfStep(t,Infinity);return TFC[k];}
+function tfJob(t){
+  var k=tfKey(t);if(TFJ[k])return TFJ[k];
+  var q=[],seen={},myOk=D.mine.filter(okP);
   var extra=myOk.filter(function(m){return m.cls!=='core'&&!((m.ppg||0)>=2.2&&(m.gp||0)>=10);});
-  var cand=topN(t.players,10),mo=topN(D.mine,12);
+  var cand,mo;withROS(function(){cand=topN(t.players,10);mo=topN(D.mine,12);});
   function add(give,get){
-    var k=give.map(function(p){return p.id;}).sort().join('+')+'/'+get.map(function(p){return p.id;}).sort().join('+');
-    if(seen[k])return;seen[k]=1;rows.push(swapEval(give,t,get));
+    var k2=give.map(function(p){return p.id;}).sort().join('+')+'/'+get.map(function(p){return p.id;}).sort().join('+');
+    if(seen[k2])return;seen[k2]=1;q.push([give,get]);
   }
-  myOk.forEach(function(m){t.players.forEach(function(q){if(okP(q))add([m],[q]);});});                 /* 1-for-1 */
-  cand.forEach(function(q){mo.forEach(function(m){extra.forEach(function(x){if(x.id!==m.id)add([m,x],[q]);});});});   /* 2-for-1 */
+  myOk.forEach(function(m){t.players.forEach(function(x){if(okP(x))add([m],[x]);});});                 /* 1-for-1 */
+  cand.forEach(function(x){mo.forEach(function(m){extra.forEach(function(e){if(e.id!==m.id)add([m,e],[x]);});});});   /* 2-for-1 */
   mo.forEach(function(m){pairs(cand).forEach(function(c){add([m],c);});});                              /* 1-for-2 */
+  return TFJ[k]={t:t,q:q,i:0,rows:[]};
+}
+/* evaluate deals until the clock passes `until` (performance.now() ms); true once this team is done */
+function tfStep(t,until){
+  var k=tfKey(t);if(TFC[k])return true;
+  var j=tfJob(t);
+  withROS(function(){
+    while(j.i<j.q.length){var x=j.q[j.i++],r=poTrade(swapEval(x[0],t,x[1]));
+      wouldAsk(r);r.blk=r.give.concat(r.get).some(onBlock);r.kind=r.give.length+'-for-'+r.get.length;
+      r.sc=r.c1+(r.blk?0.5:0)-(r.give.length+r.get.length>2?0.3:0);j.rows.push(r);
+      if(performance.now()>until)break;}
+  });
+  if(j.i<j.q.length)return false;
+  TFC[k]=withROS(function(){return tfDone(j.rows);});delete TFJ[k];return true;
+}
+function tfDone(rows){
   var po=poOn();
-  rows.forEach(function(r){poTrade(r);wouldAsk(r);r.blk=r.give.concat(r.get).some(onBlock);r.kind=r.give.length+'-for-'+r.get.length;
-    r.sc=r.c1+(r.blk?0.5:0)-(r.give.length+r.get.length>2?0.3:0);});
   function need(r){return (r.give.length+r.get.length>2?1.0:0.5)*(po?2:1);}
   var lo=po?-2:-1;
   /* smell test: the best player in the deal is never one you give away for less (a surplus Hellebuyck for Sergachev
@@ -1848,6 +1869,33 @@ function teamDealsIn(t){
   function mx(ps){return Math.max.apply(null,ps.map(val));}
   var good=rows.filter(function(r){return r.c1>=need(r)&&r.c1>r.c2&&r.c2>=lo&&mx(r.give)<=mx(r.get)*1.1&&wouldAsk(r);}).sort(function(a,b){return b.sc-a.sc;});
   return {good:good,rows:rows};
+}
+function tfOthers(){return (D.teams||[]).filter(function(t){return !t.me;});}
+function tfAllDone(){return tfOthers().every(function(t){return !!TFC[tfKey(t)];});}
+function tfProg(){var T=tfOthers(),n=0;T.forEach(function(t){var k=tfKey(t);if(TFC[k])n++;else if(TFJ[k]&&TFJ[k].q.length)n+=TFJ[k].i/TFJ[k].q.length;});return T.length?n/T.length:1;}
+/* work through every team in slices of a few ms between frames. fast: back to back (someone is waiting on the answer),
+   else only when the page is quiet. Each callback in TW.cb runs once when the whole league is done. */
+var TW={on:0,fast:0,cb:[],touch:0};
+/* stand aside while a finger is on the glass or the page is scrolling: background work never costs a frame there */
+['touchstart','touchmove','pointerdown','wheel','scroll'].forEach(function(ev){window.addEventListener(ev,function(){TW.touch=performance.now();},{passive:true,capture:true});});
+function tfWarm(fast,cb){
+  if(cb)TW.cb.push(cb);if(fast)TW.fast=1;
+  if(TW.on)return;TW.on=1;
+  /* plain timers, not requestIdleCallback: iPhone Safari has none, and a page with any motion on it gets few idle periods.
+     8 ms of work then a gap leaves every frame its time; 14 ms slices back to back when someone is waiting on it. */
+  function next(){setTimeout(run,TW.fast?0:8);}
+  function run(){
+    if(!TW.fast&&performance.now()-TW.touch<400){setTimeout(next,150);return;}
+    var until=performance.now()+(TW.fast?14:8);
+    var left=tfOthers().filter(function(t){return !TFC[tfKey(t)];});
+    try{while(left.length&&performance.now()<until){if(tfStep(left[0],until))left.shift();}}
+    catch(e){left=[];if(window.console)console.warn('tfWarm',e);}
+    if(typeof akTfTick==='function')akTfTick();
+    if(left.length&&!document.hidden){next();return;}
+    if(left.length){document.addEventListener('visibilitychange',function vc(){if(document.hidden)return;document.removeEventListener('visibilitychange',vc);next();});return;}
+    TW.on=0;TW.fast=0;var cbs=TW.cb;TW.cb=[];cbs.forEach(function(f){try{f();}catch(e){}});
+  }
+  next();
 }
 /* variety: a player shows in at most 2 deals, at most 3 deals of one kind, so the list isn't one ask six ways.
    only = keep only deals that strengthen your weakest position group */
@@ -3345,7 +3393,7 @@ function uiPlaybook(){
 
 /* ---------- Today: what to do before the day's first puck drop (or that there is nothing to do), in one card ---------- */
 function etTime(ms){try{return new Intl.DateTimeFormat('en-US',{timeZone:'America/New_York',hour:'numeric',minute:'2-digit'}).format(new Date(ms));}catch(e){return '';}}
-function etToday(){try{return new Intl.DateTimeFormat('en-CA',{timeZone:'America/New_York',year:'numeric',month:'2-digit',day:'2-digit'}).format(new Date());}catch(e){return '';}}
+function etToday(){return nyIso();}   /* nyIso keeps one formatter (poOn asks this once per trade deal) */
 /* =====================================================================================================
    LIQUID GLASS SHELL
    Floating glass tab bar with a sliding lens (tap or drag), minimizes on scroll; large title that
@@ -3772,8 +3820,8 @@ function glCount(root){
   $$('[data-cu]',root).forEach(function(el){
     var v=parseFloat(el.getAttribute('data-cu')),dec=+(el.getAttribute('data-dec')||0),suf=el.getAttribute('data-suf')||'';
     if(RM||isNaN(v)){el.textContent=v.toFixed(dec)+suf;return;}
-    var t0=null,dur=900;
-    function step(ts){if(el._cuStop)return;if(!t0)t0=ts;var k=Math.min(1,(ts-t0)/dur),e=1-Math.pow(1-k,4);el.textContent=(v*e).toFixed(dec)+suf;if(k<1)requestAnimationFrame(step);}
+    var t0=null,dur=RL_DUR+40;   /* same feel as the roll-ins (RL_DUR, rlSet) */
+    function step(ts){if(el._cuStop)return;if(!t0)t0=ts;var k=Math.min(1,(ts-t0)/dur),e=1-Math.pow(1-k,5);el.textContent=(v*e).toFixed(dec)+suf;if(k<1)requestAnimationFrame(step);}
     requestAnimationFrame(step);
   });
 }
@@ -3890,8 +3938,17 @@ function lvTonight(fi,si,S,isToday){
   if(si>=0&&S){
     var L=rdLineup(),tot=L.F+L.D+L.UTIL+L.G,act=(D.mine||[]).filter(rdAct(si,S)),on=act.filter(function(p){return rdPlays(p,si,S);});
     h+='<button type="button" class="row" data-go="roster/team"><span class="ric gy">'+SF.roster+'</span><div class="row-m"><div class="row-t">'+on.length+' of '+tot+' spots have a game</div><div class="row-s">Your '+pfN()+' lineup as it stands</div></div><span class="rchev">'+SF.chev+'</span></button>';
-    var off=act.filter(function(p){return p.grp!=='G'&&!rdPlays(p,si,S);});
-    if(off.length)h+='<div class="row"><span class="ric wn">'+SF.clock+'</span><div class="row-m"><div class="row-t">No game: '+off.slice(0,4).map(function(p){return '<a class="pl" data-noav="1" data-id="'+p.id+'">'+esc(lastName(p.n))+'</a>';}).join(', ')+(off.length>4?' and '+(off.length-4)+' more':'')+'</div><div class="row-s">In your lineup with no game '+(isToday?'tonight':'that day')+'</div></div></div>';
+    /* a starter with no game only matters when a bench skater with a game could take his spot (user, 2026-12-19: "Does
+       this even matter if they aren't taking up someone else's spot??"). The same swaps Coach's To do lists (rdFixes),
+       told as facts: who sits idle, and who on the bench plays. */
+    var fx=rdFixes(si,S).filter(function(x){return x.a&&x.why==='no game';});
+    if(fx.length){
+      var nm=function(p){return '<a class="pl" data-noav="1" data-id="'+p.id+'">'+esc(lastName(p.n))+'</a>';},
+          off=fx.map(function(x){return x.a;}),by=fx.map(function(x){return x.b;}),wn=isToday?'tonight':'that day',
+          bs=by.length===1?nm(by[0])+', on your bench, plays '+wn
+            :(by.length===2?nm(by[0])+' and '+nm(by[1])+',':nm(by[0])+', '+nm(by[1])+' and '+(by.length-2)+' more')+' on your bench'+(by.length===2?',':'')+' play '+wn;
+      h+='<div class="row"><span class="ric wn">'+SF.clock+'</span><div class="row-m"><div class="row-t">No game: '+off.slice(0,3).map(nm).join(', ')+(off.length>3?' and '+(off.length-3)+' more':'')+'</div><div class="row-s">'+bs+'</div></div></div>';
+    }
   }
   (D.alerts||[]).filter(function(a){return /injur|\bout\b|day-to-day/i.test(a.t);}).forEach(function(a){
     h+='<div class="row"><span class="ric '+(a.k==='bad'?'bd':'wn')+'">'+SF.warn+'</span><div class="row-m"><div class="row-s" style="color:var(--label)">'+esc(a.t)+'</div></div></div>';});
@@ -5917,12 +5974,36 @@ function akFu(ids,asked){
   return '<div class="ak-fu">'+o.map(function(x){return x==='pick'?'<button type="button" class="ak-c ak-cpk" data-akpick="1">'+SF.players+'Another player</button>':'<button type="button" class="ak-c" data-akq="'+x+'">'+esc(akAsked(x))+'</button>';}).join('')+'</div>';
 }
 function akTurn(e,i,asked){
-  return '<div class="ak-turn" data-i="'+i+'"><div class="ak-u"><span>'+esc(e.q)+'</span></div>'+akCard(e.a)+akFu(e.a.fu,asked)+'</div>';
+  return '<div class="ak-turn" data-i="'+i+'"><div class="ak-u"><span>'+esc(e.q)+'</span></div>'+(e.a?akCard(e.a)+akFu(e.a.fu,asked):akWaitCard())+'</div>';
+}
+/* "Who should I trade for?" weighs every deal in the league (tfWarm). It is usually done in the background long before
+   anyone asks; if not, the tile says Ryft is on it and the answer card shows a progress line, then fills in place. */
+function akWaitHint(){return '<span class="ak-h ak-h-wait"><i></i>Checking deals\u2026</span>';}
+function akWaitCard(){var n=tfOthers().length;
+  return '<div class="ak-a rr-even ak-wait"><div class="rr-h"><span class="rr-ic">'+RR_IC+'</span><span>Ryft</span></div>'
+    +'<div class="rr-v">Running the numbers</div><p class="ak-n">Weighing every deal with the '+(n||'other')+' teams in your league. It only takes this long the first time after an update.</p>'
+    +'<div class="ak-pg"><i style="transform:scaleX('+tfProg().toFixed(3)+')"></i></div><div class="ak-ft">From your league\u2019s numbers</div></div>';}
+function akTfTick(){var bx=akBox(),b=bx&&bx.querySelector('.ak-wait .ak-pg i');if(b)b.style.transform='scaleX('+tfProg().toFixed(3)+')';}
+/* the league search finished: fill the trade tile's line and any answer that was waiting on it, in place */
+function akTfReady(){
+  AK.log.forEach(function(e){if(e.id==='trade'&&!e.a)e.a=akAnswer('trade');});
+  var bx=akBox();if(!bx)return;
+  var tl=bx.querySelector('.ak-tile[data-akq="trade"] .ak-h-wait');
+  if(tl&&AK.pre&&!AK.pre.trade){var a=AK.pre.trade=akAnswer('trade'),w=document.createElement('div');w.innerHTML=akHintHtml(akHint('trade',a));
+    var h=w.firstChild;if(h){tl.replaceWith(h);if(!RM&&h.animate)h.animate([{opacity:0,transform:'translateY(3px)'},{opacity:1,transform:'none'}],{duration:320,easing:'ease-out'});}}
+  var lg=bx.querySelector('.ak-log');
+  [].forEach.call(bx.querySelectorAll('.ak-turn'),function(t){
+    var wc=t.querySelector('.ak-wait'),n=+t.getAttribute('data-i'),e=AK.log[n];if(!wc||!e||!e.a)return;
+    var asked=AK.log.slice(0,n).map(function(x){return x.id;}),w=document.createElement('div');
+    w.innerHTML=akCard(e.a)+(lg&&t===lg.lastElementChild?akFu(e.a.fu,asked):'');
+    wc.replaceWith.apply(wc,[].slice.call(w.childNodes));
+    var c=t.querySelector('.ak-a');if(c&&!RM&&c.animate)c.animate([{opacity:0,transform:'translateY(8px) scale(.99)'},{opacity:1,transform:'none'}],{duration:420,easing:'cubic-bezier(.2,.8,.2,1)'});
+  });
 }
 function akChips(){
-  var qs=akQs(),asked=AK.log.map(function(e){return e.id;});
-  return '<button type="button" class="ak-c ak-cpk" data-akpick="1">'+SF.players+'A player\u2026</button>'
-    +qs.filter(function(x){return asked.slice(-1)[0]!==x.id;}).map(function(x){return '<button type="button" class="ak-c" data-akq="'+x.id+'">'+esc(x.q)+'</button>';}).join('');
+  /* the tray never repeats a question: the follow-ups live under the answer, and the tray is just the player search (the way back is Ryft's mark at the top, or a swipe from the left edge)
+     (user, 2026-12-19: "what's up with the duplicate questions here", the same question under the answer and in the tray) */
+  return '<button type="button" class="ak-c ak-cpk ak-tsf" data-akpick="1">'+SF.players+'Ask about any player</button>';
 }
 /* question glyphs: one ice style, drawn for what each question is about (no stock tiles) */
 var AK_IC={
@@ -5948,19 +6029,22 @@ function akHintHtml(h){return h?'<span class="ak-h ak-h-'+h.tone+'"><i></i>'+esc
 /* before the first question: one featured question with Ryft's live read, the rest as tiles, and a player search on top */
 function akStart(){
   var qs=akQs(),pre=AK.pre={};
-  qs.forEach(function(x){pre[x.id]=akAnswer(x.id);});
+  qs.forEach(function(x){if(x.id!=='trade'||tfAllDone())pre[x.id]=akAnswer(x.id);});
   var hero=pre.add&&pre.add.m?'add':'week',rest=qs.filter(function(x){return x.id!==hero;}),hq=qs.filter(function(x){return x.id===hero;})[0];
   var h='<div class="ak-st"><div class="ak-pkr ak-sf"><div class="ak-sfr"><label class="ak-pin">'+SF.players+'<input type="search" id="akPq" placeholder="Ask about any player" autocomplete="off" autocorrect="off" autocapitalize="words" enterkeyhint="search"></label>'
     +'<button type="button" class="ak-cx" data-akcx="1">Cancel</button></div><div class="ak-sfo"><div class="ak-pkh">Your team</div><div class="ak-pks"></div></div></div>'
     +'<div class="ak-qs">';
   if(hq)h+='<button type="button" class="ak-hero" data-akq="'+hq.id+'"><span class="ak-ho">'+AK_IC[hq.id]+'</span><span class="ak-hm"><b>'+esc(hq.q)+'</b>'+akHintHtml(akHint(hq.id,pre[hq.id]))+'</span><span class="ak-ha">'+SF.chev+'</span></button>';
-  h+='<div class="ak-g'+(rest.length%2?' odd':'')+'">'+rest.map(function(x){return '<button type="button" class="ak-tile" data-akq="'+x.id+'"><span class="ak-to">'+(AK_IC[x.id]||SF.chev)+'</span><b>'+esc(x.q)+'</b>'+akHintHtml(akHint(x.id,pre[x.id]))+'</button>';}).join('')+'</div></div></div>';
+  h+='<div class="ak-g'+(rest.length%2?' odd':'')+'">'+rest.map(function(x){return '<button type="button" class="ak-tile" data-akq="'+x.id+'"><span class="ak-to">'+(AK_IC[x.id]||SF.chev)+'</span><b>'+esc(x.q)+'</b>'+(pre[x.id]||x.id!=='trade'?akHintHtml(akHint(x.id,pre[x.id])):akWaitHint())+'</button>';}).join('')+'</div></div></div>';
   return h;
 }
 function akHtml(){
   var sc=akSc(),asked=[],log='';
   AK.log.forEach(function(e,i){log+=akTurn(e,i,asked.slice());asked.push(e.id);});
-  return '<div class="mhead ak-hd"><span class="rr-ic ak-orb">'+RR_IC+'</span><div class="pc-id"><b>Ask Ryft</b><span class="muted">'+(sc?'Facts only. Every call is yours':'Your assistant')+'</span></div><button class="x" id="mx">&times;</button></div>'
+  /* once an answer is up, Ryft's mark and title are the way back to the questions (user, 2026-12-19: "tapping the top
+     left Ryft logo takes you back to the main question page"), with a chevron and "All questions" saying so */
+  return '<div class="mhead ak-hd"><div class="ak-hl'+(AK.log.length?' on':'')+'" data-akhome="1" role="button" aria-label="Back to all questions"><span class="ak-bc">'+SF.chev+'</span><span class="rr-ic ak-orb">'+RR_IC+'</span><div class="pc-id"><b>Ask Ryft</b>'
+    +'<span class="muted ak-sub"><span class="ak-s1">'+(sc?'Facts only. Every call is yours':'Your assistant')+'</span><span class="ak-s2">All questions</span></span></div></div><button class="x" id="mx">&times;</button></div>'
     +'<div class="ak"><p class="ak-op">'+akOpener()+'</p><div class="ak-log">'+log+'</div>'+(AK.log.length?'':akStart())+'<div class="ak-pk" hidden></div></div>'
     +'<div class="ak-tray'+(AK.log.length?'':' off')+'"><div class="ak-cs">'+akChips()+'</div></div>';
 }
@@ -5969,6 +6053,7 @@ function akOpen(){
   var bx=sheetShow(akHtml());if(!bx)return;
   bx.classList.add('ak-box');
   if(typeof hap==='function')hap('sel');
+  if(!tfAllDone())setTimeout(function(){tfWarm(false,akTfReady);},RM?0:450);
   if(AK.log.length)requestAnimationFrame(function(){var t=bx.querySelector('.ak-turn:last-child');if(t)bx.scrollTop=Math.max(0,t.offsetTop-akTop(bx));});
 }
 /* how far down the sticky header reaches, so a new question lands just under it */
@@ -5977,10 +6062,13 @@ function akBox(){return document.querySelector('#modal.open .ak-box');}
 function akAsk(id){
   var bx=akBox();if(!bx)return;
   var q=akAsked(id);if(!q)return;
-  var a=(AK.pre&&AK.pre[id])||akAnswer(id),asked=AK.log.map(function(e){return e.id;}),i=AK.log.length;
+  var wait=id==='trade'&&!(AK.pre&&AK.pre.trade)&&!tfAllDone();
+  var a=wait?null:((AK.pre&&AK.pre[id])||akAnswer(id)),asked=AK.log.map(function(e){return e.id;}),i=AK.log.length;
+  if(wait)tfWarm(true,akTfReady);
   AK.log.push({id:id,q:q,a:a});
   var lg=bx.querySelector('.ak-log'),st=bx.querySelector('.ak-st'),pk=bx.querySelector('.ak-pk'),tr=bx.querySelector('.ak-tray');
   AK.pre={};if(st)st.remove();if(pk){pk.hidden=true;pk.innerHTML='';}
+  var hl=bx.querySelector('.ak-hl');if(hl)hl.classList.add('on');
   /* the follow-ups under the last answer step aside; the new turn takes their place */
   [].forEach.call(lg.querySelectorAll('.ak-fu'),function(x){x.remove();});
   var w=document.createElement('div');w.innerHTML=akTurn({q:q,a:a},i,asked);var t=w.firstChild;
@@ -6009,6 +6097,30 @@ function akPick(){
   var y=Math.max(0,pk.offsetTop-akTop(bx));try{bx.scrollTo({top:y,behavior:RM?'auto':'smooth'});}catch(e){bx.scrollTop=y;}
 }
 function akGo(fn){sheetCloseNow();fn();}
+/* back to the question screen: the answers slide away to the right and the questions come in from the left, like a pop */
+function akHome(){
+  var bx=akBox();if(!bx||!AK.log.length)return;
+  AK.log=[];AK.pq='';SH.dir='l';sheetShow(akHtml());
+  var b=akBox();if(b){b.scrollTop=0;b.classList.add('ak-box');}
+  if(typeof hap==='function')hap('sel');
+  if(!tfAllDone())tfWarm(false,akTfReady);
+}
+/* a swipe from the left edge does the same, following the finger */
+(function(){
+  var S=null;
+  document.addEventListener('touchstart',function(e){var bx=akBox();if(!bx||!AK.log.length||e.touches.length!==1)return;
+    var x=e.touches[0].clientX;if(x>28)return;S={x:x,y:e.touches[0].clientY,dx:0,on:false,bx:bx,el:bx.querySelector('.ak'),tr:bx.querySelector('.ak-tray')};},{passive:true});
+  document.addEventListener('touchmove',function(e){if(!S)return;var t=e.touches[0],dx=t.clientX-S.x,dy=t.clientY-S.y;
+    if(!S.on){if(Math.abs(dy)>10&&Math.abs(dy)>Math.abs(dx)){S=null;return;}if(dx<10)return;S.on=true;}
+    if(e.cancelable)e.preventDefault();S.dx=Math.max(0,dx);
+    var v='translateX('+S.dx+'px)',o=String(Math.max(.35,1-S.dx/500));
+    [S.el,S.tr].forEach(function(n){if(n){n.style.transition='none';n.style.transform=v;n.style.opacity=o;}});},{passive:false});
+  function end(){if(!S)return;var s=S;S=null;if(!s.on)return;
+    var go=s.dx>90;[s.el,s.tr].forEach(function(n){if(!n)return;n.style.transition='transform .32s cubic-bezier(.2,.8,.2,1),opacity .25s';
+      n.style.transform=go?'translateX(100%)':'';n.style.opacity=go?'0':'';});
+    if(go)setTimeout(akHome,RM?0:180);else setTimeout(function(){[s.el,s.tr].forEach(function(n){if(n)n.style.transition='';});},340);}
+  document.addEventListener('touchend',end,{passive:true});document.addEventListener('touchcancel',end,{passive:true});
+})();
 document.addEventListener('input',function(e){var t=e.target;if(!t||t.id!=='akPq')return;AK.pq=t.value;
   akPkFill(t.closest('.ak-pkr'));});
 /* refresh a picker's list in place (the field keeps focus and the keyboard stays up) */
@@ -6024,6 +6136,7 @@ document.addEventListener('click',function(e){var t=e.target;if(!t||!t.closest)r
   var b=t.closest('[data-akq]');if(b){akAsk(b.getAttribute('data-akq'));return;}
   if(t.closest('[data-akpick]')){akPick();return;}
   if(t.closest('[data-akcx]')){akSfClose();return;}
+  if(t.closest('.ak-hl.on')){akHome();return;}
   b=t.closest('[data-akp]');if(b){var inp=document.getElementById('akPq');if(inp)inp.blur();akAsk('p:'+b.getAttribute('data-akp'));return;}
   b=t.closest('[data-akgo]');if(b){var g=b.getAttribute('data-akgo');akGo(function(){showTab(g);});return;}
   b=t.closest('[data-akmu]');if(b){var gi=+b.getAttribute('data-akmu');shOver(function(){muOpen(gi);});return;}
@@ -7305,14 +7418,16 @@ function dsRank(ab){var m=D.dga&&D.dga[ab];return m?m[0]:null;}
 function dsTone(ab,tag){var k=dsRank(ab);if(k!=null)return k<=10?'hd':(k>=23?'ez':'');return tag==='weak'?'ez':(tag==='strong'?'hd':'');}
 function dsMmss(m){return glToi(Math.round(Math.abs(m)*60));}
 function dsAvg(a,fn){return a.length?a.reduce(function(s,r){return s+fn(r);},0)/a.length:null;}
-/* one chart, three things a diehard tracks game to game: ice time, shots and fantasy points (goalies: points and save %),
-   last 15 games, his season average dashed behind it. The pills switch it in place (UI.dsm). */
+/* one chart, last 15 games, his season average dashed behind it. Fantasy points come first and open by default (Jack,
+   2026-12-19); ice time and shots are the leading signs behind them. Goalies: points, saves (what a start scores on) and
+   save %. The pills switch it in place (UI.dsm). */
 var DS_M={toi:['Ice time',function(r){return r[9]>0?r[9]/60:null;},function(p){return p.toi;},function(v){return dsMmss(v);}],
   sog:['Shots',function(r){return r[6];},function(p){return p.gp?p.sog/p.gp:null;},function(v){return f(v,1);}],
   pts:['Fantasy pts',function(r){return r[3];},function(p){return p.ppg;},function(v){return f(v,1);}],
+  svs:['Saves',function(r){return r[7]?r[6]:null;},function(p){return p.gp&&p.svp&&p.svp<1?(p.ga/p.gp)*p.svp/(1-p.svp):null;},function(v){return f(v,1);}],   /* season saves a game from GA and save % (SV = GA x sv%/(1 - sv%)) */
   sv:['Save %',function(r){return r[7]?r[6]/r[7]:null;},function(p){return p.svp;},function(v){return svTxt(v);}]};
 function dsChart(p,rows){
-  var ks=p.grp==='G'?['pts','sv']:['toi','sog','pts'],m=ks.indexOf(UI.dsm)>=0?UI.dsm:ks[0],M=DS_M[m];
+  var ks=p.grp==='G'?['pts','svs','sv']:['pts','toi','sog'],m=ks.indexOf(UI.dsm)>=0?UI.dsm:ks[0],M=DS_M[m];
   var r=rows.filter(function(x){return M[1](x)!=null;}).slice(0,15).reverse();if(r.length<3)return '';
   var v=r.map(M[1]),avg=function(a){return dsAvg(a,function(x){return x;});},sea=M[2](p);if(sea==null)sea=avg(v);
   var l5=avg(v.slice(-5)),d=l5-sea,span=Math.max.apply(null,v.concat([sea]))-Math.min.apply(null,v.concat([sea]));
@@ -7461,12 +7576,12 @@ function dsMount(el,anim){
   }
   if(!anim||RM||!el.animate)return;
   var sv=el.querySelector('.ds-ch svg');
-  if(sv)sv.animate([{clipPath:'inset(0 100% 0 0)'},{clipPath:'inset(0 0 0 0)'}],{duration:700,easing:'cubic-bezier(.3,.7,.2,1)'});
-  var d=el.querySelector('.ds-ch .ds-dot');if(d)d.animate([{opacity:0,transform:'scale(.4)'},{opacity:1,transform:'none'}],{duration:260,delay:620,easing:'ease-out',fill:'backwards'});
+  if(sv)sv.animate([{clipPath:'inset(0 100% 0 0)'},{clipPath:'inset(0 0 0 0)'}],{duration:560,easing:'cubic-bezier(.3,.7,.2,1)'});
+  var d=el.querySelector('.ds-ch .ds-dot');if(d)d.animate([{opacity:0,transform:'scale(.4)'},{opacity:1,transform:'none'}],{duration:220,delay:480,easing:'ease-out',fill:'backwards'});
   [].forEach.call(el.querySelectorAll(anim==='chart'?'.ds-big':'.ds-big,.ds-rkv,.ds-t .pc-tv'),function(n){
     var t=n.getAttribute('data-t')||n.textContent;if(!/\d/.test(t))return;n.textContent=t.replace(/\d/g,'0');rlSet(n,t);});
   if(anim!=='chart')[].forEach.call(el.querySelectorAll('.ds-rkb i,.ds-rkp'),function(n){
-    n.animate(n.tagName==='I'?[{width:'0%'},{width:n.style.getPropertyValue('--p')}]:[{left:'0%'},{left:n.style.getPropertyValue('--p')}],{duration:800,easing:'cubic-bezier(.3,.7,.2,1)'});});
+    n.animate(n.tagName==='I'?[{width:'0%'},{width:n.style.getPropertyValue('--p')}]:[{left:'0%'},{left:n.style.getPropertyValue('--p')}],{duration:RL_MAX,easing:RL_EASE});});   /* lands with its number */
 }
 function dsLoad(el){
   if(!el)return;var id=el.getAttribute('data-id'),p=ALL[id];if(!p)return;
@@ -8669,7 +8784,7 @@ function updSwap(txt){
   D=j;allBuild();worstBuild();UPD.raw=txt;
   if(PS.pool&&pv===(D.pool&&D.pool.v))PS.pool.forEach(function(p){if(!ALL[p.id])ALL[p.id]=p;});else{PS.pool=null;PS.pp=null;}
   if(gv!==(D.gl&&D.gl.v)){GLG.d=null;GLG.p=null;}
-  BC={};BCP={};BCR={};TFC={};NEEDC=null;WL_C=null;PS.ix=null;
+  BC={};BCP={};BCR={};TFC={};TFJ={};NEEDC=null;WL_C=null;PS.ix=null;setTimeout(function(){bootSafe(tfWarm,'tfWarm');},2500);   /* trade answers ready before anyone asks */
   LK.sync();
   $('#title').textContent=D.me;
   $('#sub').textContent=D.league+' \u00b7 record '+D.rec+' \u00b7 updated '+D.updated+LK.age();
@@ -8759,6 +8874,7 @@ function uiMorph(el,html){
    between slides up (down for a correction) inside a softly masked window, one transform per digit, all digits together.
    Digits that stay put don't move. When the roll ends the number goes back to plain text. Reduced motion, a hidden page or
    a first value just set it. Used by every live team score: Today's scoreboard, the matchup sheet and League > Matchups. */
+var RL_DUR=380,RL_MAX=460,RL_EASE='cubic-bezier(.16,1,.3,1)';   /* every number roll-in and count-up in the app uses this timing */
 var RL_DIG='0123456789',RL_BL=' ';      /* a figure space: the empty place a new leading digit rolls in from */
 function rlPad(s,n){while(s.length<n)s=RL_BL+s;return s;}
 function rlSet(el,txt){
@@ -8781,10 +8897,13 @@ function rlSet(el,txt){
     h+='<span class="rl-c rl-m"><span class="rl-s">'+seq.map(function(x){return '<span>'+esc(x)+'</span>';}).join('')+'</span></span>';
   }
   el.innerHTML=h;
-  var dur=Math.min(1200,680+long*60),k=0;
+  /* quick and crisp (Jack, 2026-12-19: the roll "takes a while" and the number "compresses" when it settles): about 400 ms
+     with a strong ease-out, a touch longer only for a long run of digits. The host is set in tabular figures with no
+     kerning (.rl-n in app.css), so every digit column is the same width during the roll and after it: nothing shifts. */
+  var dur=Math.min(RL_MAX,RL_DUR+long*8),k=0;
   [].forEach.call(el.querySelectorAll('.rl-s'),function(s){
     var len=runs[k++],end='translate3d(0,'+(-(len-1)/len*100)+'%,0)',beg='translate3d(0,0,0)';
-    s.animate(up?[{transform:beg},{transform:end}]:[{transform:end},{transform:beg}],{duration:dur,easing:'cubic-bezier(.3,.7,.2,1)',fill:'forwards'});
+    s.animate(up?[{transform:beg},{transform:end}]:[{transform:end},{transform:beg}],{duration:dur,easing:RL_EASE,fill:'forwards'});
   });
   el._rlT=setTimeout(function(){if(el._rl===txt)el.textContent=txt;},dur+40);
 }
@@ -9686,7 +9805,8 @@ var RKS={
      lk:['Shooting luck','GAx','Goals above expected, from where he shoots',function(p){return p.gx;},function(v){return sgn(v,1);}]},
   G:{pts:['Points','Pts/st','Fantasy points a start this season',function(p){return p.gp?p.ppg:null;},function(v){return f(v,2);}],
      l15:['Last 15 days','L15','Fantasy points a start, last 15 days',function(p){return (p.rgp||0)>=2?p.rec:null;},function(v){return f(v,2);}],
-     sv:['Save %','SV%','Saves per shot faced',function(p){return p.svp;},function(v){return svTxt(v);}],
+     svs:['Saves',function(r){return r[7]?r[6]:null;},function(p){return p.gp&&p.svp&&p.svp<1?(p.ga/p.gp)*p.svp/(1-p.svp):null;},function(v){return f(v,1);}],   /* season saves a game from GA and save % (SV = GA x sv%/(1 - sv%)) */
+  sv:['Save %','SV%','Saves per shot faced',function(p){return p.svp;},function(v){return svTxt(v);}],
      gsax:['Saved vs expected','GSAx','Goals saved above what his shots faced suggest',function(p){return p.gsax;},function(v){return sgn(v,1);}],
      qs:['Quality starts','QS%','Share of starts that kept his team in it',function(p){return p.qs;},function(v){return f(v*100,0)+'%';}],
      sp:['Start share','Starts','Share of his team’s starts he’s expected to get',function(p){return p.sp;},function(v){return Math.round(v*100)+'%';}]}};
@@ -10074,6 +10194,6 @@ bootSafe(updStart,'updStart');bootSafe(hapStart,'hapStart');bootSafe(lvStart,'lv
 bootSafe(pushOpenStart,'pushOpenStart');
 bootSafe(opIntro,'opIntro');bootSafe(wmMaybe,'wmMaybe');bootSafe(tourMaybe,'tourMaybe');bootSafe(cfgReturn,'cfgReturn');
 (function(){var k=document.getElementById('fhsk');if(!k)return;k.classList.add('out');setTimeout(function(){if(k.parentNode)k.parentNode.removeChild(k);},RM?0:320);})();   /* first-ever open: the skeleton fades away */
-bootSafe(function(){var w=function(){glLoad();psLoad();};if(window.requestIdleCallback)requestIdleCallback(w,{timeout:4000});else setTimeout(w,2500);},'warm');   /* player cards and search open with their data already here */
+bootSafe(function(){var w=function(){glLoad();psLoad();setTimeout(function(){bootSafe(tfWarm,'tfWarm');},2500);};if(window.requestIdleCallback)requestIdleCallback(w,{timeout:4000});else setTimeout(w,2500);},'warm');   /* player cards and search open with their data already here */
 window.FH_UP=1;try{sessionStorage.removeItem('fh_boot');}catch(e){}   /* the loader's watchdog: the app has drawn */
 })();
