@@ -13,6 +13,7 @@ from datetime import datetime
 import analyze as A
 import dashboard as D
 import league as L
+import roles as R
 import streams as STR
 
 
@@ -46,16 +47,30 @@ def _opp_in(league, my_id, mp):
     return None
 
 
+def _why_not(p):
+    """Why a team's best free agent isn't worth a move, in a few words ("third pair", "hurt", "off the lines")."""
+    if p.get("inj") == "SUSPENSION":
+        return "suspended"
+    if p.get("inj") in A.BAD_INJURY:
+        return "hurt"
+    if p.get("rl") in (None, "Off lines", "Not listed"):
+        return "off the lines"
+    t = R.TIER.get(p.get("ev"))
+    if not t:
+        return "not in a set role"
+    return t + (", PP2" if (p.get("ppu") or 0) == 2 else "")
+
+
 def _window(data, standings, sp, ndays, fas, label, first_day, nights=None):
     abbr, games = D.schedule_maps(data["schedules"])
     if not any(gl.get(str(sp + i)) for gl in games.values() for i in range(ndays)):
         return None
     clock = D.day_clock_games(games, sp, ndays, 0)
-    best = {}
+    best, rest = {}, {}
     for p in fas:
-        if p["grp"] == "G" or not STR.add_ok(p):
+        if p["grp"] == "G":
             continue
-        best.setdefault(p["tm"], []).append(p)
+        (best if STR.add_ok(p) else rest).setdefault(p["tm"], []).append(p)
     rows = []
     for tid, ab in abbr.items():
         gl_total, home_n, edge, opps = 0, 0, 0.0, []
@@ -81,6 +96,10 @@ def _window(data, standings, sp, ndays, fas, label, first_day, nights=None):
         rows.append({"tm": ab, "g": gl_total, "home": home_n, "edge": round(edge, 2), "opps": opps,
                      "fa": [{"id": p["id"], "n": p["n"], "pos": p["pos"], "o": round(p["out"] or 0, 1),
                              "w": 1 if p.get("st") == "WAIVERS" else 0} for p in fa]})
+        if not fa:
+            # no add worth a move on this team: say why with the best skaters left (user, 2026-12-18, VGK row did nothing)
+            left = sorted(rest.get(ab, []), key=lambda p: -(p["out"] or 0))[:2]
+            rows[-1]["fx"] = [{"id": p["id"], "n": p["n"], "why": _why_not(p)} for p in left]
     rows.sort(key=lambda r: (-r["edge"], r["tm"]))
     out = {"label": label, "first": first_day, "days": [l.split()[0] for l in clock["labels"]],
            "dates": clock.get("dates", []), "rows": rows,
