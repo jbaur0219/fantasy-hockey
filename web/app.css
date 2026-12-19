@@ -2768,6 +2768,21 @@ html.op-play #v-today .sb:before{content:'';position:absolute;inset:0;z-index:-1
 .bf-n.bf-look{background:var(--orange);box-shadow:none}.bf-n.bf-news{background:var(--gray);box-shadow:none}
 .bf-l a.pl{color:inherit}
 .rr-l .bf-n{display:flex;margin-top:0;font-size:13px;color:#fff}
+/* brief means brief (user, 2026-12-18: "this 'brief' isn't so brief"): headline + one short line; tap an item and the
+   rest of its story opens in place, with the chevron turning down like every other disclosure in the app */
+.bf-m{flex:1;min-width:0}
+.bf-x{cursor:pointer;-webkit-tap-highlight-color:transparent;outline:0}
+.bf-x .bf-m,.bf-x .bf-cv{transition:opacity .15s}
+.bf-x:active .bf-m{opacity:.62}
+.rchev.bf-cv{margin-top:3px;margin-left:-2px}
+.bf-x.open>.rchev.bf-cv{transform:rotate(90deg)}
+.bf-d{display:grid;grid-template-rows:0fr;opacity:0;transition:grid-template-rows .34s cubic-bezier(.32,.72,0,1),opacity .22s}
+.bf-d>div{overflow:hidden;min-height:0}
+.rr-l .bf-d span{margin-top:0;padding-top:6px;font-size:14px;line-height:1.38;color:var(--label2)}
+.bf-x.open .bf-d{grid-template-rows:1fr;opacity:1}
+.bf-l a.pl.bf-pc{display:block;width:max-content;margin-top:7px;color:var(--tint);font-weight:600;white-space:nowrap}
+.bf-x:focus-visible .bf-m{outline:2px solid var(--tint);outline-offset:3px;border-radius:6px}
+@media (prefers-reduced-motion:reduce){.bf-d,.rchev.bf-cv{transition:none}}
 /* read once: the card's foot is one more row (when it was written, then "Got it"), never a lone button on an empty
    strip (user, 2026-12-18: "Lotta dead space here"); the "Brief" capsule after the greeting brings it back */
 .bf-ft{display:flex;align-items:center;gap:12px;padding:10px 0 12px;border-top:.5px solid var(--sep)}

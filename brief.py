@@ -4,11 +4,16 @@ User, 2026-12-16: "how can we make Ryft like a personal assistant. i dont want t
 trades, and giving insight to free agent adds"; picked "B, then A" from the mockups and asked "Should A coincide with
 that morning update notification?" (yes: the push carries the brief's top line and opens Today).
 
-At most three lines, each something Today doesn't already say in numbers (the scoreboard has the score and win chance,
-To do has today's moves and goalies):
+At most three items, each something Today doesn't already say in numbers (the scoreboard has the score and win chance,
+To do has today's moves and goalies). Brief means brief (user, 2026-12-18, on a four-line "Worth a look" item: "This
+explanation is long and this 'brief' isn't so brief"): each item is a bold headline "b" and one short line "t" of at
+most T_WORDS words; the rest of the story is "d", shown when you tap the item.
   week : the story of the matchup from the games each side has left ("They have 4 more games left than you...")
   look : one free agent worth a look, never "add him" (rule "Leave room for discovery"): a top-six or PP1 skater whose
-         ice time is climbing, not already in your game plan
+         ice time is climbing, not already in your game plan. Never when your moves are used or every lineup is locked
+         (nothing to pitch), never a player you just dropped unless something truly changed (recentdrops.py; then the
+         line says what), and never one whose role is sliding (dropwhy.story: the same reason Ryft would drop him;
+         Simashev, 2026-12-18, was "ice time up 3.8" on his last-5 average after Sergachev's return had cut it)
   news : one thing about your own roster: a player due back within 3 days, else a clear luck run (Sell high /
          Don't sell low, the same cut-offs as the Trade finder's tags)
 Written from the build's own numbers, never by an AI, so it costs nothing to run.
@@ -23,20 +28,12 @@ LOOK_TOP = 40        # ...and among the best 40 healthy free-agent skaters (buil
 LUCK_GP, LUCK_G, LUCK_ON = 12, 4.0, 0.6   # web/app.js luckOf: 12+ games, 4+ goals of luck, 0.6 x linemates' on-ice luck
 BACK_DAYS = 3
 BAD = ("OUT", "INJURY_RESERVE", "SUSPENSION", "DAY_TO_DAY")
+T_WORDS = 12         # the short line under each headline: at most 12 words...
+T_CHARS = 42         # ...and one line on an iPhone (about 42 characters beside the number and chevron)
 
 
 def _last(n):
     return str(n or "").split()[-1] if n else ""
-
-
-def _out_day(site_data):
-    """The weekday the next matchup week starts ("Monday"), or ""."""
-    ds = (site_data.get("clock") or {}).get("dates") or []
-    try:
-        from datetime import date, timedelta
-        return (date.fromisoformat(ds[-1]) + timedelta(days=1)).strftime("%A") if ds else ""
-    except ValueError:
-        return ""
 
 
 def _out(site_data):
@@ -64,22 +61,24 @@ def _week(site_data):
     al, bl, opp = int(g["al"]), int(g["bl"]), m.get("opp_name") or "Your opponent"
     lead = float(m["me_now"]) - float(m["opp_now"])
     out, _ = _out(site_data)
-    if int(m.get("days_left") or 0) <= 0:
+    nl = int(m.get("days_left") or 0)
+    if nl <= 0:
         return None
+    d = f"{al} games left for you, {bl} for {opp}, over {'the last night' if nl == 1 else f'the last {nl} nights'}."
     if al - bl >= 3:
-        b = f"You have {al - bl} more games left than {opp}"
-        t = ("So your lead should hold. Keep your lineup full." if lead >= 0
-             else "That's enough to come back if your lineup stays full.")
+        b = f"You have {al - bl} more games left"
+        t = ("Keep your lineup full and it holds." if lead >= 0
+             else "Enough to come back with a full lineup.")
     elif bl - al >= 3:
-        b = f"{opp} has {bl - al} more games left than you"
-        t = (("Expect your lead to shrink, so start everyone who plays." if lead >= 0
-              else "Your moves are used, so closing the gap comes down to starting everyone who plays.") if out
-             else ("Expect your lead to shrink. Every start you add counts." if lead >= 0
+        b = f"{opp} has {bl - al} more games left"
+        t = (("Start everyone who plays to hold it." if lead >= 0
+              else "Out of moves: start everyone who plays.") if out
+             else ("Every start counts to hold your lead." if lead >= 0
                    else "Your moves are how you close the gap."))
     else:
         b = f"Even on games left, {al} to {bl}"
-        t = "This one comes down to who's hot, so start your best every night."
-    return {"k": "week", "b": b, "t": t}
+        t = "Comes down to form. Start your best."
+    return {"k": "week", "b": b, "t": t, "d": d}
 
 
 def _done(site_data, now_ms):
@@ -91,29 +90,47 @@ def _done(site_data, now_ms):
         return False
 
 
+def _sliding(p):
+    """True when his role is going the wrong way right now (the reason Ryft would drop him): a teammate came back and
+    took his minutes, or his ice time fell over his last few games."""
+    try:
+        import dropwhy as DW
+        return bool(DW.STATE["logs"]) and DW.story(p) is not None
+    except Exception:
+        return False
+
+
 def _look(site_data, now_ms=None):
+    out, _ = _out(site_data)
+    if out or _done(site_data, now_ms):
+        return None                       # nothing to pitch: no add can count this week (user, 2026-12-18)
     plan = {(x.get("add") or {}).get("id") for x in (site_data.get("gameplan") or {}).get("moves") or []}
     sk = [p for p in site_data.get("fas") or [] if p.get("grp") in ("F", "D") and p.get("inj") not in BAD]
     best = sorted((p.get("out") or 0 for p in sk), reverse=True)
     bar = best[LOOK_TOP - 1] if len(best) >= LOOK_TOP else (best[-1] if best else 0)
-    hits = [p for p in sk if p["id"] not in plan and (p.get("out") or 0) >= bar and (p.get("tr") or 0) >= LOOK_TR
-            and R.is_top(p["grp"], p.get("ev"), int(p.get("ppu") or 0))]
+    hits = [p for p in sk if p["id"] not in plan and not p.get("drp") and (p.get("out") or 0) >= bar
+            and (p.get("tr") or 0) >= LOOK_TR and R.is_top(p["grp"], p.get("ev"), int(p.get("ppu") or 0))
+            and not _sliding(p)]
     if not hits:
         return None
     p = max(hits, key=lambda x: (x.get("tr") or 0) + (x.get("out") or 0))
-    role = R.phrase(p.get("ev"), int(p.get("ppu") or 0))
+    pp = int(round(float(p.get("ppu") or 0)))
+    tier = R.TIER.get(p.get("ev"))
+    role = ", ".join(([tier[0].upper() + tier[1:]] if tier else []) + ([f"PP{pp}"] if pp in (1, 2) else []))
     own = p.get("own")
-    t = (f"On {p['tm']}'s {role}, and his ice time is up {p['tr']:.1f} minutes a game over his last 5."
-         + (f" {round(own)}% rostered." if own is not None else ""))
-    out, nx = _out(site_data)
-    if out or _done(site_data, now_ms):
-        nx = nx or _out_day(site_data)
-        t += (f" You're out of moves, so he's one to remember {('for ' + nx) if nx else 'next week'}." if out
-              else f" Every lineup this week is locked, so he's one to remember {('for ' + nx) if nx else 'next week'}.")
-    else:
-        t += " Your call."
-    return {"k": "look", "b": f"Worth a look: {p['n']}", "t": t, "id": p["id"],
-            "s": f"Worth a look: {_last(p['n'])}, ice time up {p['tr']:.1f} min on the {role.split(' and ')[0]}."}
+    try:
+        import dropwhy as DW
+        story = DW.add_story(p)
+    except Exception:
+        story = None
+    d = (story or f"His ice time is up {p['tr']:.1f} minutes a game over his last 5.") \
+        + (f" {round(own)}% rostered." if own is not None else "") + " Your call."
+    if p.get("drp_why"):              # one you dropped, back because something truly changed: say what
+        return {"k": "look", "b": f"Worth another look: {p['n']}", "t": p["drp_why"], "d": d, "id": p["id"],
+                "s": f"Worth another look: {_last(p['n'])}. {p['drp_why']}"}
+    return {"k": "look", "b": f"Worth a look: {p['n']}", "id": p["id"], "d": d,
+            "t": (f"{role}. " if role else "") + f"Ice time up {p['tr']:.1f} min.",
+            "s": f"Worth a look: {_last(p['n'])}, ice time up {p['tr']:.1f} min{(' on the ' + tier) if tier else ''}."}
 
 
 def _news(site_data, now_ms):
@@ -136,7 +153,8 @@ def _news(site_data, now_ms):
         when = "tomorrow" if n == 1 else d.strftime("%A")
         # imp: news worth a nudge after you've tapped Got it (a small dot on the Brief capsule, never reopening it)
         return {"k": "news", "b": f"{_last(p['n'])} is due back {when}", "id": p["id"], "imp": True,
-                "t": "The plan already counts him from then, a little lower in case the date slips.",
+                "t": "The plan already counts him from then.",
+                "d": "He's counted a little lower at first, in case the date slips.",
                 "s": f"{_last(p['n'])} is due back {when}."}
     runs = []
     for p in mine:
@@ -158,10 +176,12 @@ def _news(site_data, now_ms):
     shots = shots[0].upper() + shots[1:]
     if lk > 0:
         return {"k": "news", "b": f"{_last(p['n'])} is running hot", "id": p["id"],
-                "t": f"{shots}, so his points should cool off. A good time to shop him, if you'd sell.",
+                "t": "Due to cool off. Good time to shop him.",
+                "d": f"{shots}, so luck is doing some of the work.",
                 "s": f"{_last(p['n'])} is running hot: a sell-high chance."}
     return {"k": "news", "b": f"Don't give up on {_last(p['n'])}", "id": p["id"],
-            "t": f"{shots}, so his points should pick up. Not the time to sell.",
+            "t": "Due to pick up. Not the time to sell.",
+            "d": f"{shots}, so his luck should turn.",
             "s": f"Don't give up on {_last(p['n'])}: his luck should turn."}
 
 
