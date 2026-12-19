@@ -3471,3 +3471,23 @@ body.nophoto .rks .rkv-r+.rkv-r:before{left:36px}
 #pcDs>.ds-rr:first-child{margin-top:16px}
 .ds-rr+.ds-chw>.pc-h:first-child{margin-top:22px}
 .rr-d.r{background:var(--red)}
+
+/* Help level picker (2026-12-19): Coach wears a Recommended tag, and one preview under the choices shows what the picked
+   level shows you today, from your own team (hlEx). The previews share one grid cell, so the box never changes height. */
+.tq-rec{display:inline-block;vertical-align:2px;margin-left:7px;padding:1px 7px;border-radius:999px;background:var(--grad);color:var(--ink,#fff);
+  font:700 10px/15px -apple-system,system-ui,sans-serif;letter-spacing:.06em;text-transform:uppercase;font-style:normal}
+.tq-pv{display:grid;width:100%;margin-top:12px}
+.tq-pvi{grid-area:1/1;text-align:left;opacity:0;transform:translateY(6px);transition:opacity .22s var(--ease),transform .4s var(--spring);pointer-events:none}
+.tq-pvi.on{opacity:1;transform:none}
+.tq-pvl{margin:0 0 6px 4px;font:600 11px/14px -apple-system,system-ui,sans-serif;letter-spacing:.08em;text-transform:uppercase;color:var(--label2)}
+.tq-ex{display:flex;align-items:center;gap:10px;min-height:52px;padding:8px 12px;border-radius:14px;box-sizing:border-box;
+  background:color-mix(in srgb,var(--tint) 9%,transparent);box-shadow:inset 0 0 0 .5px color-mix(in srgb,var(--tint) 30%,transparent);
+  font-size:14px;line-height:1.3;color:var(--label2)}
+.tq-ex>span{flex:1;min-width:0}
+.tq-ex b{font-weight:600;color:var(--label)}
+.tq-ex em{flex:none;font-style:normal;font-weight:800;font-size:16px;color:var(--green);font-variant-numeric:tabular-nums;white-space:nowrap}
+.tq-ex .rr-ic{width:24px;height:24px;flex:none}
+.hl-exi{flex:none;display:flex;width:24px;height:24px;align-items:center;justify-content:center;color:var(--tint)}
+.hl-exi svg{width:17px;height:17px;fill:none;stroke:currentColor;stroke-width:2.2;stroke-linecap:round;stroke-linejoin:round}
+.tq-pv+.tq-go{margin-top:18px}
+@media (prefers-reduced-motion:reduce){.tq-pvi{transition:none;transform:none}}
