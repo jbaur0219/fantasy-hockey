@@ -2866,7 +2866,8 @@ class Handler(BaseHTTPRequestHandler):
         if route == "/api/push/check":                       # the iPhone app's push sign-up, step by step, in the log
             st = re.sub(r"[^\w .:/()-]", "", str(body.get("step") or ""))[:80]
             tok = str(body.get("token") or "")
-            log(f"iPhone push check ({me and me['name']}): {st}" + (f" token ...{tok[-10:]}" if tok else "")
+            who = self.user()
+            log(f"iPhone push check ({who and who.get('name')}): {st}" + (f" token ...{tok[-10:]}" if tok else "")
                 + (f" error {str(body.get('error'))[:120]}" if body.get("error") else ""))
             return self.json({"ok": True})
         if route == "/api/client-error":                     # the app's script errors -> Sentry (off without SENTRY_DSN)
