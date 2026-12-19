@@ -312,11 +312,16 @@ svg .k{fill:none;stroke:#fff;stroke-width:2.4;stroke-linecap:round;stroke-linejo
 #akbtn .rr-ic:after{inset:-2.5px;border-width:1.5px}
 #gnav .gn-t{font-size:17px;font-weight:600;opacity:0;transform:translateY(6px);transition:opacity .25s var(--ease),transform .35s var(--ease);letter-spacing:-.02em}
 #gnav.scrolled .gn-t{opacity:1;transform:none}
-.gn-edge{position:absolute;left:0;right:0;top:0;height:calc(var(--sat) + 76px);pointer-events:none;opacity:0;transition:opacity .3s;
-  background:linear-gradient(to bottom,color-mix(in srgb,var(--bg) 82%,transparent),color-mix(in srgb,var(--bg) 0%,transparent));
-  -webkit-backdrop-filter:blur(6px);backdrop-filter:blur(6px);
-  -webkit-mask-image:linear-gradient(to bottom,#000 55%,transparent);mask-image:linear-gradient(to bottom,#000 55%,transparent)}
+/* Scrolled nav bar = real iOS material (user, 2026-12-19: schedule chips and the title showing through a thin fade "feels off").
+   Solid frosted glass down to the bottom of the bar, then a short soft edge. When a pinned table/list header sits right under
+   the bar (#gnav.join, set by glScroll), the soft edge goes away so the bar hands off to that header with no band of
+   half-hidden rows between them. */
+.gn-edge{position:absolute;left:0;right:0;top:0;height:calc(var(--sat) + 68px);pointer-events:none;opacity:0;transition:opacity .3s;
+  background:color-mix(in srgb,var(--bg) 84%,transparent);
+  -webkit-backdrop-filter:blur(24px) saturate(180%);backdrop-filter:blur(24px) saturate(180%);
+  -webkit-mask-image:linear-gradient(to bottom,#000 calc(100% - 14px),transparent);mask-image:linear-gradient(to bottom,#000 calc(100% - 14px),transparent)}
 #gnav.edge .gn-edge{opacity:1}
+#gnav.join .gn-edge{height:calc(var(--sat) + 54px);-webkit-mask-image:none;mask-image:none}
 #lhead{padding:calc(var(--sat) + 54px) 4px 2px}
 .lh-eye{font-size:13px;font-weight:600;color:var(--label2);text-transform:uppercase;letter-spacing:.01em}
 .lh-t{font-family:-apple-system,"SF Pro Display",system-ui,sans-serif;font-size:34px;font-weight:700;letter-spacing:.012em;line-height:41px;margin:0;transform-origin:0 50%;
@@ -1231,10 +1236,11 @@ html.sheet-on:not(:has(#modal.open)) .wrap{transform:none!important;clip-path:no
 .edge-sh{position:sticky;top:calc(var(--sat) + 54px);height:0;z-index:5;pointer-events:none}
 /* material bar: spans the card's full width (into its 16px padding), translucent glass like an iOS section header */
 .edge-shbg{position:absolute;left:-16px;right:-16px;top:0;padding:0 16px;
-  background:color-mix(in srgb,var(--card) 78%,transparent);
+  background:color-mix(in srgb,var(--card) 94%,transparent);
   -webkit-backdrop-filter:blur(20px) saturate(180%);backdrop-filter:blur(20px) saturate(180%);
   box-shadow:0 .5px 0 transparent;transition:box-shadow .25s var(--ease)}
-.edge-shbg.pinned{box-shadow:0 .5px 0 var(--sep)}
+.edge-shbg.pinned{box-shadow:0 .5px 0 var(--sep);padding-bottom:7px}
+/* once pinned the bar grows a little below the labels (nothing moves), so rows slide under a full-height bar, not right against the text */
 .edge-shin{position:relative;overflow:hidden!important;background:none!important;visibility:hidden}
 .edge-shin.ready{visibility:visible}
 .edge-shin table.edge{table-layout:fixed;width:auto}
@@ -1518,7 +1524,7 @@ a.pl:after{content:'';position:absolute;inset:-7px -3px}
 .ew-dim{position:absolute;inset:0;background:rgba(0,0,0,.32);opacity:0;transition:opacity .3s ease}
 .ew.open .ew-dim{opacity:1}
 .ew-card{position:absolute;left:8px;right:8px;bottom:calc(8px + env(safe-area-inset-bottom));max-width:520px;margin:0 auto;
-  padding:20px 18px 10px;border-radius:26px;background:color-mix(in srgb,var(--card) 88%,transparent);
+  padding:20px 18px 10px;border-radius:26px;background:color-mix(in srgb,var(--card) 94%,transparent);
   -webkit-backdrop-filter:blur(30px) saturate(180%);backdrop-filter:blur(30px) saturate(180%);
   box-shadow:0 10px 40px rgba(0,0,0,.18);transform:translate3d(0,calc(100% + 40px),0);
   transition:transform .42s cubic-bezier(.32,.72,0,1);will-change:transform;contain:layout}
@@ -3174,7 +3180,7 @@ tr.hm-add td{animation:hmIn .28s var(--ease,ease) both}
 /* ---------- Rankings on Scout (help levels, 2026-12-18): the stats as columns, sorted by the one picked. Three right-aligned
    columns under one pinned frosted header; the sorted column is the tint. Rows are two lines (name, pos · team · status). */
 .rks-th{position:sticky;top:calc(var(--sat,0px) + 54px);z-index:5;display:flex;align-items:flex-end;gap:8px;margin:0 -16px 8px;padding:8px 30px 8px 20px;
-  background:color-mix(in srgb,var(--bg,var(--card)) 90%,transparent);-webkit-backdrop-filter:blur(20px) saturate(180%);backdrop-filter:blur(20px) saturate(180%)}
+  background:color-mix(in srgb,var(--bg,var(--card)) 94%,transparent);-webkit-backdrop-filter:blur(20px) saturate(180%);backdrop-filter:blur(20px) saturate(180%)}
 .rks-th>span:first-child{flex:1;min-width:0;font-size:13px;color:var(--label2);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 .rks-cs{flex:none;display:flex;gap:9px}
 .rks-cs>*{display:block;width:44px;text-align:right;font-variant-numeric:tabular-nums;white-space:nowrap}

@@ -3520,6 +3520,14 @@ document.addEventListener('touchstart',function(){
 },{passive:true});
 /* scroll: collapse the large title into the nav bar; minimize the tab bar going down, restore going up */
 var GS={y:0,raf:0,acc:0};
+/* true while a pinned table/list header (Schedule advantage, Rankings tiers) sits right under the nav bar */
+function glJoined(nb){
+  var v=document.querySelector('[id^="v-"].on');if(!v)return false;
+  var hs=v.querySelectorAll('.edge-wrap.ready .edge-shbg,.rks-th');if(!hs.length)return false;
+  var row=nb.querySelector('.gn-row'),b=row?row.getBoundingClientRect().bottom:0;
+  for(var i=0;i<hs.length;i++){var r=hs[i].getBoundingClientRect();if(r.height&&r.top<=b+1&&r.bottom>b+2)return true;}
+  return false;
+}
 function glScroll(){
   glPin();
   if(GS.raf)return;
@@ -3531,6 +3539,7 @@ function glScroll(){
     var t=document.getElementById('lhT');if(GS.lim==null||GS.limT!==t){GS.limT=t;GS.lim=t.offsetTop+t.offsetHeight-48;}var lim=GS.lim;
     nb.classList.toggle('scrolled',y>lim);
     nb.classList.toggle('edge',y>4);
+    nb.classList.toggle('join',y>4&&glJoined(nb));
     if(t.style.transform&&!BAND.on&&!(document.querySelector('.wrap')||{}).style.transform)t.style.transform='';
     /* tab bar */
     if(y<60){GS.acc=0;tb.classList.remove('min');}
