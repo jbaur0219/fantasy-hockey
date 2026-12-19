@@ -6924,16 +6924,8 @@ function modal(p){
   if(!isG&&p.pp!=null)u+=row('Power-play time',f(p.pp,1)+' min / game');
   if(u)h+='<div class="pc-h">Usage</div>'+u;
 
-  /* advanced: the technical numbers, folded away */
-  var a='';
-  if(p.exp!=null)a+=row('Luck-adjusted',f(p.exp)+' '+unit,'What he would average if puck luck evened out');
-  if(p.proj!=null)a+=row('ESPN projection',f(p.proj)+' '+unit);
-  if(!isG&&p.ixg!=null)a+=row('Expected goals',f(p.ixg,1),'Goals his shot quality suggests');
-  if(!isG&&p.gx!=null)a+=row('Goals vs expected',sgn(p.gx,1),p.gx>=1?'Scoring more than his chances suggest (may cool)':(p.gx<=-1?'Scoring less than his chances suggest (due to rise)':'In line with his chances'));
-  if(!isG&&p.shp!=null)a+=row('Shooting %',f(p.shp*100,0)+'%');
-  if(isG&&p.gsax!=null)a+=row('Goals saved vs expected',sgn(p.gsax,1));
-  if(a)h+='<details class="pc-det"><summary>Advanced stats</summary>'+a+'</details>';
-
+  /* the technical numbers (luck-adjusted, ESPN projection, expected goals, shooting %) live once, in Deep stats' Luck
+     section; the "Advanced stats" fold here repeated them (Jack, 2026-12-19: "is the advanced stats right above it redundant") */
   if(p.fl&&p.fl.length)h+='<div class="pc-h">Notes</div><ul class="pc-fl">'+p.fl.map(function(x){return '<li>'+esc(String(x).replace(' - ',', '))+'</li>';}).join('')+'</ul>';
   h+='</div><div id="pcGl" data-id="'+p.id+'"'+(pct==='gl'?'':' hidden')+'></div>'+'<div id="pcDs" data-id="'+p.id+'"'+(pct==='ds'?'':' hidden')+'></div>';
   shOver(function(){sheetShow(h);});                       /* from inside another card: slides in over it, with Back */
@@ -7469,6 +7461,11 @@ function dsChart(p,rows){
     +'<div class="ds-lg"><span><i class="ds-k1"></i>'+DS_M[m][0]+'</span><span><i class="ds-k2"></i>Season '+M[3](sea)+'</span></div></div>';
 }
 function dsRow(k,v,note){return '<div class="pc-r"><div>'+k+(note?'<div class="pc-n">'+note+'</div>':'')+'</div><b>'+v+'</b></div>';}
+/* what he'd average with neutral luck, and ESPN's own number beside Ryft's (moved here from Overview's Advanced stats) */
+function dsProj(p){var u=p.grp==='G'?'pts/start':'pts/game',L='';
+  if(p.exp!=null)L+=dsRow('Luck-adjusted',f(p.exp)+' '+u,'What he&rsquo;d average if puck luck evened out');
+  if(p.proj!=null)L+=dsRow('ESPN projection',f(p.proj)+' '+u,p.out!=null?'Ryft projects '+f(p.out):'');
+  return L;}
 function dsTiles(p,rows){
   var t='',h='';
   if(p.grp==='G'){
@@ -7478,7 +7475,8 @@ function dsTiles(p,rows){
     else if(p.sp!=null)t+=tile2(Math.round(p.sp*100)+'%','Start chance');
     if(t)h+='<div class="pc-h">Usage</div><div class="pc-tiles ds-t">'+t+'</div>';
     h+=dsRanks(p);
-    if(p.gsax!=null)h+='<div class="pc-h">Luck</div>'+dsRow('Goals saved vs expected',sgn(p.gsax,1),'Above 0: stopping more than the shots he faced suggest');
+    var GL=dsProj(p);if(p.gsax!=null)GL+=dsRow('Goals saved vs expected',sgn(p.gsax,1),'Above 0: stopping more than the shots he faced suggest');
+    if(GL)h+='<div class="pc-h">Luck</div>'+GL;
     return h;
   }
   var l10=rows.slice(0,10),n=l10.length;
@@ -7489,7 +7487,7 @@ function dsTiles(p,rows){
   if(sg!=null||ss!=null)t+=tile2(f(sg!=null?sg:ss,1),sg!=null?'Shots/gm lately'+(ss!=null?'<br>'+f(ss,1)+' season':''):'Shots a game');
   if(t)h+='<div class="pc-h">Usage</div><div class="pc-tiles ds-t">'+t+'</div>';
   h+=dsRanks(p);
-  var L='';
+  var L=dsProj(p);
   if(p.shp!=null){var ex=(p.ixg!=null&&p.sog)?p.ixg/p.sog:null;L+=dsRow('Shooting %',f(p.shp*100,1)+'%',ex!=null?f(ex*100,1)+'% expected from where he shoots':'');}
   if(p.gx!=null)L+=dsRow('Goals vs expected',sgn(p.gx,1),(p.ixg!=null?f(p.ixg,1)+' expected goals, '+(p.g||0)+' scored':''));
   if(p.ogx!=null)L+=dsRow('Teammates&rsquo; finishing',sgn(p.ogx,1),'Goals vs expected by others with him on the ice (his assist luck)');
