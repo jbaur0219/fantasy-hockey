@@ -2764,6 +2764,7 @@ function uiBadge(){
   if(n)b.insertAdjacentHTML('beforeend','<span class="bdg">'+(n>9?'9+':n)+'</span>');
 }
 function uiLayout(){
+  try{LV_RP.lv=lvNow();}catch(e){}   /* the level every screen is drawn for (lvRepaint) */
   var fresh=$$('section[id^="t-"] > .card');
   fresh.forEach(function(c){
     var t=uiTitle(c),sp=SPEC[t];
@@ -3826,7 +3827,7 @@ function lvAuto(){
   if(lvNow()!=='auto')return false;
   if(!UI._apF&&typeof fetch==='function'){UI._apF=1;
     fetch('/api/autopilot',{cache:'no-store',credentials:'same-origin'}).then(function(r){return r.ok?r.json():null;}).then(function(j){
-      if(!j||JSON.stringify(j)===JSON.stringify(CFG.ap))return;CFG.ap=j;try{uiToday();}catch(e){}}).catch(function(){});}
+      if(!j||JSON.stringify(j)===JSON.stringify(CFG.ap))return;CFG.ap=j;try{uiToday();}catch(e){}lvRepaint();}).catch(function(){});}
   return !!(CFG.ap&&CFG.ap.on);
 }
 function lvApTime(at){var tm=String(at||'').slice(11,16),hh=+tm.slice(0,2);return tm?((hh%12)||12)+tm.slice(2)+(hh<12?' AM':' PM'):'';}
@@ -4688,19 +4689,41 @@ function hlLevel(){
 function hlName(l){return {scout:'Scout',coach:'Coach',auto:'Autopilot'}[l||hlLevel()];}
 function hlApCan(){return !!(CFG.ap&&CFG.ap.can);}
 function hlApLoad(){if(CFG.ap)return;
-  fetch('/api/autopilot',{cache:'no-store',credentials:'same-origin'}).then(function(r){return r.ok?r.json():null;}).then(function(j){if(j)CFG.ap=j;}).catch(function(){});
+  fetch('/api/autopilot',{cache:'no-store',credentials:'same-origin'}).then(function(r){return r.ok?r.json():null;}).then(function(j){if(j){CFG.ap=j;lvRepaint();}}).catch(function(){});
   if(!CFG.apr)fetch('/api/alerts/prefs',{cache:'no-store',credentials:'same-origin'}).then(function(r){return r.ok?r.json():null;}).then(function(j){
     if(!j)return;CFG.apr=j;var l=hlLevel();if(j.lvl&&j.lvl!==l&&l!=='auto')hlTell(l);}).catch(function(){});}
 function hlSet(l,cb){
-  var cb0=cb;cb=function(a,b){try{uiEdge();}catch(e){}if(cb0)cb0(a,b);};   /* the Schedule heatmap differs per level */
-  var was=hlLevel();try{localStorage.setItem('fh_lvl',l);}catch(e){}
+  var cb0=cb;cb=function(a,b){lvRepaint();if(cb0)cb0(a,b);};
+  var was=hlLevel(),ap0=CFG.ap;try{localStorage.setItem('fh_lvl',l);}catch(e){}
   hlTell(l);
   var want=l==='auto';
   if(!CFG.ap||(!!CFG.ap.on===want)||(want&&!CFG.ap.can)){if(cb)cb(true);return;}
+  /* the new level shows at once; Autopilot's switch on the server catches up, and only a refusal puts the old level back */
+  CFG.ap=Object.assign({},CFG.ap,{on:want});lvRepaint();
+  var back=function(){CFG.ap=ap0;try{localStorage.setItem('fh_lvl',was);}catch(e){}};
   fetch('/api/autopilot',{method:'POST',credentials:'same-origin',headers:{'Content-Type':'application/json'},body:JSON.stringify({on:want})})
     .then(function(r){return r.json().catch(function(){return {ok:false,error:'The server didn’t answer properly.'};});})
-    .then(function(j){if(j&&j.ok)CFG.ap=j;else try{localStorage.setItem('fh_lvl',was);}catch(e){}if(cb)cb(!!(j&&j.ok),j&&j.error);})
-    .catch(function(){try{localStorage.setItem('fh_lvl',was);}catch(e){}if(cb)cb(false,'No connection.');});
+    .then(function(j){if(j&&j.ok)CFG.ap=j;else back();if(cb)cb(!!(j&&j.ok),j&&j.error);})
+    .catch(function(){back();if(cb)cb(false,'No connection.');});
+}
+/* A level switch redraws every screen right away (2026-12-19: after picking Scout in Settings, Today, Trade lab and
+   Rankings kept their Coach look until the next data refresh, "it just took a minute for it to kick in"). The same
+   redraw a data refresh does, minus the data, a beat after the tap so the Settings tiles answer first. Open sections,
+   scroll and Trade lab picks stay put (updSnap / updRestore). */
+var LV_RP={t:0,lv:''};
+function lvRepaint(){
+  clearTimeout(LV_RP.t);
+  LV_RP.t=setTimeout(function(){
+    var lv=lvNow();if(lv===LV_RP.lv)return;LV_RP.lv=lv;
+    var snap=null;try{snap=updSnap();}catch(e){}
+    [['overview',overview],['rosterRender',rosterRender],['faRender',faRender],['blockRender',blockRender],['finderRender',finderRender],
+     ['leagueRender',leagueRender],['plannerRender',plannerRender],['gameplanRender',gameplanRender],['streamsRender',streamsRender],['rkvRender',rkvRender]]
+      .forEach(function(x){bootSafe(x[1],'level '+x[0]);});
+    bootSafe(runTrade,'level runTrade');
+    bootSafe(uiLayout,'level uiLayout');
+    if(snap)bootSafe(function(){updRestore(snap);},'level updRestore');
+    if(SH.open&&document.getElementById('muPage')&&D.sb&&D.sb.games&&D.sb.games[MU.open])bootSafe(muBody,'level muBody');
+  },40);
 }
 /* the server writes each push for your level (Scout hears facts and no picks; Autopilot hears what it did), so it is told
    the level whenever it changes, and once a load if it has an older one (e.g. picked before this existed) */
