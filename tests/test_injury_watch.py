@@ -41,6 +41,39 @@ class ChangesTest(unittest.TestCase):
         self.assertEqual(IW.changes(es, [{"id": 1, "inj": "ACTIVE"}]), [])
 
 
+def slots_league(teams):
+    """{team id: {player id: (name, lineupSlotId)}} as an mRoster answer."""
+    return {"teams": [{"id": tid, "roster": {"entries": [
+        {"playerId": pid, "lineupSlotId": sl, "playerPoolEntry": {"player": {"id": pid, "fullName": n}}}
+        for pid, (n, sl) in ps.items()]}} for tid, ps in teams.items()]}
+
+
+class RosterChangesTest(unittest.TestCase):
+    """User, 2026-12-19: his brother activated Kaprizov from IR and dropped Barbashev; the app still had Kaprizov on IR
+    and Barbashev in the lineup 20 minutes later."""
+
+    def test_ir_activation_and_drop_on_another_team(self):
+        import analyze as A
+        es = IW.espn_slots(slots_league({4: {97: ("Kirill Kaprizov", 6)}}), A.slot_name)
+        page = [{"id": 4, "name": "Minny Twinny", "players": [
+            {"id": 97, "n": "Kirill Kaprizov", "slot": "IR"}, {"id": 49, "n": "Ivan Barbashev", "slot": "F"}]}]
+        got = IW.roster_changes(es, page)
+        self.assertIn(("Minny Twinny", "Ivan Barbashev", "dropped"), got)
+        self.assertIn(("Minny Twinny", "Kirill Kaprizov", f"IR -> {A.slot_name(6)}"), got)
+        self.assertEqual(len(got), 2)
+
+    def test_add_is_found_and_same_roster_is_quiet(self):
+        import analyze as A
+        es = IW.espn_slots(slots_league({4: {1: ("A", 6), 2: ("B", 6)}}), A.slot_name)
+        same = [{"id": 4, "name": "T", "players": [{"id": 1, "n": "A", "slot": A.slot_name(6)},
+                                                   {"id": 2, "n": "B", "slot": A.slot_name(6)}]}]
+        self.assertEqual(IW.roster_changes(es, same), [])
+        self.assertEqual(IW.roster_changes(es, [dict(same[0], players=same[0]["players"][:1])]), [("T", "B", "added")])
+
+    def test_teams_espn_left_out_are_not_dropped(self):
+        self.assertEqual(IW.roster_changes({}, [{"id": 4, "players": [{"id": 1, "slot": "F"}]}]), [])
+
+
 class ServerWatchTest(unittest.TestCase):
     @classmethod
     def setUpClass(cls):
@@ -65,7 +98,7 @@ class ServerWatchTest(unittest.TestCase):
         A.get_config = lambda: {"league": "1", "team": 1, "season": 2027, "platform": "espn", "cookies": {}}
         self.addCleanup(setattr, A, "get_config", self._cfg)
         S = self.S
-        S.INJ.update(last=0.0, seen={})
+        S.INJ.update(last=0.0, seen={}, tries={})
         S.ST.update(building=None, queued=None, pending={}, last_start=0.0, login=False)
         S.et_now = lambda: datetime(2026, 12, 15, 12, 0)
         self.builds = []
@@ -86,6 +119,24 @@ class ServerWatchTest(unittest.TestCase):
         get = lambda url, cookies, params=None, headers=None: league({1: ("Robert Thomas", None)}, S.OWNER_TEAM)
         self.assertEqual(S.injury_watch(get, now=2000.0), [])
         self.assertEqual(self.builds, [])
+
+    def test_another_teams_roster_move_starts_a_build(self):
+        S = self.S
+        import analyze as A
+        site = self.tmp / "sites" / "1" / "data.json"
+        old = site.read_text()
+        self.addCleanup(site.write_text, old)
+        site.write_text(json.dumps({"mine": [], "teams": [{"id": 4, "name": "Minny Twinny", "players": [
+            {"id": 97, "n": "Kirill Kaprizov", "slot": "IR"}, {"id": 49, "n": "Ivan Barbashev", "slot": A.slot_name(6)}]}]}))
+        get = lambda url, cookies, params=None, headers=None: slots_league({4: {97: ("Kirill Kaprizov", 6)}})
+        self.assertEqual(S.injury_watch(get, now=5000.0), [])
+        self.assertEqual(len(self.builds), 1)
+        self.assertTrue(self.builds[0].startswith("roster moves"))
+        S.injury_watch(get, now=5100.0)                               # same move a minute later: no second build
+        self.assertEqual(len(self.builds), 1)
+        S.injury_watch(get, now=5000.0 + 31 * 60)                     # still different after the build: one retry
+        S.injury_watch(get, now=5000.0 + 62 * 60)                     # ...and then it stops
+        self.assertEqual(len(self.builds), 2)
 
     def test_quiet_overnight_and_espn_errors_are_harmless(self):
         S = self.S

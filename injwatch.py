@@ -8,6 +8,11 @@ The full build reads ESPN about every 20 minutes, so a new OUT could sit unseen 
 ESPN for the league's rosters alone (one small read, every WATCH_S seconds in waking hours) and compares each rostered
 player's injury status with the live page. Any difference starts a build right away; that build puts the new status on
 every screen, re-plans the week around it and sends the injury push with the plan's answer (build.injury_alerts).
+
+ROSTER WATCH (same read, user 2026-12-19: "my brother activated kaprisov from his IR like 20 mins ago and dropped
+barbashev and hes still showing in the ir and barbashev in the lineup. i want all the app always up to date"). Every
+team's roster on the live page (adds, drops, IR, bench and lineup spots) is compared with ESPN's on each read too, so
+any manager's move in the league reaches every screen within a minute plus one build, not at the next 20-minute one.
 """
 import json
 
@@ -50,6 +55,48 @@ def changes(espn_players, live_mine):
     for pid, (name, st) in sorted((espn_players or {}).items()):
         if pid in page and page[pid] != st:
             out.append((name, page[pid], st))
+    return out
+
+
+def espn_slots(js, slot_name):
+    """{team id: {player id: (name, lineup spot)}} from a league mRoster read; slot_name = analyze.slot_name, the same
+    names the page's players carry in "slot"."""
+    out = {}
+    for t in (js or {}).get("teams") or []:
+        ps = {}
+        for e in (t.get("roster") or {}).get("entries") or []:
+            pl = (e.get("playerPoolEntry") or {}).get("player") or {}
+            pid = e.get("playerId") or pl.get("id")
+            if pid is None:
+                continue
+            ps[int(pid)] = (pl.get("fullName") or str(pid), slot_name(e.get("lineupSlotId")))
+        if t.get("id") is not None:
+            out[t["id"]] = ps
+    return out
+
+
+def roster_changes(espn, site_teams):
+    """[(team name, player, what)] where a team's roster on the page differs from ESPN's: a player added, dropped, or
+    moved between spots (IR, bench, lineup). Teams ESPN didn't answer for are left alone."""
+    out = []
+    for t in site_teams or []:
+        tid = t.get("id")
+        if tid not in (espn or {}):
+            continue
+        now, page = espn[tid], {}
+        for p in t.get("players") or []:
+            try:
+                page[int(p["id"])] = (p.get("n") or str(p["id"]), p.get("slot"))
+            except (KeyError, TypeError, ValueError):
+                continue
+        name = t.get("name") or f"Team {tid}"
+        for pid in sorted(set(now) | set(page)):
+            if pid not in page:
+                out.append((name, now[pid][0], "added"))
+            elif pid not in now:
+                out.append((name, page[pid][0], "dropped"))
+            elif page[pid][1] != now[pid][1]:
+                out.append((name, now[pid][0], f"{page[pid][1]} -> {now[pid][1]}"))
     return out
 
 
