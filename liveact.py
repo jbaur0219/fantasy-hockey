@@ -47,6 +47,7 @@ END_AFTER_S = 30 * 60       # the final state stays on the Lock Screen this long
 STALE_S = 15 * 60           # no update for this long: iOS dims it as out of date
 FETCH_S = 45                # read ESPN at most this often
 MAX_PL = 4
+RELAUNCH_S = 90             # an app launch with no running activity's token this long after it: the activity is gone
 
 
 # ---------------------------------------------------------------- small helpers
@@ -664,6 +665,7 @@ class Live:
         self.tokens_f, self.state_f = data_dir / "live_tokens.json", data_dir / "live_state.json"
         self.lock = threading.Lock()
         self.cache = {"day": None, "at": 0, "events": [], "sum": {}, "sum_at": {}}
+        self.again = set()                 # accounts that asked to start it again (Settings > Start now)
 
     # ---- tokens from the phones (POST /api/live/token)
     def save_token(self, user, team, kind, token, env, act_id=None):
@@ -751,6 +753,10 @@ class Live:
         if st.get("day") != today:
             st.clear()
             st.update(day=today, phase="idle", seen=None)
+        if user in self.again or (user or "") in self.again:
+            self.again.discard(user or "")
+            if st["phase"] in ("started", "ended"):
+                st.update(phase="idle", restarts=0)
         if st["phase"] == "ended":
             return False
         first = window(D, now_ms)
@@ -787,6 +793,11 @@ class Live:
                 return True
             return self._start(user, u, st, D, cs, now, digest)
         acts = [(aid, a) for aid, a in (u.get("acts") or {}).items() if a.get("at", 0) >= st.get("started_at", 0) - 60]
+        if self._gone(u, st, acts, now):
+            st.update(phase="idle", restarts=st.get("restarts", 0) + 1)
+            self.log(f"live activity for {user or 'owner'}: gone from the phone (app updated or swiped away), "
+                     f"starting it again")
+            return self._start(user, u, st, D, cs, now, digest)
         if not acts:
             return True                                  # the phone hasn't sent its update token yet
         if done:
@@ -805,6 +816,22 @@ class Live:
         st.update(last=digest, last_at=now)
         return True
 
+    @staticmethod
+    def _gone(u, st, acts, now):
+        """True when the phone's activity has ended without us (an app update ends every Live Activity; so does a
+        swipe). Every launch the app re-sends its start token and, for each activity still running, that activity's
+        update token within a second or two. A launch after we started with no update token alongside it means
+        nothing is running. At most twice a night, so a phone that won't show it isn't pushed forever."""
+        launch = max([t.get("at", 0) for t in (u.get("start") or {}).values()] or [0])
+        if st.get("restarts", 0) >= 2 or launch < st.get("started_at", 0) + 30 or now - launch < RELAUNCH_S:
+            return False
+        return not any(a.get("at", 0) >= launch - RELAUNCH_S for _, a in acts)
+
+    def restart(self, user):
+        """Settings > Live Activity > Start now: start it again on the next pass (tonight's goals aren't replayed)."""
+        self.again.add(user or "")
+        return True
+
     def _start(self, user, u, st, D, cs, now, digest):
         starts = u.get("start") or {}
         if not starts:
@@ -821,10 +848,12 @@ class Live:
                                            + " play tonight") if names else "Your matchup is live"},
                         "stale-date": int(now + STALE_S), "input-push-token": 1}}
         ok = False
-        for tok, t in starts.items():
+        # the newest token only (the phone's current one): an older one from the same phone could start a second copy
+        for tok, t in sorted(starts.items(), key=lambda kv: -kv[1].get("at", 0)):
             r = self.send(tok, t.get("env"), body, 10)
             if r.get("ok"):
                 ok = True
+                break
             elif r.get("dead"):
                 self._drop(user, tok)
             else:

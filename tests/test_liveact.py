@@ -297,3 +297,47 @@ def test_players_are_matched_by_team_and_name():
            8013: ["TOR", "", "Marner"]}
     m = L.id_map(D, {k: v for k, v in who.items()})
     assert m == {8011: 11, 8013: 13}            # accents differ in spelling: no match is safer than a wrong one
+
+
+def test_it_comes_back_after_an_app_update_ends_it(tmp_path):
+    clock = [ms(19, 30) / 1000]
+    feed = {"games": [game("in", 1, "5:00")], "box": nhl_box(goals=0, shots=1), "pbp": nhl_pbp(goals=0)}
+    live, phone = runner(tmp_path, clock, nhl(feed))
+    live.save_token("jack", None, "start", "ab" * 32, "production")
+    live.tick()
+    assert [s[1] for s in phone.sent] == ["start"]
+    live.save_token("jack", None, "update", "cd" * 32, "production", "act-1")
+
+    clock[0] += 600                               # opening the app: start token again, and the running one's token
+    live.save_token("jack", None, "start", "ab" * 32, "production")
+    live.save_token("jack", None, "update", "cd" * 32, "production", "act-1")
+    clock[0] += 120
+    live.tick()
+    assert [s[1] for s in phone.sent].count("start") == 1      # still running: left alone
+
+    clock[0] += 600                               # the app updates (iOS ends the activity) and is opened
+    live.save_token("jack", None, "start", "ef" * 32, "production")
+    clock[0] += 30
+    live.tick()
+    assert [s[1] for s in phone.sent].count("start") == 1      # give the phone a moment to send a running one
+    clock[0] += 90
+    live.tick()
+    assert [s[1] for s in phone.sent].count("start") == 2      # nothing running: it starts again
+    assert phone.sent[-1][3]["aps"]["alert"]["title"] == "Your night is on"
+    live.save_token("jack", None, "update", "12" * 32, "production", "act-2")
+    clock[0] += 300
+    feed.update(box=nhl_box(goals=0, shots=2))
+    live.tick()
+    assert phone.sent[-1][0] == "12" * 32         # updates go to the new one only
+
+
+def test_start_now_from_settings(tmp_path):
+    clock = [ms(19, 30) / 1000]
+    feed = {"games": [game("in", 1, "5:00")], "box": nhl_box(goals=0, shots=1), "pbp": nhl_pbp(goals=0)}
+    live, phone = runner(tmp_path, clock, nhl(feed))
+    live.save_token("jack", None, "start", "ab" * 32, "production")
+    live.tick()
+    live.restart("jack")
+    clock[0] += 60
+    live.tick()
+    assert [s[1] for s in phone.sent] == ["start", "start"]
