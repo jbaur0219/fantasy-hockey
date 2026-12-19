@@ -2503,6 +2503,10 @@ button.rk:active,#modal button.rk:active{background:var(--fill4);box-shadow:0 0 
   -webkit-mask-image:linear-gradient(transparent,#000 .26em,#000 calc(100% - .26em),transparent);mask-image:linear-gradient(transparent,#000 .26em,#000 calc(100% - .26em),transparent)}
 .rl-s{display:block;will-change:transform}
 .rl-s>span{display:block;box-sizing:content-box;height:1lh;padding-bottom:.32em}
+/* Every number that rolls in or counts up (2026-12-19, Jack: it "compresses" when it settles): tabular figures and no
+   kerning, so each digit is the same width and the plain number left after the roll lays out exactly like the rolling
+   columns did. No width or position change at the end, and "0.0" is as wide as "1.7". */
+.rl-c,.ds-big,.ds-rkv,.ds-t .pc-tv,.sb-sc .num,.sb-sc>span,.mu-s,.wp-l b,.gm-sc span{font-variant-numeric:tabular-nums;font-kerning:none}
 
 /* Goal flash (2026-12-16): one of your players scores -> your side of your matchup card glows in your team color and the
    top line briefly reads "Goal · Name" (gfFire in app.js). Opacity and transform only. */
@@ -3025,7 +3029,8 @@ html.nu-on .wrap:not(.nu-w){background:transparent!important}
 /* ---------- player card Deep stats (Scout tab; Coach/Autopilot under "More stats"), 2026-12-18 ---------- */
 .ds-c{background:var(--fill4);border-radius:16px;padding:12px 12px 10px}
 .ds-top{display:flex;align-items:baseline;gap:8px;flex-wrap:wrap;margin:0 2px 6px}
-.ds-big{font-family:var(--score);font-style:italic;font-weight:800;font-size:28px;letter-spacing:-.02em;line-height:1}
+/* the heavy italic leans past its own box: padding on the right keeps the last digit clear of "last 5 avg" */
+.ds-big{font-family:var(--score);font-style:italic;font-weight:800;font-size:28px;letter-spacing:-.02em;line-height:1;padding-right:.14em}
 .ds-k{font-size:13px;color:var(--label2)}
 .ds-pill{margin-left:auto;font-size:12px;font-weight:600;padding:3px 8px;border-radius:100px;background:var(--fill3);color:var(--label2);white-space:nowrap}
 .ds-pill.up{background:color-mix(in srgb,var(--green) 16%,transparent);color:color-mix(in srgb,var(--green) 80%,var(--label))}
