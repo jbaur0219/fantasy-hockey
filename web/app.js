@@ -4759,9 +4759,25 @@ function trEndLine(){
    is, Autopilot = Coach + the daily lineup switch). Picked in the welcome tour and in Settings > Your assistant; kept on
    the phone (fh_lvl). Autopilot's own switch on the server stays the truth for 'auto'. */
 function hlOpts(){return [
-  ['scout','Scout','All the stats and charts. You make every call.','#5e5ce6',SF_LV.scout],
-  ['coach','Coach','I tell you what I’d do, and why.','var(--grad)',SF_LV.coach],
-  ['auto','Autopilot','Coach, plus I set your lineup every day.','#34c759',SF_LV.auto]].filter(function(o){return o[0]!=='auto'||!hlNoAuto();});}
+  ['scout','Scout','All the stats. No picks.','#5e5ce6',SF_LV.scout],
+  ['coach','Coach','I suggest. You decide.','var(--grad)',SF_LV.coach],
+  ['auto','Autopilot','Coach, plus I set lineups.','#34c759',SF_LV.auto]].filter(function(o){return o[0]!=='auto'||!hlNoAuto();});}
+/* What each level looks like for YOUR team, in one line from your own data (2026-12-19, first outside tester: "are
+   choosing the different scout coach autopilot clear enough?"): Scout shows a number and no call, Coach names a move,
+   Autopilot reports a lineup it set. Falls back to plain words when the data has no example. */
+function hlEx(l){
+  var mv=((D.gameplan&&D.gameplan.moves)||[]).filter(function(m){return m.add&&m.drop;})[0];
+  if(l==='scout'){var h=lvHotTop();
+    return h?'<b>'+esc(lastN(h.n))+'</b> '+f(h.rec,1)+' pts a game lately, '+f(h.ppg,1)+' on the season. Your call.':'Ice time, shots and power play share for every player';}
+  if(l==='coach')return mv?'<b>Add '+esc(lastN(mv.add.n))+', drop '+esc(lastN(mv.drop.n))+'</b>':'<b>Add the hottest free agent</b> for your coldest bench player';
+  return mv?'<b>Lineup set</b> before puck drop. '+esc(lastN(mv.add.n))+' starts tonight':'<b>Lineup set</b> before puck drop, every game day';
+}
+function hlExR(l){var mv=l==='coach'&&((D.gameplan&&D.gameplan.moves)||[]).filter(function(m){return m.add&&m.drop;})[0];
+  return mv?'<em>'+sgn(mv.net,1)+'</em>':'';}
+function hlExIc(l){return l==='coach'?'<span class="rr-ic">'+RR_IC+'</span>':'<i class="hl-exi">'+SF_LV[l]+'</i>';}
+function lvHotTop(){
+  return faPitch().filter(function(p){return p.grp!=='G'&&!isInj(p)&&p.rec!=null&&(p.rgp||0)>=3&&p.ppg!=null&&p.rec>p.ppg;})
+    .sort(function(a,b){return b.rec-a.rec;})[0]||null;}
 /* a team in another league has no Autopilot yet (server: autopilot_info "soon"): it is left out, never shown grayed out
    (2026-12-19, first outside tester: "Don't show anything that's grayed-out or broken") */
 function hlNoAuto(){return !!(CFG.ap&&CFG.ap.soon);}
@@ -4922,11 +4938,14 @@ function trTip(s,e,again){
       +'<button type="button" class="tq-go" data-tq="next">Let’s set me up'+TR_ARW+'</button><button type="button" class="tq-lnk" data-tq="skip">Not now</button></div>';
   }else if(s.hero==='lvl'){
     if(!TR.lv)TR.lv=hlLevel();
-    h='<div class="tq-hero">'+dots(1)+'<div class="tq-ht sm">How much should I help?</div><div class="tq-hs">Change it anytime in Settings.</div>'
+    h='<div class="tq-hero">'+dots(1)+'<div class="tq-ht sm">How much should I help?</div><div class="tq-hs">Not sure? Start with Coach.</div>'
       +'<div class="tq-opts">'+hlOpts().map(function(o){var off=o[0]==='auto'&&!hlApCan();
         return '<button type="button" class="tq-opt'+(TR.lv===o[0]?' on':'')+'" data-tqlv="'+o[0]+'"'+(off?' disabled':'')+'><span class="tq-oic" style="background:'+o[3]+'">'+o[4]+'</span>'
-          +'<span class="tq-om"><b>'+o[1]+'</b><span>'+esc(off&&CFG.ap&&CFG.ap.why?CFG.ap.why:o[2])+'</span></span><span class="tq-rd"></span></button>';}).join('')+'</div>'
-      +'<button type="button" class="tq-go" data-tq="lvl">Next'+TR_ARW+'</button></div>';
+          +'<span class="tq-om"><b>'+o[1]+(o[0]==='coach'?'<i class="tq-rec">Recommended</i>':'')+'</b><span>'+esc(off&&CFG.ap&&CFG.ap.why?CFG.ap.why:o[2])+'</span></span><span class="tq-rd"></span></button>';}).join('')+'</div>'
+      /* one preview under the choices: what the picked level shows you today, from your own team; it cross-fades */
+      +'<div class="tq-pv">'+hlOpts().map(function(o){return '<div class="tq-pvi'+(TR.lv===o[0]?' on':'')+'" data-pv="'+o[0]+'"><div class="tq-pvl">Today on '+o[1]+'</div>'
+          +'<div class="tq-ex">'+hlExIc(o[0])+'<span>'+hlEx(o[0])+'</span>'+hlExR(o[0])+'</div></div>';}).join('')+'</div>'
+      +'<button type="button" class="tq-go" data-tq="lvl">Next'+TR_ARW+'</button><div class="tq-ft">Switch anytime in Settings.</div></div>';
   }else if(s.hero==='brief'){
     var on=cfgAlerts()==='On';if(!TR.br)TR.br={k:briefKey(CFG.apr),t:briefHHMM(CFG.apr)};
     h='<div class="tq-hero">'+dots(2)+'<div class="tq-mark sm"><span class="rr-ic">'+RR_IC+'</span></div><div class="tq-ht sm">When should I brief you?</div>'
@@ -5071,7 +5090,8 @@ function trLoop(){if(!TR.open)return;TR.raf=requestAnimationFrame(trLoop);trFram
 function trTipClick(e){
   var lv=e.target.closest('[data-tqlv]');
   if(lv){if(lv.disabled)return;TR.lv=lv.getAttribute('data-tqlv');glcTick();
-    $$('#tour .tq-opt').forEach(function(o){o.classList.toggle('on',o===lv);});return;}
+    $$('#tour .tq-opt').forEach(function(o){o.classList.toggle('on',o===lv);});
+    $$('#tour .tq-pvi').forEach(function(o){o.classList.toggle('on',o.getAttribute('data-pv')===TR.lv);});return;}
   var hc=e.target.closest('[data-tqbr]');
   if(hc){TR.br.k=hc.getAttribute('data-tqbr');glcTick();$$('#tour .tq-chip').forEach(function(o){o.classList.toggle('on',o===hc);});
     var tl=document.querySelector('#tour .tq-time');if(tl){tl.classList.toggle('on',TR.br.k==='custom');trFrame();}return;}
@@ -5247,7 +5267,7 @@ function cfgHero(u,name,tn){
 /* Your assistant (2026-12-18, Jack picked "Ryft Blue" for the Settings revamp): one Ryft card under your card. Ryft's mark,
    a line in its own voice for the level you're on, and the three help levels as tiles (one tap switches; Autopilot is the
    same switch as before, through hlSet). Rival and the tour sit inside the same card. */
-var CFG_LV={scout:['All the numbers','You’re on Scout. I keep every number in front of you and stay out of your calls.'],
+var CFG_LV={scout:['Stats, no picks','You’re on Scout. I keep every number in front of you and stay out of your calls.'],
   coach:['I suggest, you decide','I build your week and flag every move worth making. You make the calls.'],
   auto:['I set your lineup','I set your lineup before the first game every day. Adds and drops still wait for you.']};
 function cfgRyft(){
