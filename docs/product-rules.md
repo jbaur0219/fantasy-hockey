@@ -266,11 +266,8 @@ This doc is how the project gets smarter. It holds every rule the user has taugh
 - Testing on real data: `python tools/qa/page.py` re-renders the Nov 20 snapshot with current web/ code; `tools/qa/sweep.py [pre|live|post]` opens every view in three game states and reports page errors, overflow and suspicious text; `tools/qa/shots.py`, `perf.py`, `drag.py` (details in `claude/railway-setup.md`). In a shallow clone, `git fetch --depth 200 origin main` first. Full build replay: `ESPN_S2=replay SWID=replay FH_REPLAY=/tmp/fhqa/snapshot.json.gz python -c "import build; build.main()"`. Clock for moves: `page.clock.install(time=1795262400.0)`. "Game on now": set `sb.ws[tm][sb.today]` and `sb.tn[tm]` to `[start_ms, 'BOS', 1]`, clock 40 min after, route `site.api.espn.com` to `{"events":[]}`. Pages calling the app's API must be served over `http.server`. Open player cards / the matchup sheet by dispatching clicks on `a.pl` / `[data-mu]`. To simulate a drop/add: set `sb.fa[day][team id]` and put the added player in `sb.xp[team id]`.
 
 ## Learning log (newest first; what they said -> the rule)
-<<<<<<< Updated upstream
 - 2026-12-19: "Should we make all these players tappable?" (game page Goals) + a row sliced under the sheet header -> "Every player name is tappable and opens his card" (Look and feel).
-=======
 - 2026-12-19: Scout "took a minute for it to kick in... eliminate any delay like that" -> "A setting takes effect the moment you pick it, on every screen" (Updates and behavior).
->>>>>>> Stashed changes
 - 2026-12-19: "what else do we need to do to make sure aidan has the best experience once i send him test flight" -> "A tester from another league gets a finished app" (Accounts and security).
 - 2026-12-18: brief pitched Simashev right after he dropped him on Ryft's advice, out of moves -> "Never pitch back a player you just dropped, and never contradict your own advice" (Advice).
 - 2026-12-18: "this 'brief' isn't so brief" -> "The brief is brief": headline + one short line, details on tap (Advice).
