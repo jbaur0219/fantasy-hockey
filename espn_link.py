@@ -433,10 +433,10 @@ function steps(){return ios?[
   {g:'copy',t:'Copy the connect code',s:'It’s a tiny bookmark that only reads your ESPN sign-in.',b:'<button class="btn" id="cp">Copy Code</button><button class="lk" id="nx">I already copied it</button>'},
   {g:'bookmark',t:'Save it as a bookmark',s:'In Safari:',x:path([chip('Share',SHARE),chip('Add Bookmark'),q('Name it <b>Connect</b>'),chip('Save')]),b:'<button class="btn" id="nx">Next</button>'},
   {g:'paste',t:'Paste the code into it',s:'Swap the bookmark’s address for the code.',x:path([chip('Bookmarks',BOOK),chip('Edit'),chip('Connect'),q('Paste over the address'),chip('Done')]),b:'<button class="btn" id="nx">Next</button>'},
-  {g:'tap',t:'Tap it on ESPN',s:'Sign in to ESPN Fantasy, type <b>Connect</b> in the address bar and tap the bookmark. You’ll land right back here.',b:'<a class="btn" href="https://fantasy.espn.com/hockey/" target="_blank" rel="noopener">Open ESPN Fantasy</a>'}
+  {g:'tap',t:'Tap it on ESPN',s:'Sign in to ESPN Fantasy, type <b>Connect</b> in the address bar and tap the bookmark. You’ll land right back here.',b:'<a class="btn" href="https://fantasy.espn.com/hockey/welcome" target="_blank" rel="noopener">Open ESPN Fantasy</a>'}
 ]:[
   {g:'bookmark',t:'Drag this to your bookmarks bar',s:'No bookmarks bar? Press Ctrl+Shift+B, or Cmd+Shift+B on a Mac.',x:'<div class="ctr"><a class="bm" id="bm" href="#" draggable="true">'+BOOK+'Connect to Ryft</a></div>',b:'<button class="btn" id="nx">Next</button>'},
-  {g:'tap',t:'Click it on ESPN',s:'Sign in to ESPN Fantasy, then click the bookmark. You’ll land right back here.',b:'<a class="btn" href="https://fantasy.espn.com/hockey/" target="_blank" rel="noopener">Open ESPN Fantasy</a>'}
+  {g:'tap',t:'Click it on ESPN',s:'Sign in to ESPN Fantasy, then click the bookmark. You’ll land right back here.',b:'<a class="btn" href="https://fantasy.espn.com/hockey/welcome" target="_blank" rel="noopener">Open ESPN Fantasy</a>'}
 ];}
 function go(i,dir){var L=steps();step=Math.max(0,Math.min(i,L.length-1));var st=L[step],pr='<div class="prog">';
   for(var k=0;k<L.length;k++)pr+='<i'+(k<=step?' class="on"':'')+'></i>';

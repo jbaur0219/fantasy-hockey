@@ -12,10 +12,11 @@ final class ESPNSignInViewController: UIViewController, WKNavigationDelegate, WK
     struct Failure: Error { let message: String; let code: String }
 
     // ESPN's sign-in page; after signing in, ESPN sends the person on to Fantasy Hockey (which also sets espn_s2)
-    private static let start = URL(string: "https://www.espn.com/login?redirectUrl=https%3A%2F%2Ffantasy.espn.com%2Fhockey%2F")!
+    private static let start = URL(string: "https://www.espn.com/login?redirectUrl=https%3A%2F%2Ffantasy.espn.com%2Fhockey%2Fwelcome")!
     // ESPN often ignores redirectUrl and lands on its home page after sign-in. espn_s2 is only set once a Fantasy page
     // loads, so from anywhere else on espn.com we go to Fantasy Hockey ourselves (once), behind a "Finishing" cover.
-    private static let fantasy = URL(string: "https://fantasy.espn.com/hockey/")!
+    // (fantasy.espn.com/hockey/ itself is a 404 on phones, 2026-12-18: that dead end is where Jack got stuck)
+    private static let fantasy = URL(string: "https://fantasy.espn.com/hockey/welcome")!
     private var sawLogin = false
     private var hopped = false
     private let cover = UIView()
@@ -80,7 +81,8 @@ final class ESPNSignInViewController: UIViewController, WKNavigationDelegate, WK
         let spin = UIActivityIndicatorView(style: .large)
         spin.startAnimating()
         let lbl = UILabel()
-        lbl.text = "Signed in. Finding your leagues…"
+        lbl.text = "Finding your ESPN leagues…"
+        lbl.numberOfLines = 0
         lbl.font = .preferredFont(forTextStyle: .headline)
         lbl.textAlignment = .center
         let stack = UIStackView(arrangedSubviews: [spin, lbl])
@@ -96,7 +98,8 @@ final class ESPNSignInViewController: UIViewController, WKNavigationDelegate, WK
             cover.trailingAnchor.constraint(equalTo: webView.trailingAnchor),
             stack.centerXAnchor.constraint(equalTo: cover.centerXAnchor),
             stack.centerYAnchor.constraint(equalTo: cover.centerYAnchor, constant: -40),
-            stack.leadingAnchor.constraint(greaterThanOrEqualTo: cover.leadingAnchor, constant: 24),
+            stack.leadingAnchor.constraint(equalTo: cover.leadingAnchor, constant: 24),
+            stack.trailingAnchor.constraint(equalTo: cover.trailingAnchor, constant: -24),
         ])
         progressObs = webView.observe(\.estimatedProgress, options: [.new]) { [weak self] wv, _ in
             guard let self = self else { return }
