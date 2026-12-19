@@ -2812,6 +2812,7 @@ function uiBadge(){
   if(n)b.insertAdjacentHTML('beforeend','<span class="bdg">'+(n>9?'9+':n)+'</span>');
 }
 function uiLayout(){
+  try{LV_RP.lv=lvNow();}catch(e){}   /* the level every screen is drawn for (lvRepaint) */
   var fresh=$$('section[id^="t-"] > .card');
   fresh.forEach(function(c){
     var t=uiTitle(c),sp=SPEC[t];
@@ -3874,7 +3875,7 @@ function lvAuto(){
   if(lvNow()!=='auto')return false;
   if(!UI._apF&&typeof fetch==='function'){UI._apF=1;
     fetch('/api/autopilot',{cache:'no-store',credentials:'same-origin'}).then(function(r){return r.ok?r.json():null;}).then(function(j){
-      if(!j||JSON.stringify(j)===JSON.stringify(CFG.ap))return;CFG.ap=j;try{uiToday();}catch(e){}}).catch(function(){});}
+      if(!j||JSON.stringify(j)===JSON.stringify(CFG.ap))return;CFG.ap=j;try{uiToday();}catch(e){}lvRepaint();}).catch(function(){});}
   return !!(CFG.ap&&CFG.ap.on);
 }
 function lvApTime(at){var tm=String(at||'').slice(11,16),hh=+tm.slice(0,2);return tm?((hh%12)||12)+tm.slice(2)+(hh<12?' AM':' PM'):'';}
@@ -4736,19 +4737,41 @@ function hlLevel(){
 function hlName(l){return {scout:'Scout',coach:'Coach',auto:'Autopilot'}[l||hlLevel()];}
 function hlApCan(){return !!(CFG.ap&&CFG.ap.can);}
 function hlApLoad(){if(CFG.ap)return;
-  fetch('/api/autopilot',{cache:'no-store',credentials:'same-origin'}).then(function(r){return r.ok?r.json():null;}).then(function(j){if(j)CFG.ap=j;}).catch(function(){});
+  fetch('/api/autopilot',{cache:'no-store',credentials:'same-origin'}).then(function(r){return r.ok?r.json():null;}).then(function(j){if(j){CFG.ap=j;lvRepaint();}}).catch(function(){});
   if(!CFG.apr)fetch('/api/alerts/prefs',{cache:'no-store',credentials:'same-origin'}).then(function(r){return r.ok?r.json():null;}).then(function(j){
     if(!j)return;CFG.apr=j;var l=hlLevel();if(j.lvl&&j.lvl!==l&&l!=='auto')hlTell(l);}).catch(function(){});}
 function hlSet(l,cb){
-  var cb0=cb;cb=function(a,b){try{uiEdge();}catch(e){}if(cb0)cb0(a,b);};   /* the Schedule heatmap differs per level */
-  var was=hlLevel();try{localStorage.setItem('fh_lvl',l);}catch(e){}
+  var cb0=cb;cb=function(a,b){lvRepaint();if(cb0)cb0(a,b);};
+  var was=hlLevel(),ap0=CFG.ap;try{localStorage.setItem('fh_lvl',l);}catch(e){}
   hlTell(l);
   var want=l==='auto';
   if(!CFG.ap||(!!CFG.ap.on===want)||(want&&!CFG.ap.can)){if(cb)cb(true);return;}
+  /* the new level shows at once; Autopilot's switch on the server catches up, and only a refusal puts the old level back */
+  CFG.ap=Object.assign({},CFG.ap,{on:want});lvRepaint();
+  var back=function(){CFG.ap=ap0;try{localStorage.setItem('fh_lvl',was);}catch(e){}};
   fetch('/api/autopilot',{method:'POST',credentials:'same-origin',headers:{'Content-Type':'application/json'},body:JSON.stringify({on:want})})
     .then(function(r){return r.json().catch(function(){return {ok:false,error:'The server didn’t answer properly.'};});})
-    .then(function(j){if(j&&j.ok)CFG.ap=j;else try{localStorage.setItem('fh_lvl',was);}catch(e){}if(cb)cb(!!(j&&j.ok),j&&j.error);})
-    .catch(function(){try{localStorage.setItem('fh_lvl',was);}catch(e){}if(cb)cb(false,'No connection.');});
+    .then(function(j){if(j&&j.ok)CFG.ap=j;else back();if(cb)cb(!!(j&&j.ok),j&&j.error);})
+    .catch(function(){back();if(cb)cb(false,'No connection.');});
+}
+/* A level switch redraws every screen right away (2026-12-19: after picking Scout in Settings, Today, Trade lab and
+   Rankings kept their Coach look until the next data refresh, "it just took a minute for it to kick in"). The same
+   redraw a data refresh does, minus the data, a beat after the tap so the Settings tiles answer first. Open sections,
+   scroll and Trade lab picks stay put (updSnap / updRestore). */
+var LV_RP={t:0,lv:''};
+function lvRepaint(){
+  clearTimeout(LV_RP.t);
+  LV_RP.t=setTimeout(function(){
+    var lv=lvNow();if(lv===LV_RP.lv)return;LV_RP.lv=lv;
+    var snap=null;try{snap=updSnap();}catch(e){}
+    [['overview',overview],['rosterRender',rosterRender],['faRender',faRender],['blockRender',blockRender],['finderRender',finderRender],
+     ['leagueRender',leagueRender],['plannerRender',plannerRender],['gameplanRender',gameplanRender],['streamsRender',streamsRender],['rkvRender',rkvRender]]
+      .forEach(function(x){bootSafe(x[1],'level '+x[0]);});
+    bootSafe(runTrade,'level runTrade');
+    bootSafe(uiLayout,'level uiLayout');
+    if(snap)bootSafe(function(){updRestore(snap);},'level updRestore');
+    if(SH.open&&document.getElementById('muPage')&&D.sb&&D.sb.games&&D.sb.games[MU.open])bootSafe(muBody,'level muBody');
+  },40);
 }
 /* the server writes each push for your level (Scout hears facts and no picks; Autopilot hears what it did), so it is told
    the level whenever it changes, and once a load if it has an older one (e.g. picked before this existed) */
@@ -6932,6 +6955,15 @@ function shlShow(bx,h){
   return L;
 }
 /* where a pushed layer's sticky header sits right now (62 px down at rest, 20 px once pinned), so its glow lines up with the layer's */
+/* is anything scrolled under the sheet's (or pushed page's) sticky header? turns on its soft scroll edge (app.css) */
+function shEdge(sc){
+  var h=sc._mh&&sc._mh.parentNode===sc?sc._mh:(sc._mh=sc.querySelector(':scope>.mhead')),n=h&&h.nextElementSibling;
+  var on=!!(n&&n.getBoundingClientRect().top<h.getBoundingClientRect().bottom-1);
+  if(on!==!!sc._scu){sc._scu=on;sc.classList.toggle('sc-u',on);}
+}
+document.addEventListener('scroll',function(e){
+  var sc=e.target;if(sc&&sc.classList&&(sc.classList.contains('shl')||(sc.classList.contains('box')&&sc.parentNode&&sc.parentNode.id==='modal')))shEdge(sc);
+},{passive:true,capture:true});
 function shlHy(L){
   var h=L._hd&&L._hd.parentNode===L?L._hd:(L._hd=L.querySelector(':scope>.mhead'));if(!h)return;
   var y=Math.max(20,h.offsetTop-Math.max(0,L.scrollTop));   /* a bounce past the top moves the art with the header (::before) */if(y!==L._hy){L._hy=y;L.style.setProperty('--hy',y+'px');}
@@ -9188,6 +9220,7 @@ function gmOpen(id,back){
   var bx=sheetShow('<div class="mhead gm-mh"><div class="pc-id"><b>'+esc(e.a.ab+' at '+e.h.ab)+'</b><span class="muted" id="gmSub">'+esc(gmSub(e))+'</span></div><button class="x" id="mx">&times;</button></div><div id="gmBody">'+gmHtml(e)+'</div>');
   if(back&&bx)bx.scrollTop=GM.sy||0;
   gmLoad();
+  psLoad().then(function(j){if(j&&document.getElementById('gmBody'))gmPaint();});   /* ESPN's full list: names outside our league become tappable */
 }
 /* a player tapped on the game page slides in from the right over it, with a Back that slides it away again (like a push in iOS) */
 function gmPlayer(id){
@@ -9388,15 +9421,33 @@ function gmGoalText(s,so){
   var rest=m[2].replace(/^[,\s-]+/,''),ai=rest.search(/,?\s*(assists?:|unassisted)/i);
   var how=(ai<0?rest:rest.slice(0,ai)).replace(/[,\s]+$/,''),tail=ai<0?'':rest.slice(ai).replace(/^[,\s]+/,'');
   how=how?how.charAt(0).toUpperCase()+how.slice(1).toLowerCase():'';
-  var ast='';
+  var ast='',an=[];
   if(/^assists?:/i.test(tail)){
     var names=tail.replace(/^assists?:\s*/i,'').replace(/\s*\(\d+\)/g,'').split(/\s*,\s*|\s+and\s+/).filter(Boolean)
       .map(function(n){var w=n.trim().split(/\s+/);return w.length>1?w.slice(1).join(' '):w[0];});
-    if(names.length)ast=(names.length>1?'Assists: ':'Assist: ')+names.join(', ');
+    if(names.length){ast=(names.length>1?'Assists: ':'Assist: ')+names.join(', ');an=names;}
   }else if(!so)ast='Unassisted';
   /* "Mitch Marner Power Play Goal (9)": the strength is the tag beside the name, not part of it (2026-12-16 bug sweep) */
   var who=m[1].trim().replace(/\s+(power[- ]?play|short[- ]?handed|empty[- ]?net|penalty[- ]?shot)$/i,'');
-  return {who:who||'Goal',how:how,ast:ast};
+  return {who:who||'Goal',how:how,ast:ast,an:an};
+}
+/* Every name on the game page opens that player's card, pushed over the game (user, 2026-12-19, on the Goals list: "Should
+   we make all these players tappable?"). ESPN's goal text names the assists by last name; the play's participants give
+   their ids in the same order (scorer, then assists). The pair is checked against our own name for that id, so a mixed-up
+   order never opens the wrong player. A player we have no card for (not in ESPN fantasy's list) stays plain text: never a
+   tap that does nothing. */
+function gmKnown(id){return id&&ALL[id]?String(id):null;}
+function gmAstId(n,ids){
+  var k=psNorm(n),hit=function(id){var q=ALL[id];if(!q)return false;var m=psNorm(q.n);return m===k||m.slice(-k.length-1)===' '+k;};
+  return ids.filter(hit)[0]||null;
+}
+function gmAst(g,ids){
+  if(!g.an.length)return esc(g.ast);
+  var lb=g.an.length>1?'Assists: ':'Assist: ';
+  return esc(lb)+g.an.map(function(n,i){
+    var id=(ids[i]&&gmAstId(n,[ids[i]]))||gmAstId(n,ids);   /* same spot first, else whichever participant has that name */
+    return id?'<span class="gm-an" data-gp="'+esc(String(id))+'" role="button" tabindex="0" aria-label="'+esc(ALL[id].n)+', player card">'+esc(n)+'</span>':esc(n);
+  }).join(', ');
 }
 /* every goal, newest first, with the fantasy points it gave each side */
 function gmGoals(e){
@@ -9417,11 +9468,13 @@ function gmGoals(e){
     if(!so)pa.forEach(function(id,i){var w=(i===0?wg:wa)+xw;if(mine[id])me+=w;if(them[id])th+=w;});
     var per=p.period&&p.period.number,pt=(per?(per<=3?'P'+per:(per===4?'OT':'SO')):'')+(p.clock&&p.clock.displayValue?' '+p.clock.displayValue:'');
     var chips=(me?'<i class="gm-tag me">+'+f(me,1)+' you</i>':'')+(th?'<i class="gm-tag th">+'+f(th,1)+' them</i>':'');
-    var g=gmGoalText(p.text,so);
-    return '<div class="row gm-gl" data-k="g'+(per||0)+'-'+esc(p.clock&&p.clock.displayValue)+'-'+(pa[0]||0)+'">'+(t?'<span class="rav gm-glg">'+lvLogo(t).replace(/\btn-lg\b/g,'gm-sl')+'</span>':'<span class="ric gy">'+SF.clock+'</span>')
+    var g=gmGoalText(p.text,so),sid=gmKnown(pa[0]),sp=sid&&ALL[sid];
+    /* the scorer's face (team logo on it) when we know him, like every other player row; his team's logo when we don't */
+    var av=sp?glAv(sp):(t?'<span class="rav gm-glg">'+lvLogo(t).replace(/\btn-lg\b/g,'gm-sl')+'</span>':'<span class="ric gy">'+SF.clock+'</span>');
+    return '<div class="row gm-gl" data-k="g'+(per||0)+'-'+esc(p.clock&&p.clock.displayValue)+'-'+(pa[0]||0)+'"'+(sid?' data-gp="'+esc(sid)+'" role="button" tabindex="0"':'')+'>'+av
       +'<div class="row-m"><div class="row-t gm-glt">'+esc(g.who)+(sg?'<i class="gm-str" title="'+sg[1]+'">'+sg[0]+'</i>':'')+'</div>'
       +'<div class="row-s">'+esc([pt,g.how].filter(Boolean).join(' · '))+'</div>'
-      +(g.ast?'<div class="row-s gm-gla">'+esc(g.ast)+'</div>':'')+'</div>'+(chips?'<span class="gm-gch">'+chips+'</span>':'')+'</div>';
+      +(g.ast?'<div class="row-s gm-gla">'+gmAst(g,pa.slice(1))+'</div>':'')+'</div>'+(chips?'<span class="gm-gch">'+chips+'</span>':'')+'</div>';
   }).join('');
   return '<div class="sec" data-k="goals"><div class="sec-h"><span>Goals</span></div><div class="grp">'+rows+'</div></div>';
 }
