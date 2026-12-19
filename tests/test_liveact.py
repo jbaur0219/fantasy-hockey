@@ -70,6 +70,49 @@ def summary(goals=1, assists=0, shots=3, pp=False, matthews_goals=0):
         "plays": plays}
 
 
+NHL_IDS = {1: (8001, "Nikita", "Kucherov", "TBL"), 2: (8002, "Brayden", "Point", "TBL"),
+           11: (8011, "Auston", "Matthews", "TOR")}
+NHL_TEAM = {"TBL": 14, "TOR": 10, "ANA": 24, "LAK": 26}
+STATE = {"pre": "FUT", "in": "LIVE", "post": "OFF"}
+
+
+def game(st, per=1, left="20:00", tor=0, tbl=0, start=None, home="TBL", away="TOR", gid="e1", last="REG"):
+    """One game from the NHL's /v1/score/<date>."""
+    g = {"id": gid, "gameState": STATE[st],
+         "startTimeUTC": datetime.fromtimestamp((start or ms(19)) / 1000, ET).astimezone().isoformat(),
+         "homeTeam": {"abbrev": home, "score": tbl}, "awayTeam": {"abbrev": away, "score": tor}}
+    if st != "pre":
+        g.update(periodDescriptor={"number": per, "periodType": "REG"},
+                 clock={"timeRemaining": left, "inIntermission": False}, gameOutcome={"lastPeriodType": last})
+    return g
+
+
+def nhl_box(goals=1, assists=0, shots=3, matthews_goals=0):
+    def sk(n, g, a, s):
+        return {"playerId": NHL_IDS[n][0], "name": {"default": NHL_IDS[n][1][0] + ". " + NHL_IDS[n][2]},
+                "goals": g, "assists": a, "sog": s, "hits": 0, "blockedShots": 0, "pim": 0, "plusMinus": 0}
+    return {"playerByGameStats": {"homeTeam": {"forwards": [sk(1, goals, assists, shots), sk(2, 0, 1, 2)]},
+                                  "awayTeam": {"forwards": [sk(11, matthews_goals, 0, 4)]}}}
+
+
+def nhl_pbp(goals=1, pp=False):
+    plays = [{"eventId": 100 + i, "typeDescKey": "goal", "periodDescriptor": {"number": 2, "periodType": "REG"},
+              "situationCode": "1451" if pp else "1551",
+              "details": {"eventOwnerTeamId": 14, "scoringPlayerId": 8001}} for i in range(goals)]
+    return {"homeTeam": {"id": 14, "abbrev": "TBL"}, "awayTeam": {"id": 10, "abbrev": "TOR"}, "plays": plays,
+            "rosterSpots": [{"playerId": v[0], "teamId": NHL_TEAM[v[3]], "firstName": {"default": v[1]},
+                             "lastName": {"default": v[2]}} for v in NHL_IDS.values()]}
+
+
+def nhl(feed):
+    """A fake reader of the NHL feed: feed = {"games": [...], "box": ..., "pbp": ...}."""
+    def get(url):
+        if "/score/" in url:
+            return {"games": feed["games"]}
+        return feed["box"] if url.endswith("/boxscore") else feed["pbp"]
+    return get
+
+
 def test_box_points_use_league_scoring_and_power_play_points():
     D = data()
     e = L.parse_events({"events": [event("in", "12:41 - 2nd")]})[0]
@@ -134,9 +177,8 @@ def runner(tmp_path, clock, espn, D=None):
 
 def test_a_whole_night_start_goal_and_end(tmp_path):
     clock = [ms(17) / 1000]
-    feed = {"sb": {"events": [event("pre")]}, "sum": summary(goals=0, shots=0)}
-    espn = lambda url: feed["sb"] if "scoreboard" in url else feed["sum"]  # noqa: E731
-    live, phone = runner(tmp_path, clock, espn)
+    feed = {"games": [game("pre")], "box": nhl_box(goals=0, shots=0), "pbp": nhl_pbp(goals=0)}
+    live, phone = runner(tmp_path, clock, nhl(feed))
     assert live.save_token("jack", None, "start", "ab" * 32, "production")
     assert not live.save_token("jack", None, "start", "not a token", "production")
 
@@ -152,9 +194,12 @@ def test_a_whole_night_start_goal_and_end(tmp_path):
 
     live.save_token("jack", None, "update", "cd" * 32, "production", "act-1")   # the phone hands back its update token
     clock[0] = ms(19, 30) / 1000
-    feed.update(sb={"events": [event("in", "5:00 - 1st")]}, sum=summary(goals=0, shots=1))
+    feed.update(games=[game("in", 1, "5:00")], box=nhl_box(goals=0, shots=1))
     live.tick()
     assert phone.sent[-1][1] == "update" and phone.sent[-1][2] == 5
+    cs = phone.sent[-1][3]["aps"]["content-state"]
+    assert cs["st"] == "live" and cs["tm"] == 1.3          # Kucherov 1 shot; Point an assist + 2 shots: by name, not NHL id
+    assert cs["pl"][0]["t"] == "P1 5:00"
     n = len(phone.sent)
 
     clock[0] += 60                                # nothing changed: nothing sent
@@ -162,7 +207,7 @@ def test_a_whole_night_start_goal_and_end(tmp_path):
     assert len(phone.sent) == n
 
     clock[0] += 60                                # Kucherov scores on the power play: the screen lights up
-    feed.update(sb={"events": [event("in", "2:00 - 2nd", tbl=1)]}, sum=summary(goals=1, shots=2, pp=True))
+    feed.update(games=[game("in", 2, "2:00", tbl=1)], box=nhl_box(goals=1, shots=2), pbp=nhl_pbp(goals=1, pp=True))
     live.tick()
     tok, ev, prio, body = phone.sent[-1]
     assert (tok, ev, prio) == ("cd" * 32, "update", 10)
@@ -174,8 +219,8 @@ def test_a_whole_night_start_goal_and_end(tmp_path):
     assert "goal" not in phone.sent[-1][3]["aps"]["content-state"]
 
     clock[0] = ms(23, 50) / 1000                  # every game final: it ends and stays up 30 minutes
-    feed.update(sb={"events": [event("post", "Final", tbl=1),
-                               dict(event("post", "Final", start=ms(22), home="ANA", away="LA"), id="e2")]})
+    feed.update(games=[game("post", 3, "00:00", tbl=1),
+                       game("post", 3, "00:00", start=ms(22), home="ANA", away="LAK", gid="e2")])
     live.tick()
     assert phone.sent[-1][1] == "end"
     assert phone.sent[-1][3]["aps"]["dismissal-date"] == int(clock[0] + L.END_AFTER_S)
@@ -187,8 +232,8 @@ def test_a_whole_night_start_goal_and_end(tmp_path):
 
 def test_goals_from_before_it_started_are_never_replayed(tmp_path):
     clock = [ms(20) / 1000]
-    feed = {"sb": {"events": [event("in", "10:00 - 2nd", tbl=1)]}, "sum": summary(goals=1)}
-    live, phone = runner(tmp_path, clock, lambda url: feed["sb"] if "scoreboard" in url else feed["sum"])
+    feed = {"games": [game("in", 2, "10:00", tbl=1)], "box": nhl_box(goals=1), "pbp": nhl_pbp(goals=1)}
+    live, phone = runner(tmp_path, clock, nhl(feed))
     live.save_token("", None, "start", "ab" * 32, "sandbox")
     live.tick()
     live.save_token("", None, "update", "cd" * 32, "sandbox", "a")
@@ -200,7 +245,7 @@ def test_goals_from_before_it_started_are_never_replayed(tmp_path):
 def test_dead_tokens_are_forgotten(tmp_path):
     clock = [ms(18, 55) / 1000]
     live = L.Live(tmp_path, lambda team: data(), lambda *a: {"ok": False, "code": 410, "dead": True},
-                  lambda url: {"events": []}, log=lambda m: None, now=lambda: clock[0])
+                  lambda url: {"games": []}, log=lambda m: None, now=lambda: clock[0])
     live.save_token("jack", None, "start", "ab" * 32, "production")
     live.tick()
     assert json.loads((tmp_path / "live_tokens.json").read_text())["jack"]["start"] == {}
@@ -211,7 +256,44 @@ def test_no_starters_tonight_means_nothing_happens(tmp_path):
     D["sb"]["ws"] = {}
     calls = []
     live = L.Live(tmp_path, lambda team: D, lambda *a: calls.append(a) or {"ok": True},
-                  lambda url: calls.append(url) or {"events": []}, log=lambda m: None, now=lambda: ms(20) / 1000)
+                  lambda url: calls.append(url) or {"games": []}, log=lambda m: None, now=lambda: ms(20) / 1000)
     live.save_token("jack", None, "start", "ab" * 32, "production")
     live.tick()
     assert calls == []                            # not even a read of ESPN
+
+
+def test_nhl_feed_reads_like_espn():
+    ev = L.nhl_events({"games": [game("in", 2, "12:41"), game("post", 4, "00:00", tbl=3, tor=2, gid="e2", last="OT"),
+                                 dict(game("in", 2, "00:00"), clock={"timeRemaining": "00:00", "inIntermission": True})]})
+    assert [L.short_det(e["det"]) for e in ev] == ["P2 12:41", "Final", "End P2"]
+    assert ev[1]["h"]["w"] and len(ev[1]["h"]["ls"]) == 4         # overtime: the loser's goalie gets the OT point
+
+
+def test_power_play_short_handed_and_empty_net_from_the_situation():
+    assert L._strength_id("1451", True) == ("702", False)       # home 5 on 4
+    assert L._strength_id("1541", True) == ("703", False)       # home 4 on 5
+    assert L._strength_id("0651", False) == ("701", False)      # away pulled its goalie: even, not a power play
+    assert L._strength_id("1560", False) == ("701", True)       # away scores into the empty net, 5 on 5
+
+
+def test_nhl_box_score_counts_faceoffs_and_skips_the_unused_backup():
+    box = nhl_box(goals=0, shots=0)
+    box["playerByGameStats"]["homeTeam"]["goalies"] = [
+        {"playerId": 9001, "goalsAgainst": 2, "saves": 25, "shotsAgainst": 27, "toi": "60:00"},
+        {"playerId": 9002, "goalsAgainst": 0, "saves": 0, "shotsAgainst": 0, "toi": "00:00"}]
+    pbp = nhl_pbp(goals=0)
+    pbp["plays"] = [{"typeDescKey": "faceoff", "details": {"winningPlayerId": 8002, "losingPlayerId": 8011}}] * 3
+    sm = L.nhl_summary(box, pbp)
+    home = sm["boxscore"]["players"][0]["statistics"]
+    point = next(a for a in home[0]["athletes"] if a["athlete"]["id"] == 8002)
+    assert point["stats"][home[0]["keys"].index("faceoffsWon")] == "3"
+    assert [a["athlete"]["id"] for a in home[1]["athletes"]] == [9001]
+
+
+def test_players_are_matched_by_team_and_name():
+    D = data()
+    D["teams"][1]["players"].append(player(13, "Mitch Marner", "TOR"))
+    who = {8001: ["TBL", "Nikita", "Kučerov"], 8011: ["TOR", "Auston", "Matthews"], 8099: ["TBL", "Other", "Guy"],
+           8013: ["TOR", "", "Marner"]}
+    m = L.id_map(D, {k: v for k, v in who.items()})
+    assert m == {8011: 11, 8013: 13}            # accents differ in spelling: no match is safer than a wrong one

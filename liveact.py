@@ -29,12 +29,13 @@ import json
 import math
 import re
 import threading
+import unicodedata
 import time
 from datetime import datetime, timezone
 from zoneinfo import ZoneInfo
 
 ET = ZoneInfo("America/New_York")
-ESPN = "https://site.api.espn.com/apis/site/v2/sports/hockey/nhl/"
+ESPN = "https://site.api.espn.com/apis/site/v2/sports/hockey/nhl/"   # refuses our server (403); see nhl_events
 ALIAS = {"LA": "LAK", "NJ": "NJD", "SJ": "SJS", "TB": "TBL", "UTAH": "UTA", "WAS": "WSH", "MON": "MTL", "CLB": "CBJ",
          "CLS": "CBJ", "NAS": "NSH", "VEG": "VGK", "WIN": "WPG"}
 SKATER = {"goals": "13", "assists": "14", "shotsTotal": "29", "hits": "31", "blockedShots": "32",
@@ -263,6 +264,170 @@ def box_points(D, e, sm):
                 if pid in pts and pid not in gks:
                     pts[pid] += w
     return {k: round(v, 2) for k, v in pts.items()}
+
+
+# ---------------------------------------------------------------- the NHL's own public feed (api-web.nhle.com)
+#
+# ESPN's public score feed answers 403 to our server (every pass failed on it, so no Live Activity ever started, Dec
+# 2026). The NHL's own feed is open and is what the server already reads for game logs. These turn its answers into
+# the same shapes as ESPN's (parse_events / a summary), so the scoring above stays one code path. Player ids in them
+# are the NHL's; remap() swaps them for the league's (ESPN) ids by team + name.
+
+NHL = "https://api-web.nhle.com/v1/"
+ORD = {1: "1st", 2: "2nd", 3: "3rd"}
+
+
+def nhl_events(score):
+    """/v1/score/<date> -> parse_events' shape."""
+    out = []
+    for g in (score or {}).get("games") or []:
+        try:
+            gs = str(g.get("gameState") or "FUT").upper()
+            st = "post" if gs in ("FINAL", "OFF") else "in" if gs in ("LIVE", "CRIT") else "pre"
+            pd = g.get("periodDescriptor") or {}
+            n, typ = int(pd.get("number") or g.get("period") or 0), str(pd.get("periodType") or "REG")
+            per = "SO" if typ == "SO" else "OT" if typ == "OT" or n > 3 else ORD.get(n, "")
+            clk = g.get("clock") or {}
+            if st == "post":
+                last = str(((g.get("gameOutcome") or {}).get("lastPeriodType")) or typ)
+                det = "Final" + ("/" + last if last in ("OT", "SO") else "")
+            elif st == "in":
+                det = f"End of {per}" if clk.get("inIntermission") else f"{clk.get('timeRemaining') or ''} - {per}"
+            else:
+                det = ""
+            a, h = g.get("awayTeam") or {}, g.get("homeTeam") or {}
+            asc, hsc = int(a.get("score") or 0), int(h.get("score") or 0)
+            periods = max(n, 3) if st != "pre" else 0
+            start = int(datetime.fromisoformat(str(g.get("startTimeUTC")).replace("Z", "+00:00")).timestamp() * 1000)
+            out.append({"id": str(g.get("id")), "st": st, "det": det, "start": start,
+                        "h": {"ab": ab(h.get("abbrev")), "sc": hsc, "w": st == "post" and hsc > asc, "ls": [0] * periods},
+                        "a": {"ab": ab(a.get("abbrev")), "sc": asc, "w": st == "post" and asc > hsc, "ls": [0] * periods}})
+        except Exception:
+            continue
+    return out
+
+
+def _strength_id(sit, scoring_home):
+    """situationCode 'AwayGoalie AwaySkaters HomeSkaters HomeGoalie' -> ESPN's 701 even / 702 power play / 703 short.
+    A pulled goalie's extra skater doesn't make it a power play."""
+    try:
+        ag, ask, hsk, hg = (int(c) for c in str(sit))
+    except (TypeError, ValueError):
+        return "701", False
+    mine, theirs = (hsk - (1 - hg), ask - (1 - ag)) if scoring_home else (ask - (1 - ag), hsk - (1 - hg))
+    empty = (ag if scoring_home else hg) == 0
+    return ("702" if mine > theirs else "703" if mine < theirs else "701"), empty
+
+
+def nhl_summary(box, pbp):
+    """/gamecenter/<id>/boxscore + /play-by-play -> ESPN's summary shape (box_points, scoring_plays, scorer), plus
+    "_who": {NHL id: [team, first name, last name]} for remap()."""
+    pbp = pbp or {}
+    home, away = pbp.get("homeTeam") or (box or {}).get("homeTeam") or {}, \
+        pbp.get("awayTeam") or (box or {}).get("awayTeam") or {}
+    home_id = home.get("id")
+    tab = {home_id: ab(home.get("abbrev")), away.get("id"): ab(away.get("abbrev"))}
+    who = {}
+    for r in pbp.get("rosterSpots") or []:
+        who[int(r.get("playerId") or 0)] = [tab.get(r.get("teamId"), ""), (r.get("firstName") or {}).get("default", ""),
+                                             (r.get("lastName") or {}).get("default", "")]
+    fo_w, fo_l, plays = {}, {}, []
+    for p in pbp.get("plays") or []:
+        d = p.get("details") or {}
+        if p.get("typeDescKey") == "faceoff":
+            for pid, bucket in ((d.get("winningPlayerId"), fo_w), (d.get("losingPlayerId"), fo_l)):
+                if pid:
+                    bucket[int(pid)] = bucket.get(int(pid), 0) + 1
+        elif p.get("typeDescKey") == "goal":
+            pd = p.get("periodDescriptor") or {}
+            n = 5 if pd.get("periodType") == "SO" else int(pd.get("number") or 0)
+            sid, empty = _strength_id(p.get("situationCode"), d.get("eventOwnerTeamId") == home_id)
+            parts = [{"athlete": {"id": d[k]}, "type": t} for k, t in
+                     (("scoringPlayerId", "scorer"), ("assist1PlayerId", "assister"), ("assist2PlayerId", "assister"))
+                     if d.get(k)]
+            plays.append({"id": str(p.get("eventId")), "scoringPlay": True, "period": {"number": n},
+                          "team": {"id": str(d.get("eventOwnerTeamId"))}, "strength": {"id": sid}, "emptyNet": empty,
+                          "participants": parts})
+    sk_keys = list(SKATER)
+    players = []
+    for side, T in (("homeTeam", home), ("awayTeam", away)):
+        S = ((box or {}).get("playerByGameStats") or {}).get(side) or {}
+        skaters = []
+        for x in (S.get("forwards") or []) + (S.get("defense") or []):
+            pid = int(x.get("playerId") or 0)
+            v = {"goals": x.get("goals"), "assists": x.get("assists"), "shotsTotal": x.get("sog"),
+                 "hits": x.get("hits"), "blockedShots": x.get("blockedShots"), "penaltyMinutes": x.get("pim"),
+                 "plusMinus": x.get("plusMinus"), "faceoffsWon": fo_w.get(pid, 0), "faceoffsLost": fo_l.get(pid, 0)}
+            skaters.append({"athlete": {"id": pid}, "stats": [str(v[k] or 0) for k in sk_keys]})
+            who.setdefault(pid, [ab(T.get("abbrev")), "", str((x.get("name") or {}).get("default") or "").split(". ")[-1]])
+        goalies = []
+        for x in S.get("goalies") or []:
+            pid = int(x.get("playerId") or 0)
+            if not x.get("shotsAgainst") and not x.get("goalsAgainst") and x.get("toi") in (None, "00:00"):
+                continue                                   # the backup who never went in
+            goalies.append({"athlete": {"id": pid},
+                            "stats": [str(x.get("goalsAgainst") or 0), str(x.get("saves") or 0),
+                                      str(x.get("shotsAgainst") or 0)]})
+        players.append({"team": {"abbreviation": ab(T.get("abbrev"))},
+                        "statistics": [{"name": "skaters", "keys": sk_keys, "athletes": skaters},
+                                       {"name": "goalies", "keys": ["goalsAgainst", "saves", "shotsAgainst"],
+                                        "athletes": goalies}]})
+    return {"boxscore": {"players": players, "teams": []}, "plays": plays, "_who": who}
+
+
+def _norm(s):
+    s = unicodedata.normalize("NFKD", str(s or "")).encode("ascii", "ignore").decode().lower()
+    return re.sub(r"[^a-z ]", "", s.replace("-", " ")).strip()
+
+
+def id_map(D, who):
+    """NHL id -> the league's id for every rostered player in tonight's matchup, by team + last name (+ first name
+    when two share it)."""
+    me = next((t for t in D.get("teams") or [] if t.get("me")), None)
+    op = _team(D, (D.get("matchup") or {}).get("opp_id"))
+    by_last = {}
+    for T in (me, op):
+        for p in _roster(D, T) if T else []:
+            w = _norm(p.get("n")).split()
+            if w:
+                by_last.setdefault((ab(p.get("tm")), w[-1]), []).append((w[0], p.get("id")))
+    out = {}
+    for nid, (tm, first, last) in who.items():
+        cand = by_last.get((tm, (_norm(last).split() or [""])[-1])) or []
+        if len(cand) > 1 and first:
+            cand = [c for c in cand if c[0] == _norm(first).split()[0]] or cand[:0]
+        if len(cand) == 1:
+            try:
+                out[nid] = int(cand[0][1])
+            except (TypeError, ValueError):
+                pass
+    return out
+
+
+def remap(D, sums):
+    """The NHL summaries with the league's player ids in place of the NHL's (unmatched players get a negative id, so
+    they never collide with a rostered one). ESPN-shaped summaries without "_who" pass through as they are."""
+    out = {}
+    for gid, sm in (sums or {}).items():
+        if not sm or "_who" not in sm:
+            out[gid] = sm
+            continue
+        m = id_map(D, sm["_who"])
+
+        def fix(pid):
+            try:
+                pid = int(pid)
+            except (TypeError, ValueError):
+                return pid
+            return m.get(pid, -pid)
+        players = [dict(t, statistics=[dict(g, athletes=[dict(a, athlete={"id": fix((a.get("athlete") or {}).get("id"))})
+                                                         for a in g.get("athletes") or []])
+                                       for g in t.get("statistics") or []])
+                   for t in (sm.get("boxscore") or {}).get("players") or []]
+        plays = [dict(p, participants=[dict(x, athlete={"id": fix((x.get("athlete") or {}).get("id"))})
+                                       for x in p.get("participants") or []]) for p in sm.get("plays") or []]
+        out[gid] = {"boxscore": {"players": players, "teams": []}, "plays": plays}
+    return out
 
 
 # ---------------------------------------------------------------- the matchup tonight, from the published data
@@ -533,20 +698,28 @@ class Live:
 
     # ---- ESPN, shared by every account, only inside a night's window
     def _espn(self, now_ms, teams):
-        day = datetime.fromtimestamp(now_ms / 1000 - 5 * 3600, ET).strftime("%Y%m%d")
+        """Tonight's games and the box scores that matter, from the NHL's own feed (nhl_events / nhl_summary)."""
+        day = datetime.fromtimestamp(now_ms / 1000 - 5 * 3600, ET).strftime("%Y-%m-%d")
         c = self.cache
         if c["day"] != day:
-            c.update(day=day, at=0, events=[], sum={}, sum_at={})
+            c.update(day=day, at=0, events=[], sum={}, sum_at={}, said=0)
         if now_ms / 1000 - c["at"] >= FETCH_S:
-            c["events"] = parse_events(self.get(f"{ESPN}scoreboard?limit=100&dates={day}"))
             c["at"] = now_ms / 1000
+            try:
+                c["events"] = nhl_events(self.get(f"{NHL}score/{day}"))
+            except Exception as ex:                    # keep the last answer; say so every 10 minutes, not every pass
+                if now_ms / 1000 - c.get("said", 0) >= 600:
+                    c["said"] = now_ms / 1000
+                    self.log(f"live activity: NHL scores failed: {type(ex).__name__}: {ex}")
+                return c["events"], c["sum"]
             for e in c["events"]:
                 if e["st"] == "pre" or not (e["h"]["ab"] in teams or e["a"]["ab"] in teams):
                     continue
                 if e["st"] == "post" and c["sum_at"].get(e["id"], 0) > e["start"] / 1000 + 4 * 3600:
                     continue                           # final and read after it ended: done
                 try:
-                    c["sum"][e["id"]] = self.get(f"{ESPN}summary?event={e['id']}")
+                    c["sum"][e["id"]] = nhl_summary(self.get(f"{NHL}gamecenter/{e['id']}/boxscore"),
+                                                    self.get(f"{NHL}gamecenter/{e['id']}/play-by-play"))
                     c["sum_at"][e["id"]] = now_ms / 1000
                 except Exception as ex:
                     self.log(f"live activity: box score {e['id']} failed: {type(ex).__name__}")
@@ -585,6 +758,7 @@ class Live:
             return False
         teams = teams_tonight(D, now_ms)
         events, sums = self._espn(now_ms, teams)
+        sums = remap(D, sums)
         pts = {}
         for e in events:
             if e["id"] in sums:
@@ -634,6 +808,10 @@ class Live:
     def _start(self, user, u, st, D, cs, now, digest):
         starts = u.get("start") or {}
         if not starts:
+            if not st.get("said_no_start"):
+                st["said_no_start"] = 1
+                self.log(f"live activity for {user or 'owner'}: no start token from the phone yet (iOS 17.2+ app)")
+                return True
             return False
         names = [p["n"] for p in cs["pl"]]
         body = {"aps": {"timestamp": int(now), "event": "start", "content-state": cs,
