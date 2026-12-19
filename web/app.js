@@ -2447,11 +2447,11 @@ function auditHtml4(){
   if(A2.length)h+='<div class="au2-k"><span></span><span>Pts this week</span></div>';
   A2.forEach(function(a){
     var tg=(a.rl?[esc(rlTxt(a.rl))]:[]).concat(a.tags.map(function(t){return '<span class="'+(t.k==='under'||t.k==='role'?'warn':'')+'">'+esc(t.t)+'</span>';}));
-    h+='<div class="au2"><div class="au2-h">'+avHtml(a.id,a.tm)+'<div class="au2-m"><div class="au2-n"><a class="pl" data-noav="1" data-id="'+a.id+'">'+esc(a.n)+'</a><i class="rd-ps">'+esc(a.pos)+(rdSlNow(ALL[a.id]||a)==='BN'?' &middot; Bench':'')+'</i></div>'
+    h+='<div class="au2"><div class="au2-h" data-pr="'+a.id+'">'+avHtml(a.id,a.tm)+'<div class="au2-m"><div class="au2-n"><a class="pl" data-noav="1" data-id="'+a.id+'">'+esc(a.n)+'</a><i class="rd-ps">'+esc(a.pos)+(rdSlNow(ALL[a.id]||a)==='BN'?' &middot; Bench':'')+'</i></div>'
       +'<div class="au2-s">'+tg.join(' &middot; ')+'</div></div><b class="au2-v">'+f(a.e,1)+'</b></div>'
       +a.why.map(function(x){return '<div class="au2-w">'+esc(auRl(x))+'</div>';}).join('');
     if(a.repl&&a.repl.length)h+='<div class="au2-o"><div class="au2-ot">Better this week</div>'+a.repl.map(function(r){
-      return '<div class="au2-r"><div class="au2-rm"><a class="pl" data-noav="1" data-id="'+r.id+'">'+esc(r.n)+'</a><span>'+esc(r.tm)+(r.rl?' &middot; '+esc(rlTxt(r.rl)):'')+' &middot; '+r.gl+' gm</span></div><b class="au2-v good">'+f(r.e,1)+'</b></div>';}).join('')+'</div>';
+      return '<div class="au2-r" data-pr="'+r.id+'"><div class="au2-rm"><a class="pl" data-noav="1" data-id="'+r.id+'">'+esc(r.n)+'</a><span>'+esc(r.tm)+(r.rl?' &middot; '+esc(rlTxt(r.rl)):'')+' &middot; '+r.gl+' gm</span></div><b class="au2-v good">'+f(r.e,1)+'</b></div>';}).join('')+'</div>';
     h+='</div>';});
   h+='</div>';
   return h+whatifHtml()+weekHtml();
@@ -2745,7 +2745,7 @@ function avErr(i){
 function avHtml(id,tm){
   var lp='/i/teamlogos/nhl/500/'+String(tm||'').toLowerCase()+'.png',hp='/i/headshots/nhl/players/full/'+id+'.png';
   var logo=(tm&&/^[A-Za-z]{2,4}$/.test(tm)&&tm!=='FA')?'<img class="tl" src="'+ESPN_RS+lp+'&w=60&h=60&scale=crop" data-full="https://a.espncdn.com'+lp+'" loading="lazy" alt="" onerror="avErr(this)">':'';
-  return '<span class="av"><img src="'+ESPN_RS+hp+'&w=300&h=218&scale=crop" data-full="https://a.espncdn.com'+hp+'" loading="lazy" alt="" onerror="avErr(this)">'+logo+'</span>';
+  return '<span class="av" data-pid="'+id+'"><img src="'+ESPN_RS+hp+'&w=300&h=218&scale=crop" data-full="https://a.espncdn.com'+hp+'" loading="lazy" alt="" onerror="avErr(this)">'+logo+'</span>';
 }
 /* Start fetching a player's headshot and team logo the moment a finger lands on him, so the card that opens a beat later
    already has them (user, 2026-12-15: "photos take a bit" on a player card opened from a matchup). Same URLs as avHtml,
@@ -2757,8 +2757,8 @@ function avWarm(id){
   [].forEach.call(h.querySelectorAll('img'),function(i){var w=new Image();w.decoding='sync';w.src=i.getAttribute('src');});
 }
 document.addEventListener('touchstart',function(e){
-  var t=e.target,el=t&&t.closest&&t.closest('[data-mpl],[data-gp],a.pl[data-id],[data-rid],[data-po],[data-psid],[data-rkvid]');if(!el)return;
-  var id=el.getAttribute('data-mpl')||el.getAttribute('data-gp')||el.getAttribute('data-id')||el.getAttribute('data-rid')||el.getAttribute('data-po')||el.getAttribute('data-psid')||el.getAttribute('data-rkvid');
+  var t=e.target,el=t&&t.closest&&t.closest('[data-mpl],[data-gp],a.pl[data-id],[data-rid],[data-po],[data-psid],[data-rkvid],[data-pr],.av[data-pid]');if(!el)return;
+  var id=el.getAttribute('data-pr')||el.getAttribute('data-pid')||el.getAttribute('data-mpl')||el.getAttribute('data-gp')||el.getAttribute('data-id')||el.getAttribute('data-rid')||el.getAttribute('data-po')||el.getAttribute('data-psid')||el.getAttribute('data-rkvid');
   if(id)try{avWarm(id);}catch(x){}
 },{passive:true,capture:true});
 var decQ=false;
@@ -2774,8 +2774,39 @@ function uiDecorate(){
     if(!a.hasAttribute('data-noav')&&!a.closest('li,.why,p'))a.insertAdjacentHTML('beforebegin',avHtml(id,p&&p.tm));
     else a.setAttribute('data-noav','1');
     if(mob&&a.closest('td')&&!a.hasAttribute('data-noav')&&a.children.length===0){a.title=a.textContent;a.textContent=shortName(a.textContent);}
+    prMark(a);
   });
 }
+/* The whole row opens the player card, and so does his photo, the way an iOS list row works (user, 2026-12-19: "Tapping
+   the pfp of the player doesn't open the card. Only the name does... Make this and anything else in the app more
+   intuitive like that"). Rows built for it carry data-pr; any other plain row (or table row) about exactly one player
+   gets it here. A row that already does something on tap (expands, opens a matchup, checks off) or holds its own
+   controls keeps its own behavior; buttons and links inside a data-pr row still do their own thing. */
+var PR_OWN='[data-exp],[data-go],[data-mu],[data-gm],[data-mpl],[data-gp],[data-rid],[data-po],[data-psid],[data-rkvid],[data-tpl],[data-tp],[data-tpmu],[data-bfx],[data-cmset],[data-akp],[data-sw],[data-chk],[data-keep],[data-open],[data-tf],[data-ndt],[data-pr],button,label,summary,[role=button],.mhead';
+var PR_CTL='button,a,input,select,textarea,label,summary,[role=button],[data-sw],[data-keep],[data-open],[data-chk],[data-cmp],[data-cmset],[data-tp],[data-tpl],[data-mpl],[data-gp],[data-rid],[data-po],[data-psid],[data-rkvid]';
+function prMark(a){
+  if(a.closest('li,.why,p'))return;
+  var r=a.closest('.row,tr,.srow');if(!r||r.closest(PR_OWN)||r.querySelector('button,input,select,label,[data-chk],[data-keep],[data-sw],[role=button]'))return;
+  var ids={},n=0;[].forEach.call(r.querySelectorAll('a.pl[data-id]'),function(x){var k=x.getAttribute('data-id');if(!ids[k]){ids[k]=1;n++;}});
+  if(n===1&&ALL[a.getAttribute('data-id')])r.setAttribute('data-pr',a.getAttribute('data-id'));
+}
+document.addEventListener('click',function(e){
+  var t=e.target;if(!t||!t.closest)return;
+  var av=t.closest('.av[data-pid]'),id,own;
+  if(av){
+    /* a photo: opens its own player, even inside a row that expands (a move row), unless something around it already
+       opens a player card or the photo is the card's own header */
+    own=av.parentElement&&av.parentElement.closest(PR_CTL+',[data-pr],.mhead');
+    id=av.getAttribute('data-pid');
+    if(own&&!own.matches('[data-exp],[data-bfx]')&&own.getAttribute('data-pr')!==id)return;
+  }else{
+    var r=t.closest('[data-pr]');if(!r)return;
+    own=t.closest(PR_CTL);if(own&&r.contains(own)&&own!==r)return;   /* an inner button or link answers for itself */
+    id=r.getAttribute('data-pr');
+  }
+  var p=ALL[id];if(!p)return;
+  e.stopPropagation();e.preventDefault();modal(p);
+},true);
 function uiTitle(c){var h=c.querySelector('h2');return h?h.textContent.trim():'';}
 function uiBuild(){
   var secs=$$('section[id^="t-"]'),last=secs[secs.length-1],wrap=last.parentNode;
@@ -2990,7 +3021,7 @@ function uiPut(title,html,home){
 /* a Streams row reads like the matchup sheet (2026-12-13): headshot with team logo, bold name + position, one muted line,
    the games as chips with a colored dot for how easy the opponent is, the points in one right-hand column */
 function stRow(r,sub,pts,unit,games,tags){
-  return '<div class="srow st2">'+avHtml(r.id,r.tm)
+  return '<div class="srow st2" data-pr="'+r.id+'">'+avHtml(r.id,r.tm)
     +'<div class="sm"><div class="sx-n"><a class="pl" data-noav="1" data-id="'+r.id+'">'+esc(r.n)+'</a><i class="rd-ps">'+esc(r.pos||'G')+'</i></div>'
     +(sub?'<div class="sx-s">'+sub+'</div>':'')+(games?'<div class="sx-g">'+games+'</div>':'')+(tags?'<div class="sx-t">'+tags+'</div>':'')+'</div>'
     +'<div class="sr"><div class="sx-v"><b>'+pts+'</b>'+(unit?'<span>'+unit+'</span>':'')+'</div><button type="button" class="chip-btn sx-sw" data-sw="'+r.id+'">Swap</button></div></div>';
@@ -3925,7 +3956,7 @@ function lvTonight(fi,si,S,isToday){
   gl.sort(function(a,b){return (b.r.sp||0)-(a.r.sp||0);});
   gl.forEach(function(x){var r=x.r,sp=Math.round((r.sp||0)*100);
     var bd=r.started?['optional','Game started']:(r.sure?(sp>0?['start','Confirmed']:['risky','Not starting']):['optional',sp+'% to start']);
-    h+='<div class="row">'+glAv(x.g)+'<div class="row-m"><div class="row-t"><a class="pl" data-noav="1" data-id="'+x.g.id+'">'+esc(x.g.n)+'</a></div><div class="row-s">'+(r.home?'vs ':'@ ')+esc(r.opp)+(r.p!=null?' &middot; '+Math.round(r.p*100)+'% to win':'')+'</div></div><span class="badge b-'+bd[0]+'">'+esc(bd[1])+'</span></div>';});
+    h+='<div class="row" data-pr="'+x.g.id+'">'+glAv(x.g)+'<div class="row-m"><div class="row-t"><a class="pl" data-noav="1" data-id="'+x.g.id+'">'+esc(x.g.n)+'</a></div><div class="row-s">'+(r.home?'vs ':'@ ')+esc(r.opp)+(r.p!=null?' &middot; '+Math.round(r.p*100)+'% to win':'')+'</div></div><span class="badge b-'+bd[0]+'">'+esc(bd[1])+'</span></div>';});
   if(isToday&&!gl.length)h+='<div class="row"><span class="ric gy">'+SF.clock+'</span><div class="row-m"><div class="row-t">Your goalies are off tonight</div><div class="row-s">Your skaters carry the night</div></div></div>';
   return h+'</div><div class="sec-f">Facts only. Every call is yours &middot; updated '+esc(String(D.updated||'').replace(/^.*?,\s*/,''))+'</div></div>';
 }
@@ -3938,7 +3969,7 @@ function lvHot(){
   L.forEach(function(p){
     var sub=[esc(p.pos)+' &middot; '+esc(p.tm)];if(p.rl)sub.push(esc(p.rl));if(p.g7!=null)sub.push(p.g7+' games next 7 days');
     if(p.own!=null)sub.push(f(p.own,0)+'% owned'+(p.own_chg>=1?' <span class="lv-up">&#9650;'+f(p.own_chg,0)+'</span>':''));
-    h+='<div class="row">'+glAv(p)+'<div class="row-m"><div class="row-t"><a class="pl" data-noav="1" data-id="'+p.id+'">'+esc(p.n)+'</a></div><div class="row-s">'+sub.join(' &middot; ')+'</div></div>'
+    h+='<div class="row" data-pr="'+p.id+'">'+glAv(p)+'<div class="row-m"><div class="row-t"><a class="pl" data-noav="1" data-id="'+p.id+'">'+esc(p.n)+'</a></div><div class="row-s">'+sub.join(' &middot; ')+'</div></div>'
       +'<div class="lv-n"><b>'+f(p.rec,1)+'</b><span>'+f(p.ppg,1)+' season</span></div></div>';});
   return h+'</div><div class="sec-f">Last 15 days, your league&rsquo;s scoring</div></div>';
 }
@@ -4048,7 +4079,7 @@ function uiToday(){
     var vd=x.r.verdict||'',b=/bench/i.test(vd)?'bench':(/not start/i.test(vd)||/risk/i.test(vd)?'risky':(/^start/i.test(vd)?'start':'optional')),v=x.r.verdict.replace(/\s*\(.*\)/,'').toLowerCase();
     /* a goalie today's move drops is never "Start": the plan already counts him as gone (2026-11-27, Adin Hill) */
     var dr=dropT[x.g.id];if(dr){b='bench';v='drop';}
-    h+='<div class="row">'+glAv(x.g)+'<div class="row-m"><div class="row-t"><a class="pl" data-noav="1" data-id="'+x.g.id+'">'+esc(x.g.n)+'</a></div><div class="row-s">'+(x.r.home?'vs ':'@ ')+esc(x.r.opp)+(dr?' &middot; today\u2019s move drops him':(x.r.conf?' &middot; '+esc(x.r.conf):''))+'</div></div><span class="badge b-'+b+'">'+esc(v.charAt(0).toUpperCase()+v.slice(1))+'</span></div>';
+    h+='<div class="row" data-pr="'+x.g.id+'">'+glAv(x.g)+'<div class="row-m"><div class="row-t"><a class="pl" data-noav="1" data-id="'+x.g.id+'">'+esc(x.g.n)+'</a></div><div class="row-s">'+(x.r.home?'vs ':'@ ')+esc(x.r.opp)+(dr?' &middot; today\u2019s move drops him':(x.r.conf?' &middot; '+esc(x.r.conf):''))+'</div></div><span class="badge b-'+b+'">'+esc(v.charAt(0).toUpperCase()+v.slice(1))+'</span></div>';
   });
   if(isToday&&!gl.length)h+='<div class="row"><span class="ric gy">'+SF.clock+'</span><div class="row-m"><div class="row-t">Your goalies are off tonight</div><div class="row-s">Your skaters carry the night</div></div></div>';
   h+='</div><div class="sec-f">Lineup changes are made in '+pfN()+' &middot; updated '+esc(String(D.updated||'').replace(/^.*?,\s*/,''))+'</div></div>';
@@ -4360,7 +4391,7 @@ function uiRecap(){
   if(R.story)h+='<p class="rc-st">'+esc(R.story)+'</p>';
   if(R.facts&&R.facts.length)h+='<div class="rc-f">'+R.facts.map(function(x){return '<span>'+esc(x)+'</span>';}).join('')+'</div>';
   h+='<div class="rc-l">';
-  if(R.mvp)h+='<div class="rc-i">'+avHtml(R.mvp.id,R.mvp.tm)+'<div class="rc-m"><div class="rc-k">MVP</div><a class="pl" data-noav="1" data-id="'+R.mvp.id+'">'+esc(R.mvp.n)+'</a>'+(R.otop?'<div class="muted rc-s">Their best: '+esc(R.otop.n)+' '+f(R.otop.pts,1)+'</div>':'')+'</div><b class="rc-v">'+f(R.mvp.pts,1)+'<span> pts</span></b></div>';
+  if(R.mvp)h+='<div class="rc-i" data-pr="'+R.mvp.id+'">'+avHtml(R.mvp.id,R.mvp.tm)+'<div class="rc-m"><div class="rc-k">MVP</div><a class="pl" data-noav="1" data-id="'+R.mvp.id+'">'+esc(R.mvp.n)+'</a>'+(R.otop?'<div class="muted rc-s">Their best: '+esc(R.otop.n)+' '+f(R.otop.pts,1)+'</div>':'')+'</div><b class="rc-v">'+f(R.mvp.pts,1)+'<span> pts</span></b></div>';
   if(R.mv)h+='<div class="rc-i"><span class="rc-ic" aria-hidden="true">'+SF.moves+'</span><div class="rc-m"><div class="rc-k">'+rcMoveK(R)+'</div><div class="rc-t">Added '+esc(rcLast(R.mv.add.n))+', dropped '+esc(rcLast(R.mv.drop.n))+'</div>'
     +(R.mvn>1?'<div class="muted rc-s">Your '+R.mvn+' pickups scored '+f(R.mvt,1)+' for you</div>':'')+'</div><b class="rc-v">'+f(R.mv.pts,1)+'<span> pts</span></b></div>';
   h+='</div><button type="button" class="rc-share" data-rcshare="1"><span aria-hidden="true">'+RC_SHARE+'</span>Share recap</button>';
@@ -6808,7 +6839,8 @@ function modal(p){
   var slNow=rdSlNow(p),slot=p.slot==='FA'?({FREEAGENT:'Free agent',WAIVERS:'Waivers'}[p.st]||p.st||'Free agent'):({BN:'Bench',IR:'Injured reserve'}[slNow]||slNow);
   var own=p.slot!=='FA'?ownerTeam(p.id):null;
   if(own&&!own.me)slot='On '+own.name;                    /* someone else's player (opened from search or a matchup) */
-  var sub=[esc(p.pos),esc(p.tm),esc(slot)];if(p.own!=null)sub.push(f(p.own,0)+'% rostered'+(pcTrend(p)?' '+pcTrend(p):''));
+  /* his fantasy team opens its team page, like a team name anywhere else (2026-12-19) */
+  var sub=[esc(p.pos),esc(p.tm),own&&!own.me&&own.id!=null?'<span class="pc-own" role="button" tabindex="0" data-tp="'+own.id+'">'+esc(slot)+'</span>':esc(slot)];if(p.own!=null)sub.push(f(p.own,0)+'% rostered'+(pcTrend(p)?' '+pcTrend(p):''));
   var h='<div class="mhead'+(pcTeamCol(p.tm)?' pc-tmh':'')+'">'+(typeof avHtml==='function'?avHtml(p.id,p.tm):'')
     +'<div class="pc-id"><b>'+esc(p.n)+'</b><div class="muted">'+sub.join(' &middot; ')+'</div></div>'
     +'<button class="x" id="mx">&times;</button></div>';
