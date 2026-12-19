@@ -2774,7 +2774,8 @@ class Handler(BaseHTTPRequestHandler):
                          "/api/team/remove", "/api/connect/yahoo/teams", "/api/connect/espn", "/api/connect/espn/teams",
                          "/api/connect/espn/forget", "/api/signups", "/api/client-error", "/api/league-kind",
                          "/api/connect/espn/public", "/api/connect/espn/public/teams", "/api/handoff",
-                         "/api/account/delete", "/api/brief/seen", "/api/live/token"):
+                         "/api/account/delete", "/api/brief/seen", "/api/live/token", "/api/live/prefs",
+                         "/api/live/restart"):
             return self.json({"error": "not found"}, 404)
         try:
             n = int(self.headers.get("Content-Length") or 0)
@@ -2934,6 +2935,12 @@ class Handler(BaseHTTPRequestHandler):
             ok = LIVEACT.save_token(me and me["name"], self.team(me), str(body.get("kind") or ""),
                                     body.get("token"), str(body.get("env") or ""), body.get("id"))
             return self.json({"ok": ok}, 200 if ok else 400)
+        if route == "/api/live/prefs":                      # Settings > Live Activity switch
+            LIVEACT.set_on(me and me["name"], bool(body.get("on")))
+            return self.json(dict(LIVEACT.status(me and me["name"]), ok=True))
+        if route == "/api/live/restart":                    # Settings > Live Activity > Start now
+            LIVEACT.restart(me and me["name"])
+            return self.json(dict(LIVEACT.status(me and me["name"]), ok=True))
         if route == "/api/league-kind":                     # Settings > League type (keeper / dynasty), this team only
             team = self.team(me)
             kind = str(body.get("kind") or "auto").lower()
@@ -3102,6 +3109,8 @@ class Handler(BaseHTTPRequestHandler):
             return self.json(alerts_info(team))
         if path == "/api/alerts/prefs":
             return self.json(dict(alert_prefs(team), daily=daily_status(team)))
+        if path == "/api/live":                                    # Settings > Live Activity
+            return self.json(LIVEACT.status(me and me["name"]))
         if path == "/api/gamelog":
             q = parse_qs(urlparse(self.path).query)
             return self.json(*gamelog_api(q.get("ids", [""])[0], q.get("full", [""])[0] == "1"))

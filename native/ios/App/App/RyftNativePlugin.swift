@@ -4,6 +4,7 @@ import Security
 import UserNotifications
 import AuthenticationServices
 import Capacitor
+import ActivityKit
 
 /// Ryft's native side, called from native/ryft.js as RyftNative.<method>().
 @objc(RyftNativePlugin)
@@ -19,6 +20,9 @@ public class RyftNativePlugin: CAPPlugin, CAPBridgedPlugin, ASWebAuthenticationP
         CAPPluginMethod(name: "authSession", returnType: CAPPluginReturnPromise),
         CAPPluginMethod(name: "setIcon", returnType: CAPPluginReturnPromise),
         CAPPluginMethod(name: "setBadge", returnType: CAPPluginReturnPromise),
+        CAPPluginMethod(name: "liveStatus", returnType: CAPPluginReturnPromise),
+        CAPPluginMethod(name: "liveEnd", returnType: CAPPluginReturnPromise),
+        CAPPluginMethod(name: "openSettings", returnType: CAPPluginReturnPromise),
     ]
 
     private var authSessionRef: ASWebAuthenticationSession?
@@ -147,6 +151,37 @@ public class RyftNativePlugin: CAPPlugin, CAPBridgedPlugin, ASWebAuthenticationP
                 UIApplication.shared.applicationIconBadgeNumber = n
                 call.resolve()
             }
+        }
+    }
+
+    // MARK: - Live Activity (Settings > Live Activity)
+
+    /// enabled: Live Activities allowed for Ryft in iPhone Settings; frequent: More Frequent Updates on;
+    /// running: how many of Ryft's are on the Lock Screen now; supported: iOS 16.2+ (17.2+ for the server to start one).
+    @objc func liveStatus(_ call: CAPPluginCall) {
+        guard #available(iOS 16.2, *) else { call.resolve(["supported": false, "enabled": false, "frequent": false, "running": 0]); return }
+        let info = ActivityAuthorizationInfo()
+        var push = false
+        if #available(iOS 17.2, *) { push = true }
+        let running = Activity<RyftMatchAttributes>.activities.filter { $0.activityState == .active || $0.activityState == .stale }.count
+        call.resolve(["supported": push, "enabled": info.areActivitiesEnabled, "frequent": info.frequentPushesEnabled,
+                      "running": running])
+    }
+
+    /// Switch turned off: take Ryft's activities off the Lock Screen right away.
+    @objc func liveEnd(_ call: CAPPluginCall) {
+        guard #available(iOS 16.2, *) else { call.resolve(); return }
+        Task {
+            for a in Activity<RyftMatchAttributes>.activities { await a.end(nil, dismissalPolicy: .immediate) }
+            call.resolve()
+        }
+    }
+
+    /// Ryft's page in iPhone Settings (Live Activities, Notifications).
+    @objc func openSettings(_ call: CAPPluginCall) {
+        DispatchQueue.main.async {
+            if let u = URL(string: UIApplication.openSettingsURLString) { UIApplication.shared.open(u) }
+            call.resolve()
         }
     }
 }

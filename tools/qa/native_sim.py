@@ -103,7 +103,10 @@ P.RyftNative={info:function(){return ok({apnsEnv:'sandbox'});},
   tokenClear:function(){localStorage.removeItem('kc');L.push('tokenClear');return ok();},
   espnSignIn:function(){L.push('espnSignIn');return ok({s2:new Array(81).join('a'),swid:'{11111111-2222-3333-4444-555555555555}'});},
   authSession:function(o){L.push('authSession '+o.url);return ok({url:'ryft://connected'});},
-  setIcon:function(o){L.push('setIcon '+o.name);return ok();},setBadge:function(o){L.push('badge '+o.count);return ok();}};
+  setIcon:function(o){L.push('setIcon '+o.name);return ok();},setBadge:function(o){L.push('badge '+o.count);return ok();},
+  liveStatus:function(){var v=JSON.parse(localStorage.getItem('lvs')||'{"enabled":true,"running":0}');return ok({supported:true,enabled:v.enabled,frequent:true,running:v.running});},
+  liveEnd:function(){L.push('liveEnd');localStorage.setItem('lvs',JSON.stringify({enabled:true,running:0}));return ok();},
+  openSettings:function(){L.push('openSettings');return ok();}};
 P.Haptics={impact:function(o){L.push('impact '+o.style);return ok();},notification:function(o){L.push('notify '+o.type);return ok();},
   selectionStart:function(){return ok();},selectionChanged:function(){L.push('select');return ok();}};
 P.PushNotifications={checkPermissions:function(){return ok({receive:localStorage.getItem('pushp')||'prompt'});},
@@ -217,6 +220,44 @@ with sync_playwright() as pw:
     step("Back closes Ryft Control onto Settings, still open",
          not pg.query_selector("#natpg") and bool(pg.query_selector("#modal [data-go='/admin/control']")))
     shot("3c-back-to-settings")
+    if not os.environ.get("NOLV"):
+        # 4b. Settings > Live Activity (user, 2026-12-18: "we need something in settings for turning on live activities")
+        S.LIVEACT.save_token("jake", None, "start", "ab" * 32, "sandbox")
+        lv_shot = lambda n: (pg.evaluate("(function(){var e=document.getElementById('lvSw');if(e)e.closest('.st-sec').scrollIntoView({block:'center'});})()"),
+                             pg.wait_for_timeout(500), shot(n))
+        pg.evaluate("localStorage.setItem('lvs',JSON.stringify({enabled:true,running:1}))")
+        pg.click("#mx")
+        pg.wait_for_timeout(500)
+        pg.click("#stbtn")
+        pg.wait_for_selector("#lvSw", timeout=10000)
+        pg.wait_for_timeout(1200)
+        line = pg.evaluate("(document.getElementById('lvLine')||{}).textContent||''")
+        step("Live Activity: switch on, and the line reads tonight", pg.evaluate("document.getElementById('lvSw').checked") and bool(line), line)
+        lv_shot("4b-live-on")
+        pg.evaluate("document.getElementById('lvSw').click()")
+        pg.wait_for_timeout(1200)
+        step("Live Activity: off ends it on the phone and on the server",
+             "liveEnd" in pg.evaluate("RYFT_SIM.log") and S.LIVEACT.status("jake")["state"] == "off"
+             and pg.evaluate("(document.getElementById('lvLine')||{}).textContent") == "Off")
+        lv_shot("4c-live-off")
+        pg.evaluate("document.getElementById('lvSw').click()")
+        pg.wait_for_timeout(1200)
+        step("Live Activity: back on", S.LIVEACT.status("jake")["on"] and pg.evaluate("document.getElementById('lvSw').checked"))
+        pg.evaluate("localStorage.setItem('lvs',JSON.stringify({enabled:false,running:0}))")
+        pg.click("#mx")
+        pg.wait_for_timeout(500)
+        pg.click("#stbtn")
+        pg.wait_for_selector("#lvSw", timeout=10000)
+        pg.wait_for_timeout(1200)
+        has = bool(pg.query_selector("[data-set='lvios']"))
+        if has:
+            pg.click("[data-set='lvios']")
+            pg.wait_for_timeout(300)
+        step("Live Activity: turned off in iPhone Settings shows the way back there", has and "openSettings" in pg.evaluate("RYFT_SIM.log"))
+        lv_shot("4d-live-ios-off")
+        pg.evaluate("localStorage.removeItem('lvs')")
+        pg.click("#mx")
+        pg.wait_for_timeout(600)
     pg.goto(APPURL + "/")
     pg.wait_for_function("window.FH_UP===1", timeout=20000)
     # 5. newer app code on the server -> the app takes it without a new App Store build
