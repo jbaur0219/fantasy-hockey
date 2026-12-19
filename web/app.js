@@ -2257,8 +2257,9 @@ function wiResult(){
   var wk=diff>=1?'Helps this week':(diff>-1?'About even this week':'Costs you this week');
   var ltw=!lt?'':(lt.v==='none'?'no real long-term downside':(lt.v==='small'?'a small long-term cost (about '+f(lt.pts,1)+' pts)':'a real long-term cost (about '+f(lt.pts,1)+' pts)'));
   var joiner=!lt?'.':((diff>=1)===(lt.v==='none')?', with '+ltw+'.':', but '+ltw+'.');
-  h+='<div class="wi-verdict">'+wk+joiner+'</div>';
-  if(d.rp&&d.ppg!=null&&d.ppg<0.9*d.rp){
+  if(lvNow()!=='scout')h+='<div class="wi-verdict">'+wk+joiner+'</div>';   /* Scout: the numbers, no verdict */
+  else if(lt)h+='<div class="why muted">Long term: '+(lt.v==='none'?'no real cost':'about '+f(lt.pts,1)+' pts'+(lt.v==='small'?', small':''))+'.</div>';
+  if(d.rp&&d.ppg!=null&&d.ppg<0.9*d.rp&&lvNow()!=='scout'){
     if(d.cls==='watch'||d.rl==='Off lines'||(d.tr!=null&&d.tr<=-2))h+='<div class="why muted">'+esc(d.n.split(' ').pop())+'\'s role or ice time is shrinking, so a bounce-back is less likely.</div>';
     else h+='<div class="why muted">'+esc(d.n.split(' ').pop())+'\'s role looks intact. If you\'d rather hold him, bench him this week instead.</div>';
   }
@@ -2284,9 +2285,11 @@ function wiSuggest(){
   }
   var gp=(typeof lkPlan==='function'&&D.gameplan)?lkPlan(D.gameplan):D.gameplan;
   var sp=(typeof lkPlan==='function'&&S.plan)?lkPlan(S.plan):S.plan;
-  if(gp)(gp.moves||[]).forEach(note);
-  if(sp){(sp.moves||[]).forEach(note);(sp.marginal||[]).forEach(note);}
-  (S.audit||[]).forEach(function(a){
+  /* Scout: no "Suggested adds/drops" in the pickers, just best this week first and weakest first (2026-12-19) */
+  var sco=lvNow()==='scout';
+  if(gp&&!sco)(gp.moves||[]).forEach(note);
+  if(sp&&!sco){(sp.moves||[]).forEach(note);(sp.marginal||[]).forEach(note);}
+  if(!sco)(S.audit||[]).forEach(function(a){
     k++;if(dropRank[a.id]==null)dropRank[a.id]=k+50;
     (a.repl||[]).forEach(function(r){(pairs[a.id]=pairs[a.id]||[]).push(r.id);if(addRank[r.id]==null)addRank[r.id]=k+50;});
   });
@@ -2338,7 +2341,7 @@ function wiPicker(kind){
 function whatifHtml(){
   var W=(D.streams&&D.streams.whatif)||null;
   if(!W)return '';
-  var h='<div class="card"><h2>Try a swap</h2><div class="muted">Search or pick a free agent and one of your players. It re-scores your best daily lineup for the rest of the week with and without the swap. Players your plan suggests are listed first. Injured free agents are not listed.</div>'+mvOutNote('swap');
+  var h='<div class="card"><h2>Try a swap</h2><div class="muted">Search or pick a free agent and one of your players. It re-scores your best daily lineup for the rest of the week with and without the swap.'+(lvNow()==='scout'?'':' Players your plan suggests are listed first.')+' Injured free agents are not listed.</div>'+mvOutNote('swap');
   h+=wiPicker('drop')+wiPicker('add');
   h+='<div style="margin-top:10px"><label class="muted">Starting <select id="wiDay">'
     +W.days.map(function(x,i){if(LK.closed(i))return '';return '<option value="'+i+'"'+(i===Math.max(WI.day,LK.first())?' selected':'')+'>'+esc(x)+'</option>';}).join('')
@@ -2439,7 +2442,8 @@ function weekHtml(){
 function auditHtml4(){
   var A2=(D.streams&&D.streams.audit)||[];
   var h='<div class="card"><h2>Your roster: who to look at this week</h2>';
-  if(A2.length)h+='<div class="muted">Skaters who are underperforming for their role, have a light schedule, or may be losing ice time. Not automatic drops: the move plan only suggests them when a replacement clearly pays off.</div>';
+  if(A2.length)h+='<div class="muted">'+(lvNow()==='scout'?'Skaters who are underperforming for their role, have a light schedule, or may be losing ice time, with the numbers behind it.'
+    :'Skaters who are underperforming for their role, have a light schedule, or may be losing ice time. Not automatic drops: the move plan only suggests them when a replacement clearly pays off.')+'</div>';
   else h+=rnHtml({k:'hold',t:'Every skater is earning his spot',s:'Nobody is slipping down the lineup, cooling off or sitting out a light week. If that changes, he shows up here with who could replace him.'},'rn-sm');
   /* matchup-sheet style (2026-12-13): one row per flagged player with his points this week in a right-hand column,
      the reason as one plain line, and the better options as small rows whose points sit in the same column */
@@ -2450,7 +2454,7 @@ function auditHtml4(){
     h+='<div class="au2"><div class="au2-h" data-pr="'+a.id+'">'+avHtml(a.id,a.tm)+'<div class="au2-m"><div class="au2-n"><a class="pl" data-noav="1" data-id="'+a.id+'">'+esc(a.n)+'</a><i class="rd-ps">'+esc(a.pos)+(rdSlNow(ALL[a.id]||a)==='BN'?' &middot; Bench':'')+'</i></div>'
       +'<div class="au2-s">'+tg.join(' &middot; ')+'</div></div><b class="au2-v">'+f(a.e,1)+'</b></div>'
       +a.why.map(function(x){return '<div class="au2-w">'+esc(auRl(x))+'</div>';}).join('');
-    if(a.repl&&a.repl.length)h+='<div class="au2-o"><div class="au2-ot">Better this week</div>'+a.repl.map(function(r){
+    if(a.repl&&a.repl.length&&lvNow()!=='scout')h+='<div class="au2-o"><div class="au2-ot">Better this week</div>'+a.repl.map(function(r){
       return '<div class="au2-r" data-pr="'+r.id+'"><div class="au2-rm"><a class="pl" data-noav="1" data-id="'+r.id+'">'+esc(r.n)+'</a><span>'+esc(r.tm)+(r.rl?' &middot; '+esc(rlTxt(r.rl)):'')+' &middot; '+r.gl+' gm</span></div><b class="au2-v good">'+f(r.e,1)+'</b></div>';}).join('')+'</div>';
     h+='</div>';});
   h+='</div>';
@@ -2726,6 +2730,8 @@ var VIEWS=[
    {id:'table',label:'Standings',cards:[['Standings and power rankings']]},
    {id:'trade',label:'Trade lab',cards:[['Playoffs'],['On the trading block'],['Trade finder'],['Trade lab']]}]}
 ];
+/* Scout's Moves opens on its Board, not a Game plan of Ryft's picks (2026-12-19) */
+function subLbl(v,y){return v==='moves'&&y.id==='plan'&&typeof lvNow==='function'&&lvNow()==='scout'?'Board':y.label;}
 var VMAP={},SPEC={};
 VIEWS.forEach(function(v){VMAP[v.id]=v;v.sm={};v.subs.forEach(function(s){v.sm[s.id]=s;s.cards.forEach(function(c){SPEC[c[0]]={v:v.id,s:s.id,c:c[1]||0};});});});
 var HOME={overview:'today/main',roster:'roster/team',free:'players/main',trade:'league/trade',planner:'roster/week',gameplan:'moves/plan',streams:'moves/streams',league:'league/table'};
@@ -2989,7 +2995,7 @@ function showTab(n){
     x.subs.forEach(function(y){document.getElementById('s-'+x.id+'-'+y.id).classList.toggle('on',x.id===v&&y.id===s);});
   });
   var sn=document.getElementById('snav'),same=sn.getAttribute('data-v')===v;
-  if(!same){sn.setAttribute('data-v',v);sn.innerHTML=V.subs.length>1?'<div class="thumb"></div>'+V.subs.map(function(y){return '<button type="button" data-go="'+v+'/'+y.id+'">'+y.label+'</button>';}).join(''):'';}
+  if(!same){sn.setAttribute('data-v',v);sn.innerHTML=V.subs.length>1?'<div class="thumb"></div>'+V.subs.map(function(y){return '<button type="button" data-go="'+v+'/'+y.id+'">'+subLbl(v,y)+'</button>';}).join(''):'';}
   $$('button',sn).forEach(function(b){b.classList.toggle('on',b.getAttribute('data-go')===v+'/'+s);});
   glThumb(same&&UI.booted);
   var lt=document.getElementById('lhT'),gt=document.getElementById('gnT');if(lt)lt.textContent=V.label;if(gt)gt.textContent=V.label;pzHead();
@@ -3014,7 +3020,7 @@ function uiPut(title,html,home){
   if(!box)return;
   var c=document.createElement('div');c.className='card collapsible';c.setAttribute('data-ut',title);
   var st=UI.open[title];if(st===undefined?!!sp.c:!st)c.classList.add('closed');
-  c.innerHTML='<h2>'+esc(title)+'</h2>'+html;
+  c.innerHTML='<h2>'+esc((home&&home.h2)||title)+'</h2>'+html;
   glWrap(c);
   var old=null;$$('.card',box).forEach(function(x){if(x.getAttribute('data-ut')===title)old=x;});
   if(old)old.parentNode.replaceChild(c,old);else box.appendChild(c);
@@ -3058,15 +3064,17 @@ function stLocked(){
 function uiStreams(){
   var S=D.streams,G=D.gameplan,Pl=D.planner;
   if(!S){return;}
-  var sel=UI.st.sel,h='',open=[];
+  var sel=UI.st.sel,h='',open=[],sco=lvNow()==='scout';
   S.days.forEach(function(d,i){if(!LK.closed(i))open.push(i);});
   if(sel!=='week'&&sel!=='goalies'&&open.indexOf(+sel)<0)sel=UI.st.sel='week';
-  h+='<div class="stchips"><button type="button" class="chip-btn'+(sel==='week'?' on':'')+'" data-st="week">Week</button><button type="button" class="chip-btn'+(sel==='goalies'?' on':'')+'" data-st="goalies">Goalies</button>'
+  /* Scout: the rest-of-week list is its Board, so Streams opens on the first open day (one table, one place) */
+  if(sco&&sel==='week')sel=open.length?String(open[0]):'goalies';
+  h+='<div class="stchips">'+(sco?'':'<button type="button" class="chip-btn'+(sel==='week'?' on':'')+'" data-st="week">Week</button>')+'<button type="button" class="chip-btn'+(sel==='goalies'?' on':'')+'" data-st="goalies">Goalies</button>'
     +open.map(function(i){return '<button type="button" class="chip-btn'+(String(i)===String(sel)?' on':'')+'" data-st="'+i+'">'+esc(dayShort(S.days[i]))+'</button>';}).join('')+'</div>';
   if(open.length)h+=mvOutNote('streams');
   if(!open.length){h=stLocked();uiPut('Streams',h,{v:'moves',s:'streams',c:0});return;}
   var inPlan={},top={};
-  if(G&&G.moves)(lkPlan(G).moves||[]).forEach(function(m){inPlan[m.add.id]=1;});
+  if(G&&G.moves&&!sco)(lkPlan(G).moves||[]).forEach(function(m){inPlan[m.add.id]=1;});
   open.forEach(function(i){['F','D'].forEach(function(g){
     S.rows.filter(function(r){return r.i===i&&r.grp===g;}).sort(function(a,b){return b.e-a.e;}).slice(0,3).forEach(function(r){if(!top[r.id])top[r.id]=dayShort(S.days[i]);});});});
   if(sel==='week'){
@@ -3217,7 +3225,7 @@ function mvSit(P){
   var nl=0;(C.labels||[]).forEach(function(x,i){if(!LK.closed(i))nl++;});
   var lim=P.limit||0,ml=P.moves_left,rs=mvReset(),lv=lvNow(),wk=mp?'Week '+mp:'This week',ch=[];
   var nlT=nl===1?'Tonight is the last night':nl+' nights left',
-      watch=lv==='scout'?'Lineup and goalie news stay on Today each night.':lv==='auto'?'Autopilot keeps your lineup set each night.':'I\u2019ll flag lineup and goalie calls each night.';
+      watch=lv==='scout'?'Lineup and goalie news stay on Today each night.':lv==='auto'?'I keep your lineup set each night.':'I\u2019ll flag lineup and goalie calls each night.';
   /* moves from your plan that you made this week, and what they were worth */
   var dn=(WP.done||[]),dg=dn.reduce(function(s,m){return s+(m.gain||0);},0);
   if(D.gameplan&&D.gameplan.no_matchup)
@@ -3288,9 +3296,44 @@ function gpBudget(P){
   if(P.season_left!=null&&P.season_left<=ml)note.push(P.season_left+' left for the season.');
   return '<div class="sec-f gp-bud">'+(dots?'<span class="mdots">'+dots+'</span>':'')+'<span>'+mvLeftTxt(ml,lim)+(note.length?'<br><span class="gp-bn">'+esc(note.join(' '))+'</span>':'')+'</span></div>';
 }
+/* Scout's Moves board (2026-12-19, "Scout and Coach"): Scout never sees "Add X, drop Y". In place of the Game plan it gets
+   the raw material for its own call: moves and nights left, the coldest player you have at F, D and G, and every free
+   agent ranked by the points he should score over his games left this week (the same numbers the plan is built on,
+   with no pairing and no verdict). Tap any name for his card. */
+function scBoard(P){
+  var R=ryNow(),S=D.streams,lim=P&&!P.unlimited?P.limit:null,ml=R.ml,rs=mvReset(),h='<div class="grp bd-top"><div class="bd-kp">';
+  h+='<div><b>'+(P&&P.unlimited?'No limit':(ml!=null&&lim?ml+' of '+lim:'-'))+'</b><span>'+(P&&P.unlimited?'Moves this week':'Moves left'+(rs?' &middot; reset '+esc(rs):''))+'</span></div>';
+  h+='<div><b>'+(R.over?'0':R.nl)+'</b><span>'+(R.nl===1&&!R.over?'Night left':'Nights left')+'</span></div></div>';
+  /* your coldest healthy player in each group, last 15 days (season if he has barely played lately) */
+  var lo=[['F','F'],['D','D'],['G','G']].map(function(g){
+    var L=(D.mine||[]).filter(function(p){return p.grp===g[0]&&!isInj(p)&&p.slot!=='IR';}).map(function(p){
+      var v=p.rec!=null&&(p.rgp==null||p.rgp>=2)?p.rec:p.ppg;return {p:p,v:v};}).filter(function(x){return x.v!=null;});
+    L.sort(function(a,b){return a.v-b.v;});return L[0]?[g[1],L[0]]:null;}).filter(Boolean);
+  if(lo.length)h+='<div class="bd-lo">'+lo.map(function(x){
+    return '<div data-pr="'+x[1].p.id+'"><i>Your low '+x[0]+'</i><b>'+esc(lastN(x[1].p.n))+'</b><em>'+f(x[1].v,1)+'<small>'+(x[0]==='G'?'a start':'a game')+'</small></em></div>';}).join('')+'</div>';
+  h+='</div>';
+  var W=((S&&S.week)||[]).filter(function(r){return r.e!=null&&r.gl>0;}).slice().sort(function(a,b){return b.e-a.e;}).slice(0,10);
+  if(R.over||!R.nl||!W.length){
+    h+='<div class="gp-day"><div class="gp-dh"><span>Free agents, rest of week</span></div>'
+      +emHero('chart',R.over||!R.nl?'This week is played out':'No free agent games left','Next week&rsquo;s board fills in '+(rs||'when it starts')+'. Every free agent is in Players.','gy')+'</div>';
+    return h;
+  }
+  h+='<div class="gp-day"><div class="gp-dh"><span>Free agents, rest of week</span><span class="sec-r">Skaters</span></div><div class="grp bd-tb"><div class="bd-h"><span>Player</span><span>Last 15</span><span class="w">Week</span></div>';
+  W.forEach(function(r){var p=ALL[r.id]||r,rec=p.rec!=null?p.rec:null,ppg=p.ppg;
+    h+='<div class="bd-r" data-pr="'+r.id+'">'+avHtml(r.id,r.tm)+'<div class="bd-m"><div class="bd-n">'+esc(r.n)+'<i>'+esc(r.pos)+'</i></div>'
+      +'<div class="bd-s">'+(r.w?'<span class="warn">Waivers</span> &middot; ':'')+esc(r.tm)+(r.rl?' &middot; '+esc(rlTxt(r.rl)):'')+'</div></div>'
+      +'<span class="bd-c'+(rec!=null&&ppg!=null&&rec>=ppg*1.25?' up':'')+'">'+(rec!=null?f(rec,1):'-')+'</span><span class="bd-c w">'+f(r.e,1)+'<small>'+r.gl+' gm</small></span></div>';});
+  h+='</div><div class="sec-f">Week = points he should score in his games left. Last 15 = points a game, last 15 days, green when hotter than his season. Every free agent is in Players.</div></div>';
+  return h;
+}
 function uiGamePlan(){
   var P=(typeof lkPlan==='function'&&D.gameplan)?lkPlan(D.gameplan):null,S=D.streams,WP=D.weekplan||{},C=D.clock;
   if(!P||!C)return;
+  if(lvNow()==='scout'){
+    uiPut('This week\'s moves',scBoard(P),{v:'moves',s:'plan',c:0,h2:'Your week'});
+    $$('.card[data-ut="See the details"],.card[data-ut="Next week preview"]').forEach(function(x){x.parentNode.removeChild(x);});
+    return;
+  }
   var h='',fi=LK.first(),n=C.labels.length,ch=WP.changes||[],M=P.matchup;
   var today=C.dates&&C.dates[fi]===etToday();
   /* summary: what the moves add and what that does to the matchup */
@@ -3376,7 +3419,7 @@ function uiGamePlanDetails(P,WP,fi){
 function uiPlaybook(){
   uiGamePlan();
   var WP=D.weekplan||{},PV=WP&&WP.preview;
-  if(PV){
+  if(PV&&lvNow()!=='scout'){
     var g='<div class="muted" style="margin-bottom:6px">Draft for the week starting <b>'+esc(PV.first_day||'')+'</b>: +'+f(PV.gain,1)+' projected points ('+f(PV.base,0)+' &rarr; '+f(PV.total,0)+'). Built from your roster and the real schedule as of now. It becomes the plan on the first update of the new week, with fresher news.</div>';
     g+=gpActRows(PV.activate,'First, before any add');
     var byDay={},order=[];
@@ -3437,7 +3480,7 @@ function glBuild(){
   /* glass nav bar: inline title + refresh button */
   var nb=document.createElement('div');nb.id='gnav';
   nb.innerHTML='<div class="gn-edge"></div><div class="gn-row"><div class="gn-side"></div><div class="gn-t" id="gnT">Today</div><div class="gn-side gn-r"></div>'
-    +'<div class="gn-wm" aria-hidden="true"><i><img data-appic="1" src="'+apIconSrc(AP.icon)+'" alt=""></i><b>RYFT</b></div></div>';
+    +'<div class="gn-wm" aria-hidden="true"><i><img data-appic="1" src="'+apIconSrc(AP.icon)+'" alt=""></i><b>RYFT</b><em class="gn-md">Scout</em></div></div>';
   document.body.appendChild(nb);
   var rf=document.getElementById('rfbar');if(rf&&rf.parentNode!==document.body)document.body.appendChild(rf);
   var rb=document.getElementById('rfbtn');
@@ -3911,9 +3954,16 @@ function lvAuto(){
   return !!(CFG.ap&&CFG.ap.on);
 }
 function lvApTime(at){var tm=String(at||'').slice(11,16),hh=+tm.slice(0,2);return tm?((hh%12)||12)+tm.slice(2)+(hh<12?' AM':' PM'):'';}
+/* what Coach's lineup switch set today, as checked rows at the top of To do (2026-12-19: Autopilot is a switch now,
+   not a level, so its receipt is part of the list instead of its own section) */
+function lvDoneRows(){
+  var T=(CFG.ap&&CFG.ap.today)||[];
+  return T.slice().reverse().map(function(r){
+    return '<div class="row lv-dn"><span class="ric ok">'+SF.check+'</span><div class="row-m"><div class="row-t">'+esc(r.what)+'</div><div class="row-s">I set it in '+pfN()+' at '+esc(lvApTime(r.at))+'. Yours to change until puck drop</div></div></div>';}).join('');
+}
 function lvDone(){
   var T=(CFG.ap&&CFG.ap.today)||[];if(!T.length)return '';
-  var h='<div class="sec lv-done"><div class="sec-h"><span>Done for you</span><span class="sec-r">Autopilot</span></div><div class="grp">';
+  var h='<div class="sec lv-done"><div class="sec-h"><span>Done for you</span><span class="sec-r">Your lineup</span></div><div class="grp">';
   T.slice().reverse().forEach(function(r){
     h+='<div class="row"><span class="ric ok">'+SF.check+'</span><div class="row-m"><div class="row-t">'+esc(r.what)+'</div><div class="row-s">Set in '+pfN()+' at '+esc(lvApTime(r.at))+'</div></div></div>';});
   return h+'</div><div class="sec-f">You can still change it in '+pfN()+' until puck drop.</div></div>';
@@ -3979,6 +4029,7 @@ function uiToday(){
   if(!C)return;
   var fi=LK.first(),n=C.labels.length,isToday=fi<n&&C.dates[fi]===etToday();
   var age=C.built?(Date.now()-C.built)/3600000:0,H=D.health||{},LV=lvNow(),AU=lvAuto();
+  document.body.classList.toggle('lv-scout',LV==='scout');   /* RYFT SCOUT in the nav bar + Scout's glow */
   pzHead();pzSync();
   /* scoreboard */
   if(M&&(M.cats||M.solo)){h+=cBoard(M);}
@@ -4028,8 +4079,8 @@ function uiToday(){
   /* Autopilot: the lineup changes are Autopilot's job, so To do keeps only what needs your OK */
   var apFx=AU?fx:[];if(AU)fx=[];
   /* To do (2026-11-27): everything to do before the first puck drop, one checklist: waiver claims, moves, lineup changes */
-  if(AU)h+=lvDone();
-  h+='<div class="sec" id="tdSec"'+(isToday?' data-today="1"':'')+'><div class="sec-h"><span>'+(AU?'Needs your OK':'To do')+'</span>'+(lk?'<span class="sec-r">'+SF.clock+(isToday?'':esc(tdDayWord(fi))+', ')+(isToday?'Before ':'before ')+etTime(lk)+'</span>':'')+'</div><div class="grp">';
+  h+='<div class="sec" id="tdSec"'+(isToday?' data-today="1"':'')+'><div class="sec-h"><span>To do</span>'+(lk?'<span class="sec-r">'+SF.clock+(isToday?'':esc(tdDayWord(fi))+', ')+(isToday?'Before ':'before ')+etTime(lk)+'</span>':'')+'</div><div class="grp">';
+  if(AU)h+=lvDoneRows();
   if(warn)h+='<div class="row"><span class="ric wn">'+SF.warn+'</span><div class="row-m"><div class="row-t">Check the data</div><div class="row-s">'+esc(warn)+'</div></div></div>';
   h+=gpPendingRows(P);
   if(all.length||cl.length||fx.length){
@@ -4048,7 +4099,7 @@ function uiToday(){
     if(nw.length&&!nx)h+='<button type="button" class="row" data-go="moves/plan"><span class="ric">'+SF.swap+'</span><div class="row-m"><div class="row-t">Use this week\u2019s leftover moves for next week</div><div class="row-s">'
       +nw.map(function(m){return 'Add '+esc(m.add.n)+' for '+esc(m.drop.n);}).join(' &middot; ')+'</div></div><span class="rchev">'+SF.chev+'</span></button>';
   }
-  if(apFx.length)h+='<div class="row"><span class="ric gy">'+SF.clock+'</span><div class="row-m"><div class="row-t">Autopilot has '+apFx.length+' lineup change'+(apFx.length===1?'':'s')+'</div><div class="row-s">'
+  if(apFx.length)h+='<div class="row"><span class="ric gy">'+SF.clock+'</span><div class="row-m"><div class="row-t">I’ll make '+apFx.length+' lineup change'+(apFx.length===1?'':'s')+'</div><div class="row-s">'
     +esc(apFx.map(function(x){return 'Start '+lastName(x.b.n);}).join(', '))+(lk?' &middot; set before '+etTime(lk):'')+'</div></div></div>';
   h+=gpDroppedRows((D.weekplan||{}).changes,fi,true);
   if(!AU)h+=ewWeekBtn({si:si});
@@ -4261,6 +4312,8 @@ function kpToast(t,o){
 function uiRecord(){
   var R2=D.record;
   var h='';
+  /* Scout: the track record scores Ryft's suggestions, which Scout never sees, so it isn't shown (2026-12-19) */
+  if(lvNow()==='scout'){$$('.card[data-ut="Track record"]').forEach(function(x){x.parentNode.removeChild(x);});return;}
   if(!R2){
     h=emHero('chart','Your track record starts soon','Every move is scored after its games. First results after the next game day.');
     uiPut('Track record',h,{v:'today',s:'main',c:0});return;
@@ -4731,13 +4784,13 @@ function trSteps(){
      t:trL('Your daily to-do','Your list for today'),
      s:trL('Everything worth a look before puck drop. Check it off as you go.','Everything I’d do before puck drop. Check it off as you go.')},
     {el:function(){return trQ('#bn-moves');},pre:trTop,pad:3,tap:1,
-     t:trL('Your pickups','Who I’d add'),s:'Tap Moves.',done:function(){return UI.view==='moves';}},
+     t:trL('Your board','Who I’d add'),s:'Tap Moves.',done:function(){return UI.view==='moves';}},
     {el:function(){return trQ('#s-moves-plan .gpr');},pre:function(e){trInto(e);},tap:1,row:1,plus:mvKey,
      t:trL('Pickups, ranked by points','Ranked, with my reasons'),s:trL('Tap one for the numbers behind it.','Tap one to see why.'),
      then:{t:trL('The numbers behind it','That’s my why'),s:trL('Make it in '+pf+' if you agree.','Make the move in '+pf+', then check it off.')}},
     {need:function(){return !trQ('#s-moves-plan .gpr');},el:function(){return trQ('#s-moves-plan [data-ut="This week\'s moves"]');},cap:260,
      pre:function(e){if(UI.view!=='moves')showTab('moves/plan');trInto(e,260);},
-     t:trL('Your pickups','Who I’d add'),s:trL('Pickups land here the moment they’re worth it.','My moves land here the moment they’re worth it.')},
+     t:trL('Every free agent, ranked','Who I’d add'),s:trL('By points this week, beside your coldest players. The call is yours.','My moves land here the moment they’re worth it.')},
     {el:function(){return trQ('#bn-league');},pre:trTop,pad:3,tap:1,
      t:trL('Trades, by the numbers','Deals I’d take'),s:'Tap League.',done:function(){return UI.view==='league';}},
     {need:function(){return UI.view!=='league'||UI.sub.league!=='trade';},el:function(){return trQ('#snav [data-go="league/trade"]');},pre:trTop,pad:2,tap:1,
@@ -4749,20 +4802,34 @@ function trSteps(){
     {hero:'end'}
   ];
 }
+function trApHtml(){return '<div class="tq-ap'+(TR.lv==='coach'?' on':'')+'"><label class="tq-apin"><span class="tq-om"><b>Set my lineup for me</b><span>Before every puck drop</span></span>'
+  +'<input type="checkbox" id="tqAp"'+(TR.ap?' checked':'')+'></label></div>';}
+/* the tour can open before /api/autopilot answers: once it does, the lineup switch joins the picker in place */
+function trApSync(){
+  var o=document.querySelector('#tour .tq-opts');
+  if(!TR.open||!o||o.querySelector('.tq-ap')||!(hlApShow()&&hlApCan()))return;
+  TR.ap=TR.ap||hlLevel()==='auto';o.insertAdjacentHTML('beforeend',trApHtml());try{trFrame();}catch(e){}
+}
 function trHasBrief(){var a=cfgAlerts();return a==='On'||a==='Off';}
 function trEndLine(){
   var l=hlLevel(),pr=CFG.apr,hr=(cfgAlerts()==='On'||TR.al)&&pr&&pr.hour!=null?(pr.pre?' Your brief comes '+briefLbl(pr)+'.':' Your brief comes at '+briefLbl(pr)+'.'):'';
   return (l==='scout'?'Scout mode. Every number is yours to dig into, and every call is yours.'
-    :l==='auto'?'Autopilot is on. I’ll set your lineup each day; adds and drops wait for you.'
+    :l==='auto'?'Coach mode, and I set your lineup each game day. Adds and drops wait for you.'
     :'Coach mode. I’ll flag anything worth a move. You make the calls.')+hr;
 }
 /* Help levels (user, 2026-12-17/18: Scout for diehards who want every stat and chart and no advice, Coach = the app as it
    is, Autopilot = Coach + the daily lineup switch). Picked in the welcome tour and in Settings > Your assistant; kept on
    the phone (fh_lvl). Autopilot's own switch on the server stays the truth for 'auto'. */
+/* Two styles, not three tiers (user, 2026-12-19: the three tiers "quite isnt there yet"; picked "Scout and Coach"):
+   Scout = you make every call, Ryft brings every number and keeps its picks out of every tab; Coach = Ryft says what it
+   would do and why. Autopilot is no longer a level: it is Coach's "Set my lineup for me" switch (hlLevel() still answers
+   'auto' while that switch is on, so every Autopilot screen keeps working). */
 function hlOpts(){return [
-  ['scout','Scout','All the stats. No picks.','#5e5ce6',SF_LV.scout],
-  ['coach','Coach','I suggest. You decide.','var(--grad)',SF_LV.coach],
-  ['auto','Autopilot','Coach, plus I set lineups.','#34c759',SF_LV.auto]].filter(function(o){return o[0]!=='auto'||!hlNoAuto();});}
+  ['scout','Scout','You make every call. I bring every number.','linear-gradient(140deg,#7b78ff,#4f4bd8)',SF_LV.scout],
+  ['coach','Coach','I tell you what I’d do and why.','var(--grad)',SF_LV.coach]];}
+function hlStyle(l){l=l||hlLevel();return l==='auto'?'coach':l;}
+/* the lineup switch shows only where it works: not for other leagues (hlNoAuto) and not before this phone knows */
+function hlApShow(){return !!(CFG.ap&&!hlNoAuto());}
 /* What each level looks like for YOUR team, in one line from your own data (2026-12-19, first outside tester: "are
    choosing the different scout coach autopilot clear enough?"): Scout shows a number and no call, Coach names a move,
    Autopilot reports a lineup it set. Falls back to plain words when the data has no example. */
@@ -4791,10 +4858,10 @@ function hlLevel(){
   if(CFG.ap){if(CFG.ap.on)return 'auto';if(v==='auto')return 'coach';}
   return v==='scout'||v==='auto'?v:'coach';
 }
-function hlName(l){return {scout:'Scout',coach:'Coach',auto:'Autopilot'}[l||hlLevel()];}
+function hlName(l){return {scout:'Scout',coach:'Coach',auto:'Coach'}[l||hlLevel()];}
 function hlApCan(){return !!(CFG.ap&&CFG.ap.can);}
 function hlApLoad(){if(CFG.ap)return;
-  fetch('/api/autopilot',{cache:'no-store',credentials:'same-origin'}).then(function(r){return r.ok?r.json():null;}).then(function(j){if(j){CFG.ap=j;lvRepaint();}}).catch(function(){});
+  fetch('/api/autopilot',{cache:'no-store',credentials:'same-origin'}).then(function(r){return r.ok?r.json():null;}).then(function(j){if(j){CFG.ap=j;lvRepaint();trApSync();if(lvNow()==='auto')try{uiToday();}catch(e){}}}).catch(function(){});
   if(!CFG.apr)fetch('/api/alerts/prefs',{cache:'no-store',credentials:'same-origin'}).then(function(r){return r.ok?r.json():null;}).then(function(j){
     if(!j)return;CFG.apr=j;var l=hlLevel();if(j.lvl&&j.lvl!==l&&l!=='auto')hlTell(l);}).catch(function(){});}
 function hlSet(l,cb){
@@ -4827,6 +4894,7 @@ function lvRepaint(){
     bootSafe(runTrade,'level runTrade');
     bootSafe(uiLayout,'level uiLayout');
     if(snap)bootSafe(function(){updRestore(snap);},'level updRestore');
+    var gb=document.querySelector('#snav [data-go="moves/plan"]');if(gb)gb.textContent=subLbl('moves',{id:'plan',label:'Game plan'});
     if(SH.open&&document.getElementById('muPage')&&D.sb&&D.sb.games&&D.sb.games[MU.open])bootSafe(muBody,'level muBody');
   },40);
 }
@@ -4887,7 +4955,7 @@ function trV(x,e){return typeof x==='function'?x(e):x;}
 function tourShow(){
   if(TR.open||!document.body)return;
   if(trSheet()&&typeof sheetCloseNow==='function')sheetCloseNow();
-  TR.open=true;TR.i=-1;TR.lv=null;TR.br=null;TR.al=0;hlApLoad();TR.st=null;TR.e=null;TR.busy=0;TR.steps=trSteps();TR.tok++;
+  TR.open=true;TR.i=-1;TR.lv=null;TR.ap=false;TR.br=null;TR.al=0;hlApLoad();TR.st=null;TR.e=null;TR.busy=0;TR.steps=trSteps();TR.tok++;
   TR.ctx=null;TR.cur=null;TR.key=null;TR.a=null;TR.t0=0;TR.tipY=null;TR.tipKey=0;TR.tipK=-1;TR.tpk=TR.rk=TR.blk=null;TR.ringOn=TR.up=null;TR.pg=0;TR.radE=null;
   if(UI.view!=='today')showTab('today');window.scrollTo(0,0);
   var el=document.createElement('div');el.id='tour';el.className='tq';el.setAttribute('role','dialog');el.setAttribute('aria-modal','true');el.setAttribute('aria-label','Quick tour');
@@ -4938,11 +5006,14 @@ function trTip(s,e,again){
       +'<div class="tq-ht">'+(fn?'Hi '+esc(fn)+'. ':'')+'I’m Ryft.</div><div class="tq-hs">I run the numbers on '+esc(D.me||'your team')+' every day. First, how do you like to play?</div>'
       +'<button type="button" class="tq-go" data-tq="next">Let’s set me up'+TR_ARW+'</button><button type="button" class="tq-lnk" data-tq="skip">Not now</button></div>';
   }else if(s.hero==='lvl'){
-    if(!TR.lv)TR.lv=hlLevel();
-    h='<div class="tq-hero">'+dots(1)+'<div class="tq-ht sm">How much should I help?</div><div class="tq-hs">Not sure? Start with Coach.</div>'
-      +'<div class="tq-opts">'+hlOpts().map(function(o){var off=o[0]==='auto'&&!hlApCan();
-        return '<button type="button" class="tq-opt'+(TR.lv===o[0]?' on':'')+'" data-tqlv="'+o[0]+'"'+(off?' disabled':'')+'><span class="tq-oic" style="background:'+o[3]+'">'+o[4]+'</span>'
-          +'<span class="tq-om"><b>'+o[1]+(o[0]==='coach'?'<i class="tq-rec">Recommended</i>':'')+'</b><span>'+esc(off&&CFG.ap&&CFG.ap.why?CFG.ap.why:o[2])+'</span></span><span class="tq-rd"></span></button>';}).join('')+'</div>'
+    if(!TR.lv){TR.lv=hlStyle();TR.ap=hlLevel()==='auto';}
+    var apx=hlApShow()&&hlApCan();
+    h='<div class="tq-hero">'+dots(1)+'<div class="tq-ht sm">How do you want to play?</div><div class="tq-hs">Not sure? Start with Coach.</div>'
+      +'<div class="tq-opts">'+hlOpts().map(function(o){
+        return '<button type="button" class="tq-opt tq-'+o[0]+(TR.lv===o[0]?' on':'')+'" data-tqlv="'+o[0]+'"><span class="tq-oic" style="background:'+o[3]+'">'+o[4]+'</span>'
+          +'<span class="tq-om"><b>'+o[1]+(o[0]==='coach'?'<i class="tq-rec">Recommended</i>':'')+'</b><span>'+esc(o[2])+'</span></span><span class="tq-rd"></span></button>';}).join('')
+        /* Coach's lineup switch, right under Coach, only where it works; it folds away on Scout */
+        +(apx?trApHtml():'')+'</div>'
       /* one preview under the choices: what the picked level shows you today, from your own team; it cross-fades */
       +'<div class="tq-pv">'+hlOpts().map(function(o){return '<div class="tq-pvi'+(TR.lv===o[0]?' on':'')+'" data-pv="'+o[0]+'"><div class="tq-pvl">Today on '+o[1]+'</div>'
           +'<div class="tq-ex">'+hlExIc(o[0])+'<span>'+hlEx(o[0])+'</span>'+hlExR(o[0])+'</div></div>';}).join('')+'</div>'
@@ -5092,6 +5163,7 @@ function trTipClick(e){
   var lv=e.target.closest('[data-tqlv]');
   if(lv){if(lv.disabled)return;TR.lv=lv.getAttribute('data-tqlv');glcTick();
     $$('#tour .tq-opt').forEach(function(o){o.classList.toggle('on',o===lv);});
+    var tap=document.querySelector('#tour .tq-ap');if(tap){tap.classList.toggle('on',TR.lv==='coach');setTimeout(trFrame,0);}
     $$('#tour .tq-pvi').forEach(function(o){o.classList.toggle('on',o.getAttribute('data-pv')===TR.lv);});return;}
   var hc=e.target.closest('[data-tqbr]');
   if(hc){TR.br.k=hc.getAttribute('data-tqbr');glcTick();$$('#tour .tq-chip').forEach(function(o){o.classList.toggle('on',o===hc);});
@@ -5099,7 +5171,8 @@ function trTipClick(e){
   var b=e.target.closest('[data-tq]');if(!b)return;
   var k=b.getAttribute('data-tq'),s=TR.st;
   if(k==='skip'){tourClose();return;}
-  if(k==='lvl'){if(TR.busy)return;TR.busy=1;hlSet(TR.lv||'coach');trGo(TR.i+1);return;}
+  if(k==='lvl'){if(TR.busy)return;TR.busy=1;var tsw=document.getElementById('tqAp');if(tsw)TR.ap=tsw.checked;
+    var tl=TR.lv||'coach';hlSet(tl==='coach'&&TR.ap&&hlApShow()&&hlApCan()?'auto':tl);trGo(TR.i+1);return;}
   if(k==='noal'){if(TR.busy&&!TR.asking)return;TR.asking=0;TR.busy=1;trGo(TR.i+1);return;}   /* works even while an alerts ask hangs */
   if(k==='brief'){if(TR.busy)return;TR.busy=1;var tm=document.getElementById('tqTm'),hr=briefOf(TR.br.k,tm&&tm.value),ft=document.getElementById('tqAl'),tk0=TR.tok,i0=TR.i;
     var go=function(){briefSave(hr);var tk=TR.tok,i=TR.i;setTimeout(function(){if(TR.open&&TR.tok===tk&&TR.i===i)trGo(i+1);},RM?0:260);};
@@ -5206,6 +5279,7 @@ var CFG={me:null,auth:false,ap:null,ref:{}};
 var CFG_G=function(d,f){return '<svg viewBox="0 0 24 24" fill="'+(f?'currentColor':'none')+'" stroke="'+(f?'none':'currentColor')+'" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">'+d+'</svg>';};
 var CFG_IC={
   plus:['#34c759',CFG_G('<path d="M12 5.5v13M5.5 12h13"/>')],
+  lineup:['#34c759',CFG_G('<path d="M5 12a7 7 0 0 1 12-5l2 2M19 12a7 7 0 0 1-12 5l-2-2M19 4v5h-5M5 20v-5h5"/>')],
   auto:['#5856d6',CFG_G('<path d="M12 3.5l1.9 4.6 4.6 1.9-4.6 1.9L12 16.5l-1.9-4.6L5.5 10l4.6-1.9z" fill="currentColor" stroke="none"/><path d="M18.5 15.5l.8 1.9 1.9.8-1.9.8-.8 1.9-.8-1.9-1.9-.8 1.9-.8z" fill="currentColor" stroke="none"/>')],
   chat:['#30b0c7',CFG_G('<path d="M4.5 6.5A2 2 0 0 1 6.5 4.5h11a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2H10l-4.5 3.5V16.5h0a1 1 0 0 1-1-1z"/><path d="M8.5 9.5h7M8.5 12.5h4.5"/>')],
   friends:['#007aff',CFG_G('<circle cx="9" cy="8.5" r="3"/><path d="M3.5 19c.6-3 2.8-4.5 5.5-4.5s4.9 1.5 5.5 4.5"/><circle cx="16.5" cy="9" r="2.4"/><path d="M16.5 14c2.1 0 3.6 1.2 4 3.8"/>')],
@@ -5268,9 +5342,9 @@ function cfgHero(u,name,tn){
 /* Your assistant (2026-12-18, Jack picked "Ryft Blue" for the Settings revamp): one Ryft card under your card. Ryft's mark,
    a line in its own voice for the level you're on, and the three help levels as tiles (one tap switches; Autopilot is the
    same switch as before, through hlSet). Rival and the tour sit inside the same card. */
-var CFG_LV={scout:['Stats, no picks','You’re on Scout. I keep every number in front of you and stay out of your calls.'],
+var CFG_LV={scout:['You call it','No picks anywhere. Today, Moves and the Trade lab lead with the numbers, and every call is yours.'],
   coach:['I suggest, you decide','I build your week and flag every move worth making. You make the calls.'],
-  auto:['I set your lineup','I set your lineup before the first game every day. Adds and drops still wait for you.']};
+  auto:['I suggest, you decide','I build your week, flag every move worth making and set your lineup each game day. Adds and drops still wait for you.']};
 function cfgRyft(){
   var ap=CFG.ap,cl=hlLevel(),rv=pzRivalTeam(),foot='',lt='';
   if(ap&&ap.last){var lr=ap.last,at=String(lr.at||''),d0=at.slice(0,10),tm=at.slice(11,16),hh=+tm.slice(0,2);
@@ -5279,11 +5353,19 @@ function cfgRyft(){
   if(cl==='auto'&&lt)foot+=(foot?'<br>':'')+'Last lineup '+lt.replace(/^Today/,'today')+'';
   if(CFG.lvErr)foot+=(foot?' ':'')+'<span class="st-red">'+esc(CFG.lvErr)+'</span>';
   var say=(cl==='auto'&&ap&&ap.last&&!ap.last.ok)?'ESPN didn’t take today’s lineup. I’ll try again before the next game; check it in ESPN if it’s close.':CFG_LV[cl][1];
-  return '<div class="sec st-sec"><div class="st-h">Your assistant</div><div class="grp st-ry"><div class="st-ryh"><span class="rr-ic">'+RR_IC+'</span>'
-    +'<div class="row-m"><div class="row-t">Ryft</div><div class="row-s">Your assistant</div></div></div>'
+  var sty=hlStyle(cl),sc=sty==='scout';
+  /* the lineup switch lives inside Coach (2026-12-19, "Scout and Coach"); only where it works, never shown grayed out
+     to another league; a friend who hasn't linked ESPN sees it off with the reason */
+  var apRow=!sc&&hlApShow()?'<label class="row st-r st-hi st-ap">'+cfgIc('lineup')+'<div class="row-m"><div class="row-t">Set my lineup for me</div><div class="row-s">'
+      +esc(ap.can?'Before puck drop each game day. Adds and drops still wait for you.':(ap.why||'Not available on this team yet.'))+'</div></div>'
+      +'<input type="checkbox" id="apSw"'+(cl==='auto'?' checked':'')+(ap.can||cl==='auto'?'':' disabled')+'></label>':'';
+  return '<div class="sec st-sec"><div class="st-h">How you play</div><div class="grp st-ry'+(sc?' st-sc':'')+'"><div class="st-ryh">'
+    +(sc?'<span class="rr-ic st-scic">'+SF_LV.scout+'</span><div class="row-m"><div class="row-t">Scout</div><div class="row-s">Every number. Every call yours.</div></div>'
+      :'<span class="rr-ic">'+RR_IC+'</span><div class="row-m"><div class="row-t">Coach</div><div class="row-s">Ryft, your assistant</div></div>')+'</div>'
     +'<p class="st-say">'+esc(say)+'</p>'
-    +'<div class="st-lv'+(hlOpts().length<3?' two':'')+'" role="radiogroup" aria-label="Help level">'+hlOpts().map(function(o){var on=cl===o[0],off=o[0]==='auto'&&ap&&!ap.can;
-      return '<button type="button" role="radio" aria-checked="'+on+'" class="'+(on?'on':'')+'" data-lv="'+o[0]+'"'+(off?' disabled':'')+'><b>'+esc(o[1])+'</b><span>'+esc(CFG_LV[o[0]][0])+'</span></button>';}).join('')+'</div>'
+    +'<div class="st-lv two" role="radiogroup" aria-label="How you play">'+hlOpts().map(function(o){var on=sty===o[0];
+      return '<button type="button" role="radio" aria-checked="'+on+'" class="'+(on?'on':'')+(o[0]==='scout'?' sc':'')+'" data-lv="'+o[0]+'"><b>'+esc(o[1])+'</b><span>'+esc(CFG_LV[o[0]][0])+'</span></button>';}).join('')+'</div>'
+    +apRow
     +((D.teams||[]).length>2?cfgRow('Rival','<span class="st-v">'+esc(rv?rv.name:'None')+'</span>',{tag:'button',attr:' data-set="rival"',go:1,ic:cfgIc('rival')}):'')
     +cfgRow('Take the tour','',{tag:'button',attr:' data-set="tour"',go:1,ic:cfgIc('play')})
     +'</div>'+(foot?'<div class="st-f">'+foot+'</div>':'')+'</div>';
@@ -5637,10 +5719,10 @@ function cfgPage(k){
         ||'Your score, last night, today’s moves and any lineup fix, once a day (Eastern time).')+' I stay quiet until then, except for injury news.'+(bk==='pre'?'':' If the first game starts earlier, it comes 90 minutes before puck drop.'));
   }else if(k==='lvl'){
     var cl=hlLevel();
-    h+='<div class="st-t">Help level</div>';
-    h+=cfgSec('',hlOpts().map(function(o){var off=o[0]==='auto'&&CFG.ap&&!CFG.ap.can;
-      return cfgRow(esc(o[1]),cl===o[0]?CFG_OK:'',{tag:'button',attr:' data-lv="'+o[0]+'"'+(off?' disabled':''),sub:esc(off&&CFG.ap.why?CFG.ap.why:o[2])});}).join(''),
-      CFG.lvErr?'<span class="st-red">'+esc(CFG.lvErr)+'</span>':'How much Ryft helps on this phone. Scout is for managers who want every number and make every call'+(hlNoAuto()?'; Coach tells you what I’d do and why.':'; Autopilot also sets your ESPN lineup each day.'));
+    h+='<div class="st-t">How you play</div>';
+    h+=cfgSec('',hlOpts().map(function(o){
+      return cfgRow(esc(o[1]),hlStyle(cl)===o[0]?CFG_OK:'',{tag:'button',attr:' data-lv="'+o[0]+'"',sub:esc(o[2])});}).join(''),
+      CFG.lvErr?'<span class="st-red">'+esc(CFG.lvErr)+'</span>':'Scout is for managers who want every number and make every call; Coach tells you what I’d do and why.');
   }else if(k==='rival'){
     var me=apMe(),cur=pzRival();
     h+='<div class="st-t">Rival</div>';
@@ -5773,7 +5855,7 @@ var AKQ=[
   {id:'luck',q:'Sell high on anyone?',qs:'Any luck runs on my roster?'},
   {id:'trade',q:'Who should I trade for?',qs:null},
   {id:'thin',q:'Where\u2019s my team thin?',qs:'Where\u2019s my team thin?'},
-  {id:'ap',q:'What did Autopilot do today?',qs:null,auto:1}
+  {id:'ap',q:'What did I set today?',qs:null,auto:1}
 ];
 function akQs(){var sc=akSc(),au=lvNow()==='auto';
   return AKQ.filter(function(x){return (sc?x.qs:x.q)&&(!x.auto||au);}).map(function(x){return {id:x.id,q:sc?x.qs:x.q};});}
@@ -5917,7 +5999,7 @@ function akThin(){
 }
 function akAp(){
   var T=(CFG.ap&&CFG.ap.today)||[];
-  if(!T.length)return {v:'Nothing yet today',cls:'even',note:'Autopilot sets your lineup before each night\u2019s first game. What it does shows up here and on Today.',fu:['goalie','week']};
+  if(!T.length)return {v:'Nothing yet today',cls:'even',note:'I set your lineup before each night\u2019s first game. What I set shows up here and on Today.',fu:['goalie','week']};
   return {v:T.length===1?'One change today':T.length+' changes today',cls:'good',note:'You can still change any of it in '+pfN()+' until puck drop.',
     rh:['Change','Time'],rows:T.slice().reverse().map(function(r){return [esc(r.what),'Set in '+pfN(),esc(lvApTime(r.at))];}),fu:['goalie','week']};
 }
@@ -6391,17 +6473,6 @@ function cfgRepaint(){
   if(st&&st.querySelector('.st-acct')){if(bx._shl)shlIds(st,0);cfgMorph(st,'');if(bx._shl)shlIds(st,1);else cfgWire();}
 }
 function cfgWire(){
-  var ap=document.getElementById('apSw');
-  if(ap&&!ap._w){ap._w=1;ap.addEventListener('change',function(){
-    var on=ap.checked,m=document.getElementById('apMsg');ap.disabled=true;
-    fetch('/api/autopilot',{method:'POST',credentials:'same-origin',headers:{'Content-Type':'application/json'},body:JSON.stringify({on:on})})
-      .then(function(r){return r.json().catch(function(){return {ok:false,error:'The server didn’t answer properly.'};});})
-      .then(function(j){ap.disabled=false;
-        if(j&&j.ok){CFG.ap=j;try{localStorage.setItem('fh_lvl',on?'auto':'coach');}catch(e){}if(m)m.textContent=on?' Autopilot is on.':'';cfgRepaint();}
-        else{ap.checked=!on;hap('err');if(m)m.textContent=' '+((j&&j.error)||'Couldn’t change it.');}})
-      .catch(function(){ap.disabled=false;ap.checked=!on;hap('err');if(m)m.textContent=' No connection.';});
-  });}
-
   var su=document.getElementById('suSw');
   if(su&&!su._w){su._w=1;su.addEventListener('change',function(){var on=su.checked;su.disabled=true;CFG.suErr='';
     fetch('/api/signups',{method:'POST',credentials:'same-origin',headers:{'Content-Type':'application/json'},body:JSON.stringify({open:on})})
@@ -6414,6 +6485,9 @@ function cfgWire(){
       .then(function(r){return r.json().catch(function(){return {error:'The server didn’t answer properly.'};});})
       .then(function(j){ps.disabled=false;if(j&&j.ok){CFG.apr=aprOf(j);}else{ps.checked=!on;hap('err');CFG.prErr=(j&&j.error)||'Couldn’t change it.';}cfgRepaint();})
       .catch(function(){ps.disabled=false;ps.checked=!on;hap('err');CFG.prErr='No connection.';cfgRepaint();});});}
+  var aps=document.getElementById('apSw');   /* Coach's "Set my lineup for me" (was the Autopilot level) */
+  if(aps&&!aps._w){aps._w=1;aps.addEventListener('change',function(){var on=aps.checked;CFG.lvErr='';hap(on?'ok':'sel');
+    hlSet(on?'auto':'coach',function(ok,err){if(!ok){CFG.lvErr=err||'Couldn’t change it.';hap('err');}pzPaint('lvl');cfgRepaint();});pzPaint('lvl');cfgRepaint();});}
   var lv=document.getElementById('lvSw');
   if(lv&&!lv._w){lv._w=1;lv.addEventListener('change',function(){var on=lv.checked;lv.disabled=true;CFG.lvErr='';
     if(!on&&window.RYFT&&RYFT.lact)RYFT.lact.end();
@@ -6481,7 +6555,7 @@ document.addEventListener('click',function(e){
       .catch(function(){CFG.sw=null;CFG.swErr='No connection.';cfgRepaint();});
     return;}
   var lvb=e.target&&e.target.closest&&e.target.closest('#modal [data-lv]');
-  if(lvb){if(lvb.disabled)return;CFG.lvErr='';hlSet(lvb.getAttribute('data-lv'),function(ok,err){if(!ok)CFG.lvErr=err||'Couldn’t change it.';pzPaint('lvl');cfgRepaint();});pzPaint('lvl');cfgRepaint();return;}
+  if(lvb){if(lvb.disabled)return;if(lvb.getAttribute('data-lv')===hlStyle()&&lvb.closest('.st-lv'))return;CFG.lvErr='';hlSet(lvb.getAttribute('data-lv'),function(ok,err){if(!ok)CFG.lvErr=err||'Couldn’t change it.';pzPaint('lvl');cfgRepaint();});pzPaint('lvl');cfgRepaint();return;}
   var rvb=e.target&&e.target.closest&&e.target.closest('#modal [data-rv]');
   if(rvb){var rid=rvb.getAttribute('data-rv');pzRivalSet(rid===''?null:+rid);pzPaint('rival');uiToday();return;}
   var dh=e.target&&e.target.closest&&e.target.closest('#modal [data-dh]');
@@ -6668,7 +6742,7 @@ function uiEdge(){
       h+='<div class="rr hm-rr"><div class="rr-h"><span class="rr-ic">'+RR_IC+'</span><span>Ryft&rsquo;s read</span><em>'+esc(w.label)+'</em></div>'
         +'<div class="hm-lead">'+lead+'</div>'+(sub?'<div class="hm-sub">'+sub+'</div>':'')
         +(fit&&tot>=3?'<a class="hm-fit pl" data-id="'+fit.fa[0].id+'" data-noav="1"><span class="hm-fn">Best fit: <b>'+esc(fit.fa[0].n)+'</b></span><span class="hm-fm">'+esc(fit.fa[0].pos+' · '+fit.tm+' · '+fit.g+' games')+'</span><span class="hm-go">'+(fit.fa[0].w?'On waivers':'See why')+'</span></a>':'')
-        +(lv==='auto'?'<div class="hm-ap">Autopilot sets your lineup each night. Adds and drops still wait for you.</div>':'')+'</div>';
+        +(lv==='auto'?'<div class="hm-ap">I set your lineup each night. Adds and drops still wait for you.</div>':'')+'</div>';
     }
     rows=rows.slice(0,10);
   }
@@ -10040,7 +10114,7 @@ function nuBuild(to){
   var ls=document.querySelector('#lhead .lh-sub'),cs=c.querySelector('#lhead .lh-sub');
   if(ls&&cs){var keep=ls.innerHTML,uv=UI.view;try{UI.view=v;pzHead();cs.innerHTML=ls.innerHTML;}catch(e){}finally{UI.view=uv;ls.innerHTML=keep;}}
   var sn=c.querySelector('#snav');
-  if(sn){sn.innerHTML=V.subs.length>1?'<div class="thumb nt"></div>'+V.subs.map(function(y){return '<button type="button"'+(y.id===sb?' class="on"':'')+'>'+y.label+'</button>';}).join(''):'';}
+  if(sn){sn.innerHTML=V.subs.length>1?'<div class="thumb nt"></div>'+V.subs.map(function(y){return '<button type="button"'+(y.id===sb?' class="on"':'')+'>'+subLbl(v,y)+'</button>';}).join(''):'';}
   /* the copy keeps the real ids (the page's look is styled by them) but comes after the real page, so lookups still find the real one */
   box.appendChild(c);var dm=document.createElement('div');dm.className='nu-dim';
   var bd=document.createElement('div');bd.className='nu-bd';

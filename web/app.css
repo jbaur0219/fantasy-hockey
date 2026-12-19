@@ -3492,3 +3492,56 @@ body.nophoto .rks .rkv-r+.rkv-r:before{left:36px}
 .hl-exi svg{width:17px;height:17px;fill:none;stroke:currentColor;stroke-width:2.2;stroke-linecap:round;stroke-linejoin:round}
 .tq-pv+.tq-go{margin-top:18px}
 @media (prefers-reduced-motion:reduce){.tq-pvi{transition:none;transform:none}}
+
+/* ---------- Two styles, Scout and Coach (2026-12-19, Jack picked "Scout and Coach"): Autopilot is Coach's lineup switch,
+   Scout is its own product. Scout wears its indigo (#5e5ce6 / #7d7aff) in a few places only: the SCOUT tag beside the
+   RYFT wordmark, a soft glow at the top of every tab, its picker card and Settings tile. ---------- */
+:root{--scout:#5e5ce6;--scout-g:linear-gradient(140deg,#7b78ff,#4f4bd8)}
+@media (prefers-color-scheme:dark){:root{--scout:#7d7aff}}
+.gn-md{display:none;font:700 10px/1 -apple-system,system-ui,sans-serif;letter-spacing:.14em;text-transform:uppercase;font-style:normal;
+  color:var(--scout);background:color-mix(in srgb,var(--scout) 14%,transparent);padding:4px 6px 3px;border-radius:6px;margin-left:1px}
+body.lv-scout .gn-md{display:inline-block}
+body.lv-scout .wrap{background:radial-gradient(130% 320px at 50% 0,color-mix(in srgb,var(--scout) 13%,transparent),transparent 72%) no-repeat,var(--bg)}
+/* picker: Scout's card in indigo, Coach's lineup switch folds in under Coach */
+.tq-opt.tq-scout.on{box-shadow:inset 0 0 0 2px var(--scout);background:color-mix(in srgb,var(--scout) 9%,transparent)}
+.tq-opt.tq-scout.on .tq-rd{box-shadow:inset 0 0 0 7px var(--scout)}
+.tq-ap{display:grid;grid-template-rows:0fr;margin-top:-9px;opacity:0;transition:grid-template-rows .38s var(--spring),opacity .2s var(--ease),margin .38s var(--spring)}
+.tq-ap.on{grid-template-rows:1fr;margin-top:0;opacity:1}
+.tq-apin{overflow:hidden;display:flex;align-items:center;gap:12px;min-height:0;padding:0 12px;border-radius:16px;background:var(--fill3);text-align:left}
+.tq-ap.on .tq-apin{padding:10px 12px}
+.tq-apin input[type=checkbox]{flex:none;margin:0}
+.tq-apin .tq-om b{font-size:15px}
+.tq-ap:not(.on) .tq-apin{pointer-events:none}
+@media (prefers-reduced-motion:reduce){.tq-ap{transition:none}}
+/* Settings: How you play */
+.st-lv button.on.sc{background:var(--scout-g);box-shadow:0 10px 22px -10px color-mix(in srgb,var(--scout) 60%,transparent),inset 0 1px 0 rgba(255,255,255,.3)}
+.st-ry.st-sc{box-shadow:0 0 0 .5px color-mix(in srgb,var(--scout) 22%,transparent),0 16px 36px -24px color-mix(in srgb,var(--scout) 55%,transparent)}
+.st-ry.st-sc:before{background:linear-gradient(180deg,color-mix(in srgb,var(--scout) 9%,transparent),transparent)}
+.st-ry.st-sc:after{background:linear-gradient(90deg,transparent,#a7a5ff,var(--scout),transparent)}
+.st-ryh .rr-ic.st-scic{background:var(--scout-g);box-shadow:0 8px 18px -8px color-mix(in srgb,var(--scout) 70%,transparent),inset 0 1px 0 rgba(255,255,255,.35)}
+.st-ryh .rr-ic.st-scic:after{border-color:color-mix(in srgb,var(--scout) 35%,transparent)}
+.st-scic svg{width:22px!important;height:22px!important;fill:none!important;stroke:#fff;stroke-width:2.3;stroke-linecap:round;stroke-linejoin:round}
+.st-box .st-ry>.st-lv+.st-ap:before{left:0!important;border-top:.5px solid var(--sep)}
+/* Scout's Moves board */
+.bd-kp{display:flex;padding:14px 4px 12px}.bd-kp>div{flex:1;min-width:0;padding:0 14px}.bd-kp>div+div{border-left:.5px solid var(--sep)}
+.bd-kp b{display:block;font:italic 800 26px/1.1 var(--score);letter-spacing:-.02em;font-variant-numeric:tabular-nums}
+.bd-kp span{display:block;margin-top:3px;font-size:12.5px;color:var(--label2)}
+.bd-lo{display:flex;border-top:.5px solid var(--sep)}
+.bd-lo>button,.bd-lo>div{flex:1;min-width:0;padding:10px 12px 11px;text-align:left;background:none;border:0;font:inherit;color:inherit}
+.bd-lo>*+*{border-left:.5px solid var(--sep)}
+.bd-lo i{display:block;font:600 10.5px/1.2 var(--caps);letter-spacing:.09em;text-transform:uppercase;font-style:normal;color:var(--label2)}
+.bd-lo b{display:block;margin-top:3px;font-size:14.5px;font-weight:600;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.bd-lo em{font:italic 800 15px var(--score);font-style:italic;color:var(--label2)}.bd-lo em small{font:500 11px -apple-system,system-ui,sans-serif;color:var(--label3);margin-left:4px}
+.bd-h{display:flex;align-items:baseline;padding:12px 16px 4px;font:600 10.5px var(--caps);letter-spacing:.09em;text-transform:uppercase;color:var(--label2)}
+.bd-h span{width:54px;text-align:right}.bd-h span.w{width:58px}.bd-h span:first-child{flex:1;width:auto;text-align:left}
+.bd-r{display:flex;align-items:center;gap:11px;padding:9px 16px;position:relative}
+.bd-r+.bd-r:before{content:"";position:absolute;left:66px;right:0;top:0;border-top:.5px solid var(--sep)}
+.bd-r .av{flex:none}
+.bd-m{flex:1;min-width:0}.bd-n{font-size:15.5px;font-weight:600;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.bd-n i{font-style:normal;font-size:11.5px;font-weight:600;color:var(--label2);margin-left:5px}
+.bd-s{font-size:12.5px;color:var(--label2);margin-top:1px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.bd-c{width:54px;text-align:right;font-size:15px;font-weight:600;font-variant-numeric:tabular-nums}
+.bd-c.up{color:var(--green)}
+.bd-c.w{width:58px;font:italic 800 17px var(--score);font-variant-numeric:tabular-nums}
+.bd-c.w small{display:block;margin-top:1px;font:500 11px/1.2 -apple-system,system-ui,sans-serif;color:var(--label3)}
+.bd-sg{display:flex;gap:8px;padding:2px 2px 10px}

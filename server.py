@@ -2209,13 +2209,13 @@ def autopilot_info(me, team=None):
     if not ESPN_WRITES:
         can, why = False, "Making changes in ESPN is turned off on the server."
     elif not me:
-        can, why = False, "Sign in to turn on Autopilot."
+        can, why = False, "Sign in so I can set your lineup."
     elif team is not None and not isinstance(team, int):
         can, why = False, "Coming soon for your league. I’ll flag every move until then."
     elif not AUTHM.is_operator(me) and (team is None or not friend_cookies(me)):
-        can, why, connect = False, "Connect your ESPN account (Settings, Your teams) to turn on Autopilot.", True
+        can, why, connect = False, "Connect your ESPN account (Settings, Your teams) so I can set your lineup.", True
     elif AUTHM.is_operator(me) and team is not None and not friend_cookies(me):
-        can, why, connect = False, "This isn’t your team: Autopilot here needs its owner’s ESPN sign-in.", True
+        can, why, connect = False, "This isn’t your team: setting its lineup needs its owner’s ESPN sign-in.", True
     if me and not AUTHM.is_operator(me) and team is None:
         # an account looking at the owner's team never sees the owner's Autopilot as on, or its lineup changes
         # (security review 2026-12-10, PR #46)

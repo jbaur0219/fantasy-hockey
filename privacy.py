@@ -22,7 +22,7 @@ SECTIONS = [
     ]),
     ("What Ryft does with it", [
         "Builds your daily plan, lineup and move suggestions, and sends the alerts you turned on.",
-        "If you turn on Autopilot, makes the lineup moves you allowed on your own team, with your own ESPN sign-in.",
+        "If you turn on Set my lineup for me, makes the lineup moves you allowed on your own team, with your own ESPN sign-in.",
         "Nothing else. Ryft has no ads, sells nothing about you, and shares nothing with advertisers or data brokers.",
     ]),
     ("Who else touches it", [
