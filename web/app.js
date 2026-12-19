@@ -5961,9 +5961,9 @@ function akTfReady(){
   });
 }
 function akChips(){
-  var qs=akQs(),asked=AK.log.map(function(e){return e.id;});
-  return '<button type="button" class="ak-c ak-cpk" data-akpick="1">'+SF.players+'A player\u2026</button>'
-    +qs.filter(function(x){return asked.slice(-1)[0]!==x.id;}).map(function(x){return '<button type="button" class="ak-c" data-akq="'+x.id+'">'+esc(x.q)+'</button>';}).join('');
+  /* the tray never repeats a question: the follow-ups live under the answer, and the tray is just the player search (the way back is Ryft's mark at the top, or a swipe from the left edge)
+     (user, 2026-12-19: "what's up with the duplicate questions here", the same question under the answer and in the tray) */
+  return '<button type="button" class="ak-c ak-cpk ak-tsf" data-akpick="1">'+SF.players+'Ask about any player</button>';
 }
 /* question glyphs: one ice style, drawn for what each question is about (no stock tiles) */
 var AK_IC={
@@ -6001,7 +6001,10 @@ function akStart(){
 function akHtml(){
   var sc=akSc(),asked=[],log='';
   AK.log.forEach(function(e,i){log+=akTurn(e,i,asked.slice());asked.push(e.id);});
-  return '<div class="mhead ak-hd"><span class="rr-ic ak-orb">'+RR_IC+'</span><div class="pc-id"><b>Ask Ryft</b><span class="muted">'+(sc?'Facts only. Every call is yours':'Your assistant')+'</span></div><button class="x" id="mx">&times;</button></div>'
+  /* once an answer is up, Ryft's mark and title are the way back to the questions (user, 2026-12-19: "tapping the top
+     left Ryft logo takes you back to the main question page"), with a chevron and "All questions" saying so */
+  return '<div class="mhead ak-hd"><div class="ak-hl'+(AK.log.length?' on':'')+'" data-akhome="1" role="button" aria-label="Back to all questions"><span class="ak-bc">'+SF.chev+'</span><span class="rr-ic ak-orb">'+RR_IC+'</span><div class="pc-id"><b>Ask Ryft</b>'
+    +'<span class="muted ak-sub"><span class="ak-s1">'+(sc?'Facts only. Every call is yours':'Your assistant')+'</span><span class="ak-s2">All questions</span></span></div></div><button class="x" id="mx">&times;</button></div>'
     +'<div class="ak"><p class="ak-op">'+akOpener()+'</p><div class="ak-log">'+log+'</div>'+(AK.log.length?'':akStart())+'<div class="ak-pk" hidden></div></div>'
     +'<div class="ak-tray'+(AK.log.length?'':' off')+'"><div class="ak-cs">'+akChips()+'</div></div>';
 }
@@ -6025,6 +6028,7 @@ function akAsk(id){
   AK.log.push({id:id,q:q,a:a});
   var lg=bx.querySelector('.ak-log'),st=bx.querySelector('.ak-st'),pk=bx.querySelector('.ak-pk'),tr=bx.querySelector('.ak-tray');
   AK.pre={};if(st)st.remove();if(pk){pk.hidden=true;pk.innerHTML='';}
+  var hl=bx.querySelector('.ak-hl');if(hl)hl.classList.add('on');
   /* the follow-ups under the last answer step aside; the new turn takes their place */
   [].forEach.call(lg.querySelectorAll('.ak-fu'),function(x){x.remove();});
   var w=document.createElement('div');w.innerHTML=akTurn({q:q,a:a},i,asked);var t=w.firstChild;
@@ -6053,6 +6057,30 @@ function akPick(){
   var y=Math.max(0,pk.offsetTop-akTop(bx));try{bx.scrollTo({top:y,behavior:RM?'auto':'smooth'});}catch(e){bx.scrollTop=y;}
 }
 function akGo(fn){sheetCloseNow();fn();}
+/* back to the question screen: the answers slide away to the right and the questions come in from the left, like a pop */
+function akHome(){
+  var bx=akBox();if(!bx||!AK.log.length)return;
+  AK.log=[];AK.pq='';SH.dir='l';sheetShow(akHtml());
+  var b=akBox();if(b){b.scrollTop=0;b.classList.add('ak-box');}
+  if(typeof hap==='function')hap('sel');
+  if(!tfAllDone())tfWarm(false,akTfReady);
+}
+/* a swipe from the left edge does the same, following the finger */
+(function(){
+  var S=null;
+  document.addEventListener('touchstart',function(e){var bx=akBox();if(!bx||!AK.log.length||e.touches.length!==1)return;
+    var x=e.touches[0].clientX;if(x>28)return;S={x:x,y:e.touches[0].clientY,dx:0,on:false,bx:bx,el:bx.querySelector('.ak'),tr:bx.querySelector('.ak-tray')};},{passive:true});
+  document.addEventListener('touchmove',function(e){if(!S)return;var t=e.touches[0],dx=t.clientX-S.x,dy=t.clientY-S.y;
+    if(!S.on){if(Math.abs(dy)>10&&Math.abs(dy)>Math.abs(dx)){S=null;return;}if(dx<10)return;S.on=true;}
+    if(e.cancelable)e.preventDefault();S.dx=Math.max(0,dx);
+    var v='translateX('+S.dx+'px)',o=String(Math.max(.35,1-S.dx/500));
+    [S.el,S.tr].forEach(function(n){if(n){n.style.transition='none';n.style.transform=v;n.style.opacity=o;}});},{passive:false});
+  function end(){if(!S)return;var s=S;S=null;if(!s.on)return;
+    var go=s.dx>90;[s.el,s.tr].forEach(function(n){if(!n)return;n.style.transition='transform .32s cubic-bezier(.2,.8,.2,1),opacity .25s';
+      n.style.transform=go?'translateX(100%)':'';n.style.opacity=go?'0':'';});
+    if(go)setTimeout(akHome,RM?0:180);else setTimeout(function(){[s.el,s.tr].forEach(function(n){if(n)n.style.transition='';});},340);}
+  document.addEventListener('touchend',end,{passive:true});document.addEventListener('touchcancel',end,{passive:true});
+})();
 document.addEventListener('input',function(e){var t=e.target;if(!t||t.id!=='akPq')return;AK.pq=t.value;
   akPkFill(t.closest('.ak-pkr'));});
 /* refresh a picker's list in place (the field keeps focus and the keyboard stays up) */
@@ -6068,6 +6096,7 @@ document.addEventListener('click',function(e){var t=e.target;if(!t||!t.closest)r
   var b=t.closest('[data-akq]');if(b){akAsk(b.getAttribute('data-akq'));return;}
   if(t.closest('[data-akpick]')){akPick();return;}
   if(t.closest('[data-akcx]')){akSfClose();return;}
+  if(t.closest('.ak-hl.on')){akHome();return;}
   b=t.closest('[data-akp]');if(b){var inp=document.getElementById('akPq');if(inp)inp.blur();akAsk('p:'+b.getAttribute('data-akp'));return;}
   b=t.closest('[data-akgo]');if(b){var g=b.getAttribute('data-akgo');akGo(function(){showTab(g);});return;}
   b=t.closest('[data-akmu]');if(b){var gi=+b.getAttribute('data-akmu');shOver(function(){muOpen(gi);});return;}

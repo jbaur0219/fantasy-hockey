@@ -54,3 +54,12 @@ def test_lineup_values_each_player_once():
     i = JS.index("function lnPick(")
     body = JS[i:JS.index("\nfunction lineup(", i)]
     assert "sort(dn)" in body and "sort(function(x,y){return val(" not in body
+
+
+def test_answers_have_a_way_back_and_the_tray_never_repeats_a_question():
+    """user, 2026-12-19: tap the Ryft logo to go back; no duplicate questions under the answer and in the tray."""
+    b = _block() if "function akHome(" in _block() else JS
+    assert "data-akhome=\"1\"" in JS and "function akHome(" in JS and "t.closest('.ak-hl.on')" in JS
+    i = JS.index("function akChips(){")
+    chips = JS[i:JS.index("\n}", i)]
+    assert "data-akq" not in chips and "data-akpick" in chips

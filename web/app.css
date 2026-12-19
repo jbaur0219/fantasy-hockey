@@ -3411,6 +3411,21 @@ body.nophoto .rks .rkv-r+.rkv-r:before{left:36px}
 @media (prefers-reduced-motion:reduce){.ak-h-wait i{animation:none;opacity:1}}
 /* the hidden chip tray keeps its frosted glass out of the sheet's opening slide */
 .ak-tray.off{visibility:hidden;transition:opacity .3s,transform .4s var(--soft-spring),visibility 0s .4s}
+/* Ask Ryft's header is the way back once an answer is up: a chevron slides in before the mark, "All questions" replaces the subtitle */
+#modal .ak-hl{flex:1;min-width:0;display:flex;align-items:center;gap:12px}
+.ak-bc{flex:none;display:flex;align-items:center;justify-content:center;width:0;margin-right:-12px;opacity:0;overflow:hidden;color:var(--tint);
+  transition:width .35s var(--soft-spring),margin .35s var(--soft-spring),opacity .25s}
+.ak-bc svg{width:17px;height:17px;transform:rotate(180deg)}.ak-bc svg .s{stroke-width:3}
+.ak-hl.on{cursor:pointer;-webkit-tap-highlight-color:transparent}
+.ak-hl.on .ak-bc{width:14px;margin-right:-4px;opacity:1}
+.ak-hl.on:active{opacity:.6}
+.ak-sub{display:grid}.ak-sub>span{grid-area:1/1;transition:opacity .25s,transform .35s var(--soft-spring)}
+.ak-s2{opacity:0;transform:translateY(6px);color:var(--tint);font-weight:550}
+.ak-hl.on .ak-s1{opacity:0;transform:translateY(-6px)}.ak-hl.on .ak-s2{opacity:1;transform:none}
+/* the tray: just the player search, styled like the one on the question screen (questions live there and under each answer) */
+.ak-tray .ak-cs{overflow:visible}
+.ak-tray .ak-tsf{flex:1;justify-content:flex-start;gap:9px;height:46px;padding:0 14px;border-radius:16px;color:var(--label2);font:400 17px -apple-system,system-ui,sans-serif}
+.ak-tray .ak-tsf svg{width:18px;height:18px}
 /* Help levels with Autopilot left out (another league, 2026-12-19): two tiles, not a gap */
 .st-lv.two{grid-template-columns:repeat(2,minmax(0,1fr))}
 /* Settings > Send feedback (2026-12-19) */
