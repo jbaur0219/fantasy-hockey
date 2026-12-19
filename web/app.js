@@ -6747,7 +6747,7 @@ function shlShow(bx,h){
 /* where a pushed layer's sticky header sits right now (62 px down at rest, 20 px once pinned), so its glow lines up with the layer's */
 function shlHy(L){
   var h=L._hd&&L._hd.parentNode===L?L._hd:(L._hd=L.querySelector(':scope>.mhead'));if(!h)return;
-  var y=Math.max(20,h.offsetTop-L.scrollTop);if(y!==L._hy){L._hy=y;L.style.setProperty('--hy',y+'px');}
+  var y=Math.max(20,h.offsetTop-Math.max(0,L.scrollTop));   /* a bounce past the top moves the art with the header (::before) */if(y!==L._hy){L._hy=y;L.style.setProperty('--hy',y+'px');}
 }
 /* p = how far the top layer is in (1 = covering the page). The page underneath slides a little to the left and dims, like iOS. */
 function shlSet(bx,p,dur){

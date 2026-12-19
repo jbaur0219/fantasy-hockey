@@ -2956,6 +2956,25 @@ html.nu-on .wrap:not(.nu-w){background:transparent!important}
     linear-gradient(var(--tvl),var(--tvl)),var(--tlg,none);
   background-size:auto,auto,290px 290px,290px 290px;background-position:0 0,0 0,right -70px top calc(-40px - var(--hy,62px)),right -70px top calc(-40px - var(--hy,62px));background-repeat:no-repeat}
 #modal .mhead.pc-tmh .av{box-shadow:0 0 0 3px var(--tc),0 6px 18px color-mix(in srgb,var(--tc) 40%,transparent)}
+/* Rubber-band (user, 2026-12-19, Tommy Novak's card flung from the bottom past its top: the art split into bands under
+   the handle). When a sheet bounces, iOS moves its content (the sticky grab strip and header too) but not the sheet's own
+   background, so the art the strip and header repeat at their rest offsets no longer met the art behind them. Two pieces:
+   1. a sticky, opaque copy of the sheet's background (::before, behind everything) moves with the content, so in a bounce
+      the art travels with the strip and header and lines up exactly as at rest;
+   2. the grab strip paints the same art above itself (grab:before, --oy = its height), so pulling past the top shows more
+      of the same glow and logo instead of a plain band. It sits above the sheet's top edge, so it's only seen in a bounce. */
+#modal .box{isolation:isolate}
+#modal .box:before,#modal .shl:before{content:'';display:block;position:sticky;top:0;height:480px;margin:0 -20px -480px;z-index:-1;
+  pointer-events:none;background:inherit}
+#modal .grab:before{content:'';position:absolute;left:0;right:0;bottom:100%;height:320px;--oy:320px;pointer-events:none;background-color:inherit;
+  background-image:radial-gradient(90% 360px at 50% var(--oy),var(--si-glw),transparent 72%),radial-gradient(55% 260px at 92% var(--oy),var(--si-glw2),transparent 70%);
+  background-repeat:no-repeat}
+#modal .box.st-box>.grab:before{background-image:none}
+#modal .box:has(>.mhead.pc-tmh)>.grab:before,#modal .shl:has(>.mhead.pc-tmh)>.grab:before{
+  background-image:radial-gradient(120% 400px at 78% calc(var(--oy) - 60px),var(--tg1),transparent 72%),radial-gradient(70% 300px at -5% calc(var(--oy) - 20px),var(--tg2),transparent 70%),
+    linear-gradient(var(--tvl),var(--tvl)),var(--tlg,none);
+  background-size:auto,auto,290px 290px,290px 290px;
+  background-position:0 0,0 0,right -70px top calc(var(--oy) - 40px),right -70px top calc(var(--oy) - 40px)}
 /* Help levels on Today (2026-12-18): Scout's Points by night chart and free-agent numbers */
 .lv-pc{display:flex;align-items:flex-end;gap:6px;height:112px;padding:14px 14px 0}
 .lv-d{flex:1;display:flex;flex-direction:column;align-items:center;gap:6px;height:100%}
