@@ -165,6 +165,12 @@ class ServerAccess(unittest.TestCase):
         self.assertEqual(self.req("POST", "/api/refresh", {"reason": "x"})[0].status, 401)
         self.assertEqual(self.req("POST", "/api/subscribe", {})[0].status, 401)
 
+    def test_push_check_logs_each_step(self):
+        # the iPhone app's push sign-up steps land in the log, signed in or not (crashed on every call, 2026-12-19)
+        for ck in (None, self.sign_in()):
+            r, b = self.req("POST", "/api/push/check", {"step": "apple gave an id", "token": "ab" * 32}, cookie=ck)
+            self.assertEqual((r.status, json.loads(b)), (200, {"ok": True}))
+
     def test_home_screen_pieces_stay_open(self):
         for p in ("/login", "/manifest.webmanifest", "/icon-192-v5.png"):
             self.assertEqual(self.req("GET", p)[0].status, 200, p)
