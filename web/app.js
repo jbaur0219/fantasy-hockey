@@ -6857,6 +6857,15 @@ function shlShow(bx,h){
   return L;
 }
 /* where a pushed layer's sticky header sits right now (62 px down at rest, 20 px once pinned), so its glow lines up with the layer's */
+/* is anything scrolled under the sheet's (or pushed page's) sticky header? turns on its soft scroll edge (app.css) */
+function shEdge(sc){
+  var h=sc._mh&&sc._mh.parentNode===sc?sc._mh:(sc._mh=sc.querySelector(':scope>.mhead')),n=h&&h.nextElementSibling;
+  var on=!!(n&&n.getBoundingClientRect().top<h.getBoundingClientRect().bottom-1);
+  if(on!==!!sc._scu){sc._scu=on;sc.classList.toggle('sc-u',on);}
+}
+document.addEventListener('scroll',function(e){
+  var sc=e.target;if(sc&&sc.classList&&(sc.classList.contains('shl')||(sc.classList.contains('box')&&sc.parentNode&&sc.parentNode.id==='modal')))shEdge(sc);
+},{passive:true,capture:true});
 function shlHy(L){
   var h=L._hd&&L._hd.parentNode===L?L._hd:(L._hd=L.querySelector(':scope>.mhead'));if(!h)return;
   var y=Math.max(20,h.offsetTop-Math.max(0,L.scrollTop));   /* a bounce past the top moves the art with the header (::before) */if(y!==L._hy){L._hy=y;L.style.setProperty('--hy',y+'px');}
@@ -9113,6 +9122,7 @@ function gmOpen(id,back){
   var bx=sheetShow('<div class="mhead gm-mh"><div class="pc-id"><b>'+esc(e.a.ab+' at '+e.h.ab)+'</b><span class="muted" id="gmSub">'+esc(gmSub(e))+'</span></div><button class="x" id="mx">&times;</button></div><div id="gmBody">'+gmHtml(e)+'</div>');
   if(back&&bx)bx.scrollTop=GM.sy||0;
   gmLoad();
+  psLoad().then(function(j){if(j&&document.getElementById('gmBody'))gmPaint();});   /* ESPN's full list: names outside our league become tappable */
 }
 /* a player tapped on the game page slides in from the right over it, with a Back that slides it away again (like a push in iOS) */
 function gmPlayer(id){
@@ -9313,15 +9323,33 @@ function gmGoalText(s,so){
   var rest=m[2].replace(/^[,\s-]+/,''),ai=rest.search(/,?\s*(assists?:|unassisted)/i);
   var how=(ai<0?rest:rest.slice(0,ai)).replace(/[,\s]+$/,''),tail=ai<0?'':rest.slice(ai).replace(/^[,\s]+/,'');
   how=how?how.charAt(0).toUpperCase()+how.slice(1).toLowerCase():'';
-  var ast='';
+  var ast='',an=[];
   if(/^assists?:/i.test(tail)){
     var names=tail.replace(/^assists?:\s*/i,'').replace(/\s*\(\d+\)/g,'').split(/\s*,\s*|\s+and\s+/).filter(Boolean)
       .map(function(n){var w=n.trim().split(/\s+/);return w.length>1?w.slice(1).join(' '):w[0];});
-    if(names.length)ast=(names.length>1?'Assists: ':'Assist: ')+names.join(', ');
+    if(names.length){ast=(names.length>1?'Assists: ':'Assist: ')+names.join(', ');an=names;}
   }else if(!so)ast='Unassisted';
   /* "Mitch Marner Power Play Goal (9)": the strength is the tag beside the name, not part of it (2026-12-16 bug sweep) */
   var who=m[1].trim().replace(/\s+(power[- ]?play|short[- ]?handed|empty[- ]?net|penalty[- ]?shot)$/i,'');
-  return {who:who||'Goal',how:how,ast:ast};
+  return {who:who||'Goal',how:how,ast:ast,an:an};
+}
+/* Every name on the game page opens that player's card, pushed over the game (user, 2026-12-19, on the Goals list: "Should
+   we make all these players tappable?"). ESPN's goal text names the assists by last name; the play's participants give
+   their ids in the same order (scorer, then assists). The pair is checked against our own name for that id, so a mixed-up
+   order never opens the wrong player. A player we have no card for (not in ESPN fantasy's list) stays plain text: never a
+   tap that does nothing. */
+function gmKnown(id){return id&&ALL[id]?String(id):null;}
+function gmAstId(n,ids){
+  var k=psNorm(n),hit=function(id){var q=ALL[id];if(!q)return false;var m=psNorm(q.n);return m===k||m.slice(-k.length-1)===' '+k;};
+  return ids.filter(hit)[0]||null;
+}
+function gmAst(g,ids){
+  if(!g.an.length)return esc(g.ast);
+  var lb=g.an.length>1?'Assists: ':'Assist: ';
+  return esc(lb)+g.an.map(function(n,i){
+    var id=(ids[i]&&gmAstId(n,[ids[i]]))||gmAstId(n,ids);   /* same spot first, else whichever participant has that name */
+    return id?'<span class="gm-an" data-gp="'+esc(String(id))+'" role="button" tabindex="0" aria-label="'+esc(ALL[id].n)+', player card">'+esc(n)+'</span>':esc(n);
+  }).join(', ');
 }
 /* every goal, newest first, with the fantasy points it gave each side */
 function gmGoals(e){
@@ -9342,11 +9370,13 @@ function gmGoals(e){
     if(!so)pa.forEach(function(id,i){var w=(i===0?wg:wa)+xw;if(mine[id])me+=w;if(them[id])th+=w;});
     var per=p.period&&p.period.number,pt=(per?(per<=3?'P'+per:(per===4?'OT':'SO')):'')+(p.clock&&p.clock.displayValue?' '+p.clock.displayValue:'');
     var chips=(me?'<i class="gm-tag me">+'+f(me,1)+' you</i>':'')+(th?'<i class="gm-tag th">+'+f(th,1)+' them</i>':'');
-    var g=gmGoalText(p.text,so);
-    return '<div class="row gm-gl" data-k="g'+(per||0)+'-'+esc(p.clock&&p.clock.displayValue)+'-'+(pa[0]||0)+'">'+(t?'<span class="rav gm-glg">'+lvLogo(t).replace(/\btn-lg\b/g,'gm-sl')+'</span>':'<span class="ric gy">'+SF.clock+'</span>')
+    var g=gmGoalText(p.text,so),sid=gmKnown(pa[0]),sp=sid&&ALL[sid];
+    /* the scorer's face (team logo on it) when we know him, like every other player row; his team's logo when we don't */
+    var av=sp?glAv(sp):(t?'<span class="rav gm-glg">'+lvLogo(t).replace(/\btn-lg\b/g,'gm-sl')+'</span>':'<span class="ric gy">'+SF.clock+'</span>');
+    return '<div class="row gm-gl" data-k="g'+(per||0)+'-'+esc(p.clock&&p.clock.displayValue)+'-'+(pa[0]||0)+'"'+(sid?' data-gp="'+esc(sid)+'" role="button" tabindex="0"':'')+'>'+av
       +'<div class="row-m"><div class="row-t gm-glt">'+esc(g.who)+(sg?'<i class="gm-str" title="'+sg[1]+'">'+sg[0]+'</i>':'')+'</div>'
       +'<div class="row-s">'+esc([pt,g.how].filter(Boolean).join(' · '))+'</div>'
-      +(g.ast?'<div class="row-s gm-gla">'+esc(g.ast)+'</div>':'')+'</div>'+(chips?'<span class="gm-gch">'+chips+'</span>':'')+'</div>';
+      +(g.ast?'<div class="row-s gm-gla">'+gmAst(g,pa.slice(1))+'</div>':'')+'</div>'+(chips?'<span class="gm-gch">'+chips+'</span>':'')+'</div>';
   }).join('');
   return '<div class="sec" data-k="goals"><div class="sec-h"><span>Goals</span></div><div class="grp">'+rows+'</div></div>';
 }
