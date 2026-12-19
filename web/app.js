@@ -2977,6 +2977,7 @@ function showTab(n){
   UI.sub[v]=s;
   var pv=UI.view,ps=UI._ps,moved=UI.booted&&(pv!==v||ps!==s);
   if(moved)navNote(pv+'/'+ps,v);
+  if(moved)srchClear(document.getElementById('s-'+pv+'-'+ps));
   var dir=0;if(UI.booted&&pv===v&&ps&&ps!==s){var ix=V.subs.map(function(y){return y.id;});dir=ix.indexOf(s)>ix.indexOf(ps)?1:-1;}
   UI.view=v;UI._ps=s;
   VIEWS.forEach(function(x){
@@ -9745,6 +9746,35 @@ function psRender(){
 }
 function psSet(q){PS.q=q;PS.more=false;var x=document.getElementById('psX');if(x)x.hidden=!q;psRender();}
 function psFocus(){var i=document.getElementById('psQ');if(i){i.focus();psLoad();}}
+/* ---------- Searches start fresh (user, 2026-12-19: "the text in player search should reset when i go to another tab no? i had
+   cale makar typed in like 5 mins ago and it was still there that was kinda weird") ----------
+   Leaving a page clears every search typed on it (Players, Roster, Free agents, Trade finder, Swap lab's half-typed names),
+   the way iOS search fields do: you come back to the list, not to an old query. Coming back to the app after a couple of
+   minutes away clears them too. What you picked stays picked (a Swap lab player, a Trade finder player): only the
+   unfinished typing goes. An update mid-task still restores the field you are using (updSnap/updRestore). */
+var SRCH={away:120000,hid:0};
+function srchClear(root){
+  if(!root)return;
+  var ae=document.activeElement;
+  [].forEach.call(root.querySelectorAll('input[type="search"],input[type="text"]'),function(el){
+    if(el.closest('#modal'))return;
+    if(el===ae)try{el.blur();}catch(e){}
+    if(el.classList.contains('cbq')){var b=el.closest('.cb'),k=b&&b.getAttribute('data-kind');
+      if(k&&(k==='add'?WI.addQ:WI.dropQ))bootSafe(function(){wiPick(k,k==='add'?WI.add:WI.drop);},'srch wi');
+      else if(b)wiClose(b);
+      return;}
+    if(el.id==='psQ'){var w=document.getElementById('psw');PS.scope='all';if(w)w.classList.remove('on');
+      if(el.value||PS.q){el.value='';bootSafe(function(){psSet('');},'srch ps');}else bootSafe(psRender,'srch ps');return;}
+    if(!el.value)return;
+    el.value='';
+    try{el.dispatchEvent(new Event('input',{bubbles:true}));}catch(e){}
+  });
+}
+window.addEventListener('visibilitychange',function(){    /* capture on window: runs before an update on return takes its snapshot */
+  if(document.hidden){SRCH.hid=Date.now();return;}
+  if(SRCH.hid&&Date.now()-SRCH.hid>=SRCH.away)srchClear(document.querySelector('.wrap')||document.body);
+  SRCH.hid=0;
+},true);
 function psInit(){
   var host=document.getElementById('s-players-main');if(!host||document.getElementById('psw'))return;
   var el=document.createElement('div');el.id='psbox';
