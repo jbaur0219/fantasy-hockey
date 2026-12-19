@@ -5547,7 +5547,7 @@ function bfShown(){return bfItems().length&&(BF.open||!bfSeen());}
    its mind, three numbers and a button to act. Follow-ups sit under each answer and "A player..." asks about anyone.
    Every answer is written from numbers the page already has (game plan, matchup, brief, free agents, Trade finder, luck),
    never by an AI, so a question costs nothing. Scout gets the same questions as facts only: no verdict, no "add him". */
-var AK={log:[],v:null,pq:''};
+var AK={log:[],v:null,pq:'',pre:{}};
 var AK_NW=['no','one','two','three','four','five','six','seven'];
 function akSc(){return lvNow()==='scout';}
 function akN(x){return x==null||isNaN(x)?'-':String(Math.round(x*10)/10);}
@@ -5810,11 +5810,38 @@ function akChips(){
   return '<button type="button" class="ak-c ak-cpk" data-akpick="1">'+SF.players+'A player\u2026</button>'
     +qs.filter(function(x){return asked.slice(-1)[0]!==x.id;}).map(function(x){return '<button type="button" class="ak-c" data-akq="'+x.id+'">'+esc(x.q)+'</button>';}).join('');
 }
+/* question glyphs: one ice style, drawn for what each question is about (no stock tiles) */
+var AK_IC={
+  add:'<svg viewBox="0 0 28 28"><circle class="s" cx="11.5" cy="9.5" r="4"/><path class="s" d="M4 22.5c.6-3.8 3.7-6.3 7.5-6.3 1.4 0 2.7.3 3.8.9M21 15.5v7M17.5 19h7"/></svg>',
+  week:'<svg viewBox="0 0 28 28"><path class="s" d="M4.5 19.5l5.5-5.5 4 4 8.5-8.5M17 9.5h5.5V15"/></svg>',
+  hot:'<svg viewBox="0 0 28 28"><path class="s" d="M14 24c-4.4 0-7.5-3-7.5-7.1 0-3.4 2.1-5.6 3.9-7.6.3 2.1 1.4 3.4 2.7 4 .2-3.9 1.8-7.1 4.6-9.3-.3 3.4 1 5.7 2.6 7.6 1.3 1.6 1.7 3.2 1.7 5.2 0 4.2-3.3 7.2-8 7.2z"/><path class="s" d="M14 24c-1.8 0-3-1.3-3-3 0-1.6 1.1-2.6 2.3-3.7.3 1.2 1 1.8 1.8 2.1.6-.8 1-1.7 1-2.8 1 1 1.9 2.4 1.9 4.2 0 1.9-1.6 3.2-4 3.2z"/></svg>',
+  goalie:'<svg viewBox="0 0 28 28"><path class="s" d="M14 3.8c3.6 0 6.8 1.2 6.8 3.4v6.4c0 4.8-2.9 8.7-6.8 10.6-3.9-1.9-6.8-5.8-6.8-10.6V7.2c0-2.2 3.2-3.4 6.8-3.4z"/><path class="s" d="M10.3 10.2h2.4M15.3 10.2h2.4M10 14.6h8M11 18.2h6M14 14.6v6.6"/></svg>',
+  luck:'<svg viewBox="0 0 28 28"><path class="s" d="M12.4 4.5h3.2l7.9 7.9c.9.9.9 2.3 0 3.2l-7.9 7.9c-.9.9-2.3.9-3.2 0L4.5 15.6c-.9-.9-.9-2.3 0-3.2zM14 9.5v9M16.6 11.3c-.5-.8-1.5-1.2-2.6-1.2-1.4 0-2.5.7-2.5 1.8 0 2.6 5.3 1.4 5.3 4.2 0 1.1-1.2 1.9-2.8 1.9-1.2 0-2.3-.5-2.8-1.3"/></svg>',
+  trade:SF.swap,
+  thin:'<svg viewBox="0 0 28 28"><path class="s" d="M14 4.5l9.5 4.8L14 14 4.5 9.3zM4.5 14l9.5 4.7 9.5-4.7M4.5 18.7l9.5 4.8 9.5-4.8"/></svg>',
+  ap:'<svg viewBox="0 0 28 28"><circle class="s" cx="14" cy="14" r="9.5"/><path class="s" d="M9.5 14.3l3 3 6-6.3"/></svg>'
+};
+/* the live line under each question: the answer's own verdict, so the hint and the answer never disagree */
+function akHint(id,a){
+  if(!a)return null;var sc=akSc(),n=(a.rows||[]).length,t='',tone=a.cls==='good'?'good':a.cls==='bad'?'bad':'even';
+  if(id==='add')t=a.m?'Add '+lastN(a.m.add.n)+' \u00b7 '+gT(a.m.gain||0):sc?(n?n+' free with games left':'Nobody free with games left'):a.v;
+  else if(id==='week'){var pc=/(\d+)%/.exec(a.pill||a.v||'');t=pc?pc[1]+'% to win':a.v;if(pc)tone=+pc[1]>=60?'good':+pc[1]<=40?'bad':'even';}
+  else if(sc){t=id==='hot'?(n?n+' above season pace':'Nobody yet'):id==='goalie'?(n?n+' playing tonight':'Off tonight'):id==='luck'?(n?n+' on a luck run':'No luck runs'):id==='thin'?'Ranked against your league':a.v;tone='fact';}
+  else t=a.v;
+  return t?{t:t,tone:tone}:null;
+}
+function akHintHtml(h){return h?'<span class="ak-h ak-h-'+h.tone+'"><i></i>'+esc(h.t)+'</span>':'';}
+/* before the first question: one featured question with Ryft's live read, the rest as tiles, and a player search on top */
 function akStart(){
-  /* before the first question: the questions as one tidy list, so the sheet never opens on an empty chat */
-  var IC={add:SF.plus,week:SF.chart,hot:SF.up,goalie:SF.clock,luck:SF.goals,trade:SF.swap,thin:SF.roster,ap:SF.check};
-  return '<div class="ak-st"><div class="grp">'+akQs().map(function(x){return '<button type="button" class="row" data-akq="'+x.id+'"><span class="ric">'+(IC[x.id]||SF.chev)+'</span><div class="row-m"><div class="row-t">'+esc(x.q)+'</div></div><span class="rchev">'+SF.chev+'</span></button>';}).join('')
-    +'<button type="button" class="row" data-akpick="1"><span class="ric">'+SF.person+'</span><div class="row-m"><div class="row-t">Ask about a player</div></div><span class="rchev">'+SF.chev+'</span></button></div></div>';
+  var qs=akQs(),pre=AK.pre={};
+  qs.forEach(function(x){pre[x.id]=akAnswer(x.id);});
+  var hero=pre.add&&pre.add.m?'add':'week',rest=qs.filter(function(x){return x.id!==hero;}),hq=qs.filter(function(x){return x.id===hero;})[0];
+  var h='<div class="ak-st"><div class="ak-pkr ak-sf"><div class="ak-sfr"><label class="ak-pin">'+SF.players+'<input type="search" id="akPq" placeholder="Ask about any player" autocomplete="off" autocorrect="off" autocapitalize="words" enterkeyhint="search"></label>'
+    +'<button type="button" class="ak-cx" data-akcx="1">Cancel</button></div><div class="ak-sfo"><div class="ak-pkh">Your team</div><div class="ak-pks"></div></div></div>'
+    +'<div class="ak-qs">';
+  if(hq)h+='<button type="button" class="ak-hero" data-akq="'+hq.id+'"><span class="ak-ho">'+AK_IC[hq.id]+'</span><span class="ak-hm"><b>'+esc(hq.q)+'</b>'+akHintHtml(akHint(hq.id,pre[hq.id]))+'</span><span class="ak-ha">'+SF.chev+'</span></button>';
+  h+='<div class="ak-g'+(rest.length%2?' odd':'')+'">'+rest.map(function(x){return '<button type="button" class="ak-tile" data-akq="'+x.id+'"><span class="ak-to">'+(AK_IC[x.id]||SF.chev)+'</span><b>'+esc(x.q)+'</b>'+akHintHtml(akHint(x.id,pre[x.id]))+'</button>';}).join('')+'</div></div></div>';
+  return h;
 }
 function akHtml(){
   var sc=akSc(),asked=[],log='';
@@ -5836,10 +5863,10 @@ function akBox(){return document.querySelector('#modal.open .ak-box');}
 function akAsk(id){
   var bx=akBox();if(!bx)return;
   var q=akAsked(id);if(!q)return;
-  var a=akAnswer(id),asked=AK.log.map(function(e){return e.id;}),i=AK.log.length;
+  var a=(AK.pre&&AK.pre[id])||akAnswer(id),asked=AK.log.map(function(e){return e.id;}),i=AK.log.length;
   AK.log.push({id:id,q:q,a:a});
   var lg=bx.querySelector('.ak-log'),st=bx.querySelector('.ak-st'),pk=bx.querySelector('.ak-pk'),tr=bx.querySelector('.ak-tray');
-  if(st)st.remove();if(pk){pk.hidden=true;pk.innerHTML='';}
+  AK.pre={};if(st)st.remove();if(pk){pk.hidden=true;pk.innerHTML='';}
   /* the follow-ups under the last answer step aside; the new turn takes their place */
   [].forEach.call(lg.querySelectorAll('.ak-fu'),function(x){x.remove();});
   var w=document.createElement('div');w.innerHTML=akTurn({q:q,a:a},i,asked);var t=w.firstChild;
@@ -5857,7 +5884,7 @@ function akPickHtml(){
     .sort(function(a,b){var ao=ownerTeam(a.id),bo=ownerTeam(b.id);return ((bo&&bo.me)?1:0)-((ao&&ao.me)?1:0)||(b.own||0)-(a.own||0);}).slice(0,6);
   else L=(D.mine||[]).slice().sort(function(a,b){return (b.out||0)-(a.out||0);});
   return '<div class="ak-pkr"><div class="ak-pin">'+SF.players+'<input type="search" id="akPq" placeholder="Any player" autocomplete="off" autocapitalize="words" value="'+esc(AK.pq)+'"></div>'
-    +'<div class="ak-pkh">'+(q.length>=2?'Players':'Your team')+'</div><div class="ak-pks">'
+    +'<div class="ak-pkh">'+(q.length>=2?'Players':'Your team')+'</div><div class="ak-pks'+(q.length>=2?' q':'')+'">'
     +L.map(function(p){var o=ownerTeam(p.id);return '<button type="button" class="ak-c ak-cp" data-akp="'+p.id+'">'+esc(q.length>=2?p.n:lastName(p.n))+(q.length>=2?'<small>'+esc([p.pos,p.tm,o?(o.me?'yours':''):'FA'].filter(Boolean).join(' \u00b7 '))+'</small>':'')+'</button>';}).join('')
     +(L.length?'':'<span class="ak-none">No player by that name</span>')+'</div></div>';
 }
@@ -5869,13 +5896,20 @@ function akPick(){
 }
 function akGo(fn){sheetCloseNow();fn();}
 document.addEventListener('input',function(e){var t=e.target;if(!t||t.id!=='akPq')return;AK.pq=t.value;
-  var pk=t.closest('.ak-pk');if(!pk)return;var w=document.createElement('div');w.innerHTML=akPickHtml();
-  var a=pk.querySelector('.ak-pks'),b=w.querySelector('.ak-pks'),h=pk.querySelector('.ak-pkh');if(a&&b)a.innerHTML=b.innerHTML;if(h)h.textContent=w.querySelector('.ak-pkh').textContent;});
+  akPkFill(t.closest('.ak-pkr'));});
+/* refresh a picker's list in place (the field keeps focus and the keyboard stays up) */
+function akPkFill(pk){if(!pk)return;var w=document.createElement('div');w.innerHTML=akPickHtml();
+  var a=pk.querySelector('.ak-pks'),b=w.querySelector('.ak-pks'),h=pk.querySelector('.ak-pkh');if(a&&b){a.innerHTML=b.innerHTML;a.className=b.className;}if(h)h.textContent=w.querySelector('.ak-pkh').textContent;}
+/* the search field on the opening screen: focusing it swaps the questions for your team, typing finds anyone */
+document.addEventListener('focusin',function(e){var t=e.target;if(!t||t.id!=='akPq')return;var st=t.closest('.ak-st');if(!st||st.classList.contains('srch'))return;
+  AK.pq=t.value||'';akPkFill(t.closest('.ak-pkr'));st.classList.add('srch');if(!RM){st.classList.remove('ak-in');void st.offsetWidth;st.classList.add('ak-in');}});
+function akSfClose(){var bx=akBox(),st=bx&&bx.querySelector('.ak-st');if(!st)return;var i=st.querySelector('#akPq');AK.pq='';if(i){i.value='';i.blur();}st.classList.remove('srch');}
 document.addEventListener('click',function(e){var t=e.target;if(!t||!t.closest)return;
   if(t.closest('#akbtn')){akOpen();return;}
   if(!t.closest('.ak-box'))return;
   var b=t.closest('[data-akq]');if(b){akAsk(b.getAttribute('data-akq'));return;}
   if(t.closest('[data-akpick]')){akPick();return;}
+  if(t.closest('[data-akcx]')){akSfClose();return;}
   b=t.closest('[data-akp]');if(b){var inp=document.getElementById('akPq');if(inp)inp.blur();akAsk('p:'+b.getAttribute('data-akp'));return;}
   b=t.closest('[data-akgo]');if(b){var g=b.getAttribute('data-akgo');akGo(function(){showTab(g);});return;}
   b=t.closest('[data-akmu]');if(b){var gi=+b.getAttribute('data-akmu');shOver(function(){muOpen(gi);});return;}
