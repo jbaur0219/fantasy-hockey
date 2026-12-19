@@ -171,8 +171,8 @@ if(pre){window.FH_RELOAD=1;boot(pre);return;}
    (window.FHFresh in app.js: at once for another team, else at the next quiet moment, keeping tab and scroll). A copy
    older than 2 days is not shown. With no copy at all, skeleton placeholders stand in (#fhsk, app.css) until it draws. */
 var GRACE=400,booted=null,sk=0,have=0;
-function skShow(){if(booted||sk||have||!document.body)return;sk=1;document.body.insertAdjacentHTML('beforeend','<div id="fhsk" aria-hidden="true"><div class="sk-nav"><i class="sk sk-c"></i><i class="sk sk-c"></i></div><i class="sk sk-e"></i><i class="sk sk-t"></i><i class="sk sk-s"></i><div class="sk-card"><i class="sk sk-h"></i><i class="sk sk-l"></i><i class="sk sk-l s2"></i></div><div class="sk-card"><i class="sk sk-h"></i><i class="sk sk-r"></i><i class="sk sk-r"></i><i class="sk sk-r"></i></div><div class="sk-card"><i class="sk sk-h"></i><i class="sk sk-r"></i><i class="sk sk-r"></i></div><div class="sk-bar"></div></div>');}
-function start(txt,cached){if(booted)return;booted=txt;if(cached)window.FH_CACHED=1;boot(txt);}
+function skShow(){if(booted||sk||have||!document.body||document.getElementById('fhwt'))return;sk=1;document.body.insertAdjacentHTML('beforeend','<div id="fhsk" aria-hidden="true"><div class="sk-nav"><i class="sk sk-c"></i><i class="sk sk-c"></i></div><i class="sk sk-e"></i><i class="sk sk-t"></i><i class="sk sk-s"></i><div class="sk-card"><i class="sk sk-h"></i><i class="sk sk-l"></i><i class="sk sk-l s2"></i></div><div class="sk-card"><i class="sk sk-h"></i><i class="sk sk-r"></i><i class="sk sk-r"></i><i class="sk sk-r"></i></div><div class="sk-card"><i class="sk sk-h"></i><i class="sk sk-r"></i><i class="sk sk-r"></i></div><div class="sk-bar"></div></div>');}
+function start(txt,cached){if(booted)return;booted=txt;var w0=document.getElementById('fhwt');if(w0)w0.remove();if(cached)window.FH_CACHED=1;boot(txt);}
 function fresh(txt){if(!booted){start(txt);return;}if(txt===booted)return;window.FH_FRESH=txt;if(window.FHFresh)window.FHFresh(txt);}
 setTimeout(skShow,120);
 /* the iPhone app (native/ryft.js) keeps its last copy itself: there is no service worker there */
@@ -181,12 +181,33 @@ if(window.RYFT&&RYFT.native)RYFT.dataGet().then(function(o){if(o)cached(o.txt,o.
 else try{if(window.caches&&caches.match)caches.match(new URL('data.json',location.href).href).then(function(r){
   if(!r||!r.ok)return null;var d=Date.parse(r.headers.get('date')||'');if(!(d>Date.now()-2*864e5))return null;return r.text();
 }).then(function(txt){if(!txt||booted)return;have=1;var w=GRACE-(Date.now()-t0);if(w>0)setTimeout(function(){start(txt,1);},w);else start(txt,1);}).catch(function(){});}catch(e){}
+/* the iPhone app while a new team's first plan is built (about a minute), the same moment as the server's wait page:
+   Ryft's mark breathing and the real steps ticking off; or, if that first build failed, a plain why and Try again
+   (2026-12-19: it used to be skeleton bars with no word of what was happening, forever if the build failed) */
+var wtT=0;function wt(j){if(booted)return;var b=document.body;if(!b)return;var o=document.getElementById('fhwt'),k=document.getElementById('fhsk');if(k)k.style.display='none';
+  if(!o){o=document.createElement('div');o.id='fhwt';o.setAttribute('style','position:fixed;inset:0;z-index:50;display:flex;flex-direction:column;justify-content:center;padding:0 28px calc(env(safe-area-inset-bottom) + 40px);text-align:center;background:var(--bg,#f2f2f7);color:var(--label,#000);font:17px/1.35 -apple-system,system-ui,sans-serif');b.appendChild(o);}
+  var orb='<div style="width:92px;height:92px;margin:0 auto 26px;border-radius:50%;display:flex;align-items:center;justify-content:center;background:radial-gradient(circle at 34% 28%,#6fc3ff,#1a8cff 46%,#2f5bff 100%);box-shadow:0 18px 40px -14px rgba(26,120,255,.75),inset 0 1px 0 rgba(255,255,255,.45);animation:fhwtB 2.4s ease-in-out infinite"><span style="display:block;width:50px;height:50px">__RRMARK__</span></div>';
+  var btn='style="margin:22px auto 0;min-height:50px;padding:0 30px;border-radius:999px;border:0;background:linear-gradient(120deg,#2f5bff,#1a8cff 52%,#17b2ee);color:#fff;font:inherit;font-weight:700;box-shadow:0 10px 24px -8px rgba(26,120,255,.5)"';
+  if(j&&j.why){o.innerHTML=orb+'<b style="font-size:26px;letter-spacing:-.4px;line-height:1.15">We can’t read this team yet</b><p style="opacity:.65;margin:10px auto 0;max-width:320px">'+String(j.why).replace(/[<&]/g,'')+'</p>'
+    +(j.retry?'<button type="button" id="fhwtGo" '+btn+'>Try again</button>':'<a href="connect/espn" '+btn.replace('margin:22px auto 0;','margin:22px auto 0;display:inline-flex;align-items:center;text-decoration:none;')+'>Connect ESPN again</a>');
+    var g=document.getElementById('fhwtGo');if(g)g.onclick=function(){g.disabled=true;g.textContent='Starting…';fetch('data.json?again=1&t='+Date.now(),{cache:'no-store'}).catch(function(){}).then(function(){location.reload();});};return;}
+  if(o.getAttribute('data-k')==='w')return;o.setAttribute('data-k','w');if(!wtT)wtT=Date.now();
+  var S=['Reading your league','Scoring every player your way','Lining up the week’s schedule','Writing your first brief'],T=[0,14,28,44];
+  o.innerHTML='<style>@keyframes fhwtB{50%{transform:scale(1.05)}}@keyframes fhwtS{to{transform:rotate(360deg)}}#fhwt li{display:flex;align-items:center;gap:14px;min-height:50px;padding:6px 18px;text-align:left;opacity:.45;transition:opacity .4s}#fhwt li.on,#fhwt li.ok{opacity:1}#fhwt li i{flex:none;width:22px;height:22px;border-radius:11px;border:1.5px solid rgba(128,128,128,.35);box-sizing:border-box}#fhwt li.on i{border-color:transparent;border-top-color:#1a8cff;border-right-color:#1a8cff;animation:fhwtS .9s linear infinite}#fhwt li.ok i{border:0;background:linear-gradient(120deg,#2f5bff,#1a8cff 52%,#17b2ee)}#fhwt li i{position:relative}#fhwt li.ok i:after{content:"";position:absolute;left:8px;top:4.5px;width:5px;height:10px;border:solid #fff;border-width:0 2.2px 2.2px 0;transform:rotate(45deg)}@media (prefers-reduced-motion:reduce){#fhwt *{animation:none!important}}</style>'
+    +orb+'<b style="font-size:28px;letter-spacing:-.4px;line-height:1.15">Building your plan</b><p style="opacity:.65;margin:10px auto 24px;max-width:320px">I’m going through your league for the first time. It takes about a minute, and I’ll open it the moment it’s ready.</p>'
+    +'<ol style="list-style:none;margin:0;padding:6px 0;border-radius:22px;background:rgba(128,128,128,.1)">'+S.map(function(x){return '<li><i></i>'+x+'</li>';}).join('')+'</ol>';
+  var L=o.querySelectorAll('li');(function draw(){if(!document.getElementById('fhwt'))return;var t=(Date.now()-wtT)/1000;for(var i=0;i<L.length;i++){var n=i+1<T.length?T[i+1]:1e9;L[i].className=t>=n?'ok':(t>=T[i]?'on':'');}setTimeout(draw,500);})();}
 var tries3=0;(function go(){fetch('data.json?t='+Date.now(),{cache:'no-store'}).then(function(r){if(r.status===401){location.replace('login');throw new Error('sign in');}
   /* the iPhone app: no team yet -> Add your team; the team's first build still running -> keep the skeleton and ask again */
   if(window.RYFT&&RYFT.native){if(r.status===403){location.replace('connect/espn');throw new Error('sign in');}
-    if(r.status===503){st='wait';setTimeout(go,5000);throw new Error('sign in');}}
+    if(r.status===503){st='wait';wt();setTimeout(go,5000);throw new Error('sign in');}
+    if(r.status===409){st='wait';return r.json().then(function(j){wt(j);throw new Error('sign in');});}}
   if(!r.ok)throw new Error(r.status);return r.text();}).then(fresh).catch(function(e){if(e&&e.message==='sign in')return;if(booted)return;if(++tries3<3)setTimeout(go,800*tries3);else st='dfail';});})();
 })();</script>"""
+
+
+import onboard as _OB  # noqa: E402
+LOADER = LOADER.replace("__RRMARK__", _OB.RR_MARK.replace("'", '"').replace("<svg ", '<svg width="50" height="50" '))
 
 
 def code_version():

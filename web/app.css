@@ -3393,3 +3393,13 @@ body.nophoto .rks .rkv-r+.rkv-r:before{left:36px}
   .ak-to:after{border-bottom-color:rgba(143,227,255,.7);border-right-color:rgba(143,227,255,.22)}
   .ak-ha{color:#7cc0ff;background:rgba(80,150,255,.16)}
 }
+/* Help levels with Autopilot left out (another league, 2026-12-19): two tiles, not a gap */
+.st-lv.two{grid-template-columns:repeat(2,minmax(0,1fr))}
+/* Settings > Send feedback (2026-12-19) */
+.st-fb{padding:12px 16px 6px}
+.st-fb textarea{display:block;width:100%;box-sizing:border-box;min-height:140px;resize:none;border:0;outline:none;background:transparent;color:var(--label);font:inherit;font-size:17px;line-height:1.4;padding:0}
+.st-fb textarea::placeholder{color:var(--label3,rgba(60,60,67,.3))}
+.st-fbok{display:flex;align-items:flex-start;gap:14px;padding:18px 16px}
+.st-fbok .rr-ic{flex:none;width:40px;height:40px}
+.st-fbok b{display:block;font-size:17px;font-weight:700;letter-spacing:-.01em}
+.st-fbok span:not(.rr-ic){display:block;margin-top:3px;font-size:15px;line-height:1.35;color:var(--label2)}

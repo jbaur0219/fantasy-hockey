@@ -1432,10 +1432,12 @@ def do_team_build(team, reason, snapshot, ref=None, login=None):
         log(f"team {team} build FAILED ({code}) after {time.time() - t0:.0f}s\n{tail}")
         MON.message(f"Friend's team build failed (exit {code})", key=f"team-build:{team}:{code}",
                     team=str(team), reason=reason, log_tail=tail)
+        first_build_failed(team, f"build exit {code}")
         return False
     ok, why, _ = gate(site, team)
     if not ok:
         log(f"team {team} HELD BACK: {why}")
+        first_build_failed(team, f"held back: {why}")
         return True
     publish(site, team)
     injury_alerts_for(work, team)
@@ -1447,6 +1449,59 @@ def do_team_build(team, reason, snapshot, ref=None, login=None):
     autopilot_now(reason, team)
     pickups_now(reason, team)
     return True
+
+
+FEEDBACK = "feedback.json"
+
+
+def feedback_add(me, text, where=""):
+    """Settings > Send feedback: kept (newest 200) for the owner's Settings > Friends, and pushed to the owner's phone
+    right away (2026-12-19: testers need an easy way to tell Jack what's rough)."""
+    team = None
+    try:
+        team = next((t["name"] for t in my_teams(me) if t.get("active")), None)
+    except Exception:
+        pass
+    row = {"at": int(time.time()), "user": me["name"], "first": me.get("first") or "", "team": team, "text": text,
+           "where": where}
+    with LOCK:
+        rows = read_json(DATA / FEEDBACK, []) or []
+        rows = (rows + [row])[-200:]
+        write_atomic(DATA / FEEDBACK, json.dumps(rows, indent=1))
+    log(f"feedback from {me['name']}: {len(text)} chars")
+    if not AUTHM.is_operator(me):
+        alert(f"Feedback from {me.get('first') or me['name']}", text[:170] + ("…" if len(text) > 170 else ""),
+              "fh-feedback-" + str(row["at"]))
+    return {"ok": True}
+
+
+FIRST_FAIL_WHY = "I couldn’t finish reading your league this time. I’ve flagged it and I’ll keep trying"
+
+
+def first_build_failed(team, what):
+    """A new team in another league whose very first build failed or was held back: without this, "Building your plan"
+    would spin forever (2026-12-19, first outside tester). The person sees the "can't read this team yet" page with a
+    plain reason instead (their next visit tries again), and the owner's phone gets one heads-up a day per team."""
+    if not isinstance(team, str) or live_dir(team) is not None:
+        return
+    with LOCK:
+        ST["team_why"][team] = FIRST_FAIL_WHY
+        said = ST.setdefault("first_fail_day", {})
+        day = str(et_now().date())
+        if said.get(team) == day:
+            return
+        said[team] = day
+    who = ""
+    try:
+        for name, u in AU.users().items():
+            if any(okey(t) == team for t in AUTHM.teams_of(u)):
+                who = u.get("first") or name
+                break
+    except Exception:
+        pass
+    log(f"team {team} first build didn't go live ({what})")
+    alert("A new team didn’t build", f"{who or 'A new account'}’s first plan didn’t build ({what}). See Ryft Control.",
+          "fh-first-fail")
 
 
 def _build_thread(reason, keep):
@@ -1825,8 +1880,22 @@ def backup_tick():
 
 
 import liveact  # noqa: E402
+
+
+def live_team(user, saved):
+    """The team an account's Live Activity shows: the one it looks at now (Settings > Your teams), never the team its
+    phone's token arrived with. An open sign-up with no team yet, or a removed account, gets nothing, never the owner's
+    matchup (2026-12-19, first outside tester)."""
+    if not user:
+        return None if not AUTH_ON else saved          # the owner's phone before sign-in existed
+    me = AU.view(user)
+    if not me or me.get("no_team"):
+        return liveact.NO_TEAM
+    return Handler.team(me)
+
+
 LIVEACT = liveact.Live(DATA, lambda team: _live_data(team), lambda *a: _live_send(*a), lambda u: _live_get(u),
-                       log=lambda m: log(m))
+                       log=lambda m: log(m), team_for=lambda user, saved: live_team(user, saved))
 
 WORKERS = {}                                  # name -> (thread, target): watched by watchdog()
 
@@ -1948,16 +2017,12 @@ class Server(ThreadingHTTPServer):
 
 
 TEXT = {".html", ".js", ".css", ".json", ".webmanifest", ".svg"}
-RR_MARK = ("<svg viewBox='0 0 24 24' aria-hidden='true'><path fill='#fff' d='M3.28 4.65C3.26 4.68 3.25 4.67 3.73 4.91C4.33 5.21 4.94 5.59 "
-           "5.67 6.13C7.83 7.74 8.08 7.92 8.25 8.02L8.38 8.11 12.95 8.13C16.16 8.14 17.59 8.16 17.73 8.19C18.88 8.38 19.36 9.8 18.53 "
-           "10.59C18.08 11.02 18.44 10.99 13.57 10.99C8.46 10.99 8.46 10.99 7.48 11.31C6.25 11.72 5.48 12.34 4.14 14C4.04 14.12 3.86 "
-           "14.34 3.75 14.48C3.63 14.63 3.29 15.06 2.98 15.46C2.47 16.1 2.29 16.34 1.71 17.07C1.6 17.2 1.36 17.51 1.17 17.77C.97 18.02 "
-           ".67 18.42.48 18.66C.05 19.23-.01 19.31.01 19.35C.04 19.39 6.51 19.4 6.59 19.37C6.65 19.34 6.81 19.15 8.67 16.86C10.6 14.48 "
-           "11.11 13.95 11.76 13.6C12.13 13.4 12.43 13.32 12.82 13.3L13.16 13.28 13.45 13.55C13.61 13.69 14.01 14.1 14.34 14.45C14.67 "
-           "14.8 15.05 15.21 15.18 15.35C15.32 15.5 15.56 15.76 15.73 15.94C15.89 16.12 16.27 16.53 16.57 16.86C16.87 17.19 17.47 17.84 "
-           "17.89 18.31C18.32 18.77 18.7 19.2 18.76 19.25L18.86 19.35 21.4 19.35C22.81 19.35 23.97 19.34 23.99 19.33C24.02 19.31 23.28 "
-           "18.56 21.77 17.04C20.52 15.8 19.49 14.76 19.47 14.73C19.42 14.64 19.49 14.59 19.82 14.51C21.13 14.18 22.2 12.96 22.61 "
-           "11.32C23.17 9.15 22.28 6.95 20.32 5.62C19.5 5.07 18.57 4.73 17.59 4.65C17.17 4.61 3.3 4.61 3.28 4.65'/></svg>")
+def onboard_mark():
+    import onboard
+    return onboard.RR_MARK
+
+
+RR_MARK = onboard_mark()
 
 
 def wait_page():
@@ -2138,6 +2203,9 @@ def autopilot_info(me, team=None):
     """What the Settings sheet shows: on/off, whether this account can turn it on, and the last thing it did."""
     st = autopilot_state(team)
     can, why, connect = True, "", False
+    # a team in another league: Autopilot isn't offered there yet (it waits on a review of ESPN's terms), so the app
+    # leaves it out instead of showing a grayed-out option (2026-12-19, first outside tester)
+    soon = team is not None and not isinstance(team, int)
     if not ESPN_WRITES:
         can, why = False, "Making changes in ESPN is turned off on the server."
     elif not me:
@@ -2151,13 +2219,14 @@ def autopilot_info(me, team=None):
     if me and not AUTHM.is_operator(me) and team is None:
         # an account looking at the owner's team never sees the owner's Autopilot as on, or its lineup changes
         # (security review 2026-12-10, PR #46)
-        return {"on": False, "can": can, "why": why, "connect": connect, "last": None}
+        return {"on": False, "can": can, "why": why, "connect": connect, "last": None, "soon": soon}
     last = next((r for r in reversed(st["runs"]) if r.get("ok") or r.get("error")), None)
     # what it did today, for the Autopilot help level's "Done for you" card on Today (2026-12-18)
     import autopilot as AP
     day = AP.et_date(time.time() * 1000)
     today = [{"at": r.get("at"), "what": r.get("what")} for r in st["runs"] if r.get("day") == day and r.get("ok") and r.get("what")]
-    return {"on": st["on"] and ESPN_WRITES, "can": can, "why": why, "connect": connect, "last": last, "today": today}
+    return {"on": st["on"] and ESPN_WRITES, "can": can, "why": why, "connect": connect, "last": last, "today": today,
+            "soon": soon}
 
 
 def autopilot_now(reason, team=None):
@@ -2458,8 +2527,9 @@ def cant_read_page(why, teams):
     js = ("document.querySelectorAll('[data-k]').forEach(function(b){b.onclick=function(){fetch('/api/team',"
           "{method:'POST',credentials:'same-origin',headers:{'Content-Type':'application/json'},"
           "body:JSON.stringify({key:b.dataset.k})}).then(function(){location.replace('/');});};});")
-    return onboard.page("We can't read this team yet", body, "<a class=btn href='/connect/espn'>Connect ESPN Again</a>",
-                        js, nav=False).encode()
+    foot = ("<a class=btn href='/?again=1'>Try Again</a>" if why == FIRST_FAIL_WHY
+            else "<a class=btn href='/connect/espn'>Connect ESPN Again</a>")
+    return onboard.page("We can't read this team yet", body, foot, js, nav=False).encode()
 
 
 def onboard_page(connect):
@@ -2775,7 +2845,7 @@ class Handler(BaseHTTPRequestHandler):
                          "/api/connect/espn/forget", "/api/signups", "/api/client-error", "/api/league-kind",
                          "/api/connect/espn/public", "/api/connect/espn/public/teams", "/api/handoff",
                          "/api/account/delete", "/api/brief/seen", "/api/live/token", "/api/live/prefs",
-                         "/api/live/restart"):
+                         "/api/live/restart", "/api/feedback", "/api/reset/ask", "/api/reset", "/api/reset/make"):
             return self.json({"error": "not found"}, 404)
         try:
             n = int(self.headers.get("Content-Length") or 0)
@@ -2820,7 +2890,28 @@ class Handler(BaseHTTPRequestHandler):
         if route == "/api/logout":
             AU.logout(self.token())
             return self.json({"ok": True}, extra={"Set-Cookie": AUTHM.cookie_header("", self.https(), clear=True)})
+        if route == "/api/reset/ask":                           # sign-in page: Forgot password?
+            name = AU.reset_ask(str(body.get("email") or "")[:120], self.client_ip())
+            if name:
+                u = AU.users().get(name) or {}
+                log(f"password reset asked: {name}")
+                alert("Password reset asked", f"{u.get('first') or name} forgot their password. Settings, Friends, "
+                      f"tap {u.get('first') or 'them'}, Reset password, then text them the link.", "fh-reset")
+            # the same answer whether or not the account exists
+            return self.json({"ok": True})
+        if route == "/api/reset":                               # the reset link's page: set a new password
+            tok, msg = AU.reset_use(body.get("code"), str(body.get("password") or "")[:200], self.client_ip())
+            if not tok:
+                return self.json({"error": msg}, 400)
+            return self.json(self.signed_in(tok), extra={"Set-Cookie": AUTHM.cookie_header(tok, self.https())})
         me = self.user()
+        if route == "/api/feedback":                             # Settings > Send feedback (open to every account)
+            if not me:
+                return self.json({"error": "Sign in first."}, 401)
+            text = " ".join(str(body.get("text") or "").split())[:2000]
+            if len(text) < 2:
+                return self.json({"error": "Write a few words first."}, 400)
+            return self.json(feedback_add(me, text, str(body.get("where") or "")[:40]))
         if route == "/api/handoff":                              # iPhone app -> a server page (Yahoo sign-in)
             if not me:
                 return self.json({"error": "Sign in first."}, 401)
@@ -2873,6 +2964,12 @@ class Handler(BaseHTTPRequestHandler):
                                                             "at": int(time.time())}))
             log(f"open sign-up turned {'on' if body.get('open') else 'off'} by {me['name']}")
             return self.json(dict(signups(), ok=True))
+        if me and me.get("no_team") and route == "/api/live/token":
+            # the iPhone app hands over its Live Activity token once, right after sign-up, while the account is still on
+            # Add your team: keep it (it shows nothing until a team is added; live_team), or the first night is missed
+            ok = LIVEACT.save_token(me["name"], None, str(body.get("kind") or ""), body.get("token"),
+                                    str(body.get("env") or ""), body.get("id"))
+            return self.json({"ok": ok}, 200 if ok else 400)
         if me and me.get("no_team") and route not in ("/api/team", "/api/team/remove"):
             return self.json({"error": "Add your team first.", "onboard": True}, 403)
         if route == "/api/users/remove":
@@ -2885,6 +2982,13 @@ class Handler(BaseHTTPRequestHandler):
                 write_atomic(DATA / "subs.json", json.dumps([x for x in load_subs() if x.get("user") != name]))
             log(f"account removed: {name}")
             return self.json({"ok": True, "users": AU.members()})
+        if route == "/api/reset/make":                           # owner: a one-time reset link for a friend
+            if not me or not AUTHM.is_operator(me):
+                return self.json({"error": "owner only"}, 403)
+            code = AU.reset_code(str(body.get("name") or ""))
+            if not code:
+                return self.json({"error": "No such friend."}, 404)
+            return self.json({"ok": True, "link": f"{self.origin()}/login?reset={code}"})
         if route == "/api/invite":
             if not me or not AUTHM.is_operator(me):
                 return self.json({"error": "owner only"}, 403)
@@ -3100,7 +3204,8 @@ class Handler(BaseHTTPRequestHandler):
             for x in load_subs():
                 if x.get("user"):
                     phones[x["user"]] = phones.get(x["user"], 0) + 1
-            return self.json({"users": [dict(m, phones=phones.get(m["name"], 0)) for m in AU.members()]})
+            return self.json({"users": [dict(m, phones=phones.get(m["name"], 0)) for m in AU.members()],
+                              "feedback": (read_json(DATA / FEEDBACK, []) or [])[-30:][::-1]})
         if path == "/api/status":
             return self.json(status(team))
         if path == "/api/push":
@@ -3118,11 +3223,17 @@ class Handler(BaseHTTPRequestHandler):
             return self.json({"error": "not found"}, 404)
         root = live_dir(team)
         if not root:
+            if isinstance(team, str) and "again=1" in (urlparse(self.path).query or "") \
+                    and ST["team_why"].get(team) == FIRST_FAIL_WHY:
+                with LOCK:                        # Try again after a failed first build: show the wait page again
+                    ST["team_why"].pop(team, None)
             if team is not None:                  # a friend's first visit: build their team now
                 request_refresh("first-visit", None, True, team)
             why = isinstance(team, str) and ST["team_why"].get(team)
             if why and (path == "/" or path.endswith(".html")):
                 return self.send(200, cant_read_page(why, my_teams(self.user())), "text/html; charset=utf-8", {"Cache-Control": "no-store"})
+            if why and path == "/data.json":              # the iPhone app's loader says it in the app (site_builder)
+                return self.json({"why": why[:1].upper() + why[1:] + ".", "retry": why == FIRST_FAIL_WHY}, 409)
             return self.send(503, wait_page(), "text/html; charset=utf-8", {"Cache-Control": "no-store", "Retry-After": "10"})
         rel = path.lstrip("/") or "index.html"
         if rel.endswith("/"):

@@ -72,7 +72,10 @@ public class RyftNativePlugin: CAPPlugin, CAPBridgedPlugin, ASWebAuthenticationP
         q[kSecValueData as String] = data
         q[kSecAttrAccessible as String] = kSecAttrAccessibleAfterFirstUnlockThisDeviceOnly
         let st = SecItemAdd(q as CFDictionary, nil)
-        if st == errSecSuccess { call.resolve() } else { call.reject("keychain \(st)") }
+        if st == errSecSuccess {
+            RyftLiveTokens.shared.resend()          // the Live Activity tokens, now with this account
+            call.resolve()
+        } else { call.reject("keychain \(st)") }
     }
 
     @objc func tokenClear(_ call: CAPPluginCall) {

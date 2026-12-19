@@ -4672,7 +4672,10 @@ function trEndLine(){
 function hlOpts(){return [
   ['scout','Scout','All the stats and charts. You make every call.','#5e5ce6',SF_LV.scout],
   ['coach','Coach','I tell you what I’d do, and why.','var(--grad)',SF_LV.coach],
-  ['auto','Autopilot','Coach, plus I set your lineup every day.','#34c759',SF_LV.auto]];}
+  ['auto','Autopilot','Coach, plus I set your lineup every day.','#34c759',SF_LV.auto]].filter(function(o){return o[0]!=='auto'||!hlNoAuto();});}
+/* a team in another league has no Autopilot yet (server: autopilot_info "soon"): it is left out, never shown grayed out
+   (2026-12-19, first outside tester: "Don't show anything that's grayed-out or broken") */
+function hlNoAuto(){return !!(CFG.ap&&CFG.ap.soon);}
 var SF_LV={
   scout:'<svg viewBox="0 0 24 24"><path d="M4 19V11M10 19V5M16 19v-6M22 19H2"/></svg>',
   coach:'<svg viewBox="0 0 24 24"><path d="M12 3l2.6 5.6 6 .7-4.5 4.1 1.2 6L12 16.4 6.7 19.4l1.2-6L3.4 9.3l6-.7z"/></svg>',
@@ -5072,6 +5075,7 @@ var CFG_G=function(d,f){return '<svg viewBox="0 0 24 24" fill="'+(f?'currentColo
 var CFG_IC={
   plus:['#34c759',CFG_G('<path d="M12 5.5v13M5.5 12h13"/>')],
   auto:['#5856d6',CFG_G('<path d="M12 3.5l1.9 4.6 4.6 1.9-4.6 1.9L12 16.5l-1.9-4.6L5.5 10l4.6-1.9z" fill="currentColor" stroke="none"/><path d="M18.5 15.5l.8 1.9 1.9.8-1.9.8-.8 1.9-.8-1.9-1.9-.8 1.9-.8z" fill="currentColor" stroke="none"/>')],
+  chat:['#30b0c7',CFG_G('<path d="M4.5 6.5A2 2 0 0 1 6.5 4.5h11a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2H10l-4.5 3.5V16.5h0a1 1 0 0 1-1-1z"/><path d="M8.5 9.5h7M8.5 12.5h4.5"/>')],
   friends:['#007aff',CFG_G('<circle cx="9" cy="8.5" r="3"/><path d="M3.5 19c.6-3 2.8-4.5 5.5-4.5s4.9 1.5 5.5 4.5"/><circle cx="16.5" cy="9" r="2.4"/><path d="M16.5 14c2.1 0 3.6 1.2 4 3.8"/>')],
   gift:['#ff2d55',CFG_G('<rect x="4" y="9" width="16" height="11" rx="1.5"/><path d="M3 9h18M12 9v11M12 9c-1.5-3.5-5.5-4-5.5-1.5S10 9 12 9zm0 0c1.5-3.5 5.5-4 5.5-1.5S14 9 12 9z"/>')],
   door:['#ff9500',CFG_G('<path d="M14 4H6.5A1.5 1.5 0 0 0 5 5.5v13A1.5 1.5 0 0 0 6.5 20H14"/><path d="M10 12h10M17 8.5l3.5 3.5-3.5 3.5"/>')],
@@ -5139,14 +5143,14 @@ function cfgRyft(){
   var ap=CFG.ap,cl=hlLevel(),rv=pzRivalTeam(),foot='',lt='';
   if(ap&&ap.last){var lr=ap.last,at=String(lr.at||''),d0=at.slice(0,10),tm=at.slice(11,16),hh=+tm.slice(0,2);
     lt=(d0===etToday()?'Today':esc(d0.slice(5).replace('-','/')))+' '+((hh%12)||12)+tm.slice(2)+(hh<12?' AM':' PM')+': '+esc(lr.ok?(lr.what||'Lineup set'):'ESPN didn’t take it ('+(lr.error||'no reason given')+')')+'.';}
-  if(ap&&!ap.can&&ap.why)foot=esc(ap.why);
+  if(ap&&!ap.can&&ap.why&&!ap.soon)foot=esc(ap.why);
   if(cl==='auto'&&lt)foot+=(foot?'<br>':'')+'Last lineup '+lt.replace(/^Today/,'today')+'';
   if(CFG.lvErr)foot+=(foot?' ':'')+'<span class="st-red">'+esc(CFG.lvErr)+'</span>';
   var say=(cl==='auto'&&ap&&ap.last&&!ap.last.ok)?'ESPN didn’t take today’s lineup. I’ll try again before the next game; check it in ESPN if it’s close.':CFG_LV[cl][1];
   return '<div class="sec st-sec"><div class="st-h">Your assistant</div><div class="grp st-ry"><div class="st-ryh"><span class="rr-ic">'+RR_IC+'</span>'
     +'<div class="row-m"><div class="row-t">Ryft</div><div class="row-s">Your assistant</div></div></div>'
     +'<p class="st-say">'+esc(say)+'</p>'
-    +'<div class="st-lv" role="radiogroup" aria-label="Help level">'+hlOpts().map(function(o){var on=cl===o[0],off=o[0]==='auto'&&ap&&!ap.can;
+    +'<div class="st-lv'+(hlOpts().length<3?' two':'')+'" role="radiogroup" aria-label="Help level">'+hlOpts().map(function(o){var on=cl===o[0],off=o[0]==='auto'&&ap&&!ap.can;
       return '<button type="button" role="radio" aria-checked="'+on+'" class="'+(on?'on':'')+'" data-lv="'+o[0]+'"'+(off?' disabled':'')+'><b>'+esc(o[1])+'</b><span>'+esc(CFG_LV[o[0]][0])+'</span></button>';}).join('')+'</div>'
     +((D.teams||[]).length>2?cfgRow('Rival','<span class="st-v">'+esc(rv?rv.name:'None')+'</span>',{tag:'button',attr:' data-set="rival"',go:1,ic:cfgIc('rival')}):'')
     +cfgRow('Take the tour','',{tag:'button',attr:' data-set="tour"',go:1,ic:cfgIc('play')})
@@ -5186,6 +5190,7 @@ function lvLine(){
 }
 function cfgLive(){
   if(!NATIVE)return '';
+  var M0=D.matchup||{};if(M0.cats||M0.solo||(D.sb&&D.sb.cat))return '';   /* the live matchup is points-only for now */
   var L=CFG.lv||{on:true},P=CFG.lvp,off=P&&P.enabled===false;
   var rows='<label class="row st-r st-hi">'+cfgIc('live')+'<div class="row-m"><div class="row-t">Live scores</div><div class="row-s" id="lvLine">'+lvLine()+'</div></div>'
     +'<input type="checkbox" id="lvSw"'+(L.on&&!off?' checked':'')+(off?' disabled':'')+'></label>';
@@ -5199,7 +5204,7 @@ function cfgLive(){
 }
 function cfgHtml(){
   var me=null;(D.teams||[]).forEach(function(t){if(t.me)me=t;});
-  var u=CFG.me,tn=(me?me.name:D.me)||'',name=u?u.name:tn;
+  var u=CFG.me,tn=(me?me.name:D.me)||'',name=u?(u.first||u.name):tn;
   var h='<div class="mhead"><div class="pc-id"><b>Settings</b></div><button class="x" id="mx">&times;</button></div><div class="st">';
   h+=cfgHero(u,name,tn);
   if(!u&&CFG.auth)h+=cfgSec('',cfgRow('<span class="st-blue">Sign in</span>','',{tag:'button',attr:' data-set="in"'}));
@@ -5232,7 +5237,8 @@ function cfgHtml(){
   h+=cfgSec('League',cfgRow('League type','<span class="st-v">'+esc(lkName(lkNow()))+'</span>',{tag:'button',attr:' data-set="kind"',go:1,ic:cfgIc('hour')}),
     lkNow()==='redraft'?'':'The app also looks at the next seasons for this league.');
   var lv=cfgHealth();
-  h+=cfgSec('Help',cfgRow('What the terms mean','',{tag:'button',attr:' data-set="terms"',go:1,ic:cfgIc('book')})
+  h+=cfgSec('Help',(u&&!u.operator?cfgRow('Send feedback','',{tag:'button',attr:' data-set="fb"',go:1,ic:cfgIc('chat'),sub:'Bugs, ideas, anything rough'}):'')
+    +cfgRow('What the terms mean','',{tag:'button',attr:' data-set="terms"',go:1,ic:cfgIc('book')})
     +cfgRow('Data health','<span class="st-v">'+(lv[0]==='good'?'All good':lv[0]==='warn'?'Some missing':'Missing')+'</span>',{tag:'button',attr:' data-set="health"',go:1,ic:cfgIc('pulse')}));
   if(u)h+=cfgSec('',cfgRow('Sign Out','',{tag:'button',attr:' data-set="out"',cls:'st-out'}));
   /* Delete Account (App Store rule 5.1.1: an app with accounts lets you delete yours in the app). Never the owner's. */
@@ -5444,13 +5450,26 @@ function cfgPage(k){
   if(k==='acc')h+=apPage();
   else if(k==='icon')h+=apIconPage();
   else if(k==='nhl')h+=apNhlPage();
-  else if(k==='users'){
+  else if(k==='fb'){
+    var F=CFG.fb||{},fn=CFG.me&&CFG.me.first;
+    h+='<div class="st-t">Send feedback</div>';
+    if(F.sent)h+=cfgSec('','<div class="st-fbok"><span class="rr-ic">'+RR_IC+'</span><div><b>Thanks'+(fn?', '+esc(fn):'')+'.</b><span>It went straight to the people building Ryft. If it needs an answer, you’ll hear back.</span></div></div>'
+        +cfgRow('<span class="st-blue">Send more</span>','',{tag:'button',attr:' data-set="fbmore"'}));
+    else h+=cfgSec('','<div class="st-fb"><textarea id="fbTx" maxlength="2000" rows="6" placeholder="What’s working, what’s rough, what you wish I did…">'+esc(F.text||'')+'</textarea></div>'
+        +cfgRow('<span class="st-blue">'+(F.busy?'Sending…':'Send')+'</span>','',{tag:'button',attr:' data-set="fbsend"'}),
+      F.err?'<span class="st-red">'+esc(F.err)+'</span>':'Bugs, ideas, anything confusing. It goes straight to the people building Ryft, with your team’s name so we can take a look.');
+  }else if(k==='users'){
     var U=CFG.users,tn={};(D.teams||[]).forEach(function(t){tn[t.id]=t.name;});
     h+='<div class="st-t">Friends</div>';
     h+=cfgSec('',U==null?cfgRow('<span class="st-v">Loading…</span>',''):(!U.length?cfgRow('<span class="st-v">No friends have joined yet.</span>',''):
       U.map(function(m){var sub=[m.open?((m.teams||[]).join(', ')||'No team yet'):m.team!=null?(tn[m.team]||'Team '+m.team):'Sees your team',m.seen?'Last opened '+cfgWhen(m.seen):'Not opened yet',m.phones?'Alerts on':''].filter(Boolean).map(esc).join(' &middot; ');
-        return cfgRow(esc(m.name),'<button type="button" class="st-rm'+(CFG.rm===m.name?' on':'')+'" data-rm="'+esc(m.name)+'">'+(CFG.rm===m.name?'Confirm':'Remove')+'</button>',{sub:sub});}).join('')),
-      CFG.uerr?'<span class="st-red">'+esc(CFG.uerr)+'</span>':'Removing someone signs them out on every device and stops their alerts. Their team in their league isn’t touched.');
+        var ask=m.reset_ask&&Date.now()/1000-m.reset_ask<7*86400?'<span class="st-red">Asked for a password reset</span>':'',RS=CFG.rs||{};
+        return cfgRow(esc(m.first||m.name),'<button type="button" class="st-rm'+(CFG.rm===m.name?' on':'')+'" data-rm="'+esc(m.name)+'">'+(CFG.rm===m.name?'Confirm':'Remove')+'</button>',{sub:(m.first?esc(m.name)+'<br>':'')+sub+(ask?'<br>'+ask:'')})
+          +cfgRow('<span class="st-blue">'+(RS.name===m.name?(RS.busy?'Making a link…':(RS.err?esc(RS.err):'Reset link ready. Send it again')):'Reset password')+'</span>','',{tag:'button',attr:' data-rs="'+esc(m.name)+'"',cls:'st-ind'});}).join('')),
+      CFG.uerr?'<span class="st-red">'+esc(CFG.uerr)+'</span>':'Reset password makes a one-time link (48 hours) to text them. Removing someone signs them out on every device and stops their alerts. Their team in their league isn’t touched.');
+    var FB=CFG.fbs||[];
+    if(FB.length)h+=cfgSec('Feedback',FB.slice(0,15).map(function(x){
+      return cfgRow(esc(x.text),'',{sub:esc([x.first||x.user,x.team,cfgWhen(x.at)].filter(Boolean).join(' · ')),cls:'st-term'});}).join(''),'The newest first. Each one also came to your phone as an alert.');
   }else if(k==='refer'){
     var fr=(CFG.me&&CFG.me.friends)||[],R=CFG.ref||{};
     h+='<div class="st-t">Refer a friend</div>';
@@ -5489,7 +5508,7 @@ function cfgPage(k){
     h+='<div class="st-t">Help level</div>';
     h+=cfgSec('',hlOpts().map(function(o){var off=o[0]==='auto'&&CFG.ap&&!CFG.ap.can;
       return cfgRow(esc(o[1]),cl===o[0]?CFG_OK:'',{tag:'button',attr:' data-lv="'+o[0]+'"'+(off?' disabled':''),sub:esc(off&&CFG.ap.why?CFG.ap.why:o[2])});}).join(''),
-      CFG.lvErr?'<span class="st-red">'+esc(CFG.lvErr)+'</span>':'How much Ryft helps on this phone. Scout is for managers who want every number and make every call; Autopilot also sets your ESPN lineup each day.');
+      CFG.lvErr?'<span class="st-red">'+esc(CFG.lvErr)+'</span>':'How much Ryft helps on this phone. Scout is for managers who want every number and make every call'+(hlNoAuto()?'; Coach tells you what I’d do and why.':'; Autopilot also sets your ESPN lineup each day.'));
   }else if(k==='rival'){
     var me=apMe(),cur=pzRival();
     h+='<div class="st-t">Rival</div>';
@@ -6221,13 +6240,27 @@ function cfgWire(){
 function cfgWhen(sec){var d=new Date(sec*1000),o={timeZone:'America/New_York'},
     day=d.toLocaleDateString('en-CA',o)===etToday()?'today':d.toLocaleDateString('en-US',Object.assign({month:'short',day:'numeric'},o));
   return day+' '+d.toLocaleTimeString('en-US',Object.assign({hour:'numeric',minute:'2-digit'},o));}
+function rsShare(R){var u=(CFG.users||[]).filter(function(m){return m.name===R.name;})[0]||{},
+    x='Here’s your link to set a new Ryft password'+(u.first?', '+u.first:'')+'. It works once, for 48 hours:';
+  if(navigator.share)navigator.share({title:'Reset your Ryft password',text:x,url:R.link}).catch(function(){});
+  else if(navigator.clipboard)navigator.clipboard.writeText(x+' '+R.link).catch(function(){});}
 function usersLoad(){fetch('/api/users',{cache:'no-store',credentials:'same-origin'}).then(function(r){return r.ok?r.json():null;})
-  .then(function(j){if(j&&j.users){CFG.users=j.users;usersRepaint();cfgRepaint();}}).catch(function(){});}
+  .then(function(j){if(j&&j.users){CFG.users=j.users;CFG.fbs=j.feedback||[];usersRepaint();cfgRepaint();}}).catch(function(){});}
+function fbPaint(){var st=cfgTop(),tx=document.getElementById('fbTx');if(tx&&CFG.fb)CFG.fb.text=tx.value;
+  if(st&&st.querySelector('.st-t')&&st.querySelector('.st-t').textContent==='Send feedback'){var x=document.createElement('div');x.innerHTML=cfgPage('fb');st.innerHTML=x.querySelector('.st').innerHTML;}}
 function usersRepaint(){var st=cfgTop();
   if(st&&st.querySelector('.st-t')&&st.querySelector('.st-t').textContent==='Friends'){var x=document.createElement('div');x.innerHTML=cfgPage('users');uiMorph(st,x.querySelector('.st').innerHTML);}}
 function refRepaint(){var st=cfgTop();
   if(st&&st.querySelector('[data-ref]')){var x=document.createElement('div');x.innerHTML=cfgPage('refer');uiMorph(st,x.querySelector('.st').innerHTML);}}
 document.addEventListener('click',function(e){
+  var rs=e.target&&e.target.closest&&e.target.closest('#modal [data-rs]');
+  if(rs){var rn=rs.getAttribute('data-rs'),R0=CFG.rs;
+    if(R0&&R0.name===rn&&R0.link){rsShare(R0);return;}
+    CFG.rs={name:rn,busy:1};usersRepaint();
+    fetch('/api/reset/make',{method:'POST',credentials:'same-origin',headers:{'Content-Type':'application/json'},body:JSON.stringify({name:rn})})
+      .then(function(r){return r.json();}).then(function(j){CFG.rs={name:rn,link:j&&j.link,err:j&&j.link?'':((j&&j.error)||'Couldn’t make a link.')};usersRepaint();if(j&&j.link)rsShare(CFG.rs);})
+      .catch(function(){CFG.rs={name:rn,err:'No connection.'};usersRepaint();});
+    return;}
   var rm=e.target&&e.target.closest&&e.target.closest('#modal [data-rm]');
   if(rm){var nm=rm.getAttribute('data-rm');CFG.uerr='';
     if(CFG.rm!==nm){CFG.rm=nm;usersRepaint();return;}
@@ -6291,7 +6324,17 @@ document.addEventListener('click',function(e){
     return;}
   if(k==='tour'){closeModal();setTimeout(tourShow,420);return;}
   if(k==='refer'){CFG.ref={};cfgGo('refer');return;}
-  if(k==='users'){CFG.rm=null;CFG.uerr='';cfgGo('users');usersLoad();return;}
+  if(k==='users'){CFG.rm=null;CFG.uerr='';CFG.rs=null;cfgGo('users');usersLoad();return;}
+  if(k==='fb'){if(CFG.fb&&CFG.fb.sent)CFG.fb=null;cfgGo('fb');setTimeout(function(){var x=document.getElementById('fbTx');if(x&&!NATIVE)x.focus();},350);return;}
+  if(k==='fbmore'){CFG.fb=null;fbPaint();return;}
+  if(k==='fbsend'){var tx=document.getElementById('fbTx'),v=tx?tx.value.trim():'';CFG.fb=CFG.fb||{};CFG.fb.text=v;
+    if(CFG.fb.busy)return;if(v.length<2){CFG.fb.err='Write a few words first.';hap('warn');fbPaint();return;}
+    CFG.fb.busy=1;CFG.fb.err='';fbPaint();
+    fetch('/api/feedback',{method:'POST',credentials:'same-origin',headers:{'Content-Type':'application/json'},body:JSON.stringify({text:v,where:UI.view||''})})
+      .then(function(r){return r.json().catch(function(){return {};});}).then(function(j){CFG.fb.busy=0;
+        if(j&&j.ok){CFG.fb={sent:1};hap('ok');}else{CFG.fb.err=(j&&j.error)||'That didn’t send. Try again.';hap('err');}fbPaint();})
+      .catch(function(){CFG.fb.busy=0;CFG.fb.err='No connection. It’s saved here; try again in a moment.';fbPaint();});
+    return;}
   if(k==='refsend'){var R=CFG.ref||{},m=document.getElementById('refMsg'),
       x='Here’s the fantasy hockey app I’ve been using. Open this on your iPhone in Safari, make an account, then tap Share, Add to Home Screen.';
     if(navigator.share)navigator.share({title:'Ryft',text:x,url:R.link}).catch(function(){});
