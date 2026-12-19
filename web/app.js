@@ -2644,8 +2644,26 @@ function appNative(){
         appBox('&#128276; <b>Alerts are on.</b> <span class="muted">You\'re all set. Nothing else to do.</span>');});});
       return;
     }
-    appBox('');RYFT.push.link();
+    appBox('');RYFT.push.link();appPushCheck();
   }).catch(function(){});
+}
+/* Belt and braces for the iPhone app's push sign-up (2026-12-19: alerts went to a device ID from an older build and
+   the app stopped sending a fresh one). Once per launch: ask Apple for this phone's current ID straight through the
+   PushNotifications plugin, hand it to the server, and log each step (or Apple's refusal) so a silent phone can be
+   traced from the server log. */
+function appPushCheck(){
+  if(appPushCheck.done)return;appPushCheck.done=1;
+  var C=window.Capacitor,PN=C&&C.Plugins&&C.Plugins.PushNotifications;
+  var say=function(b){try{fetch('api/push/check',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(b)}).catch(function(){});}catch(e){}};
+  if(!PN||!PN.register){say({step:'no push plugin'});return;}
+  try{
+    PN.addListener('registration',function(t){var v=t&&t.value;say({step:'apple gave an id',token:v||''});
+      if(v)Promise.resolve(RYFT.native&&C.Plugins.RyftNative?C.Plugins.RyftNative.info():{}).catch(function(){return {};}).then(function(i){
+        fetch('api/subscribe',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({apns:v,env:(i&&i.apnsEnv)||'production'})}).catch(function(){});});});
+    PN.addListener('registrationError',function(e){say({step:'apple refused',error:(e&&(e.error||e.message))||String(e)});});
+  }catch(e){say({step:'listener failed',error:String(e)});}
+  say({step:'asking apple'});
+  PN.register().catch(function(e){say({step:'register failed',error:String(e&&e.message||e)});});
 }
 function appRender(done){
   if(NATIVE)return appNative();

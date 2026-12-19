@@ -2842,7 +2842,7 @@ class Handler(BaseHTTPRequestHandler):
         if route not in ("/api/refresh", "/api/subscribe", "/api/login", "/api/signup", "/api/logout", "/api/invite",
                          "/api/alerts/test", "/api/alerts/prefs", "/api/espn", "/api/autopilot", "/api/users/remove", "/api/team",
                          "/api/team/remove", "/api/connect/yahoo/teams", "/api/connect/espn", "/api/connect/espn/teams",
-                         "/api/connect/espn/forget", "/api/signups", "/api/client-error", "/api/league-kind",
+                         "/api/connect/espn/forget", "/api/signups", "/api/client-error", "/api/push/check", "/api/league-kind",
                          "/api/connect/espn/public", "/api/connect/espn/public/teams", "/api/handoff",
                          "/api/account/delete", "/api/brief/seen", "/api/live/token", "/api/live/prefs",
                          "/api/live/restart", "/api/feedback", "/api/reset/ask", "/api/reset", "/api/reset/make"):
@@ -2863,6 +2863,12 @@ class Handler(BaseHTTPRequestHandler):
         # so another site can't start builds or link phones; AUTH=1 is what keeps out someone with the address).
         if not self.same_origin():
             return self.json({"error": "forbidden"}, 403)
+        if route == "/api/push/check":                       # the iPhone app's push sign-up, step by step, in the log
+            st = re.sub(r"[^\w .:/()-]", "", str(body.get("step") or ""))[:80]
+            tok = str(body.get("token") or "")
+            log(f"iPhone push check ({me and me['name']}): {st}" + (f" token ...{tok[-10:]}" if tok else "")
+                + (f" error {str(body.get('error'))[:120]}" if body.get("error") else ""))
+            return self.json({"ok": True})
         if route == "/api/client-error":                     # the app's script errors -> Sentry (off without SENTRY_DSN)
             MON.client_error(body)
             return self.json({"ok": True})
