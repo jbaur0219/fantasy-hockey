@@ -5072,6 +5072,7 @@ var CFG_IC={
   friends:['#007aff',CFG_G('<circle cx="9" cy="8.5" r="3"/><path d="M3.5 19c.6-3 2.8-4.5 5.5-4.5s4.9 1.5 5.5 4.5"/><circle cx="16.5" cy="9" r="2.4"/><path d="M16.5 14c2.1 0 3.6 1.2 4 3.8"/>')],
   gift:['#ff2d55',CFG_G('<rect x="4" y="9" width="16" height="11" rx="1.5"/><path d="M3 9h18M12 9v11M12 9c-1.5-3.5-5.5-4-5.5-1.5S10 9 12 9zm0 0c1.5-3.5 5.5-4 5.5-1.5S14 9 12 9z"/>')],
   door:['#ff9500',CFG_G('<path d="M14 4H6.5A1.5 1.5 0 0 0 5 5.5v13A1.5 1.5 0 0 0 6.5 20H14"/><path d="M10 12h10M17 8.5l3.5 3.5-3.5 3.5"/>')],
+  live:['#1463ff',CFG_G('<rect x="6.5" y="2.5" width="11" height="19" rx="3"/><rect x="9.5" y="5" width="5" height="2" rx="1" fill="currentColor" stroke="none"/><path d="M9.5 15.5h5"/>')],
   bell:['#ff3b30',CFG_G('<path d="M12 3.5a5.5 5.5 0 0 0-5.5 5.5v3.8L5 16h14l-1.5-3.2V9A5.5 5.5 0 0 0 12 3.5z" fill="currentColor" stroke="none"/><path d="M10 18.5a2 2 0 0 0 4 0" />')],
   photo:['#007aff',CFG_G('<rect x="3.5" y="5" width="17" height="14" rx="2.5"/><circle cx="9" cy="10" r="1.6" fill="currentColor"/><path d="M4 17l5-4.5 3.5 3 3-2.5 4.5 4"/>')],
   tour:['#007aff',CFG_G('<path d="M12 3.5l2.2 5.3 5.8.5-4.4 3.8 1.4 5.6L12 15.6l-5 3.1 1.4-5.6L4 9.3l5.8-.5z"/>')],
@@ -5157,6 +5158,42 @@ function cfgAccRow(){
         +(k==='nhl'?' data-nhl="'+esc(AP.nhl)+'"':' data-acc="'+k+'"')+'><i style="background:'+apSwatch(c)+'"></i></button>';}).join('')+'</span>'
     +'<button type="button" class="st-ch" data-set="acc" aria-label="All accent colors">'+SF.chev+'</button></div>';
 }
+/* Live Activity (user, 2026-12-18: "we need something in settings for turning on live activities"). iPhone app only.
+   One switch, a status line that reads tonight (starts at, on your Lock Screen now, done), Start now when your games are
+   on and nothing is showing, and a way into iPhone Settings when iOS has it turned off. Server: liveact.status/set_on. */
+function lvPhone(){   /* iPhone's side: allowed in iPhone Settings, and how many are showing (null on builds before 10) */
+  var R=window.RYFT&&RYFT.lact,P=window.Capacitor&&Capacitor.Plugins&&Capacitor.Plugins.RyftNative;
+  var st=R?R.status():(P&&P.liveStatus?P.liveStatus():Promise.reject(new Error('old build')));
+  return Promise.resolve(st).then(function(j){return j||null;}).catch(function(){return null;});
+}
+function lvLoad(){
+  if(!NATIVE)return;
+  fetch('/api/live',{cache:'no-store',credentials:'same-origin'}).then(function(r){return r.ok?r.json():null;}).then(function(j){
+    if(!j||JSON.stringify(j)===JSON.stringify(CFG.lv))return;CFG.lv=j;cfgRepaint();}).catch(function(){});
+  lvPhone().then(function(p){if(JSON.stringify(p)===JSON.stringify(CFG.lvp))return;CFG.lvp=p;cfgRepaint();});
+}
+function lvLine(){
+  var L=CFG.lv,P=CFG.lvp;
+  if(!L)return '';
+  if(P&&P.enabled===false)return '<span class="st-red">Off in iPhone Settings</span>';
+  if(!L.on)return 'Off';
+  if(P&&P.running>0)return '<span class="st-live"><i></i>On your Lock Screen</span>';
+  return {setup:'Finishes setting up next time you open Ryft',none:'None of your players tonight',done:'Tonight’s games are done',
+    soon:'Starts at '+esc(etTime(L.at)),live:'Your games are on'}[L.state]||'';
+}
+function cfgLive(){
+  if(!NATIVE)return '';
+  var L=CFG.lv||{on:true},P=CFG.lvp,off=P&&P.enabled===false;
+  var rows='<label class="row st-r st-hi">'+cfgIc('live')+'<div class="row-m"><div class="row-t">Live scores</div><div class="row-s" id="lvLine">'+lvLine()+'</div></div>'
+    +'<input type="checkbox" id="lvSw"'+(L.on&&!off?' checked':'')+(off?' disabled':'')+'></label>';
+  if(off)rows+=cfgRow('<span class="st-blue">Turn on in iPhone Settings</span>','',{tag:'button',attr:' data-set="lvios"',cls:'st-ind'});
+  else if(L.on&&L.state==='live'&&P&&P.running===0)
+    rows+=cfgRow('<span class="st-blue">'+(CFG.lvGo?'Starting…':'Start now')+'</span>','',{tag:'button',attr:' data-set="lvnow"',cls:'st-ind'});
+  var foot=CFG.lvErr?'<span class="st-red">'+esc(CFG.lvErr)+'</span>'
+    :(off?'iPhone Settings, Apps, Ryft, then turn on Live Activities.'
+      :'Your matchup on the Lock Screen and in the Dynamic Island, from 10 minutes before your first puck until your last game ends. A goal lights up your screen.');
+  return cfgSec('Live Activity',rows,foot);
+}
 function cfgHtml(){
   var me=null;(D.teams||[]).forEach(function(t){if(t.me)me=t;});
   var u=CFG.me,tn=(me?me.name:D.me)||'',name=u?u.name:tn;
@@ -5188,6 +5225,7 @@ function cfgHtml(){
     +(al==='On'?cfgRow('<span class="st-blue">Send a test alert</span>','<span class="st-v" id="stTest"></span>',{tag:'button',attr:' data-set="test"',cls:'st-ind'}):''),
     al==='Blocked'?'Turn them back on in iPhone Settings, Notifications, Ryft.':(al==='Off'?'Tap Turn on, then Allow.':(al==='Not set up'?'Add the app to your Home Screen (Share, Add to Home Screen) and open it from there to get alerts.'
       :(pr?(pr.daily&&pr.daily.state==='missed'?'<span class="st-red">Today’s update didn’t go out: '+esc(pr.daily.why||'unknown')+'.</span> ':'')+'Line promotions: one alert when a good free agent moves up to a top-six line or the first power-play unit, so you can take a look. At most one a day.'+(CFG.prErr?' <span class="st-red">'+esc(CFG.prErr)+'</span>':''):''))));
+  h+=cfgLive();
   h+=cfgSec('League',cfgRow('League type','<span class="st-v">'+esc(lkName(lkNow()))+'</span>',{tag:'button',attr:' data-set="kind"',go:1,ic:cfgIc('hour')}),
     lkNow()==='redraft'?'':'The app also looks at the next seasons for this league.');
   var lv=cfgHealth();
@@ -6114,6 +6152,7 @@ function pzPaint(k){var st=cfgTop();
 function cfgShow(html,dir){SH.dir=dir||null;var bx=sheetShow(html);if(bx)bx.classList.add('st-box');cfgWire();return bx;}
 function cfgOpen(back){
   cfgShow(cfgHtml(),back?'l':null);
+  lvLoad();
   fetch('/api/autopilot',{cache:'no-store',credentials:'same-origin'}).then(function(r){return r.ok?r.json():null;}).then(function(j){
     if(!j||JSON.stringify(j)===JSON.stringify(CFG.ap))return;CFG.ap=j;cfgRepaint();}).catch(function(){});
   fetch('/api/alerts/prefs',{cache:'no-store',credentials:'same-origin'}).then(function(r){return r.ok?r.json():null;}).then(function(j){
@@ -6155,6 +6194,14 @@ function cfgWire(){
       .then(function(r){return r.json().catch(function(){return {error:'The server didn’t answer properly.'};});})
       .then(function(j){ps.disabled=false;if(j&&j.ok){CFG.apr=aprOf(j);}else{ps.checked=!on;hap('err');CFG.prErr=(j&&j.error)||'Couldn’t change it.';}cfgRepaint();})
       .catch(function(){ps.disabled=false;ps.checked=!on;hap('err');CFG.prErr='No connection.';cfgRepaint();});});}
+  var lv=document.getElementById('lvSw');
+  if(lv&&!lv._w){lv._w=1;lv.addEventListener('change',function(){var on=lv.checked;lv.disabled=true;CFG.lvErr='';
+    if(!on&&window.RYFT&&RYFT.lact)RYFT.lact.end();
+    fetch('/api/live/prefs',{method:'POST',credentials:'same-origin',headers:{'Content-Type':'application/json'},body:JSON.stringify({on:on})})
+      .then(function(r){return r.json().catch(function(){return {error:'The server didn’t answer properly.'};});})
+      .then(function(j){lv.disabled=false;if(j&&j.ok){CFG.lv=j;hap('ok');if(!on&&CFG.lvp)CFG.lvp.running=0;}else{lv.checked=!on;hap('err');CFG.lvErr=(j&&j.error)||'Couldn’t change it.';}cfgRepaint();
+        if(on)setTimeout(lvLoad,8000);})
+      .catch(function(){lv.disabled=false;lv.checked=!on;hap('err');CFG.lvErr='No connection.';cfgRepaint();});});}
   var sw=document.getElementById('phSw');
   if(sw&&!sw._w){sw._w=1;sw.addEventListener('change',function(){UI.photos=sw.checked;try{localStorage.setItem('fh_photos',UI.photos?'on':'off');}catch(x){}uiPhotos();});}
 }
@@ -6249,6 +6296,15 @@ document.addEventListener('click',function(e){
     /* an ask the phone never answers gives up after 10 s instead of hanging */
     Promise.race([alertsAsk(),new Promise(function(r){setTimeout(function(){r(false);},10000);})]).then(function(ok){
       CFG.alBusy=0;CFG.alAsk=ok?'':(cfgAlerts()==='Blocked'?'':'Didn’t turn on. Try again');cfgRepaint();});
+    return;}
+  if(k==='lvios'){if(window.RYFT&&RYFT.lact)RYFT.lact.settings();return;}
+  if(k==='lvnow'){if(CFG.lvGo)return;CFG.lvGo=1;CFG.lvErr='';cfgRepaint();
+    fetch('/api/live/restart',{method:'POST',credentials:'same-origin',headers:{'Content-Type':'application/json'},body:'{}'})
+      .then(function(r){return r.json();}).then(function(j){if(j&&j.ok)CFG.lv=j;else CFG.lvErr='Couldn’t start it. Try again.';})
+      .catch(function(){CFG.lvErr='No connection.';})
+      .then(function(){var n=0;(function look(){   /* it arrives by Apple push within seconds: watch for it, up to a minute */
+        lvPhone().then(function(p){CFG.lvp=p;if((p&&p.running>0)||++n>=12){CFG.lvGo=0;if(!(p&&p.running>0)&&!CFG.lvErr)CFG.lvErr='It didn’t arrive yet. It will start on its own within a few minutes.';
+          if(p&&p.running>0)hap('ok');cfgRepaint();return;}setTimeout(look,5000);});})();});
     return;}
   if(k==='test'){var m=document.getElementById('stTest');if(m)m.textContent='Sending…';
     fetch('api/alerts/test',{method:'POST',headers:{'Content-Type':'application/json'},body:'{}'}).then(function(r){return r.json();}).then(function(j){

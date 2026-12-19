@@ -753,6 +753,15 @@ class Live:
         if st.get("day") != today:
             st.clear()
             st.update(day=today, phase="idle", seen=None)
+        if u.get("off"):
+            if st.get("phase") == "started":
+                acts = [(aid, a) for aid, a in (u.get("acts") or {}).items() if a.get("at", 0) >= st.get("started_at", 0) - 60]
+                if acts:
+                    self._push(user, acts, {"aps": {"timestamp": int(now), "event": "end",
+                                                    "content-state": st.get("cs") or {}, "dismissal-date": int(now)}}, 10)
+                st["phase"] = "ended"
+                return True
+            return False
         if user in self.again or (user or "") in self.again:
             self.again.discard(user or "")
             if st["phase"] in ("started", "ended"):
@@ -813,7 +822,7 @@ class Live:
         if alert:
             aps["alert"] = alert
         self._push(user, acts, {"aps": aps}, 10 if alert else 5)
-        st.update(last=digest, last_at=now)
+        st.update(last=digest, last_at=now, cs=cs)
         return True
 
     @staticmethod
@@ -826,6 +835,47 @@ class Live:
         if st.get("restarts", 0) >= 2 or launch < st.get("started_at", 0) + 30 or now - launch < RELAUNCH_S:
             return False
         return not any(a.get("at", 0) >= launch - RELAUNCH_S for _, a in acts)
+
+    def status(self, user, now=None):
+        """Settings > Live Activity: is it on, has this phone handed us a token, and tonight's state.
+        state: "off", "setup" (no token from an iPhone yet), "none" (nobody playing tonight), "soon" (starts at `at`),
+        "live" (running), "done" (tonight is over)."""
+        now = self.now() if now is None else now
+        now_ms = int(now * 1000)
+        u = _read(self.tokens_f, {}).get(user or "") or {}
+        st = _read(self.state_f, {}).get(user or "") or {}
+        on = not u.get("off")
+        out = {"on": on, "phone": bool(u.get("start")), "state": "none", "at": None}
+        if not on:
+            out["state"] = "off"
+            return out
+        if not u.get("start"):
+            out["state"] = "setup"
+            return out
+        D = self.load_data(u.get("team"))
+        first = window(D, now_ms) if D else None
+        today = st.get("day") == et_date(now_ms)
+        if today and st.get("phase") == "started":
+            out["state"] = "live"
+        elif today and st.get("phase") == "ended":
+            out["state"] = "done"
+        elif first is not None:
+            out.update(state="soon" if now_ms < first - LEAD_S * 1000 else "live", at=first - LEAD_S * 1000)
+        return out
+
+    def set_on(self, user, on):
+        """Settings > Live Activity switch. Off also ends tonight's activity on the next pass."""
+        with self.lock:
+            all_ = _read(self.tokens_f, {})
+            u = all_.setdefault(user or "", {"start": {}, "acts": {}})
+            if on:
+                u.pop("off", None)
+            else:
+                u["off"] = 1
+            _write(self.tokens_f, all_)
+        if on:
+            self.again.add(user or "")
+        return True
 
     def restart(self, user):
         """Settings > Live Activity > Start now: start it again on the next pass (tonight's goals aren't replayed)."""
@@ -859,7 +909,7 @@ class Live:
             else:
                 self.log(f"live activity start for {user or 'owner'}: {r.get('code')} {r.get('detail')}")
         if ok:
-            st.update(phase="started", started_at=now, last=digest, last_at=now)
+            st.update(phase="started", started_at=now, last=digest, last_at=now, cs=cs)
             self.log(f"live activity for {user or 'owner'}: started")
         return True
 

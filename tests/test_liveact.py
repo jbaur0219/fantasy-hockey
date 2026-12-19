@@ -341,3 +341,31 @@ def test_start_now_from_settings(tmp_path):
     clock[0] += 60
     live.tick()
     assert [s[1] for s in phone.sent] == ["start", "start"]
+
+
+def test_settings_switch_and_status(tmp_path):
+    clock = [ms(17) / 1000]
+    feed = {"games": [game("pre")], "box": nhl_box(goals=0, shots=0), "pbp": nhl_pbp(goals=0)}
+    live, phone = runner(tmp_path, clock, nhl(feed))
+    assert live.status("jack")["state"] == "setup"              # no iPhone has handed over a token yet
+    live.save_token("jack", None, "start", "ab" * 32, "production")
+    s = live.status("jack")
+    assert s["state"] == "soon" and s["at"] == ms(18, 50) and s["on"] and s["phone"]
+    clock[0] = ms(19, 30) / 1000
+    feed.update(games=[game("in", 1, "5:00")])
+    live.tick()
+    live.save_token("jack", None, "update", "cd" * 32, "production", "act-1")
+    assert live.status("jack")["state"] == "live"
+    live.set_on("jack", False)                    # off: it ends right away and stays off
+    clock[0] += 30
+    live.tick()
+    assert phone.sent[-1][1] == "end" and phone.sent[-1][3]["aps"]["dismissal-date"] == int(clock[0])
+    assert live.status("jack")["state"] == "off"
+    n = len(phone.sent)
+    clock[0] += 60
+    live.tick()
+    assert len(phone.sent) == n
+    live.set_on("jack", True)                     # back on: it starts again tonight
+    clock[0] += 30
+    live.tick()
+    assert phone.sent[-1][1] == "start"

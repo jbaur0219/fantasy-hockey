@@ -156,6 +156,12 @@
     srv: srv,
     dataGet: function () { return kvGet('data'); },
     signOut: function () { kvDel('data').catch(function () {}); return setTok(''); },
+    /* Live Activity (Settings): iPhone's permission and what's on the Lock Screen now; end it; Ryft's iPhone Settings page */
+    lact: {
+      status: function () { return RN ? RN.liveStatus() : Promise.reject(new Error('no plugin')); },
+      end: function () { return RN ? RN.liveEnd().catch(function () {}) : Promise.resolve(); },
+      settings: function () { return RN ? RN.openSettings().catch(function () {}) : Promise.resolve(); }
+    },
     setIcon: function (k) { return RN ? RN.setIcon({ name: k === 'ice' ? '' : k }).catch(function () {}) : Promise.resolve(); },
     espnSignIn: function () { return RN.espnSignIn(); },                  /* -> {s2, swid}; rejects if cancelled */
     authSession: function (url) { return RN.authSession({ url: url, scheme: 'ryft' }); },
