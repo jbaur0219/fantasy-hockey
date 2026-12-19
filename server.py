@@ -1673,7 +1673,8 @@ INJ = {"last": 0.0, "seen": {}}                 # injury watch: last ESPN read, 
 def injury_watch(get=None, now=None):
     """Waking hours, every injwatch.WATCH_S: read the league's rosters from ESPN and start a build the moment any
     rostered player's injury status differs from the live page (user, 2026-12-15, Robert Thomas OUT on ESPN while the
-    app still had him healthy). Covers your team and every friend's team in your league. Returns what it found."""
+    app still had him healthy), or any team's roster does: adds, drops, IR and lineup moves by every manager in the
+    league (injwatch.roster_changes; user, 2026-12-19, his brother's Kaprizov off IR still showing on IR). Covers your team and every friend's team in your league. Returns what it found."""
     import injwatch as IW
     now = time.time() if now is None else now
     hr = et_now().hour
@@ -1692,7 +1693,8 @@ def injury_watch(get=None, now=None):
         log(f"injury watch: ESPN read failed: {type(e).__name__}: {e}")
         return None
     rosters = IW.espn_statuses(js)
-    found, teams = [], []
+    slots = IW.espn_slots(js, A.slot_name)
+    found, teams, moved, mteams = [], [], [], []
     for team in [None] + friend_live_teams():
         live = live_dir(team)
         site = read_json(live / "data.json") if live else None
@@ -1702,7 +1704,24 @@ def injury_watch(get=None, now=None):
         if diff:
             found += diff
             teams.append(team)
+        mv = IW.roster_changes(slots, site.get("teams"))
+        if mv:
+            moved += [m for m in mv if m not in moved]
+            mteams.append(team)
     INJ["seen"] = {k: t for k, t in INJ["seen"].items() if now - t < IW.SAME_CHANGE_MIN * 60}
+    if moved:                                     # any manager's add, drop or lineup/IR move (user, 2026-12-19)
+        sig = "roster " + IW.signature(moved)
+        tries = INJ.setdefault("tries", {})
+        for k in [k for k, ts in tries.items() if not any(now - t < 6 * 3600 for t in ts)]:
+            tries.pop(k)
+        if sig not in INJ["seen"] and len(tries.get(sig, [])) < 2:   # a difference a build can't clear stops after 2
+            INJ["seen"][sig] = now
+            tries.setdefault(sig, []).append(now)
+            with LOCK:
+                ST["team_want"].update(t for t in mteams if t is not None)
+            what = "; ".join(f"{t}: {n} {w}" for t, n, w in moved[:4]) + (f" (+{len(moved) - 4} more)" if len(moved) > 4 else "")
+            log(f"roster watch: {what} -> "
+                f"{request_build('roster moves ' + datetime.now().strftime('%Y-%m-%d %H:%M'), settle=False)}")
     if not found:
         return []
     sig = IW.signature(found)
