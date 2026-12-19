@@ -1905,7 +1905,7 @@ body.nophoto .rkv-r+.rkv-r:before{left:44px}
 .st-term .row-s{white-space:normal;font-size:15px;line-height:1.35;color:var(--label2);margin-top:2px}
 .st-term .row-t b{font-weight:600}
 #modal .box.st-box{background:var(--bg)}
-#modal .st-box .grab,#modal .st-box .mhead{background:var(--bg)}
+#modal .box.st-box>.grab,#modal .box.st-box>.mhead{background:var(--bg)}
 /* Settings, current iOS Settings look (user, 2026-12-10: "revamp the whole settings menu"): large title, big account
    card, a colored symbol tile on every row, 26px cards, Sign Out alone at the bottom. */
 #modal .st-box .mhead .pc-id b{font-size:34px;font-weight:700;letter-spacing:-.4px}
@@ -2272,6 +2272,9 @@ label.hap input{position:absolute;width:1px;height:1px;margin:0;opacity:0;pointe
 #modal .shl.pushing #pcOv,#modal .shl.pushing #pcGl{animation:none}
 /* Settings pages push the same way; they keep the Settings background */
 #modal .box.st-box>.shl{background-color:var(--bg)}
+/* ...and its grab strip carries the layer's own glow over the same color, so the header's color runs to the sheet's top
+   edge (user, 2026-12-18: a black band under the handle of Settings > Refer a friend, over the glow below it). */
+#modal .box.st-box>.shl>.grab{background-color:var(--bg)}
 
 /* =====================================================================================================
    Broadcast identity (2026-12-15, Jack: "I absolutely love the apple theme... build off it", "a cool sports tech company look";
