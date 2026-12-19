@@ -6681,15 +6681,19 @@ function uiEdge(){
   rows.forEach(function(r){
     var by={};r.opps.forEach(function(o){by[o.d]=o;});
     var n=mineBy[r.tm]||0,s=0,c=0;r.opps.forEach(function(o){var g=gaOf(o.o);if(g!=null){s+=g;c++;}});
-    var op=!scout&&r.fa.length&&UI.hmOpen===r.tm;
-    h+='<tr'+(!scout&&r.fa.length?' class="hm-tap'+(op?' on':'')+'" data-hmt="'+esc(r.tm)+'"':'')+'><td><b class="eg-tm'+(n?' own':'')+'">'+esc(r.tm)+'</b></td>';
+    var op=!scout&&UI.hmOpen===r.tm;
+    h+='<tr'+(!scout?' class="hm-tap'+(op?' on':'')+'" data-hmt="'+esc(r.tm)+'"':'')+'><td><b class="eg-tm'+(n?' own':'')+'">'+esc(r.tm)+'</b></td>';
     days.forEach(function(d){h+=tile(by[d]);});
     h+='<td class="hm-gp">'+r.g+'</td>';
     if(ga){var a=c?s/c:null;h+='<td class="hm-sos'+(a==null?'':a>=3.45?' ez':a<=2.8?' hd':'')+'">'+(a==null?'':a.toFixed(2))+'</td>';}
     h+='</tr>';
     /* Ryft's adds for a team show only when you tap it (user, 2026-12-18: a line under every team "looks cluttered") */
-    if(op)h+='<tr class="hm-add"><td></td><td colspan="'+(days.length+1)+'"><span class="rr-ic">'+RR_IC+'</span>Add '
-      +r.fa.map(function(p){return '<a class="pl" data-id="'+p.id+'" data-noav="1">'+esc(shortName(p.n).replace(/^[A-Z]\. /,''))+'</a>'+(p.w?'<i class="eg-w">W</i>':'');}).join(' or ')+'</td></tr>';
+    /* every row answers a tap (user, 2026-12-18: VGK did nothing). No add worth a move says so, and why, in Ryft's voice */
+    var lnk=function(p){return '<a class="pl" data-id="'+p.id+'" data-noav="1">'+esc(shortName(p.n).replace(/^[A-Z]\. /,''))+'</a>';};
+    if(op)h+='<tr class="hm-add'+(r.fa.length?'':' hm-none')+'"><td></td><td colspan="'+(days.length+1)+'">'
+      +(r.fa.length?'<span class="rr-ic">'+RR_IC+'</span>Add '+r.fa.map(function(p){return lnk(p)+(p.w?'<i class="eg-w">W</i>':'');}).join(' or ')
+        :'<div class="hm-nt"><span class="rr-ic">'+RR_IC+'</span><span>Nothing here worth a move'+((r.fx||[]).length?': '+r.fx.map(function(p){return lnk(p)+' is '+esc(p.why);}).join(', ')+'.'
+          :'. Every skater with a real role is taken.')+'</span></div>')+'</td></tr>';
   });
   h+='</tbody></table></div></div>';
   if(scout)h+='<div class="hm-foot">Tint = goals the opponent allows a game. Opp GA = the average across the week. Your players&rsquo; teams are in blue.</div>';
