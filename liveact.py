@@ -47,6 +47,7 @@ END_AFTER_S = 30 * 60       # the final state stays on the Lock Screen this long
 STALE_S = 15 * 60           # no update for this long: iOS dims it as out of date
 FETCH_S = 45                # read ESPN at most this often
 MAX_PL = 4
+NO_TEAM = object()           # team_for's answer for an account with no team (never the owner's by mistake)
 RELAUNCH_S = 90             # an app launch with no running activity's token this long after it: the activity is gone
 
 
@@ -658,14 +659,28 @@ TOKEN_RE = re.compile(r"^[0-9a-f]{32,400}$")
 
 class Live:
     """One per server. load_data(team) -> the team's published data (dict) or None; send(token, env, body, priority)
-    -> apns.send_live's answer; get(url) -> parsed JSON."""
+    -> apns.send_live's answer; get(url) -> parsed JSON. team_for(user, saved) -> the team that account looks at now
+    (NO_TEAM when it has none yet), so the Lock Screen follows Settings > Your teams instead of the team the phone's
+    token happened to arrive with; without it, the team saved with the token."""
 
-    def __init__(self, data_dir, load_data, send, get, log=print, now=time.time):
+    def __init__(self, data_dir, load_data, send, get, log=print, now=time.time, team_for=None):
         self.dir, self.load_data, self.send, self.get, self.log, self.now = data_dir, load_data, send, get, log, now
+        self.team_for = team_for
         self.tokens_f, self.state_f = data_dir / "live_tokens.json", data_dir / "live_state.json"
         self.lock = threading.Lock()
         self.cache = {"day": None, "at": 0, "events": [], "sum": {}, "sum_at": {}}
         self.again = set()                 # accounts that asked to start it again (Settings > Start now)
+
+    def _team(self, user, u):
+        """(found, team): the team this account's Live Activity shows. found is False for an account with no team yet
+        (an open sign-up still on Add your team) or one that is gone: it never falls back to the owner's team."""
+        if not self.team_for:
+            return True, u.get("team")
+        try:
+            t = self.team_for(user, u.get("team"))
+        except Exception:
+            return False, None
+        return (t is not NO_TEAM), (None if t is NO_TEAM else t)
 
     # ---- tokens from the phones (POST /api/live/token)
     def save_token(self, user, team, kind, token, env, act_id=None):
@@ -746,7 +761,8 @@ class Live:
             _write(self.state_f, state)
 
     def _user(self, user, u, st, now, now_ms):
-        D = self.load_data(u.get("team"))
+        found, team = self._team(user, u)
+        D = self.load_data(team) if found else None
         if not D:
             return False
         today = et_date(now_ms)
@@ -852,7 +868,11 @@ class Live:
         if not u.get("start"):
             out["state"] = "setup"
             return out
-        D = self.load_data(u.get("team"))
+        found, team = self._team(user, u)
+        D = self.load_data(team) if found else None
+        if D and ((D.get("matchup") or {}).get("cats") or (D.get("sb") or {}).get("cat")):
+            out["state"] = "cats"                 # categories leagues: the live matchup is points only for now
+            return out
         first = window(D, now_ms) if D else None
         today = st.get("day") == et_date(now_ms)
         if today and st.get("phase") == "started":

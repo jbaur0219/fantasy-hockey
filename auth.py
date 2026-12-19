@@ -43,6 +43,7 @@ SESSION_DAYS = 180
 RENEW_DAYS = 7                     # renew a session's expiry at most once a week (fewer writes)
 HANDOFF_SECS = 120                  # iPhone app -> a server page (Yahoo sign-in): one-time code lifetime
 INVITE_DAYS = 7
+RESET_HOURS = 48                    # a password reset link works this long, once
 MAX_FAILS = 8                      # wrong passwords allowed per address and per account...
 FAIL_WINDOW = 15 * 60              # ...in this many seconds
 SCRYPT = {"n": 2 ** 14, "r": 8, "p": 1}
@@ -359,9 +360,17 @@ class Auth:
                 if s["user"] in us:
                     us[s["user"]]["seen"] = int(t)
                     self._write("users.json", us)
+        return self.view(s["user"], u)
+
+    def view(self, name, u=None):
+        """An account as the server sees it (the same shape as session()), or None. For work done without a request,
+        like the Live Activity pass, which follows the team the account looks at now."""
+        u = u or self.users().get(name)
+        if not u:
+            return None
         op = is_operator(u)
         act = active_ref(u, self.home)
-        return {"name": s["user"], "first": u.get("first") or "", "operator": op, "role": "owner" if op else "member",
+        return {"name": name, "first": u.get("first") or "", "operator": op, "role": "owner" if op else "member",
                 "teams": teams_of(u, self.home), "team": team_of(u, self.home.get("league")),
                 "active": act, "active_key": act and ref_key(act), "open": is_open_signup(u), "no_team": no_team(u)}
 
@@ -455,6 +464,7 @@ class Auth:
         """Every account but the owner's: name, team (or None), when it was made and when it was last used."""
         return sorted(({"name": n, "team": team_of(u, self.home.get("league")), "created": int(u.get("created") or 0),
                         "seen": int(u.get("seen") or 0), "open": is_open_signup(u), "first": u.get("first") or "",
+                        "reset_ask": int(u.get("reset_ask") or 0),
                         "teams": [str(t.get("name") or f"Team {t['team']}") for t in teams_of(u)] if is_open_signup(u) else []}
                        for n, u in self.users().items() if not is_operator(u)),
                       key=lambda m: m["name"])
@@ -480,6 +490,72 @@ class Auth:
         ss = self._read("sessions.json", {})
         ss = {k: v for k, v in ss.items() if v.get("user") != name}
         self._write("sessions.json", ss)
+
+    # ------------------------------------------------------------ forgot password (2026-12-19)
+    # There is no email service yet, so a reset goes through the app's operator: "Forgot password?" on the sign-in page
+    # records the ask (and pings the operator's phone); the operator taps Reset password on that friend in
+    # Settings > Friends and texts the one-time link it makes; the link opens the sign-in page, which sets a new password.
+    def reset_ask(self, name, ip="?"):
+        """Record a "Forgot password?" ask. Says nothing about whether the account exists. Returns the account name when
+        it does (so the server can ping the operator), else None. Rate-limited per address like sign-ins."""
+        key = "reset:" + str(ip)
+        if self._limited(key, most=OPEN_PER_IP):
+            return None
+        self._fail(key)
+        name = norm_name(name)
+        with self.lock:
+            us = self.users()
+            if name not in us or is_operator(us[name]):
+                return None
+            us[name]["reset_ask"] = int(self.now())
+            self._write("users.json", us)
+        return name
+
+    def reset_code(self, name):
+        """The operator makes a one-time reset code for an account (Settings > Friends > Reset password)."""
+        name = norm_name(name)
+        if name not in self.users() or is_operator(self.users()[name]):
+            return None
+        code = "-".join(secrets.token_hex(3) for _ in range(3))
+        with self.lock:
+            rs = {k: v for k, v in self._read("resets.json", {}).items() if v.get("exp", 0) > self.now()}
+            rs = {k: v for k, v in rs.items() if v.get("user") != name}       # one live link per account
+            rs[_tok_hash(code)] = {"user": name, "exp": int(self.now() + RESET_HOURS * 3600)}
+            self._write("resets.json", rs)
+        return code
+
+    def reset_valid(self, code):
+        """The first name of the account a reset code is for, or None."""
+        row = self._read("resets.json", {}).get(_tok_hash(str(code or "").strip().lower()))
+        if not row or row.get("exp", 0) <= self.now():
+            return None
+        u = self.users().get(row["user"])
+        return (u.get("first") or "") if u else None
+
+    def reset_use(self, code, pw, ip="?"):
+        """(token, None) or (None, message): set the new password, sign out every old session, sign in here."""
+        if self._limited("ip:" + str(ip)):
+            return None, "Too many tries. Wait a few minutes."
+        if not (MIN_PW <= len(pw or "") <= MAX_PW):
+            return None, f"Passwords need at least {MIN_PW} characters."
+        h = _tok_hash(str(code or "").strip().lower())
+        with self.lock:
+            rs = self._read("resets.json", {})
+            row = rs.pop(h, None)
+            ok = bool(row) and row.get("exp", 0) > self.now()
+            us = self.users()
+            if ok and row["user"] in us:
+                us[row["user"]]["pw"] = hash_password(pw)
+                us[row["user"]].pop("reset_ask", None)
+                self._write("users.json", us)
+                self._write("resets.json", rs)
+                self._drop_sessions(row["user"])
+            else:
+                ok = False
+        if not ok:
+            self._fail("ip:" + str(ip))
+            return None, "That reset link has expired. Ask for a new one."
+        return self._new_session(row["user"]), None
 
     # ------------------------------------------------------------ invites
     def invite(self, by, team=None):
@@ -591,6 +667,13 @@ transition:transform .22s cubic-bezier(.2,.8,.2,1),color .22s}
 .fld .eye{flex:none;width:52px;height:100%;border:0;background:none;color:var(--mut);display:flex;align-items:center;justify-content:center;cursor:pointer;padding:0}
 .fld .eye svg{width:22px;height:22px}.fld .eye:active{opacity:.4}.fld .eye .x{display:none}.fld .eye.on .x{display:block}
 #su,#fnf{display:none}body.code #su,body.su #fnf{display:flex}
+.fgt{display:block;margin:10px 4px 0 auto;padding:6px 2px;border:0;background:none;color:var(--acc);font:inherit;font-size:15px;font-weight:600;cursor:pointer}
+.fgt:active{opacity:.4}body.su .fgt,body.fg .fgt,body.rs .fgt{display:none}
+body.fg #pwf,body.rs #emf,body.rs #fnf,body.ok #f,body.ok #go{display:none}
+.okc{display:none;align-items:center;gap:14px;padding:16px 18px;border-radius:22px;background:var(--ff);font-size:16px;line-height:1.35;animation:siIn .5s cubic-bezier(.2,.8,.2,1) both}
+.okc i{flex:none;width:30px;height:30px;border-radius:15px;background:linear-gradient(120deg,#2f5bff,#1a8cff 52%,#17b2ee);position:relative}
+.okc i:after{content:"";position:absolute;left:11px;top:6.5px;width:6px;height:12px;border:solid #fff;border-width:0 2.4px 2.4px 0;transform:rotate(45deg)}
+body.ok .okc{display:flex}
 body.wt .hero,body.wt .flds,body.wt .dock{visibility:hidden}
 #hs{display:none}body.hs #hs{display:block}body.hs #f,body.hs .dock.mn,body.hs .hero.mn{display:none}
 .hsp{list-style:none;margin:0 0 14px;padding:4px 0;background:var(--ff);border-radius:22px;counter-reset:h;animation:siIn .7s .06s cubic-bezier(.2,.8,.2,1) both}
@@ -618,13 +701,14 @@ __NAVCSS__</style></head><body class="wt">__NAV__<main class="ob"><div class="ob
 <input id="ic" name="code" placeholder=" " autocomplete="one-time-code" autocapitalize="none" spellcheck="false"><label for="ic">Invite code</label></div>
 <div class="fld" id="fnf"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="8.5" r="3.8"/><path d="M4.5 20c.8-3.6 3.8-5.8 7.5-5.8s6.7 2.2 7.5 5.8"/></svg>
 <input id="ifn" name="first" placeholder=" " autocomplete="given-name" autocapitalize="words" spellcheck="false" maxlength="30"><label for="ifn">First name</label></div>
-<div class="fld"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3.5" y="5.5" width="17" height="13" rx="2.5"/><path d="M4.5 7l7.5 6 7.5-6"/></svg>
+<div class="fld" id="emf"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3.5" y="5.5" width="17" height="13" rx="2.5"/><path d="M4.5 7l7.5 6 7.5-6"/></svg>
 <input id="in" name="name" type="email" inputmode="email" placeholder=" " autocomplete="username" autocapitalize="none" autocorrect="off" spellcheck="false" required><label for="in">Email</label></div>
-<div class="fld"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="5" y="10.5" width="14" height="10" rx="2.5"/><path d="M8 10.5V8a4 4 0 0 1 8 0v2.5"/><path d="M12 14.5v2"/></svg>
+<div class="fld" id="pwf"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="5" y="10.5" width="14" height="10" rx="2.5"/><path d="M8 10.5V8a4 4 0 0 1 8 0v2.5"/><path d="M12 14.5v2"/></svg>
 <input id="ip" name="pw" type="password" placeholder=" " autocomplete="current-password" required><label for="ip">Password</label>
 <button class="eye" id="ey" type="button" aria-label="Show password"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M2.5 12S6 5.5 12 5.5 21.5 12 21.5 12 18 18.5 12 18.5 2.5 12 2.5 12z"/><circle cx="12" cy="12" r="3"/><path class="x" d="M4 20L20 4"/></svg></button></div>
-</div><div class="msg" id="m" role="alert"></div>
+</div><button class="fgt" id="fg" type="button">Forgot password?</button><div class="msg" id="m" role="alert"></div>
 </form>
+<div class="okc" id="okc"><i></i><span id="okt"></span></div>
 <div id="hs"><div class="hero"><div class="gl" style="background:none;box-shadow:0 18px 44px -14px rgba(26,120,255,.65),0 6px 16px -8px rgba(0,0,0,.5)"><img src="/apple-touch-icon-v5.png" alt=""></div><p class="ey">RYFT</p><h1>Put Ryft on your Home Screen</h1><p>It opens like an app from there, and that’s where your alerts come. Then make your account in it.</p></div><ol class="hsp"><li><span><b>Share</b><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3v12M8 7l4-4 4 4"/><path d="M8 10H6.5A1.5 1.5 0 0 0 5 11.5v8A1.5 1.5 0 0 0 6.5 21h11a1.5 1.5 0 0 0 1.5-1.5v-8a1.5 1.5 0 0 0-1.5-1.5H16"/></svg> in Safari’s toolbar or ••• menu</span></li><li><b>Add to Home Screen</b></li><li><b>Add</b></li><li><span>Open <b>Ryft</b> from your Home Screen</span></li></ol><div class="hsc" id="hsc" hidden>Your invite code<b id="hsv"></b>You’ll type it in the app.</div></div></div>
 <div class="dock mn"><button class="btn" id="go" type="submit" form="f"><span id="gt">Sign In</span><svg class="ar" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 12h14M13 6l6 6-6 6"/></svg></button>
 <button class="lk" id="sw" type="button">Have an invite code?</button></div>
@@ -633,6 +717,7 @@ __NAVCSS__</style></head><body class="wt">__NAV__<main class="ob"><div class="ob
 (function(){var f=document.getElementById('f'),m=document.getElementById('m'),go=document.getElementById('go'),gt=document.getElementById('gt'),sw=document.getElementById('sw'),
 fl=document.getElementById('fl'),ey=document.getElementById('ey'),B=document.body,
 t=document.getElementById('t'),s=document.getElementById('s'),Q=new URLSearchParams(location.search),inv=Q.get('code'),md='in',open=false;
+var rsc=Q.get('reset'),fg=document.getElementById('fg');
 /* "Welcome back" only for someone who has signed in on this device before (user, 2026-12-18: "if its their first time
    opening the app it shouldnt say welcome back. how can we address this to all users?"). Set on every sign-in. */
 function seen(){try{return localStorage.getItem('ryft_acct')==='1';}catch(e){return false;}}
@@ -644,15 +729,26 @@ fl.addEventListener('animationend',function(e){if(e.animationName==='siShake')fl
 ey.onclick=function(){var on=f.pw.type==='password';f.pw.type=on?'text':'password';ey.classList.toggle('on',on);
 ey.setAttribute('aria-label',on?'Hide password':'Show password');};
 /* in: sign in. new: open sign-up. join: an invite link (code filled in). code: type an invite code. */
-function mode(x,focus){md=x;var su=x!=='in';B.classList.toggle('su',su);B.classList.toggle('code',x==='code');m.textContent='';
+/* forgot: ask for a reset link (no email service yet: the operator texts it, 2026-12-19). reset: the link's page */
+function mode(x,focus){if(x==='forgot'||x==='reset')return pwMode(x,focus);B.classList.remove('fg','rs','ok');go.disabled=false;
+md=x;var su=x!=='in';B.classList.toggle('su',su);B.classList.toggle('code',x==='code');m.textContent='';
 t.textContent=x==='in'?(seen()?'Welcome back':'Sign in to Ryft'):(x==='new'?'Welcome to Ryft':(x==='join'?'You’re invited':'Join Ryft'));
 s.textContent=x==='in'?'Sign in to your account.':(x==='code'?'Enter your invite code, then make your account.'
   :'Your fantasy hockey assistant. Make your account, then connect your league.');
 gt.textContent=su?'Create Account':'Sign In';
 var il=document.querySelector('label[for=in]');if(il)il.textContent=su?'Email':'Email or username';
 sw.textContent=su?'I already have an account':(open?'New here? Create an account':'Have an invite code?');
-f.pw.autocomplete=su?'new-password':'current-password';
+f.pw.autocomplete=su?'new-password':'current-password';var pl=document.querySelector('label[for=ip]');if(pl)pl.textContent='Password';
 if(focus)(x==='code'?f.code:(su?f.first:f.name)).focus();}
+function pwMode(x,focus){md=x;B.classList.remove('su','code','ok');B.classList.toggle('fg',x==='forgot');B.classList.toggle('rs',x==='reset');m.textContent='';
+t.textContent=x==='forgot'?'Forgot password?':'Set a new password';
+s.textContent=x==='forgot'?'Enter the email you signed up with. We’ll send you a link to set a new one.'
+  :'Pick a new password for your account. It signs you in right after.';
+gt.textContent=x==='forgot'?'Send Me a Link':'Save Password';
+f.pw.autocomplete='new-password';var pl=document.querySelector('label[for=ip]');if(pl)pl.textContent=x==='reset'?'New password':'Password';
+var il=document.querySelector('label[for=in]');if(il)il.textContent='Email';
+sw.textContent='Back to sign in';if(focus)(x==='reset'?f.pw:f.name).focus();}
+fg.onclick=function(){mode('forgot',true);};
 sw.onclick=function(){mode(md!=='in'?'in':(open?'new':'code'),true);};
 /* iPhone Safari, first time: put Ryft on the Home Screen BEFORE making the account, so the account, ESPN, the welcome and
    alerts all happen in the app (a Home Screen app keeps its own sign-in, apart from Safari's). */
@@ -662,6 +758,7 @@ function hsStep(){if(!ios||app||NAT)return false;try{if(sessionStorage.getItem('
 document.getElementById('hsx').onclick=function(){try{sessionStorage.setItem('ryft_web','1');}catch(e){}
   B.classList.remove('hs');document.getElementById('hsd').style.display='none';document.getElementById('hsa').style.display='none';mode(md,true);};
 function start(){
+  if(rsc){mode('reset');B.classList.remove('wt');return;}
   if(inv){f.code.value=inv;mode('join');}
   else if(open&&(Q.get('new')==='1'||location.pathname==='/join'||!seen()))mode('new');
   else mode('in');
@@ -672,6 +769,17 @@ setTimeout(once,900);   /* a slow answer never holds the page: it shows sign-in,
 fetch('/api/me',{credentials:'same-origin',cache:'no-store'}).then(function(r){return r.json();}).then(function(j){
   open=!!(j&&j.signup);if(done){if(md==='in'&&!f.name.value)start();else mode(md);}once();}).catch(once);
 f.onsubmit=function(e){e.preventDefault();m.textContent='';var su=md!=='in',em=f.name.value.trim(),fn=f.first.value.trim();
+  if(md==='forgot'){if(!/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(em)){bad('Enter your email.');f.name.focus();return;}go.disabled=true;
+    fetch('/api/reset/ask',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({email:em}),credentials:'same-origin'})
+    .then(function(r){if(!r.ok)throw 0;document.getElementById('okt').textContent='Got it. If '+em+' has an account, you’ll get a text with a link to set a new password, usually within a few hours.';
+      B.classList.add('ok');t.textContent='Check your texts';s.textContent='';})
+    .catch(function(){bad('No connection. Try again.');});return;}
+  if(md==='reset'){if(f.pw.value.length<8){bad('Use at least 8 characters.');f.pw.focus();return;}go.disabled=true;
+    fetch('/api/reset',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({code:rsc,password:f.pw.value}),credentials:'same-origin'})
+    .then(function(r){return r.json().then(function(j){return [r,j];});}).then(function(x){if(x[0].ok){try{localStorage.setItem('ryft_acct','1');}catch(e){}
+      if(ios&&!app&&!NAT){document.getElementById('okt').textContent='Your new password is saved. Open Ryft and sign in with it.';B.classList.add('ok');t.textContent='You’re all set';s.textContent='';return;}
+      location.replace('/');}
+      else bad(x[1].error||'That didn’t work.');}).catch(function(){bad('No connection. Try again.');});return;}
   if(su&&!fn){bad('Add your first name.');f.first.focus();return;}
   if(su&&!/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(em)){bad('Enter your email.');f.name.focus();return;}
   if(md==='code'&&!f.code.value.trim()){bad('Enter your invite code.');f.code.focus();return;}

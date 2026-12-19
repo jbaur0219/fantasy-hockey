@@ -18,6 +18,7 @@ final class RyftLiveTokens {
     private var started = false
     private var watching = Set<String>()
     private var sent = [String: String]()          // kind/id -> last token sent
+    private var last = [String: (kind: String, token: String, id: String?)]()   // kind/id -> newest token iOS gave us
 
     func start() {
         guard !started else { return }
@@ -50,8 +51,19 @@ final class RyftLiveTokens {
 
     // MARK: - to the server
 
+    /// Right after sign-in or sign-up (RyftNativePlugin.tokenSet): send the tokens again with the new account. iOS
+    /// hands over the push-to-start token once per launch, and before sign-in the server can't take it, so without
+    /// this a brand-new account's first night never got its Live Activity (2026-12-19, first outside tester).
+    func resend() {
+        DispatchQueue.main.async {
+            self.sent.removeAll()
+            for (_, t) in self.last { self.post(kind: t.kind, token: t.token, id: t.id) }
+        }
+    }
+
     private func post(kind: String, token: String, id: String?) {
         let key = kind + "/" + (id ?? "")
+        last[key] = (kind, token, id)
         guard sent[key] != token, let api = Self.api, let url = URL(string: api + "/api/live/token") else { return }
         sent[key] = token
         #if DEBUG
