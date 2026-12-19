@@ -3201,10 +3201,6 @@ body.nophoto .rks .rkv-r+.rkv-r:before{left:36px}
 .ak{padding-bottom:18px;min-height:calc(100% - 150px)}
 .ak-op{margin:2px 2px 0;font-size:16px;line-height:22px;color:var(--label2)}
 .ak-op b{color:var(--label);font-weight:650}
-.ak-st{margin-top:16px}.ak-st .grp{border-radius:26px}
-.ak-st .row .ric{background:color-mix(in srgb,var(--tint) 11%,transparent);color:var(--tint)}
-.ak-st .row-t{font-weight:500}
-.ak-st .ric svg .k{stroke:currentColor}
 .ak-turn{padding-top:18px}
 .ak-u{display:flex;justify-content:flex-end}
 .ak-u span{max-width:82%;background:var(--grad);color:#fff;font-size:16px;line-height:21px;font-weight:550;padding:10px 15px;border-radius:21px 21px 6px 21px;box-shadow:0 10px 22px -14px var(--glow)}
@@ -3278,4 +3274,76 @@ body.nophoto .rks .rkv-r+.rkv-r:before{left:36px}
   .ak-a:before{background:radial-gradient(70% 100% at 0% 0%,color-mix(in srgb,var(--tint) 20%,transparent),transparent 70%)}
   .ak-c{box-shadow:0 0 0 .5px rgba(255,255,255,.1)}
   .ak-fu .ak-c{box-shadow:0 0 0 1px color-mix(in srgb,var(--tint) 30%,transparent)}
+}
+
+/* Ask Ryft opening screen (user, 2026-12-19: the gray square icon list "feels off. Everything needs to be premiummm"):
+   a player search, one featured question with Ryft's live read, the rest as tiles. Glyphs sit in Ice halo orbs. */
+.ak-st{margin-top:16px}
+.ak-sf{background:none;box-shadow:none;padding:0;border-radius:0}
+.ak-sfr{display:flex;align-items:center;gap:0}
+.ak-sf .ak-pin{flex:1;min-width:0;height:46px;border-radius:16px;padding:0 14px;gap:9px;background:var(--card);box-shadow:0 0 0 .5px var(--sep),0 8px 22px -18px rgba(20,70,160,.45);cursor:text;transition:box-shadow .25s}
+.ak-sf .ak-pin svg{width:18px;height:18px}
+.ak-sf .ak-pin input{font-size:17px}
+.ak-sf .ak-pin input::placeholder{color:var(--label2)}
+.ak-sf .ak-pin input::-webkit-search-cancel-button{-webkit-appearance:none}
+.ak-st.srch .ak-sf .ak-pin{box-shadow:0 0 0 1.5px color-mix(in srgb,var(--tint) 70%,transparent),0 0 0 5px color-mix(in srgb,var(--tint) 14%,transparent)}
+.ak-cx{flex:none;border:0;background:none;color:var(--tint);font:400 17px -apple-system,system-ui,sans-serif;cursor:pointer;
+  max-width:0;opacity:0;overflow:hidden;padding:0;white-space:nowrap;transition:max-width .35s var(--soft-spring),opacity .25s,padding .35s var(--soft-spring)}
+.ak-st.srch .ak-cx{max-width:90px;opacity:1;padding:0 2px 0 12px}
+.ak-sfo{display:none;margin-top:4px}
+.ak-st.srch .ak-sfo{display:block}
+.ak-st.srch .ak-qs{display:none}
+.ak-sf .ak-cp{background:var(--card);box-shadow:0 0 0 .5px var(--sep)}
+.ak-sf .ak-pks.q{display:block;background:var(--card);border-radius:20px;box-shadow:0 0 0 .5px var(--sep);overflow:hidden}
+.ak-sf .ak-pks.q .ak-cp{display:flex;width:100%;border-radius:0;box-shadow:none;background:none;padding:11px 16px;font-size:16.5px;font-weight:600;text-align:left}
+.ak-sf .ak-pks.q .ak-cp+.ak-cp{border-top:.5px solid var(--sep)}
+.ak-sf .ak-pks.q .ak-cp small{font-size:13px;margin-top:2px}
+.ak-sf .ak-pks.q .ak-none{display:block;padding:14px 16px}
+.ak-qs{margin-top:14px}
+/* the featured question: Ryft's live read in a lit card */
+.ak-hero{position:relative;overflow:hidden;display:flex;align-items:center;gap:14px;width:100%;border:0;text-align:left;cursor:pointer;
+  padding:16px 14px 16px 16px;border-radius:24px;background:var(--card);color:var(--label);
+  box-shadow:0 0 0 .5px var(--sep),0 16px 34px -24px rgba(26,120,255,.55);transition:transform .2s var(--soft-spring)}
+.ak-hero:before{content:'';position:absolute;inset:0;pointer-events:none;background:radial-gradient(80% 140% at 0% 0%,color-mix(in srgb,var(--tint) 14%,transparent),transparent 70%)}
+.ak-hero>*{position:relative}
+.ak-ho,.ak-to{position:relative;flex:none;display:flex;align-items:center;justify-content:center;border-radius:50%}
+.ak-ho{width:46px;height:46px;color:#fff;
+  background:radial-gradient(circle at 30% 22%,rgba(255,255,255,.45),rgba(255,255,255,0) 52%),linear-gradient(135deg,#2f5bff 0%,#1a8cff 55%,#4fd3ff 100%);
+  box-shadow:0 8px 18px -8px rgba(26,120,255,.7),inset 0 1px 0 rgba(255,255,255,.35)}
+.ak-ho svg{width:25px;height:25px}.ak-ho svg .s{stroke:#fff;stroke-width:2.2}.ak-ho svg .f{fill:#fff}
+.ak-ho:after,.ak-to:after{content:"";position:absolute;inset:-3px;border-radius:50%;border:1.6px solid transparent;
+  border-bottom-color:rgba(143,227,255,.85);border-right-color:rgba(143,227,255,.3);transform:rotate(-28deg);pointer-events:none}
+.ak-hm{flex:1;min-width:0;display:flex;flex-direction:column;gap:4px}
+.ak-hm b{font-size:19px;line-height:23px;font-weight:700;letter-spacing:-.02em}
+.ak-hm .ak-h{font-size:15px;line-height:20px}
+.ak-ha{flex:none;width:30px;height:30px;border-radius:50%;display:flex;align-items:center;justify-content:center;color:var(--tint);background:color-mix(in srgb,var(--tint) 12%,transparent)}
+.ak-ha svg{width:15px;height:15px}.ak-ha svg .s{stroke-width:3.2}
+/* the rest: two-up tiles */
+.ak-g{display:grid;grid-template-columns:1fr 1fr;gap:10px;margin-top:10px}
+.ak-g.odd .ak-tile:last-child{grid-column:1/-1}
+.ak-tile{display:flex;flex-direction:column;align-items:flex-start;gap:0;min-width:0;border:0;text-align:left;cursor:pointer;
+  padding:14px 14px 13px;border-radius:22px;background:var(--card);color:var(--label);box-shadow:0 0 0 .5px var(--sep),0 10px 26px -22px rgba(20,70,160,.45);transition:transform .2s var(--soft-spring)}
+.ak-to{width:34px;height:34px;color:var(--tint);margin:0 0 12px 1px;
+  background:radial-gradient(circle at 30% 22%,rgba(255,255,255,.55),rgba(255,255,255,0) 55%),linear-gradient(135deg,color-mix(in srgb,#2f5bff 16%,transparent),color-mix(in srgb,#4fd3ff 22%,transparent));
+  box-shadow:inset 0 0 0 .5px color-mix(in srgb,var(--tint) 22%,transparent)}
+.ak-to:after{inset:-2.5px;border-width:1.3px;border-bottom-color:rgba(79,170,255,.75);border-right-color:rgba(79,170,255,.25)}
+.ak-to svg{width:19px;height:19px}.ak-to svg .s{stroke-width:2.3}
+.ak-tile b{font-size:15.5px;line-height:20px;font-weight:650;letter-spacing:-.015em}
+.ak-tile .ak-h{margin-top:5px}
+.ak-hero:active,.ak-tile:active{transform:scale(.97)}
+/* the live line: a status dot and Ryft's verdict */
+.ak-h{display:flex;align-items:baseline;gap:6px;min-width:0;font-size:13px;line-height:17px;font-weight:500;color:var(--label2)}
+.ak-h i{flex:none;width:6px;height:6px;border-radius:50%;background:var(--gray);transform:translateY(-1px)}
+.ak-h-good i{background:var(--green);box-shadow:0 0 6px color-mix(in srgb,var(--green) 70%,transparent)}
+.ak-h-bad i{background:var(--orange)}
+.ak-h-fact i{background:var(--tint)}
+.ak-hero .ak-h-good{color:var(--label)}
+@media (prefers-color-scheme:dark){
+  .ak-hero{box-shadow:0 1px 0 rgba(255,255,255,.06) inset,0 0 0 .5px rgba(140,190,255,.18),0 18px 38px -24px rgba(30,120,255,.6)}
+  .ak-hero:before{background:radial-gradient(80% 140% at 0% 0%,color-mix(in srgb,var(--tint) 24%,transparent),transparent 70%)}
+  .ak-tile,.ak-sf .ak-pin,.ak-sf .ak-pks.q,.ak-sf .ak-cp{box-shadow:0 1px 0 rgba(255,255,255,.05) inset,0 0 0 .5px rgba(140,190,255,.13)}
+  .ak-to{background:radial-gradient(circle at 30% 22%,rgba(255,255,255,.14),rgba(255,255,255,0) 55%),linear-gradient(135deg,color-mix(in srgb,#2f5bff 30%,transparent),color-mix(in srgb,#4fd3ff 20%,transparent));color:#7cc0ff;
+    box-shadow:inset 0 0 0 .5px rgba(120,190,255,.3)}
+  .ak-to:after{border-bottom-color:rgba(143,227,255,.7);border-right-color:rgba(143,227,255,.22)}
+  .ak-ha{color:#7cc0ff;background:rgba(80,150,255,.16)}
 }
