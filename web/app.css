@@ -3026,7 +3026,7 @@ html.nu-on .wrap:not(.nu-w){background:transparent!important}
 .lv-up{color:var(--green);font-weight:600}
 @media (prefers-reduced-motion:reduce){.lv-b i{animation:none}}
 
-/* ---------- player card Deep stats (Scout tab; Coach/Autopilot under "More stats"), 2026-12-18 ---------- */
+/* ---------- player card Deep stats (a tab on every level; Coach/Autopilot add Ryft's read on free agents), 2026-12-18 ---------- */
 .ds-c{background:var(--fill4);border-radius:16px;padding:12px 12px 10px}
 .ds-top{display:flex;align-items:baseline;gap:8px;flex-wrap:wrap;margin:0 2px 6px}
 /* the heavy italic leans past its own box: padding on the right keeps the last digit clear of "last 5 avg" */
@@ -3467,3 +3467,7 @@ body.nophoto .rks .rkv-r+.rkv-r:before{left:36px}
 .pc-own:active{opacity:.45;transition:none}
 /* matchup page dots: 20 px to look at, a full 44 px tall to hit */
 .mu-pd{position:relative}.mu-pd::after{content:'';position:absolute;left:0;right:0;top:-12px;bottom:-12px}
+/* Ryft reads Deep stats on Coach and Autopilot (2026-12-19): free agents only, a read card on top of the tab */
+#pcDs>.ds-rr:first-child{margin-top:16px}
+.ds-rr+.ds-chw>.pc-h:first-child{margin-top:22px}
+.rr-d.r{background:var(--red)}

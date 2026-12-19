@@ -6845,11 +6845,12 @@ function modal(p){
     +'<div class="pc-id"><b>'+esc(p.n)+'</b><div class="muted">'+sub.join(' &middot; ')+'</div></div>'
     +'<button class="x" id="mx">&times;</button></div>';
   h+=injBox(p,'pc-inj');
-  /* Scout (the diehard level) gets a third tab, Deep stats; Coach and Autopilot find it under "More stats" in Overview */
-  var scout=lvNow()==='scout',pct=UI.pct==='gl'?'gl':(UI.pct==='ds'&&scout?'ds':'ov');CMP.on=false;UPD.pc=p.id;
+  /* every level gets the third tab, Deep stats (Scout since 2026-12-18; Coach and Autopilot since 2026-12-19, Jack: "i really
+     like the deep stats section. should we carry that over to coach?"). On Coach and Autopilot Ryft reads the numbers for you. */
+  var scout=lvNow()==='scout',pct=UI.pct==='gl'?'gl':(UI.pct==='ds'?'ds':'ov');CMP.on=false;UPD.pc=p.id;
   function tb(k,l){return '<button type="button" role="tab" data-pct="'+k+'"'+(pct===k?' class="on"':'')+'>'+l+'</button>';}
-  h+='<div class="pcseg'+(!scout&&pct==='gl'?' two':'')+'"'+(scout?' style="--n:3;--i:'+['ov','gl','ds'].indexOf(pct)+'"':'')+' role="tablist"><i class="th"></i>'
-    +tb('ov','Overview')+tb('gl','Game log')+(scout?tb('ds','Deep stats'):'')+'</div><div id="pcOv"'+(pct!=='ov'?' hidden':'')+'>';
+  h+='<div class="pcseg" style="--n:3;--i:'+['ov','gl','ds'].indexOf(pct)+'" role="tablist"><i class="th"></i>'
+    +tb('ov','Overview')+tb('gl','Game log')+tb('ds','Deep stats')+'</div><div id="pcOv"'+(pct!=='ov'?' hidden':'')+'>';
 
   /* headline + plain-English verdict */
   var d=(p.out!=null&&p.ppg!=null)?p.out-p.ppg:null,vc='pc-flat',vt='Producing about what we expect';
@@ -6911,15 +6912,12 @@ function modal(p){
   if(!isG&&p.shp!=null)a+=row('Shooting %',f(p.shp*100,0)+'%');
   if(isG&&p.gsax!=null)a+=row('Goals saved vs expected',sgn(p.gsax,1));
   if(a)h+='<details class="pc-det"><summary>Advanced stats</summary>'+a+'</details>';
-  if(!scout)h+='<details class="pc-det pc-more"><summary>More stats</summary><div id="pcDs2" data-id="'+p.id+'"></div></details>';
 
   if(p.fl&&p.fl.length)h+='<div class="pc-h">Notes</div><ul class="pc-fl">'+p.fl.map(function(x){return '<li>'+esc(String(x).replace(' - ',', '))+'</li>';}).join('')+'</ul>';
-  h+='</div><div id="pcGl" data-id="'+p.id+'"'+(pct==='gl'?'':' hidden')+'></div>'+(scout?'<div id="pcDs" data-id="'+p.id+'"'+(pct==='ds'?'':' hidden')+'></div>':'');
+  h+='</div><div id="pcGl" data-id="'+p.id+'"'+(pct==='gl'?'':' hidden')+'></div>'+'<div id="pcDs" data-id="'+p.id+'"'+(pct==='ds'?'':' hidden')+'></div>';
   shOver(function(){sheetShow(h);});                       /* from inside another card: slides in over it, with Back */
   pcTeamLook(p);
   if(pct!=='ov')pcTabSet(pct);
-  var mo=$('#pcDs2'),ms=mo&&mo.parentNode.querySelector('summary');
-  if(ms)ms.addEventListener('click',function(){if(!mo._ld){mo._ld=1;dsLoad(mo);}});
   var rg=$('#rkGo');
   if(rg)rg.addEventListener('click',function(){rkvOpen(p);});
   var sw=$('#pcSwap');
@@ -7410,8 +7408,8 @@ function pcTabSet(t){
 }
 
 /* ---------- Deep stats (help levels, 2026-12-18; user: Scout is for "the diehards that dont want ryft to do everything for
-   them that includes more charts and detailed info"). Scout gets a third player card tab; Coach and Autopilot get the
-   same pane one tap down, under "More stats" at the end of Overview. Facts only: ice time over his last 15 games, his
+   them that includes more charts and detailed info"). A third player card tab, on every level since 2026-12-19 (Coach and
+   Autopilot used to find it under "More stats" in Overview). Facts only: ice time over his last 15 games, his
    share of his team's power play, shots, shooting vs what his chances suggest, splits and the next 7 nights. Opponent
    defense = goals against a game (D.dga from the NHL standings, rank 1 = fewest). Never a pick, never Ryft's read. ---------- */
 function dsRank(ab){var m=D.dga&&D.dga[ab];return m?m[0]:null;}
@@ -7540,13 +7538,67 @@ function dsNext7(p){
       +'<span class="ds-ga">'+(g?f(g[1],1):'')+(o&&o.ob?'<i class="eg-ob" title="Played the night before"></i>':'')+'</span></div>';});
   return h+'</div><div class="sx-key"><span><i class="eg-k ez"></i>Bottom 10 D</span><span><i class="eg-k hd"></i>Top 10 D</span><span><i class="eg-ob"></i>Played the night before</span><span class="ds-by">Goals against a game under each</span></div>';
 }
+/* Ryft reads the Deep stats of a free agent for Coach and Autopilot (2026-12-19). Only free agents: on your own players a
+   call like "Start him" is obvious (Jack: "the ryfts read only makes sense for free agents. like no shit id start jason
+   robertson"), so they get the bare numbers, like every card on Scout. The read answers the one open question, is he worth
+   a move, against your weakest player of his group, then gives the 2-3 stats behind it. Written from the numbers on the
+   pane (form, ice time, power play share, shooting luck, the next 7 nights), never an AI. */
+function dsSched(p){
+  var td=etToday(),days={},n=0,ez=0;
+  (D.edge||[]).forEach(function(w){
+    (w.dates||[]).forEach(function(dt,i){if(dt&&(!td||dt>=td)&&!(dt in days))days[dt]=null;});
+    var r=(w.rows||[]).filter(function(x){return x.tm===p.tm;})[0];
+    if(r)r.opps.forEach(function(o){var i=w.days.indexOf(o.d),dt=w.dates&&w.dates[i];if(dt&&dt in days)days[dt]=o;});
+  });
+  Object.keys(days).sort().slice(0,7).forEach(function(k){var o=days[k];if(!o)return;n++;if(dsTone(o.o,o.t)==='ez')ez++;});
+  return {n:n,ez:ez};
+}
+function dsRead(p,rows){
+  if(p.slot!=='FA'||p.out==null)return '';
+  var isG=p.grp==='G',l5=rows.slice(0,5),why=[],sc=0,wk=pcWeak(p.grp),u=wk&&wk.out!=null?p.out-wk.out:null,unit=isG?'a start':'a game';
+  var sea=p.ppg!=null?p.ppg:(rows.length?dsAvg(rows,function(r){return r[3];}):null);
+  var p5=l5.length>=4?dsAvg(l5,function(r){return r[3];}):null,dp=p5!=null&&sea!=null?p5-sea:null;
+  if(dp!=null&&dp>=.4)sc+=.5;else if(dp!=null&&dp<=-.4)sc-=.5;
+  if(isG){
+    var sv5=0,sa5=0;l5.forEach(function(r){sv5+=r[6]||0;sa5+=r[7]||0;});
+    var s5=sa5>=60?sv5/sa5:null;
+    if(p.sp!=null){var spc=Math.round(p.sp*100);if(spc>=60){sc+=1;why.push(['g','Starts '+spc+'% of nights','The crease is his.']);}else if(spc<40){sc-=1;why.push(['o','Starts only '+spc+'% of nights','He only helps on the nights he\u2019s confirmed.']);}}
+    if(s5!=null&&p.svp!=null){var ds=s5-p.svp;
+      if(ds>=.01){sc+=.5;why.push(['g','Sharp lately: '+svTxt(s5)+' over his last '+l5.length,'His season is '+svTxt(p.svp)+'.']);}
+      else if(ds<=-.01){sc-=.5;why.push(['r','Leaky lately: '+svTxt(s5)+' over his last '+l5.length,'His season is '+svTxt(p.svp)+'.']);}}
+    if(p.gsax!=null&&p.gsax>=3)why.push(['g','Stealing goals: '+sgn(p.gsax,1)+' saved vs expected','That holds up better than a hot save %.']);
+    else if(p.gsax!=null&&p.gsax<=-3){sc-=1;why.push(['r',f(-p.gsax,1)+' goals worse than expected','The save % isn\u2019t bad luck alone.']);}
+  }else{
+    var t5=l5.filter(function(r){return r[9]>0;}),dt=t5.length>=4&&p.toi?dsAvg(t5,function(r){return r[9]/60;})-p.toi:null;
+    if(dt!=null&&dt>=1){sc+=1;why.push(['g','Ice time up '+dsMmss(dt)+' a night','A bigger role over his last '+t5.length+'. Points follow.']);}
+    else if(dt!=null&&dt<=-1){sc-=1;why.push(['r','Ice time down '+dsMmss(-dt)+' a night','Over his last '+t5.length+'. His role is shrinking.']);}
+    if(p.pps!=null&&p.pps>=.55){sc+=.5;why.push(['g','Runs '+esc(p.tm)+'\u2019s top power play',Math.round(p.pps*100)+'% of their PP time: a steady floor.']);}
+    var lk=p.gx;
+    if(lk!=null&&lk<=-1.5){sc+=1;why.push(['g','Due for goals: '+f(-lk,1)+' under expected','The chances are there. The finish isn\u2019t yet.']);}
+    else if(lk!=null&&lk>=1.5){sc-=1;why.push(['o','Shooting hot: +'+f(lk,1)+' goals vs expected','Some of this pace is luck.']);}
+    if(dp!=null&&dp>=.4&&why.length<2)why.push(['g','Hot: '+f(p5,1)+' '+unit+' over his last 5',f(dp,1)+' above his season.']);
+  }
+  var S=dsSched(p);
+  if(S.n>=4&&S.ez>=2){sc+=.5;why.push(['g',S.n+' games in the next 7 nights',S.ez+' against bottom-10 defenses.']);}
+  else if(S.n&&S.n<=2){sc-=.5;why.push(['o','Only '+S.n+' game'+(S.n===1?'':'s')+' in the next 7 nights','Fewer chances than most this week.']);}
+  /* the call: is he better than the player he'd replace, and is the trend with him */
+  var v,cls,gain=u!=null?u+sc*.1:sc*.1;
+  if(gain>=.25){v='Worth a pickup';cls='good';}
+  else if(gain>=0||sc>=1){v='One to watch';cls='even';}
+  else {v='Pass for now';cls='bad';}
+  why=why.slice(0,3);
+  if(wk){var wn=esc(pcShort(wk.n)),ws='Your weakest '+(isG?'goalie':esc(p.grp))+'. Projected '+f(p.out,1)+' vs '+f(wk.out,1)+' '+unit+'.';
+    why.unshift(u>=.25?['g','Better than '+wn,ws]:(u>=.1?['o','Only a bit better than '+wn,ws]:(u>-.1?['o','About even with '+wn,ws]:['r','Behind '+wn,ws])));}
+  return rrCard({v:v,cls:cls,conf:rrConf(gain,.1),why:why.slice(0,3)}).replace('class="rr ','class="rr ds-rr ');
+}
 function dsPane(p){
   var rows=[],wait=false;
   if(GLG.d)rows=glDone(glWithLive(p));
   else wait=!!(GLG.p&&!GLG.done)||!GLG.p;
   var gx=GLG.x[String(p.id)];if(!rows.length&&(gx==='w'||(GLG.d&&gx!=='y'&&gx!=='f'&&!glHave(p.id))))wait=true;
   var sk=wait&&!rows.length;
-  var h='<div class="ds-chw">'+(sk?skRows(2,false):dsChart(p,rows))+'</div>'+dsTiles(p,rows)+(sk?skRows(3,false):dsSplits(p,rows))+dsNext7(p);
+  var h=(lvNow()!=='scout'&&!sk?dsRead(p,rows):'')+'<div class="ds-chw">'+(sk?skRows(2,false):dsChart(p,rows))+'</div>'+dsTiles(p,rows)
+    +(sk?skRows(3,false):dsSplits(p,rows))+dsNext7(p);
   return h.length>40?h:'<div class="gl-none">No deep stats for him yet.</div>';
 }
 /* fill a Deep stats container and redraw it when his games (and later his full season) arrive */
