@@ -3445,11 +3445,16 @@ body.nophoto .rks .rkv-r+.rkv-r:before{left:36px}
 /* Scroll edge under a sheet's sticky header (user, 2026-12-19, the game page: a row's "RW · 2 SOG" sliced in half under
    "CHI at OTT"). Like iOS 26's scroll edge effect, content no longer meets the header at a hard line: once something is
    under it (.sc-u, set on scroll in app.js), the header's own background (glow included, so it lines up exactly) carries on
-   28 px past its bottom, fading out over softly blurred content. At rest it is off, so nothing at the top is dimmed. */
+   28 px past its bottom, fading out over the content. At rest it is off, so nothing at the top is dimmed.
+   NO backdrop-filter here, ever (user, 2026-12-19, a player card's Game log flung down and back up: "Overview" drawn twice
+   over a gray block in the Overview / Game log control). A blur inside a scrolling sheet makes iPhone keep a snapshot of
+   what is under it; in a fast flick and bounce that snapshot goes stale and is drawn on top, offset, as a ghost copy of
+   whatever sits under the header (the segmented control on a player card, Tonight / Week on a matchup). The fade alone
+   paints only the header's own background, so nothing can be doubled. */
 #modal .mhead:after{content:'';position:absolute;left:0;right:0;top:0;bottom:-28px;z-index:-1;pointer-events:none;background:inherit;
-  -webkit-mask-image:linear-gradient(#000 calc(100% - 28px),rgba(0,0,0,.8) calc(100% - 17px),rgba(0,0,0,.3) calc(100% - 7px),transparent);
-  mask-image:linear-gradient(#000 calc(100% - 28px),rgba(0,0,0,.8) calc(100% - 17px),rgba(0,0,0,.3) calc(100% - 7px),transparent);
-  -webkit-backdrop-filter:blur(8px);backdrop-filter:blur(8px);opacity:0;transition:opacity .2s var(--ease)}
+  -webkit-mask-image:linear-gradient(#000 calc(100% - 24px),rgba(0,0,0,.92) calc(100% - 16px),rgba(0,0,0,.6) calc(100% - 8px),transparent);
+  mask-image:linear-gradient(#000 calc(100% - 24px),rgba(0,0,0,.92) calc(100% - 16px),rgba(0,0,0,.6) calc(100% - 8px),transparent);
+  opacity:0;transition:opacity .2s var(--ease)}
 #modal .sc-u>.mhead:after{opacity:1}
 
 /* Whole player rows and photos open the player card (2026-12-19): the same quiet press state as every tappable row.
