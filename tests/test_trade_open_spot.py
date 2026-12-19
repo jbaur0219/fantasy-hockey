@@ -8,7 +8,7 @@ import pytest
 
 from test_luck_tags_and_promotions import _js
 
-FNS = ["isInj", "okP", "nyIso", "isoMs", "retDays", "availFrac", "plays", "wkly", "dynPg", "val", "lineup", "topFA", "repFA", "lineupWithFA", "rosCap", "lineupIds",
+FNS = ["isInj", "okP", "nyIso", "isoMs", "retDays", "availFrac", "plays", "wkly", "dynPg", "val", "lnPick", "lineup", "topFA", "repFA", "lineupWithFA", "rosCap", "lineupIds",
        "repPg", "streamVal", "repLv", "rosterExtra", "faReal"]
 
 

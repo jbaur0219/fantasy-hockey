@@ -3393,6 +3393,14 @@ body.nophoto .rks .rkv-r+.rkv-r:before{left:36px}
   .ak-to:after{border-bottom-color:rgba(143,227,255,.7);border-right-color:rgba(143,227,255,.22)}
   .ak-ha{color:#7cc0ff;background:rgba(80,150,255,.16)}
 }
+/* Ask Ryft while the league-wide trade search finishes (tfWarm): a breathing dot on the tile, a progress line in the card */
+.ak-h-wait i{background:var(--tint);animation:akBreathe 1.2s ease-in-out infinite}
+@keyframes akBreathe{0%,100%{opacity:.35;transform:translateY(-1px) scale(.8)}50%{opacity:1;transform:translateY(-1px) scale(1.1)}}
+.ak-pg{position:relative;height:4px;margin:14px 0 4px;border-radius:2px;background:var(--fill3);overflow:hidden}
+.ak-pg i{position:absolute;inset:0;transform-origin:0 50%;border-radius:2px;background:var(--grad);transition:transform .25s linear}
+@media (prefers-reduced-motion:reduce){.ak-h-wait i{animation:none;opacity:1}}
+/* the hidden chip tray keeps its frosted glass out of the sheet's opening slide */
+.ak-tray.off{visibility:hidden;transition:opacity .3s,transform .4s var(--soft-spring),visibility 0s .4s}
 /* Help levels with Autopilot left out (another league, 2026-12-19): two tiles, not a gap */
 .st-lv.two{grid-template-columns:repeat(2,minmax(0,1fr))}
 /* Settings > Send feedback (2026-12-19) */

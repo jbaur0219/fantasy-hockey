@@ -35,3 +35,22 @@ def test_nav_has_ryft_mark_and_sheet_is_wired():
 
 def test_move_risk_is_shared_with_the_move_card():
     assert "risk=mvRisk(m);" in JS and "risk:mvRisk(m)" in JS
+
+
+def test_opening_never_runs_the_league_wide_trade_search():
+    """user, 2026-12-19: tapping Ask Ryft "is pretty clunky and slows down the app". Its first open used to weigh every
+    deal with every team (22 s at 4x CPU) before the sheet could appear. The search now runs in slices (tfWarm) and the
+    sheet only reads it once it is done."""
+    b = _block()
+    i = b.index("function akStart(){")
+    start = b[i:b.index("\nfunction ", i + 10)]
+    assert "x.id!=='trade'||tfAllDone()" in start and "akWaitHint()" in start
+    assert "tfWarm(true,akTfReady)" in b and "akWaitCard()" in b
+    assert "function tfWarm(" in JS and "function tfStep(" in JS
+    assert "bootSafe(tfWarm,'tfWarm')" in JS                     # warmed in the background after launch and each update
+
+
+def test_lineup_values_each_player_once():
+    i = JS.index("function lnPick(")
+    body = JS[i:JS.index("\nfunction lineup(", i)]
+    assert "sort(dn)" in body and "sort(function(x,y){return val(" not in body
