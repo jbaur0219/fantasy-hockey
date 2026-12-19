@@ -203,6 +203,7 @@ This doc is how the project gets smarter. It holds every rule the user has taugh
 
 ## Updates and behavior
 - **A suggested move never just vanishes** (user, 2026-12-17: "the app suggested dropping ian moore for casey middlestadt... now its gone"; he had only agreed in his head). When a refresh drops a move, Today's To do and Game plan list it as "No longer: Mittelstadt for Moore" with a short reason and the time, until that move's day starts, the same move comes back, or you made it (`weekplan._carry_changes`, `gpDroppedRows`).
+- **A setting takes effect the moment you pick it, on every screen** (user, 2026-12-19, after switching to Scout in Settings and seeing the Coach screens until the next refresh: "it just took a minute for it to kick in i guesss? investigate that and eliminate any delay like that"). Anything that changes how screens look (help level, accent, rival) redraws every screen right away, never waiting for a data refresh or a server reply (`lvRepaint` in app.js).
 - Data is current whenever the app opens, with no visible "updating" banner. The app is perpetually live.
 - A fix pushed to GitHub shows up in the app within about a minute. Never tell the user to close and reopen the app.
 - **Every screen works the same in the iPhone app as in the web app** (user, 2026-12-18, TestFlight build 1.0 (1): "the app turns black and just freezes everytime i open ryft control"). The iPhone app's own address is capacitor://localhost, so a link to a server page (anything under /admin/) never leaves the app: it is fetched from the server with the account's token and shown over the screen it came from, with Back returning there. Test every new full page in tools/qa/native_sim.py, not only the web app.
@@ -265,7 +266,11 @@ This doc is how the project gets smarter. It holds every rule the user has taugh
 - Testing on real data: `python tools/qa/page.py` re-renders the Nov 20 snapshot with current web/ code; `tools/qa/sweep.py [pre|live|post]` opens every view in three game states and reports page errors, overflow and suspicious text; `tools/qa/shots.py`, `perf.py`, `drag.py` (details in `claude/railway-setup.md`). In a shallow clone, `git fetch --depth 200 origin main` first. Full build replay: `ESPN_S2=replay SWID=replay FH_REPLAY=/tmp/fhqa/snapshot.json.gz python -c "import build; build.main()"`. Clock for moves: `page.clock.install(time=1795262400.0)`. "Game on now": set `sb.ws[tm][sb.today]` and `sb.tn[tm]` to `[start_ms, 'BOS', 1]`, clock 40 min after, route `site.api.espn.com` to `{"events":[]}`. Pages calling the app's API must be served over `http.server`. Open player cards / the matchup sheet by dispatching clicks on `a.pl` / `[data-mu]`. To simulate a drop/add: set `sb.fa[day][team id]` and put the added player in `sb.xp[team id]`.
 
 ## Learning log (newest first; what they said -> the rule)
+<<<<<<< Updated upstream
 - 2026-12-19: "Should we make all these players tappable?" (game page Goals) + a row sliced under the sheet header -> "Every player name is tappable and opens his card" (Look and feel).
+=======
+- 2026-12-19: Scout "took a minute for it to kick in... eliminate any delay like that" -> "A setting takes effect the moment you pick it, on every screen" (Updates and behavior).
+>>>>>>> Stashed changes
 - 2026-12-19: "what else do we need to do to make sure aidan has the best experience once i send him test flight" -> "A tester from another league gets a finished app" (Accounts and security).
 - 2026-12-18: brief pitched Simashev right after he dropped him on Ryft's advice, out of moves -> "Never pitch back a player you just dropped, and never contradict your own advice" (Advice).
 - 2026-12-18: "this 'brief' isn't so brief" -> "The brief is brief": headline + one short line, details on tap (Advice).
