@@ -3423,3 +3423,19 @@ body.nophoto .rks .rkv-r+.rkv-r:before{left:36px}
   mask-image:linear-gradient(#000 calc(100% - 28px),rgba(0,0,0,.8) calc(100% - 17px),rgba(0,0,0,.3) calc(100% - 7px),transparent);
   -webkit-backdrop-filter:blur(8px);backdrop-filter:blur(8px);opacity:0;transition:opacity .2s var(--ease)}
 #modal .sc-u>.mhead:after{opacity:1}
+
+/* Whole player rows and photos open the player card (2026-12-19): the same quiet press state as every tappable row.
+   Rows with no side padding of their own (Streams, Swap lab, recap) carry the highlight a little past their edges. */
+[data-pr]{cursor:pointer;-webkit-tap-highlight-color:transparent;transition:background-color .35s var(--ease),box-shadow .35s var(--ease)}
+.grp>.row[data-pr]:active,tr[data-pr]:active>td{background:var(--fill4);transition:none}
+.srow[data-pr]:active,.au2-h[data-pr]:active,.au2-r[data-pr]:active,.rc-i[data-pr]:active{background:var(--fill4);box-shadow:-10px 0 0 var(--fill4),10px 0 0 var(--fill4);transition:none}
+[data-pr]:has(button:active,.chip-btn:active,[data-sw]:active){background:none!important;box-shadow:none!important}
+.av[data-pid]{cursor:pointer;-webkit-tap-highlight-color:transparent}
+.av[data-pid]>img:first-child{transition:opacity .35s var(--ease)}
+.av[data-pid]:active>img:first-child{opacity:.6;transition:none}
+.mhead .av[data-pid]{cursor:default}.mhead .av[data-pid]:active>img:first-child{opacity:1}
+[data-pr]:focus-visible{outline:2px solid var(--tint);outline-offset:-2px}
+.pc-own{color:var(--label);font-weight:600;cursor:pointer;-webkit-tap-highlight-color:transparent;transition:opacity .35s var(--ease)}
+.pc-own:active{opacity:.45;transition:none}
+/* matchup page dots: 20 px to look at, a full 44 px tall to hit */
+.mu-pd{position:relative}.mu-pd::after{content:'';position:absolute;left:0;right:0;top:-12px;bottom:-12px}
